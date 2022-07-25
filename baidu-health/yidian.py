@@ -25,12 +25,12 @@ def automate(driver: WebDriver, dfs: pd.DataFrame):
     driver.find_element_by_id('index-bn').click()
     # el = driver.find_element_by_id("index-bn")
     # TouchActions(driver).tap(el).perform()
+    print('开始检索关键字：'+ df[0])
     time.sleep(2)
     WebDriverWait(driver, 60).until(EC.visibility_of_element_located((By.ID, 'results')))
     results = driver.find_elements_by_class_name('result')
     isYiDian = False
     order = 0
-    print('开始检索关键字：'+ df[0])
     for result in results:
       if(result.get_attribute('srcid') == 'med_drugs_yd'):
         isYiDian = True
@@ -51,11 +51,11 @@ def automate(driver: WebDriver, dfs: pd.DataFrame):
     time.sleep(2)
 def main():
   options = webdriver.ChromeOptions()
-  # mobile_emulation = {"deviceName":"iPhone 12 Pro"}
-  options.add_argument('headless')
+  mobile_emulation = {"deviceName":"iPhone 12 Pro"}
+  # options.add_argument('headless')
   options.add_argument('--ignore-certificate-errors')
   options.add_experimental_option('w3c', False)
-  # option.add_experimental_option('mobileEmulation',mobile_emulation)
+  options.add_experimental_option('mobileEmulation',mobile_emulation)
   driver = webdriver.Chrome(options=options)
   dfs = readFiles('data.xlsx')
   automate(driver ,dfs)
