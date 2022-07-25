@@ -1,7 +1,7 @@
 # compiled output
-build/*
-dist/*
-sceenshot/*
+build/
+dist/
+sceenshot/
 
 # IDEs and editors
 /.idea
