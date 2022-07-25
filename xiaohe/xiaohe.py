@@ -1,4 +1,3 @@
-from ast import arguments
 import os
 from time import sleep
 import rpa as r
@@ -10,7 +9,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.remote.webdriver import WebDriver
 import time
 from selenium.webdriver.common.keys import Keys
-
+import re
 def readFiles(excel):
   dfs = pd.read_excel(excel, dtype=str, header=0)
   return dfs
@@ -45,9 +44,15 @@ def automate(driver: WebDriver, df):
 
    
    #说明书 3451
-   if os.path.exists(os.path.join(os.getcwd(),dir_name, '6.jpg')):
-     driver.find_element_by_xpath('//*[@id="3451"]').send_keys(os.path.join(os.getcwd(),dir_name, '6.jpg'))
-
+   files = os.listdir(os.path.join(os.getcwd(),dir_name))
+   instructionFiles = ''
+   for file in files:
+     if re.match('6.*\.jpg', file):
+        instructionFiles = instructionFiles + os.path.join(os.getcwd(),dir_name, file) + '\n'
+   instructionFiles =instructionFiles.strip('\n')
+   if instructionFiles:
+     driver.find_element_by_xpath('//*[@id="3451"]').send_keys(instructionFiles)
+   time.sleep(2)
    #说明信息
    driver.find_element_by_xpath('//*[@id="3405"]').send_keys(df[9])
    driver.find_element_by_xpath('//*[@id="3205"]').send_keys(df[10])
@@ -86,9 +91,8 @@ def automate(driver: WebDriver, df):
    driver.find_element_by_xpath('//*[@id="3200"]').send_keys(df[19])
    #作用类别
    driver.find_element_by_xpath('//*[@id="3201"]').send_keys('-')
-
+   time.sleep(1)
    #剂型
-   print('excel--' +df[20])
    driver.find_element_by_xpath('//*[@id="3215"]').click()
    if(driver.find_element_by_xpath('//*[@id="3215_list"]/div[1]').get_attribute('aria-label') == df[20]):
     webdriver.ActionChains(driver).key_down(Keys.ENTER).perform()
@@ -110,12 +114,19 @@ def automate(driver: WebDriver, df):
    driver.find_element_by_xpath('//*[@id="3209"]').send_keys(df[25])
    driver.find_element_by_xpath('//*[@id="3210"]').send_keys(df[26])
    driver.find_element_by_xpath('//*[@id="3030"]').send_keys(df[27])
-
+   time.sleep(1)
    #图片
    driver.find_element_by_xpath('//*[@id="pic_main"]').send_keys(os.path.join(os.getcwd(),dir_name, '1.jpg'))
-
-   driver.find_element_by_xpath('//*[@id="pic_slids"]').send_keys(os.path.join(os.getcwd(),dir_name, '6.jpg'))
-
+   #附图
+   futuFiles = ''
+   for file in files:
+     if re.match('7.*\.jpg', file):
+        futuFiles = futuFiles + os.path.join(os.getcwd(),dir_name,file) + '\n'
+   futuFiles =futuFiles.strip('\n')
+   if futuFiles:
+      driver.find_element_by_xpath('//*[@id="pic_slids"]').send_keys(futuFiles)
+   else:
+      driver.find_element_by_xpath('//*[@id="pic_slids"]').send_keys(os.path.join(os.getcwd(),dir_name, '1.jpg'))
    #正面图
    if os.path.exists(os.path.join(os.getcwd(),dir_name, '2.jpg')):
      driver.find_element_by_xpath('//*[@id="front_pics"]').send_keys(os.path.join(os.getcwd(),dir_name, '2.jpg'))
