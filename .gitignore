@@ -4,6 +4,7 @@
 */sceenshot/
 */product/
 
+*/node_modules/
 # IDEs and editors
 /.idea
 .project
