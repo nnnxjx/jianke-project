@@ -1,0 +1,149 @@
+
+START - automation started - Fri Aug 05 2022 18:49:46 GMT+0800 (中国标准时间)
+
+LIVE MODE - type done to quit
+ [RPA][STARTED]
+[RPA][0] - listening for inputs
+[RPA][1] - https://mms.pinduoduo.com/goods/category
+[RPA][1] - listening for inputs
+[RPA][2] - dump url() to rpa_python.txt
+[RPA][2] - listening for inputs
+[RPA][3] - exist_result = exist('//div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"器械保健")]').toString()
+[RPA][3] - listening for inputs
+[RPA][4] - dump exist_result to rpa_python.txt
+[RPA][4] - listening for inputs
+[RPA][5] - click //div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"器械保健")]
+[RPA][5] - listening for inputs
+[RPA][6] - exist_result = exist('//div[@class="cate-container"]/div[2]//div[@class="all-items-container"]//li[contains(.,"医疗器械")]').toString()
+[RPA][6] - listening for inputs
+[RPA][7] - dump exist_result to rpa_python.txt
+[RPA][7] - listening for inputs
+[RPA][8] - click //div[@class="cate-container"]/div[2]//div[@class="all-items-container"]//li[contains(.,"医疗器械")]
+[RPA][8] - listening for inputs
+[RPA][9] - exist_result = exist('//div[@class="cate-container"]/div[3]//div[@class="all-items-container"]//li[contains(.,"冷热敷器�?)]').toString()
+[RPA][9] - listening for inputs
+[RPA][10] - dump exist_result to rpa_python.txt
+[RPA][10] - listening for inputs
+[RPA][11] - click //div[@class="cate-container"]/div[3]//div[@class="all-items-container"]//li[contains(.,"冷热敷器�?)]
+[RPA][11] - listening for inputs
+[RPA][12] - exist_result = exist('//div[@class="propertys-area"]//label[contains(.,"注册证号")]').toString()
+[RPA][12] - listening for inputs
+[RPA][13] - dump exist_result to rpa_python.txt
+[RPA][13] - listening for inputs
+[RPA][14] - exist_result = exist('//div[@class="propertys-area"]//label[contains(.,"注册证号")]/../div//input').toString()
+[RPA][14] - listening for inputs
+[RPA][15] - dump exist_result to rpa_python.txt
+[RPA][15] - listening for inputs
+[RPA][16] - type //div[@class="propertys-area"]//label[contains(.,"注册证号")]/../div//input as 青宁械备20200003�?
+[RPA][16] - listening for inputs
+[RPA][17] - exist_result = exist('//div[@class="bottom"]/button').toString()
+[RPA][17] - listening for inputs
+[RPA][18] - dump exist_result to rpa_python.txt
+[RPA][18] - listening for inputs
+[RPA][19] - click //div[@class="bottom"]/button
+[RPA][19] - listening for inputs
+[RPA][20] - exist_result = exist('//label[contains(.,"商品标题")]/./following-sibling::div//input').toString()
+[RPA][20] - listening for inputs
+[RPA][21] - dump exist_result to rpa_python.txt
+[RPA][21] - listening for inputs
+[RPA][22] - type //label[contains(.,"商品标题")]/./following-sibling::div//input as 金力康医用冷敷凝�?痛风)50g
+[RPA][22] - listening for inputs
+[RPA][23] - exist_result = exist('//label[contains(.,"品牌")]/./following-sibling::div//input').toString()
+[RPA][23] - listening for inputs
+[RPA][24] - dump exist_result to rpa_python.txt
+[RPA][24] - listening for inputs
+[RPA][25] - click //label[contains(.,"品牌")]/./following-sibling::div//input
+[RPA][25] - listening for inputs
+[RPA][26] - exist_result = exist('//label[contains(.,"品牌")]/./following-sibling::div//input').toString()
+[RPA][26] - listening for inputs
+[RPA][27] - dump exist_result to rpa_python.txt
+[RPA][27] - listening for inputs
+[RPA][28] - type //label[contains(.,"品牌")]/./following-sibling::div//input as 金力�?
+[RPA][28] - listening for inputs
+[RPA][29] - exist_result = exist('//table[@class="TB_tableWrapper_1700ano"]//td[1]//input').toString()
+[RPA][29] - listening for inputs
+[RPA][30] - dump exist_result to rpa_python.txt
+[RPA][30] - listening for inputs
+[RPA][31] - type //table[@class="TB_tableWrapper_1700ano"]//td[1]//input as 10
+[RPA][31] - listening for inputs
+[RPA][32] - exist_result = exist('//table[@class="TB_tableWrapper_1700ano"]//td[2]//input').toString()
+[RPA][32] - listening for inputs
+[RPA][33] - dump exist_result to rpa_python.txt
+[RPA][33] - listening for inputs
+[RPA][34] - type //table[@class="TB_tableWrapper_1700ano"]//td[2]//input as 26
+[RPA][34] - listening for inputs
+[RPA][35] - exist_result = exist('//table[@class="TB_tableWrapper_1700ano"]//td[3]//input').toString()
+[RPA][35] - listening for inputs
+[RPA][36] - dump exist_result to rpa_python.txt
+[RPA][36] - listening for inputs
+[RPA][37] - type //table[@class="TB_tableWrapper_1700ano"]//td[3]//input as 29
+[RPA][37] - listening for inputs
+[RPA][38] - exist_result = exist('//table[@class="TB_tableWrapper_1700ano"]//td[4]//input').toString()
+[RPA][38] - listening for inputs
+[RPA][39] - dump exist_result to rpa_python.txt
+[RPA][39] - listening for inputs
+[RPA][40] - type //table[@class="TB_tableWrapper_1700ano"]//td[4]//input as 877314
+[RPA][40] - listening for inputs
+[RPA][41] - exist_result = exist('//table[@class="TB_tableWrapper_1700ano"]//td[5]//input').toString()
+[RPA][41] - listening for inputs
+[RPA][42] - dump exist_result to rpa_python.txt
+[RPA][42] - listening for inputs
+[RPA][43] - type //table[@class="TB_tableWrapper_1700ano"]//td[5]//input as 877314
+[RPA][43] - listening for inputs
+[RPA][44] - exist_result = exist('//input[@label="满件折扣"]').toString()
+[RPA][44] - listening for inputs
+[RPA][45] - dump exist_result to rpa_python.txt
+[RPA][45] - listening for inputs
+[RPA][46] - type //input[@label="满件折扣"] as [clear]9.9
+[RPA][46] - listening for inputs
+[RPA][47] - exist_result = exist('//div[@class="goods-footer"]/button').toString()
+[RPA][47] - listening for inputs
+[RPA][48] - dump exist_result to rpa_python.txt
+[RPA][48] - listening for inputs
+[RPA][49] - click //div[@class="goods-footer"]/button
+[RPA][49] - listening for inputs
+[RPA][50] - https://mms.pinduoduo.com/goods/category
+[RPA][50] - listening for inputs
+[RPA][51] - dump url() to rpa_python.txt
+[RPA][51] - listening for inputs
+[RPA][52] - exist_result = exist('//div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"OTC药品")]').toString()
+[RPA][52] - listening for inputs
+[RPA][53] - dump exist_result to rpa_python.txt
+[RPA][53] - listening for inputs
+[RPA][54] - exist_result = exist('//div[@class="cate-container"]/div[2]//div[@class="all-items-container"]//li[contains(.,"OTC药品")]').toString()
+[RPA][54] - listening for inputs
+[RPA][55] - dump exist_result to rpa_python.txt
+[RPA][55] - listening for inputs
+[RPA][56] - exist_result = exist('//div[@class="cate-container"]/div[3]//div[@class="all-items-container"]//li[contains(.,"五官用药")]').toString()
+[RPA][56] - listening for inputs
+[RPA][57] - dump exist_result to rpa_python.txt
+[RPA][57] - listening for inputs
+[RPA][58] - exist_result = exist('//div[@class="cate-container"]/div[4]//div[@class="all-items-container"]//li[contains(.,"咽喉")]').toString()
+[RPA][58] - listening for inputs
+[RPA][59] - dump exist_result to rpa_python.txt
+[RPA][59] - listening for inputs
+[RPA][60] - exist_result = exist('//div[@class="propertys-area"]//label[contains(.,"批准文号")]/../div//input').toString()
+[RPA][60] - listening for inputs
+[RPA][61] - dump exist_result to rpa_python.txt
+[RPA][61] - listening for inputs
+[RPA][62] - exist_result = exist('//div[@class="bottom"]/button').toString()
+[RPA][62] - listening for inputs
+[RPA][63] - dump exist_result to rpa_python.txt
+[RPA][63] - listening for inputs
+[RPA][64] - exist_result = exist('//label[contains(.,"商品标题")]/./following-sibling::div//input').toString()
+[RPA][64] - listening for inputs
+[RPA][65] - dump exist_result to rpa_python.txt
+[RPA][65] - listening for inputs
+[RPA][66] - type //label[contains(.,"商品标题")]/./following-sibling::div//input as 横峰 强力枇杷�?150ml
+[RPA][66] - listening for inputs
+[RPA][67] - exist_result = exist('//label[contains(.,"品牌")]/./following-sibling::div//input').toString()
+[RPA][67] - listening for inputs
+[RPA][68] - dump exist_result to rpa_python.txt
+[RPA][68] - listening for inputs
+[RPA][69] - click //label[contains(.,"品牌")]/./following-sibling::div//input
+[RPA][69] - listening for inputs
+[RPA][70] - exist_result = exist('//label[contains(.,"品牌")]/./following-sibling::div//input').toString()
+[RPA][70] - listening for inputs
+[RPA][71] - dump exist_result to rpa_python.txt
+[RPA][71] - listening for inputs
+[RPA][72] - type //label[contains(.,"品牌")]/./following-sibling::div//input as 横峰
