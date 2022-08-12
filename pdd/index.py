@@ -1,12 +1,8 @@
-
-from enum import auto
-from selenium import webdriver
 import rpa as r
 import time
 import pandas as pd
 import requests
 import json
-import math
 username = '技术测试专用'
 password = 'jianke@123'
 def readFiles(excel):
@@ -169,6 +165,7 @@ def auto():
     if('login' in r.url()):
       login()
     r.wait(1)
+    r.click('//div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"'+firstCatalog+'")]')
     r.wait(1)
     if (str(secondCatalog) != 'nan'):
       r.click('//div[@class="cate-container"]/div[2]//div[@class="all-items-container"]//li[contains(.,"'+secondCatalog+'")]')
