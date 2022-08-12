@@ -1,0 +1,10 @@
+
+START - automation started - Tue Aug 02 2022 14:42:45 GMT+0800 (中国标准时间)
+
+LIVE MODE - type done to quit
+ [RPA][STARTED]
+[RPA][0] - listening for inputs
+[RPA][1] - https://mms.pinduoduo.com/goods/category
+[RPA][1] - listening for inputs
+[RPA][2] - dump url() to rpa_python.txt
+[RPA][2] - listening for inputs
