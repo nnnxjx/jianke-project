@@ -1,14 +1,18 @@
 # -*- coding: utf-8 -*-
+import re
 from sndhdr import whathdr
 import rpa as r
 import time
 import pandas as pd
 import requests
 import json
+import xlrd
 username = '技术测试专用'
 password = 'jianke@123'
+gl_firstimageid = ''
 def readFiles(excel):
-  dfs = pd.read_excel(excel, dtype=str, header=0 )
+  wb = xlrd.open_workbook(excel, encoding_override='utf-8')
+  dfs = pd.read_excel(wb, dtype=str, header=0)
   return dfs
 
 def writeFiles(excel, dfs: pd.DataFrame):
@@ -17,8 +21,8 @@ def writeFiles(excel, dfs: pd.DataFrame):
 
 def init():
   r.init(visual_automation = True)
-  r.error(True)
-  r.timeout(60)
+  # r.error(True)
+  r.timeout(20)
   auto()
 
 def login():
@@ -101,7 +105,7 @@ def baojianStream(df):
   r.click('//ul[@role="listbox"]//li[@role="option"][1]')
   #todo 生产日期
   r.click('//input[@label="生产日期"]')
-  r.click('//td[contains(@class,"RPR_today_td4ikf")]')
+  r.click('//td[contains(@class,"RPR_today")]')
 
   r.type('//input[@label="保质期"]', datelimit)
 
@@ -146,22 +150,28 @@ def upload(id):
     r.click('//div[@class="goods-basic-container"]//div[@class="uploadImgEnter"][1]')
     
     images = getImages(id)
-    
+    global gl_firstimageid
+    firstimage = images[0].split('?')[0]
+    gl_firstimageid = re.findall(r'[^/]+(?!.*\/)', firstimage)[0]
     for image in images:
-      
-      while r.present('//div[@data-testid="beast-core-modal-inner"]//div[@data-testid="beast-core-modal-body"]//button[contains(@class, "BTN_disabled_1enip1v")]'):
-       # print("i" + str(r.present('//div[@data-testid="beast-core-modal-inner"]//div[@data-testid="beast-core-modal-body"]//button[contains(@class, "BTN_disabled_1enip1v")]')))
-        r.wait(5)
-     # print("ii" + str(r.present('//div[@data-testid="beast-core-modal-inner"]//div[@data-testid="beast-core-modal-body"]//button[contains(@class, "BTN_disabled_1enip1v")]')))
-      r.click('//div[@data-testid="beast-core-modal-inner"]//div[@data-testid="beast-core-modal-body"]//button[1]')
-      r.wait(1)
-      r.click('//div[@class="MmsUiMaterialModal___upload--select-file-area___1BnCF1-73-0"]/button')
+      print(r.present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]'))
+      while(not r.present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]')):
+        print("上传中")
+        r.wait(1)
+      else:
+        r.click('//button[contains(.,"本地上传")]')
+        r.wait(2)
+        print("本地上传")
+      r.click('//button[contains(.,"选择图片")]')
+      print("选择图片")
       r.clipboard(image)
       r.keyboard('[ctrl]v')
-      r.wait(1)
-      r.keyboard('[enter]')
       r.wait(2)
-    r.click('//div[@class="MDL_bottom_ojawun"]//button[1]')
+      r.keyboard('[enter]')
+      r.exist('//div[contains(@class,"upload-file-status") and contains(.,"上传中")]')
+      #BTN_outerWrapper_9bbgji BTN_gray_9bbgji BTN_medium_9bbgji BTN_outerWrapperBtn_9bbgji BTN_disabled_9bbgji
+    r.click('//button[contains(.,"确认")]')
+
     
 
 def auto():
@@ -170,23 +180,27 @@ def auto():
   for df in dfs.values:
     try:
       row = row + 1
-      id, title, firstCatalog, secondCatalog , thirdCatalog, fourthCatalog = df[0],df[1],df[2] ,df[3], df[4], df[5]
-      storage, pindanPrice, singlePrice, discount = df[24], df[25], df[26], df[27]
+      id, title, firstCatalog, secondCatalog , thirdCatalog, fourthCatalog =df[0],df[1],df[2] ,df[3], df[4], df[5]
+      guige, storage, pindanPrice, singlePrice, discount =df[23], df[24], df[25], df[26], df[27]
       r.url('https://mms.pinduoduo.com/goods/category')
       # if('login' in r.url()):
       #   login()
-      r.wait(2)
+      r.wait(5)
       r.click('//div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"'+firstCatalog+'")]')
       r.wait(2)
+      print(1)
       if (str(secondCatalog) != 'nan'):
         r.click('//div[@class="cate-container"]/div[2]//div[@class="all-items-container"]//li[contains(.,"'+secondCatalog+'")]')
         r.wait(2)
+        print(2)
       if (str(thirdCatalog) != 'nan'):
         r.click('//div[@class="cate-container"]/div[3]//div[@class="all-items-container"]//li[contains(.,"'+thirdCatalog+'")]')
         r.wait(2)
+        print(3)
       if (str(fourthCatalog) != 'nan'):
         r.click('//div[@class="cate-container"]/div[4]//div[@class="all-items-container"]//li[contains(.,"'+fourthCatalog+'")]')
         r.wait(2)
+        print(4)
       if 'OTC' in firstCatalog:
         OTCStream(df)
       elif '处方' in firstCatalog:
@@ -198,18 +212,42 @@ def auto():
       elif '成人用品' in firstCatalog:
         auditGoodsStream(df)
 
+      #guige
+      #document.evaluate('//input[@placeholder= "规格类型1"]',document).iterateNext().click()
+      if '处方' in firstCatalog:
+        r.type('//input[@placeholder= "自定义包装数量"]',guige)
+      else:
+        r.click('//button[contains(.,"添加规格类型")]')
+        r.wait(1)
+        r.click('//input[@placeholder= "规格类型1"]')
+        r.wait(1)
+        r.click('//div[contains(@class,"dropdownMain")]//ul/li[1]')
+        r.wait(1)
+        r.type('//input[@placeholder= "请输入规格名称"]',guige)
       #price
-      r.type('//table[@class="TB_tableWrapper_1700ano"]//td[1]//input', '[clear]'+ storage)
-      r.type('//table[@class="TB_tableWrapper_1700ano"]//td[2]//input', '[clear]'+ pindanPrice)
-      r.type('//table[@class="TB_tableWrapper_1700ano"]//td[3]//input', '[clear]'+ singlePrice)
-      r.type('//table[@class="TB_tableWrapper_1700ano"]//td[4]//input', '[clear]'+ id)
-      r.type('//table[@class="TB_tableWrapper_1700ano"]//td[5]//input', '[clear]'+ id)
-      r.wait(1)
+      r.type('//td[contains(@class, "sku-input")][1]//input', '[clear]'+ storage)
+      r.type('//td[contains(@class, "sku-input")][2]//input', '[clear]'+ pindanPrice)
+      r.type('//td[contains(@class, "sku-input")][3]//input', '[clear]'+ singlePrice)
+      r.type('//td[contains(@class, "sku-input")][4]//input', '[clear]'+ id)
+      r.type('//div[@class="sn-content"]//input', '[clear]'+ id)
       r.type('//input[@label="满件折扣"]', '[clear]'+ discount)
+
+      #yulantu
+      r.wait(1)
+      r.click('//td[contains(@class, "sku-preview-cell")]//span')
+      r.exist('//div[@data-testid="beast-core-modal-inner"]')
+      print(gl_firstimageid)
+      r.type('//input[@placeholder= "请输入图片名称"]', gl_firstimageid)
+      r.wait(1)
+      r.click('//div[contains(@class, "suffixWrapper") and .="查询"]/div')
+      r.exist('//div[contains(@class, "MmsUiMaterialModal___cardBox")]')
+      r.click('//div[contains(@data-testid, "beast-core-card")][1]')
+      r.click('//button[contains(.,"确认")]')
+      r.wait(1)
 
       r.click('//div[@class="goods-footer"]/button')
       while 'success' not in r.url():
-        r.wait(5)
+        r.wait(10)
     except Exception as e:
       print(e)
       r.wait(5)
