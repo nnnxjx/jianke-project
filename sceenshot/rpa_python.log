@@ -1,0 +1,22 @@
+
+START - automation started - Thu Sep 15 2022 19:57:17 GMT+0800 (中国标准时间)
+
+LIVE MODE - type done to quit
+ [RPA][STARTED]
+[RPA][0] - listening for inputs
+[RPA][1] - http://crm.jianke.com/MallSystem/Order/OrderInfo.aspx?OrdersCode=5619212810250139&tab=0
+[RPA][1] - listening for inputs
+[RPA][2] - exist_result = exist('form1').toString()
+[RPA][2] - listening for inputs
+[RPA][3] - dump exist_result to rpa_python.txt
+[RPA][3] - listening for inputs
+[RPA][4] - mouse down
+[RPA][4] - listening for inputs
+[RPA][5] - http://crm.jianke.com/MallSystem/Order/OrderInfo.aspx?OrdersCode=5819231964257672&tab=0
+[RPA][5] - listening for inputs
+[RPA][6] - exist_result = exist('form1').toString()
+[RPA][6] - listening for inputs
+[RPA][7] - dump exist_result to rpa_python.txt
+[RPA][7] - listening for inputs
+[RPA][8] - mouse down
+[RPA][8] - listening for inputs
