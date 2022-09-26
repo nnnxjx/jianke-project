@@ -1,0 +1,161 @@
+
+START - automation started - Mon Sep 26 2022 16:28:15 GMT+0800 (中国标准时间)
+
+LIVE MODE - type done to quit
+ [RPA][STARTED]
+[RPA][0] - listening for inputs
+[RPA][1] - timeout 20
+[RPA][1] - listening for inputs
+[RPA][2] - https://ware.shop.jd.com/rest/shop/ware/navigation
+[RPA][2] - listening for inputs
+[RPA][3] - exist_result = exist('//div[@class="vc-category-select"]').toString()
+[RPA][3] - listening for inputs
+[RPA][4] - dump exist_result to rpa_python.txt
+[RPA][4] - listening for inputs
+[RPA][5] - exist_result = exist('//div[@class="vc-category-column__name" and .="医药"]').toString()
+[RPA][5] - listening for inputs
+[RPA][6] - dump exist_result to rpa_python.txt
+[RPA][6] - listening for inputs
+[RPA][7] - click //div[@class="vc-category-column__name" and .="医药"]
+[RPA][7] - listening for inputs
+[RPA][8] - exist_result = exist('//div[@class="vc-category-column__name" and .="心脑血管用�?]').toString()
+[RPA][8] - listening for inputs
+[RPA][9] - dump exist_result to rpa_python.txt
+[RPA][9] - listening for inputs
+[RPA][10] - click //div[@class="vc-category-column__name" and .="心脑血管用�?]
+[RPA][10] - listening for inputs
+[RPA][11] - exist_result = exist('//div[@class="vc-category-column__name" and .="高血�?]').toString()
+[RPA][11] - listening for inputs
+[RPA][12] - dump exist_result to rpa_python.txt
+[RPA][12] - listening for inputs
+[RPA][13] - click //div[@class="vc-category-column__name" and .="高血�?]
+[RPA][13] - listening for inputs
+[RPA][14] - exist_result = exist('//*[@id="pubSubmit" and not (@disabled = "disabled")]').toString()
+[RPA][14] - listening for inputs
+[RPA][15] - dump exist_result to rpa_python.txt
+[RPA][15] - listening for inputs
+[RPA][16] - exist_result = exist('//*[@id="pubSubmit"]').toString()
+[RPA][16] - listening for inputs
+[RPA][17] - dump exist_result to rpa_python.txt
+[RPA][17] - listening for inputs
+[RPA][18] - click //*[@id="pubSubmit"]
+[RPA][18] - listening for inputs
+[RPA][19] - exist_result = exist('//div[@class="new-r"]').toString()
+[RPA][19] - listening for inputs
+[RPA][20] - dump exist_result to rpa_python.txt
+[RPA][20] - listening for inputs
+[RPA][21] - exist_result = exist('//label[contains(.,"请输入批准文�?)]/./following-sibling::div//input').toString()
+[RPA][21] - listening for inputs
+[RPA][22] - dump exist_result to rpa_python.txt
+[RPA][22] - listening for inputs
+[RPA][23] - type //label[contains(.,"请输入批准文�?)]/./following-sibling::div//input as 国药准字Z20003110
+[RPA][23] - listening for inputs
+[RPA][24] - exist_result = exist('//span[.="查询"]').toString()
+[RPA][24] - listening for inputs
+[RPA][25] - dump exist_result to rpa_python.txt
+[RPA][25] - listening for inputs
+[RPA][26] - click //span[.="查询"]
+[RPA][26] - listening for inputs
+[RPA][27] - exist_result = exist('//label[contains(.,"请选择规格")]').toString()
+[RPA][27] - listening for inputs
+[RPA][28] - dump exist_result to rpa_python.txt
+[RPA][28] - listening for inputs
+[RPA][29] - exist_result = exist('//label[contains(.,"请选择规格信息")]/./following-sibling::div//div[@class="pop-select-selection"]').toString()
+[RPA][29] - listening for inputs
+[RPA][30] - dump exist_result to rpa_python.txt
+[RPA][30] - listening for inputs
+[RPA][31] - click //label[contains(.,"请选择规格信息")]/./following-sibling::div//div[@class="pop-select-selection"]
+[RPA][31] - listening for inputs
+[RPA][32] - exist_result = exist('//ul[@class="pop-select-dropdown-list"]/li[1]').toString()
+[RPA][32] - listening for inputs
+[RPA][33] - dump exist_result to rpa_python.txt
+[RPA][33] - listening for inputs
+[RPA][34] - read //ul[@class="pop-select-dropdown-list"]/li[1] to read_result
+[RPA][34] - listening for inputs
+[RPA][35] - dump read_result to rpa_python.txt
+[RPA][35] - listening for inputs
+[RPA][36] - exist_result = exist('//ul[@class="pop-select-dropdown-list"]').toString()
+[RPA][36] - listening for inputs
+[RPA][37] - dump exist_result to rpa_python.txt
+[RPA][37] - listening for inputs
+[RPA][38] - read //ul[@class="pop-select-dropdown-list"] to read_result
+[RPA][38] - listening for inputs
+[RPA][39] - dump read_result to rpa_python.txt
+[RPA][39] - listening for inputs
+[RPA][40] - exist_result = exist('//ul[@class="pop-select-dropdown-list"]/li[.="0.3g*72�?]').toString()
+[RPA][40] - listening for inputs
+[RPA][41] - dump exist_result to rpa_python.txt
+[RPA][41] - listening for inputs
+[RPA][42] - exist_result = exist('//ul[@class="pop-select-dropdown-list"]/li[.="0.3g*72�?]').toString()
+[RPA][42] - listening for inputs
+[RPA][43] - dump exist_result to rpa_python.txt
+[RPA][43] - listening for inputs
+[RPA][44] - click //ul[@class="pop-select-dropdown-list"]/li[.="0.3g*72�?]
+[RPA][44] - listening for inputs
+[RPA][45] - exist_result = exist('//span[.="一键导�?]').toString()
+[RPA][45] - listening for inputs
+[RPA][46] - dump exist_result to rpa_python.txt
+[RPA][46] - listening for inputs
+[RPA][47] - click //span[.="一键导�?]
+[RPA][47] - listening for inputs
+[RPA][48] - exist_result = exist('//div[.="药品库信息覆盖提�?]').toString()
+[RPA][48] - listening for inputs
+[RPA][49] - dump exist_result to rpa_python.txt
+[RPA][49] - listening for inputs
+[RPA][50] - exist_result = exist('//div[.="药品库信息覆盖提�?]//parent::*//button/span[.="�?]').toString()
+[RPA][50] - listening for inputs
+[RPA][51] - dump exist_result to rpa_python.txt
+[RPA][51] - listening for inputs
+[RPA][52] - click //div[.="药品库信息覆盖提�?]//parent::*//button/span[.="�?]
+[RPA][52] - listening for inputs
+[RPA][53] - exist_result = exist('//label[contains(.,"货号")]/./following-sibling::div//input').toString()
+[RPA][53] - listening for inputs
+[RPA][54] - dump exist_result to rpa_python.txt
+[RPA][54] - listening for inputs
+[RPA][55] - type //label[contains(.,"货号")]/./following-sibling::div//input as 204195
+[RPA][55] - listening for inputs
+[RPA][56] - exist_result = exist('//input[@name="title"]').toString()
+[RPA][56] - listening for inputs
+[RPA][57] - dump exist_result to rpa_python.txt
+[RPA][57] - listening for inputs
+[RPA][58] - type //input[@name="title"] as [clear]芙蓉�?通脉降脂�?0.3g*72�?
+[RPA][58] - listening for inputs
+[RPA][59] - exist_result = exist('//label[contains(.,"品牌")]/following-sibling::*//span[@class="pop-select-selected-value"]').toString()
+[RPA][59] - listening for inputs
+[RPA][60] - dump exist_result to rpa_python.txt
+[RPA][60] - listening for inputs
+[RPA][61] - read //label[contains(.,"品牌")]/following-sibling::*//span[@class="pop-select-selected-value"] to read_result
+[RPA][61] - listening for inputs
+[RPA][62] - dump read_result to rpa_python.txt
+[RPA][62] - listening for inputs
+[RPA][63] - present_result = present('//div[@name="attrNames"]//label[contains(.,"库内是否按批号管�?)]/following-sibling::*//div[@class="pop-select-selection"]').toString()
+[RPA][63] - listening for inputs
+[RPA][64] - dump present_result to rpa_python.txt
+[RPA][64] - listening for inputs
+[RPA][65] - exist_result = exist('//div[@name="attrNames"]//label[contains(.,"库内是否按批号管�?)]/following-sibling::*//div[@class="pop-select-selection"]').toString()
+[RPA][65] - listening for inputs
+[RPA][66] - dump exist_result to rpa_python.txt
+[RPA][66] - listening for inputs
+[RPA][67] - click //div[@name="attrNames"]//label[contains(.,"库内是否按批号管�?)]/following-sibling::*//div[@class="pop-select-selection"]
+[RPA][67] - listening for inputs
+[RPA][68] - exist_result = exist('//div[@name="attrNames"]//label[contains(.,"库内是否按批号管�?)]/following-sibling::*//ul[@class="pop-select-dropdown-list"]/li[.="�?]').toString()
+[RPA][68] - listening for inputs
+[RPA][69] - dump exist_result to rpa_python.txt
+[RPA][69] - listening for inputs
+[RPA][70] - click //div[@name="attrNames"]//label[contains(.,"库内是否按批号管�?)]/following-sibling::*//ul[@class="pop-select-dropdown-list"]/li[.="�?]
+[RPA][70] - listening for inputs
+[RPA][71] - present_result = present('//div[@name="attrNames"]//label[contains(.,"库内是否按供应商管理")]/following-sibling::*//div[@class="pop-select-selection"]').toString()
+[RPA][71] - listening for inputs
+[RPA][72] - dump present_result to rpa_python.txt
+[RPA][72] - listening for inputs
+[RPA][73] - exist_result = exist('//div[@name="attrNames"]//label[contains(.,"库内是否按供应商管理")]/following-sibling::*//div[@class="pop-select-selection"]').toString()
+[RPA][73] - listening for inputs
+[RPA][74] - dump exist_result to rpa_python.txt
+[RPA][74] - listening for inputs
+[RPA][75] - click //div[@name="attrNames"]//label[contains(.,"库内是否按供应商管理")]/following-sibling::*//div[@class="pop-select-selection"]
+[RPA][75] - listening for inputs
+[RPA][76] - exist_result = exist('//div[@name="attrNames"]//label[contains(.,"库内是否按供应商管理")]/following-sibling::*//ul[@class="pop-select-dropdown-list"]/li[.="�?]').toString()
+[RPA][76] - listening for inputs
+[RPA][77] - dump exist_result to rpa_python.txt
+[RPA][77] - listening for inputs
+[RPA][78] - click //div[@name="attrNames"]//label[contains(.,"库内是否按供应商管理")]/following-sibling::*//ul[@class="pop-select-dropdown-list"]/li[.="�?]
