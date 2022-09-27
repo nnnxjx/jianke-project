@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
 import re
-from sndhdr import whathdr
 import rpa as r
-import time
 import pandas as pd
 import requests
 import json

@@ -21,12 +21,12 @@ def writeFiles(excel, dfs: pd.DataFrame):
 def automate(driver: WebDriver, df):
    dir_name = './product/'+str(df[0])
    driver.get('https://xiaohemis.bytedance.com/#/commodity-manage/standard')
-   WebDriverWait(driver, 120).until(EC.visibility_of_element_located((By.XPATH, '//*[@id="root"]/section/section/main/div/div[2]/div[1]/div[2]/button')))
+   WebDriverWait(driver, 120).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="table-wrapper"]/div[1]/div[2]/button')))
    time.sleep(3)
    driver.find_element_by_xpath('//div[@class="table-wrapper"]/div[1]/div[2]/button').click()
    time.sleep(2)
                               #   /html/body/div[4]/div/div[2]/div/div[2]/div/div/div[2]/div/span[2]/div/div/span[1]
-   driver.find_element_by_xpath('//span[@class="content"]/div/div/span[1]/input').click()
+   driver.find_element_by_xpath('//div[@role="document"]//input').click()
    time.sleep(1)
    print(df)
    driver.find_element_by_xpath('//div[text()="'+df[2]+'"]').click()
@@ -38,21 +38,12 @@ def automate(driver: WebDriver, df):
    driver.find_element_by_xpath('//div[text()="'+df[5]+'"]').click()
    time.sleep(2)
    #基础信息
-   driver.find_element_by_xpath('//*[@id="3400"]').send_keys(df[1])
+   #标品名称不填
+  #  driver.find_element_by_xpath('//*[@id="3400"]').send_keys(df[1])
    driver.find_element_by_xpath('//*[@id="3025"]').send_keys(df[7])
    driver.find_element_by_xpath('//*[@id="3401"]').send_keys(df[8])
 
-   
-   #说明书 3451
-   files = os.listdir(os.path.join(os.getcwd(),dir_name))
-   instructionFiles = ''
-   for file in files:
-     if re.match('6.*\.jpg', file):
-        instructionFiles = instructionFiles + os.path.join(os.getcwd(),dir_name, file) + '\n'
-   instructionFiles =instructionFiles.strip('\n')
-   if instructionFiles:
-     driver.find_element_by_xpath('//*[@id="3451"]').send_keys(instructionFiles)
-   time.sleep(2)
+
    #说明信息
    driver.find_element_by_xpath('//*[@id="3405"]').send_keys(df[9])
    driver.find_element_by_xpath('//*[@id="3205"]').send_keys(df[10])
@@ -86,6 +77,8 @@ def automate(driver: WebDriver, df):
   #  driver.execute_script('arguments[0].focus();', shiyongSelect)
    shiyongOptEle = driver.find_element_by_xpath('//div[@title="'+df[17]+'"]')
    driver.execute_script('arguments[0].click();', shiyongOptEle)
+   #说明书修订日期
+   driver.find_element_by_xpath('//*[@id="3213"]').send_keys(df[28])
    #成分
    driver.find_element_by_xpath('//*[@id="3199"]').send_keys(df[18])
    driver.find_element_by_xpath('//*[@id="3200"]').send_keys(df[19])
@@ -115,34 +108,45 @@ def automate(driver: WebDriver, df):
    driver.find_element_by_xpath('//*[@id="3210"]').send_keys(df[26])
    driver.find_element_by_xpath('//*[@id="3030"]').send_keys(df[27])
    time.sleep(1)
-   #图片
-   driver.find_element_by_xpath('//*[@id="pic_main"]').send_keys(os.path.join(os.getcwd(),dir_name, '1.jpg'))
-   #附图
-   futuFiles = ''
+
+   #说明书 3451
+   files = os.listdir(os.path.join(os.getcwd(),dir_name))
+
+   backFiles=''
+   slideFiles=''
+   tiaomaFiles=''
+   instructionFiles=''
    for file in files:
-     if re.match('7.*\.jpg', file):
-        futuFiles = futuFiles + os.path.join(os.getcwd(),dir_name,file) + '\n'
-   futuFiles =futuFiles.strip('\n')
-   if futuFiles:
-      driver.find_element_by_xpath('//*[@id="pic_slids"]').send_keys(futuFiles)
-   else:
-      driver.find_element_by_xpath('//*[@id="pic_slids"]').send_keys(os.path.join(os.getcwd(),dir_name, '1.jpg'))
+    if re.match('3.*\.jpg', file):
+      backFiles = backFiles + os.path.join(os.getcwd(),dir_name, file) + '\n'
+    elif re.match('4.*\.jpg', file):
+      slideFiles = slideFiles + os.path.join(os.getcwd(),dir_name, file) + '\n'
+    elif re.match('5.*\.jpg', file):
+      tiaomaFiles = tiaomaFiles + os.path.join(os.getcwd(),dir_name, file) + '\n'
+    elif re.match('6.*\.jpg', file):
+      instructionFiles = instructionFiles + os.path.join(os.getcwd(),dir_name, file) + '\n'
+   backFiles =backFiles.strip('\n')
+   slideFiles =slideFiles.strip('\n')
+   tiaomaFiles =tiaomaFiles.strip('\n')
+   instructionFiles =instructionFiles.strip('\n')
    #正面图
-   if os.path.exists(os.path.join(os.getcwd(),dir_name, '2.jpg')):
-     driver.find_element_by_xpath('//*[@id="front_pics"]').send_keys(os.path.join(os.getcwd(),dir_name, '2.jpg'))
-
+   driver.find_element_by_xpath('//label[@title="正面图"]/parent::*/parent::*//input').send_keys(os.path.join(os.getcwd(),dir_name, '2.jpg'))
+   time.sleep(5)
    #侧面图
-   if os.path.exists(os.path.join(os.getcwd(),dir_name, '3.jpg')):
-     driver.find_element_by_xpath('//*[@id="side_pics"]').send_keys(os.path.join(os.getcwd(),dir_name, '3.jpg'))
-
+   if backFiles:
+     driver.find_element_by_xpath('//label[@title="侧面图"]/parent::*/parent::*//input').send_keys(backFiles)
+   time.sleep(5)
    #背面图
-   if os.path.exists(os.path.join(os.getcwd(),dir_name, '4.jpg')):
-     driver.find_element_by_xpath('//*[@id="back_pics"]').send_keys(os.path.join(os.getcwd(),dir_name, '4.jpg'))
-
+   if slideFiles:
+     driver.find_element_by_xpath('//label[@title="背面图"]/parent::*/parent::*//input').send_keys(slideFiles)
+   time.sleep(5)
    #条形码图
-   if os.path.exists(os.path.join(os.getcwd(),dir_name, '5.jpg')):
-     driver.find_element_by_xpath('//*[@id="barcode_pics"]').send_keys(os.path.join(os.getcwd(),dir_name, '5.jpg'))
-
+   if tiaomaFiles:
+     driver.find_element_by_xpath('//label[@title="条形码"]/parent::*/parent::*//input').send_keys(tiaomaFiles)
+   time.sleep(5)
+   #说明书
+   if instructionFiles:
+     driver.find_element_by_xpath('//label[@for="3451"]/parent::*/parent::*//input').send_keys(instructionFiles)
    time.sleep(5)
   #保存
    driver.execute_script('arguments[0].click();',  driver.find_element_by_xpath('//div[contains(@class,"operate-footer")]/button[2]'))
