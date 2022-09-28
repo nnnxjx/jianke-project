@@ -20,6 +20,7 @@ def init():
   r.init(visual_automation = True)
   r.timeout(20)
   auto()
+  r.close()
 
 def login():
   r.click('//div[contains(@class,"last-item")]')
