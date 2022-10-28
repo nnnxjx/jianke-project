@@ -1,5 +1,5 @@
 
-START - automation started - Sat Oct 08 2022 14:16:11 GMT+0800 (中国标准时间)
+START - automation started - Fri Oct 28 2022 11:12:02 GMT+0800 (中国标准时间)
 
 LIVE MODE - type done to quit
  [RPA][STARTED]
@@ -120,11 +120,11 @@ LIVE MODE - type done to quit
 [RPA][57] - listening for inputs
 [RPA][58] - type //input[@name="title"] as [clear]多吉�?甲苯磺酸索拉非尼�?0.2g*60�?
 [RPA][58] - listening for inputs
-[RPA][59] - exist_result = exist('//label[contains(.,"品牌")]/following-sibling::*//span[@class="pop-select-selected-value"]').toString()
+[RPA][59] - exist_result = exist('//label[contains(.,"品牌")]/following-sibling::*//div[@class="ware-radiolist"]//input').toString()
 [RPA][59] - listening for inputs
 [RPA][60] - dump exist_result to rpa_python.txt
 [RPA][60] - listening for inputs
-[RPA][61] - read //label[contains(.,"品牌")]/following-sibling::*//span[@class="pop-select-selected-value"] to read_result
+[RPA][61] - read //label[contains(.,"品牌")]/following-sibling::*//div[@class="ware-radiolist"]//input to read_result
 [RPA][61] - listening for inputs
 [RPA][62] - dump read_result to rpa_python.txt
 [RPA][62] - listening for inputs
@@ -199,59 +199,3 @@ LIVE MODE - type done to quit
 [RPA][97] - dump exist_result to rpa_python.txt
 [RPA][97] - listening for inputs
 [RPA][98] - click //li[@id="nav-10"]//label[contains(.,"发货�?)]/./following-sibling::*//div[@class="pop-select-selection"]
-[RPA][98] - listening for inputs
-[RPA][99] - exist_result = exist('//li[@id="nav-10"]//label[contains(.,"发货�?)]/./following-sibling::*//ul[@class="pop-select-dropdown-list"]/li[.="广东"]').toString()
-[RPA][99] - listening for inputs
-[RPA][100] - dump exist_result to rpa_python.txt
-[RPA][100] - listening for inputs
-[RPA][101] - click //li[@id="nav-10"]//label[contains(.,"发货�?)]/./following-sibling::*//ul[@class="pop-select-dropdown-list"]/li[.="广东"]
-[RPA][101] - listening for inputs
-[RPA][102] - exist_result = exist('//li[@id="nav-10"]//label[contains(.,"发货�?)]/./following-sibling::*/div[@class="pop-row"]/div[2]//div[@class="pop-select-selection"]').toString()
-[RPA][102] - listening for inputs
-[RPA][103] - dump exist_result to rpa_python.txt
-[RPA][103] - listening for inputs
-[RPA][104] - click //li[@id="nav-10"]//label[contains(.,"发货�?)]/./following-sibling::*/div[@class="pop-row"]/div[2]//div[@class="pop-select-selection"]
-[RPA][104] - listening for inputs
-[RPA][105] - exist_result = exist('//li[@id="nav-10"]//label[contains(.,"发货�?)]/./following-sibling::*/div[@class="pop-row"]/div[2]//ul[@class="pop-select-dropdown-list"]/li[.="广州�?]').toString()
-[RPA][105] - listening for inputs
-[RPA][106] - dump exist_result to rpa_python.txt
-[RPA][106] - listening for inputs
-[RPA][107] - click //li[@id="nav-10"]//label[contains(.,"发货�?)]/./following-sibling::*/div[@class="pop-row"]/div[2]//ul[@class="pop-select-dropdown-list"]/li[.="广州�?]
-[RPA][107] - listening for inputs
-[RPA][108] - exist_result = exist('//li[@id="nav-12"]//label[.="先款后货"]/preceding-sibling::*//input').toString()
-[RPA][108] - listening for inputs
-[RPA][109] - dump exist_result to rpa_python.txt
-[RPA][109] - listening for inputs
-[RPA][110] - click //li[@id="nav-12"]//label[.="先款后货"]/preceding-sibling::*//input
-[RPA][110] - listening for inputs
-[RPA][111] - exist_result = exist('//li[@class="container-layout" and contains(.,"发票限制")]//span[@class="pop-checkbox"]').toString()
-[RPA][111] - listening for inputs
-[RPA][112] - dump exist_result to rpa_python.txt
-[RPA][112] - listening for inputs
-[RPA][113] - exist_result = exist('//li[@class="container-layout" and contains(.,"发票限制")]//span[contains(@class,"pop-checkbox")]//input').toString()
-[RPA][113] - listening for inputs
-[RPA][114] - dump exist_result to rpa_python.txt
-[RPA][114] - listening for inputs
-[RPA][115] - click //li[@class="container-layout" and contains(.,"发票限制")]//span[contains(@class,"pop-checkbox")]//input
-[RPA][115] - listening for inputs
-[RPA][116] - exist_result = exist('//div[@class="editor-common-opt"]//button[contains(.,"开始销�?)]').toString()
-[RPA][116] - listening for inputs
-[RPA][117] - dump exist_result to rpa_python.txt
-[RPA][117] - listening for inputs
-[RPA][118] - click //div[@class="editor-common-opt"]//button[contains(.,"开始销�?)]
-[RPA][118] - listening for inputs
-[RPA][119] - present_result = present('//div[@class="stroneModel"]//div[@slot="footer"]//button[contains(.,"发布商品")]').toString()
-[RPA][119] - listening for inputs
-[RPA][120] - dump present_result to rpa_python.txt
-[RPA][120] - listening for inputs
-[RPA][121] - exist_result = exist('//div[@class="stroneModel"]//div[@slot="footer"]//button[contains(.,"发布商品")]').toString()
-[RPA][121] - listening for inputs
-[RPA][122] - dump exist_result to rpa_python.txt
-[RPA][122] - listening for inputs
-[RPA][123] - click //div[@class="stroneModel"]//div[@slot="footer"]//button[contains(.,"发布商品")]
-[RPA][123] - listening for inputs
-[RPA][124] - present_result = present('//div[@class="stroneModel"]//div[@slot="footer"]//button[contains(.,"直接发布")]').toString()
-[RPA][124] - listening for inputs
-[RPA][125] - dump present_result to rpa_python.txt
-[RPA][125] - listening for inputs
-[RPA][126] - https://ware.shop.jd.com/rest/shop/ware/navigation
