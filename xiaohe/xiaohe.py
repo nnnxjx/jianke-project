@@ -1,6 +1,4 @@
 import os
-from time import sleep
-import rpa as r
 import pandas as pd
 from selenium import webdriver
 from selenium.webdriver.support.ui import WebDriverWait

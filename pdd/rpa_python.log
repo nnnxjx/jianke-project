@@ -1,5 +1,5 @@
 
-START - automation started - Thu Sep 15 2022 20:22:41 GMT+0800 (中国标准时间)
+START - automation started - Mon Nov 07 2022 13:45:31 GMT+0800 (中国标准时间)
 
 LIVE MODE - type done to quit
  [RPA][STARTED]
@@ -8,11 +8,11 @@ LIVE MODE - type done to quit
 [RPA][1] - listening for inputs
 [RPA][2] - https://mms.pinduoduo.com/goods/category
 [RPA][2] - listening for inputs
-[RPA][3] - exist_result = exist('//div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"处方药")]').toString()
+[RPA][3] - exist_result = exist('//div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"处方�?)]').toString()
 [RPA][3] - listening for inputs
 [RPA][4] - dump exist_result to rpa_python.txt
 [RPA][4] - listening for inputs
-[RPA][5] - click //div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"处方药")]
+[RPA][5] - click //div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"处方�?)]
 [RPA][5] - listening for inputs
 [RPA][6] - exist_result = exist('//div[@class="cate-container"]/div[2]//div[@class="all-items-container"]//li[contains(.,"男科用药")]').toString()
 [RPA][6] - listening for inputs
@@ -32,13 +32,13 @@ LIVE MODE - type done to quit
 [RPA][13] - listening for inputs
 [RPA][14] - click //div[@class="standard-title"]/./following-sibling::div//input
 [RPA][14] - listening for inputs
-[RPA][15] - js clipboard('千威 枸橼酸西地那非片 100mg*10片/盒 国药准字H20203389')
+[RPA][15] - js clipboard('千威 枸橼酸西地那非片 100mg*10�?�?国药准字H20203389')
 [RPA][15] - listening for inputs
 [RPA][16] - exist_result = exist('//div[@class="standard-title"]/./following-sibling::div//input').toString()
 [RPA][16] - listening for inputs
 [RPA][17] - dump exist_result to rpa_python.txt
 [RPA][17] - listening for inputs
-[RPA][18] - type //div[@class="standard-title"]/./following-sibling::div//input as 千威 枸橼酸西地那非片 100mg*10片/盒 国药准字H20203389
+[RPA][18] - type //div[@class="standard-title"]/./following-sibling::div//input as 千威 枸橼酸西地那非片 100mg*10�?�?国药准字H20203389
 [RPA][18] - listening for inputs
 [RPA][19] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]//ul//li[1]').toString()
 [RPA][19] - listening for inputs
@@ -90,7 +90,7 @@ LIVE MODE - type done to quit
 [RPA][42] - listening for inputs
 [RPA][43] - keyboard [enter]
 [RPA][43] - listening for inputs
-[RPA][44] - exist_result = exist('//div[contains(@class,"upload-file-status") and contains(.,"上传中")]').toString()
+[RPA][44] - exist_result = exist('//div[contains(@class,"upload-file-status") and contains(.,"上传�?)]').toString()
 [RPA][44] - listening for inputs
 [RPA][45] - dump exist_result to rpa_python.txt
 [RPA][45] - listening for inputs
@@ -118,31 +118,31 @@ LIVE MODE - type done to quit
 [RPA][56] - listening for inputs
 [RPA][57] - dump present_result to rpa_python.txt
 [RPA][57] - listening for inputs
-[RPA][58] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][58] - exist_result = exist('//button[contains(.,"本地上传")]').toString()
 [RPA][58] - listening for inputs
-[RPA][59] - dump present_result to rpa_python.txt
+[RPA][59] - dump exist_result to rpa_python.txt
 [RPA][59] - listening for inputs
-[RPA][60] - exist_result = exist('//button[contains(.,"本地上传")]').toString()
+[RPA][60] - click //button[contains(.,"本地上传")]
 [RPA][60] - listening for inputs
-[RPA][61] - dump exist_result to rpa_python.txt
+[RPA][61] - exist_result = exist('//button[contains(.,"选择图片")]').toString()
 [RPA][61] - listening for inputs
-[RPA][62] - click //button[contains(.,"本地上传")]
+[RPA][62] - dump exist_result to rpa_python.txt
 [RPA][62] - listening for inputs
-[RPA][63] - exist_result = exist('//button[contains(.,"选择图片")]').toString()
+[RPA][63] - click //button[contains(.,"选择图片")]
 [RPA][63] - listening for inputs
-[RPA][64] - dump exist_result to rpa_python.txt
+[RPA][64] - js clipboard('https://img.tianditao.com/mall/product/202105/312f9b55a07749bd8d155df88dafb5ce.jpg?x-oss-process=style/img750')
 [RPA][64] - listening for inputs
-[RPA][65] - click //button[contains(.,"选择图片")]
+[RPA][65] - keyboard [ctrl]v
 [RPA][65] - listening for inputs
-[RPA][66] - js clipboard('https://img.tianditao.com/mall/product/202105/312f9b55a07749bd8d155df88dafb5ce.jpg?x-oss-process=style/img750')
+[RPA][66] - keyboard [enter]
 [RPA][66] - listening for inputs
-[RPA][67] - keyboard [ctrl]v
+[RPA][67] - exist_result = exist('//div[contains(@class,"upload-file-status") and contains(.,"上传�?)]').toString()
 [RPA][67] - listening for inputs
-[RPA][68] - keyboard [enter]
+[RPA][68] - dump exist_result to rpa_python.txt
 [RPA][68] - listening for inputs
-[RPA][69] - exist_result = exist('//div[contains(@class,"upload-file-status") and contains(.,"上传中")]').toString()
+[RPA][69] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
 [RPA][69] - listening for inputs
-[RPA][70] - dump exist_result to rpa_python.txt
+[RPA][70] - dump present_result to rpa_python.txt
 [RPA][70] - listening for inputs
 [RPA][71] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
 [RPA][71] - listening for inputs
@@ -164,31 +164,31 @@ LIVE MODE - type done to quit
 [RPA][79] - listening for inputs
 [RPA][80] - dump present_result to rpa_python.txt
 [RPA][80] - listening for inputs
-[RPA][81] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][81] - exist_result = exist('//button[contains(.,"本地上传")]').toString()
 [RPA][81] - listening for inputs
-[RPA][82] - dump present_result to rpa_python.txt
+[RPA][82] - dump exist_result to rpa_python.txt
 [RPA][82] - listening for inputs
-[RPA][83] - exist_result = exist('//button[contains(.,"本地上传")]').toString()
+[RPA][83] - click //button[contains(.,"本地上传")]
 [RPA][83] - listening for inputs
-[RPA][84] - dump exist_result to rpa_python.txt
+[RPA][84] - exist_result = exist('//button[contains(.,"选择图片")]').toString()
 [RPA][84] - listening for inputs
-[RPA][85] - click //button[contains(.,"本地上传")]
+[RPA][85] - dump exist_result to rpa_python.txt
 [RPA][85] - listening for inputs
-[RPA][86] - exist_result = exist('//button[contains(.,"选择图片")]').toString()
+[RPA][86] - click //button[contains(.,"选择图片")]
 [RPA][86] - listening for inputs
-[RPA][87] - dump exist_result to rpa_python.txt
+[RPA][87] - js clipboard('https://img.tianditao.com/mall/product/202105/872adb4090554410bc6e7ec66aa14ccb.jpg?x-oss-process=style/img750')
 [RPA][87] - listening for inputs
-[RPA][88] - click //button[contains(.,"选择图片")]
+[RPA][88] - keyboard [ctrl]v
 [RPA][88] - listening for inputs
-[RPA][89] - js clipboard('https://img.tianditao.com/mall/product/202105/872adb4090554410bc6e7ec66aa14ccb.jpg?x-oss-process=style/img750')
+[RPA][89] - keyboard [enter]
 [RPA][89] - listening for inputs
-[RPA][90] - keyboard [ctrl]v
+[RPA][90] - exist_result = exist('//div[contains(@class,"upload-file-status") and contains(.,"上传�?)]').toString()
 [RPA][90] - listening for inputs
-[RPA][91] - keyboard [enter]
+[RPA][91] - dump exist_result to rpa_python.txt
 [RPA][91] - listening for inputs
-[RPA][92] - exist_result = exist('//div[contains(@class,"upload-file-status") and contains(.,"上传中")]').toString()
+[RPA][92] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
 [RPA][92] - listening for inputs
-[RPA][93] - dump exist_result to rpa_python.txt
+[RPA][93] - dump present_result to rpa_python.txt
 [RPA][93] - listening for inputs
 [RPA][94] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
 [RPA][94] - listening for inputs
@@ -210,31 +210,31 @@ LIVE MODE - type done to quit
 [RPA][102] - listening for inputs
 [RPA][103] - dump present_result to rpa_python.txt
 [RPA][103] - listening for inputs
-[RPA][104] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][104] - exist_result = exist('//button[contains(.,"本地上传")]').toString()
 [RPA][104] - listening for inputs
-[RPA][105] - dump present_result to rpa_python.txt
+[RPA][105] - dump exist_result to rpa_python.txt
 [RPA][105] - listening for inputs
-[RPA][106] - exist_result = exist('//button[contains(.,"本地上传")]').toString()
+[RPA][106] - click //button[contains(.,"本地上传")]
 [RPA][106] - listening for inputs
-[RPA][107] - dump exist_result to rpa_python.txt
+[RPA][107] - exist_result = exist('//button[contains(.,"选择图片")]').toString()
 [RPA][107] - listening for inputs
-[RPA][108] - click //button[contains(.,"本地上传")]
+[RPA][108] - dump exist_result to rpa_python.txt
 [RPA][108] - listening for inputs
-[RPA][109] - exist_result = exist('//button[contains(.,"选择图片")]').toString()
+[RPA][109] - click //button[contains(.,"选择图片")]
 [RPA][109] - listening for inputs
-[RPA][110] - dump exist_result to rpa_python.txt
+[RPA][110] - js clipboard('https://img.tianditao.com/mall/product/202207/3e53d0d653bb4a008ed17682cd7a5e03.png?x-oss-process=style/img750')
 [RPA][110] - listening for inputs
-[RPA][111] - click //button[contains(.,"选择图片")]
+[RPA][111] - keyboard [ctrl]v
 [RPA][111] - listening for inputs
-[RPA][112] - js clipboard('https://img.tianditao.com/mall/product/202207/3e53d0d653bb4a008ed17682cd7a5e03.png?x-oss-process=style/img750')
+[RPA][112] - keyboard [enter]
 [RPA][112] - listening for inputs
-[RPA][113] - keyboard [ctrl]v
+[RPA][113] - exist_result = exist('//div[contains(@class,"upload-file-status") and contains(.,"上传�?)]').toString()
 [RPA][113] - listening for inputs
-[RPA][114] - keyboard [enter]
+[RPA][114] - dump exist_result to rpa_python.txt
 [RPA][114] - listening for inputs
-[RPA][115] - exist_result = exist('//div[contains(@class,"upload-file-status") and contains(.,"上传中")]').toString()
+[RPA][115] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
 [RPA][115] - listening for inputs
-[RPA][116] - dump exist_result to rpa_python.txt
+[RPA][116] - dump present_result to rpa_python.txt
 [RPA][116] - listening for inputs
 [RPA][117] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
 [RPA][117] - listening for inputs
@@ -260,500 +260,126 @@ LIVE MODE - type done to quit
 [RPA][127] - listening for inputs
 [RPA][128] - dump present_result to rpa_python.txt
 [RPA][128] - listening for inputs
-[RPA][129] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][129] - exist_result = exist('//button[contains(.,"本地上传")]').toString()
 [RPA][129] - listening for inputs
-[RPA][130] - dump present_result to rpa_python.txt
+[RPA][130] - dump exist_result to rpa_python.txt
 [RPA][130] - listening for inputs
-[RPA][131] - exist_result = exist('//button[contains(.,"本地上传")]').toString()
+[RPA][131] - click //button[contains(.,"本地上传")]
 [RPA][131] - listening for inputs
-[RPA][132] - dump exist_result to rpa_python.txt
+[RPA][132] - exist_result = exist('//button[contains(.,"选择图片")]').toString()
 [RPA][132] - listening for inputs
-[RPA][133] - click //button[contains(.,"本地上传")]
+[RPA][133] - dump exist_result to rpa_python.txt
 [RPA][133] - listening for inputs
-[RPA][134] - exist_result = exist('//button[contains(.,"选择图片")]').toString()
+[RPA][134] - click //button[contains(.,"选择图片")]
 [RPA][134] - listening for inputs
-[RPA][135] - dump exist_result to rpa_python.txt
+[RPA][135] - js clipboard('https://img.tianditao.com/mall/product/202207/b3df17dc1a5b4c939c4e3610a70da370.png?x-oss-process=style/img750')
 [RPA][135] - listening for inputs
-[RPA][136] - click //button[contains(.,"选择图片")]
+[RPA][136] - keyboard [ctrl]v
 [RPA][136] - listening for inputs
-[RPA][137] - js clipboard('https://img.tianditao.com/mall/product/202207/b3df17dc1a5b4c939c4e3610a70da370.png?x-oss-process=style/img750')
+[RPA][137] - keyboard [enter]
 [RPA][137] - listening for inputs
-[RPA][138] - keyboard [ctrl]v
+[RPA][138] - exist_result = exist('//div[contains(@class,"upload-file-status") and contains(.,"上传�?)]').toString()
 [RPA][138] - listening for inputs
-[RPA][139] - keyboard [enter]
+[RPA][139] - dump exist_result to rpa_python.txt
 [RPA][139] - listening for inputs
-[RPA][140] - exist_result = exist('//div[contains(@class,"upload-file-status") and contains(.,"上传中")]').toString()
+[RPA][140] - exist_result = exist('//button[contains(.,"确认")]').toString()
 [RPA][140] - listening for inputs
 [RPA][141] - dump exist_result to rpa_python.txt
 [RPA][141] - listening for inputs
-[RPA][142] - exist_result = exist('//button[contains(.,"确认")]').toString()
+[RPA][142] - click //button[contains(.,"确认")]
 [RPA][142] - listening for inputs
-[RPA][143] - dump exist_result to rpa_python.txt
+[RPA][143] - exist_result = exist('//label[contains(.,"商品标题")]/./following-sibling::div//input').toString()
 [RPA][143] - listening for inputs
-[RPA][144] - click //button[contains(.,"确认")]
+[RPA][144] - dump exist_result to rpa_python.txt
 [RPA][144] - listening for inputs
-[RPA][145] - exist_result = exist('//label[contains(.,"商品标题")]/./following-sibling::div//input').toString()
+[RPA][145] - type //label[contains(.,"商品标题")]/./following-sibling::div//input as [clear]枸橼酸西地那非片
 [RPA][145] - listening for inputs
-[RPA][146] - dump exist_result to rpa_python.txt
+[RPA][146] - exist_result = exist('//input[@placeholder= "自定义包装数�?]').toString()
 [RPA][146] - listening for inputs
-[RPA][147] - type //label[contains(.,"商品标题")]/./following-sibling::div//input as [clear]枸橼酸西地那非片
+[RPA][147] - dump exist_result to rpa_python.txt
 [RPA][147] - listening for inputs
-[RPA][148] - exist_result = exist('//input[@placeholder= "自定义包装数量"]').toString()
+[RPA][148] - type //input[@placeholder= "自定义包装数�?] as 1
 [RPA][148] - listening for inputs
-[RPA][149] - dump exist_result to rpa_python.txt
+[RPA][149] - exist_result = exist('//td[contains(@class, "sku-input")][1]//input').toString()
 [RPA][149] - listening for inputs
-[RPA][150] - type //input[@placeholder= "自定义包装数量"] as 1
+[RPA][150] - dump exist_result to rpa_python.txt
 [RPA][150] - listening for inputs
-[RPA][151] - exist_result = exist('//td[contains(@class, "sku-input")][1]//input').toString()
+[RPA][151] - type //td[contains(@class, "sku-input")][1]//input as [clear]10
 [RPA][151] - listening for inputs
-[RPA][152] - dump exist_result to rpa_python.txt
+[RPA][152] - exist_result = exist('//td[contains(@class, "sku-input")][2]//input').toString()
 [RPA][152] - listening for inputs
-[RPA][153] - type //td[contains(@class, "sku-input")][1]//input as [clear]10
+[RPA][153] - dump exist_result to rpa_python.txt
 [RPA][153] - listening for inputs
-[RPA][154] - exist_result = exist('//td[contains(@class, "sku-input")][2]//input').toString()
+[RPA][154] - type //td[contains(@class, "sku-input")][2]//input as [clear]119
 [RPA][154] - listening for inputs
-[RPA][155] - dump exist_result to rpa_python.txt
+[RPA][155] - exist_result = exist('//td[contains(@class, "sku-input")][3]//input').toString()
 [RPA][155] - listening for inputs
-[RPA][156] - type //td[contains(@class, "sku-input")][2]//input as [clear]119
+[RPA][156] - dump exist_result to rpa_python.txt
 [RPA][156] - listening for inputs
-[RPA][157] - exist_result = exist('//td[contains(@class, "sku-input")][3]//input').toString()
+[RPA][157] - type //td[contains(@class, "sku-input")][3]//input as [clear]129
 [RPA][157] - listening for inputs
-[RPA][158] - dump exist_result to rpa_python.txt
+[RPA][158] - exist_result = exist('//td[contains(@class, "sku-input")][4]//input').toString()
 [RPA][158] - listening for inputs
-[RPA][159] - type //td[contains(@class, "sku-input")][3]//input as [clear]129
+[RPA][159] - dump exist_result to rpa_python.txt
 [RPA][159] - listening for inputs
-[RPA][160] - exist_result = exist('//td[contains(@class, "sku-input")][4]//input').toString()
+[RPA][160] - type //td[contains(@class, "sku-input")][4]//input as [clear]874751
 [RPA][160] - listening for inputs
-[RPA][161] - dump exist_result to rpa_python.txt
+[RPA][161] - exist_result = exist('//div[@class="sn-content"]//input').toString()
 [RPA][161] - listening for inputs
-[RPA][162] - type //td[contains(@class, "sku-input")][4]//input as [clear]874751
+[RPA][162] - dump exist_result to rpa_python.txt
 [RPA][162] - listening for inputs
-[RPA][163] - exist_result = exist('//div[@class="sn-content"]//input').toString()
+[RPA][163] - type //div[@class="sn-content"]//input as [clear]874751
 [RPA][163] - listening for inputs
-[RPA][164] - dump exist_result to rpa_python.txt
+[RPA][164] - exist_result = exist('//input[@label="满件折扣"]').toString()
 [RPA][164] - listening for inputs
-[RPA][165] - type //div[@class="sn-content"]//input as [clear]874751
+[RPA][165] - dump exist_result to rpa_python.txt
 [RPA][165] - listening for inputs
-[RPA][166] - exist_result = exist('//input[@label="满件折扣"]').toString()
+[RPA][166] - type //input[@label="满件折扣"] as [clear]9.9
 [RPA][166] - listening for inputs
-[RPA][167] - dump exist_result to rpa_python.txt
+[RPA][167] - exist_result = exist('//td[contains(@class, "sku-preview-cell")]//span').toString()
 [RPA][167] - listening for inputs
-[RPA][168] - type //input[@label="满件折扣"] as [clear]9.9
+[RPA][168] - dump exist_result to rpa_python.txt
 [RPA][168] - listening for inputs
-[RPA][169] - exist_result = exist('//td[contains(@class, "sku-preview-cell")]//span').toString()
+[RPA][169] - click //td[contains(@class, "sku-preview-cell")]//span
 [RPA][169] - listening for inputs
-[RPA][170] - dump exist_result to rpa_python.txt
+[RPA][170] - exist_result = exist('//div[@data-testid="beast-core-modal-inner"]').toString()
 [RPA][170] - listening for inputs
-[RPA][171] - click //td[contains(@class, "sku-preview-cell")]//span
+[RPA][171] - dump exist_result to rpa_python.txt
 [RPA][171] - listening for inputs
-[RPA][172] - exist_result = exist('//div[@data-testid="beast-core-modal-inner"]').toString()
+[RPA][172] - exist_result = exist('//input[@placeholder= "请输入图片名�?]').toString()
 [RPA][172] - listening for inputs
 [RPA][173] - dump exist_result to rpa_python.txt
 [RPA][173] - listening for inputs
-[RPA][174] - exist_result = exist('//input[@placeholder= "请输入图片名称"]').toString()
+[RPA][174] - type //input[@placeholder= "请输入图片名�?] as b64cdbe08843401983742eb95d64b6e0.jpg
 [RPA][174] - listening for inputs
-[RPA][175] - dump exist_result to rpa_python.txt
+[RPA][175] - exist_result = exist('//div[contains(@class, "suffixWrapper") and .="查询"]/div').toString()
 [RPA][175] - listening for inputs
-[RPA][176] - type //input[@placeholder= "请输入图片名称"] as b64cdbe08843401983742eb95d64b6e0.jpg
+[RPA][176] - dump exist_result to rpa_python.txt
 [RPA][176] - listening for inputs
-[RPA][177] - exist_result = exist('//div[contains(@class, "suffixWrapper") and .="查询"]/div').toString()
+[RPA][177] - click //div[contains(@class, "suffixWrapper") and .="查询"]/div
 [RPA][177] - listening for inputs
-[RPA][178] - dump exist_result to rpa_python.txt
+[RPA][178] - exist_result = exist('//div[contains(@class, "MmsUiMaterialModal___cardBox")]').toString()
 [RPA][178] - listening for inputs
-[RPA][179] - click //div[contains(@class, "suffixWrapper") and .="查询"]/div
+[RPA][179] - dump exist_result to rpa_python.txt
 [RPA][179] - listening for inputs
-[RPA][180] - exist_result = exist('//div[contains(@class, "MmsUiMaterialModal___cardBox")]').toString()
+[RPA][180] - exist_result = exist('//div[contains(@data-testid, "beast-core-card")][1]').toString()
 [RPA][180] - listening for inputs
 [RPA][181] - dump exist_result to rpa_python.txt
 [RPA][181] - listening for inputs
-[RPA][182] - exist_result = exist('//div[contains(@data-testid, "beast-core-card")][1]').toString()
+[RPA][182] - click //div[contains(@data-testid, "beast-core-card")][1]
 [RPA][182] - listening for inputs
-[RPA][183] - dump exist_result to rpa_python.txt
+[RPA][183] - exist_result = exist('//button[contains(.,"确认")]').toString()
 [RPA][183] - listening for inputs
-[RPA][184] - click //div[contains(@data-testid, "beast-core-card")][1]
+[RPA][184] - dump exist_result to rpa_python.txt
 [RPA][184] - listening for inputs
-[RPA][185] - exist_result = exist('//button[contains(.,"确认")]').toString()
+[RPA][185] - click //button[contains(.,"确认")]
 [RPA][185] - listening for inputs
-[RPA][186] - dump exist_result to rpa_python.txt
+[RPA][186] - exist_result = exist('//div[@class="goods-footer"]/button').toString()
 [RPA][186] - listening for inputs
-[RPA][187] - click //button[contains(.,"确认")]
+[RPA][187] - dump exist_result to rpa_python.txt
 [RPA][187] - listening for inputs
-[RPA][188] - exist_result = exist('//div[@class="goods-footer"]/button').toString()
+[RPA][188] - click //div[@class="goods-footer"]/button
 [RPA][188] - listening for inputs
-[RPA][189] - dump exist_result to rpa_python.txt
+[RPA][189] - dump url() to rpa_python.txt
 [RPA][189] - listening for inputs
-[RPA][190] - click //div[@class="goods-footer"]/button
-[RPA][190] - listening for inputs
-[RPA][191] - dump url() to rpa_python.txt
-[RPA][191] - listening for inputs
-[RPA][192] - dump url() to rpa_python.txt
-[RPA][192] - listening for inputs
-[RPA][193] - https://mms.pinduoduo.com/goods/category
-[RPA][193] - listening for inputs
-[RPA][194] - exist_result = exist('//div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"成人用品")]').toString()
-[RPA][194] - listening for inputs
-[RPA][195] - dump exist_result to rpa_python.txt
-[RPA][195] - listening for inputs
-[RPA][196] - click //div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"成人用品")]
-[RPA][196] - listening for inputs
-[RPA][197] - exist_result = exist('//div[@class="cate-container"]/div[2]//div[@class="all-items-container"]//li[contains(.,"情趣润滑/调情香水")]').toString()
-[RPA][197] - listening for inputs
-[RPA][198] - dump exist_result to rpa_python.txt
-[RPA][198] - listening for inputs
-[RPA][199] - click //div[@class="cate-container"]/div[2]//div[@class="all-items-container"]//li[contains(.,"情趣润滑/调情香水")]
-[RPA][199] - listening for inputs
-[RPA][200] - exist_result = exist('//div[@class="cate-container"]/div[3]//div[@class="all-items-container"]//li[contains(.,"润滑液")]').toString()
-[RPA][200] - listening for inputs
-[RPA][201] - dump exist_result to rpa_python.txt
-[RPA][201] - listening for inputs
-[RPA][202] - click //div[@class="cate-container"]/div[3]//div[@class="all-items-container"]//li[contains(.,"润滑液")]
-[RPA][202] - listening for inputs
-[RPA][203] - exist_result = exist('//div[@class="bottom"]/button').toString()
-[RPA][203] - listening for inputs
-[RPA][204] - dump exist_result to rpa_python.txt
-[RPA][204] - listening for inputs
-[RPA][205] - click //div[@class="bottom"]/button
-[RPA][205] - listening for inputs
-[RPA][206] - exist_result = exist('body').toString()
-[RPA][206] - listening for inputs
-[RPA][207] - dump exist_result to rpa_python.txt
-[RPA][207] - listening for inputs
-[RPA][208] - click body
-[RPA][208] - listening for inputs
-[RPA][209] - exist_result = exist('//div[@class="goods-basic-container"]//div[@class="uploadImgEnter"][1]').toString()
-[RPA][209] - listening for inputs
-[RPA][210] - dump exist_result to rpa_python.txt
-[RPA][210] - listening for inputs
-[RPA][211] - click //div[@class="goods-basic-container"]//div[@class="uploadImgEnter"][1]
-[RPA][211] - listening for inputs
-[RPA][212] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][212] - listening for inputs
-[RPA][213] - dump present_result to rpa_python.txt
-[RPA][213] - listening for inputs
-[RPA][214] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][214] - listening for inputs
-[RPA][215] - dump present_result to rpa_python.txt
-[RPA][215] - listening for inputs
-[RPA][216] - exist_result = exist('//button[contains(.,"本地上传")]').toString()
-[RPA][216] - listening for inputs
-[RPA][217] - dump exist_result to rpa_python.txt
-[RPA][217] - listening for inputs
-[RPA][218] - click //button[contains(.,"本地上传")]
-[RPA][218] - listening for inputs
-[RPA][219] - exist_result = exist('//button[contains(.,"选择图片")]').toString()
-[RPA][219] - listening for inputs
-[RPA][220] - dump exist_result to rpa_python.txt
-[RPA][220] - listening for inputs
-[RPA][221] - click //button[contains(.,"选择图片")]
-[RPA][221] - listening for inputs
-[RPA][222] - js clipboard('https://img.tianditao.com/mall/product/202112/1f86344797ec43a9bab45d1d0c5187de.jpg?x-oss-process=style/img750')
-[RPA][222] - listening for inputs
-[RPA][223] - keyboard [ctrl]v
-[RPA][223] - listening for inputs
-[RPA][224] - keyboard [enter]
-[RPA][224] - listening for inputs
-[RPA][225] - exist_result = exist('//div[contains(@class,"upload-file-status") and contains(.,"上传中")]').toString()
-[RPA][225] - listening for inputs
-[RPA][226] - dump exist_result to rpa_python.txt
-[RPA][226] - listening for inputs
-[RPA][227] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][227] - listening for inputs
-[RPA][228] - dump present_result to rpa_python.txt
-[RPA][228] - listening for inputs
-[RPA][229] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][229] - listening for inputs
-[RPA][230] - dump present_result to rpa_python.txt
-[RPA][230] - listening for inputs
-[RPA][231] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][231] - listening for inputs
-[RPA][232] - dump present_result to rpa_python.txt
-[RPA][232] - listening for inputs
-[RPA][233] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][233] - listening for inputs
-[RPA][234] - dump present_result to rpa_python.txt
-[RPA][234] - listening for inputs
-[RPA][235] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][235] - listening for inputs
-[RPA][236] - dump present_result to rpa_python.txt
-[RPA][236] - listening for inputs
-[RPA][237] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][237] - listening for inputs
-[RPA][238] - dump present_result to rpa_python.txt
-[RPA][238] - listening for inputs
-[RPA][239] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][239] - listening for inputs
-[RPA][240] - dump present_result to rpa_python.txt
-[RPA][240] - listening for inputs
-[RPA][241] - exist_result = exist('//button[contains(.,"本地上传")]').toString()
-[RPA][241] - listening for inputs
-[RPA][242] - dump exist_result to rpa_python.txt
-[RPA][242] - listening for inputs
-[RPA][243] - click //button[contains(.,"本地上传")]
-[RPA][243] - listening for inputs
-[RPA][244] - exist_result = exist('//button[contains(.,"选择图片")]').toString()
-[RPA][244] - listening for inputs
-[RPA][245] - dump exist_result to rpa_python.txt
-[RPA][245] - listening for inputs
-[RPA][246] - click //button[contains(.,"选择图片")]
-[RPA][246] - listening for inputs
-[RPA][247] - js clipboard('https://img.tianditao.com/mall/product/202112/9144e392eb1041a4ac5173da9ecdd1b0.jpg?x-oss-process=style/img750')
-[RPA][247] - listening for inputs
-[RPA][248] - keyboard [ctrl]v
-[RPA][248] - listening for inputs
-[RPA][249] - keyboard [enter]
-[RPA][249] - listening for inputs
-[RPA][250] - exist_result = exist('//div[contains(@class,"upload-file-status") and contains(.,"上传中")]').toString()
-[RPA][250] - listening for inputs
-[RPA][251] - dump exist_result to rpa_python.txt
-[RPA][251] - listening for inputs
-[RPA][252] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][252] - listening for inputs
-[RPA][253] - dump present_result to rpa_python.txt
-[RPA][253] - listening for inputs
-[RPA][254] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][254] - listening for inputs
-[RPA][255] - dump present_result to rpa_python.txt
-[RPA][255] - listening for inputs
-[RPA][256] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][256] - listening for inputs
-[RPA][257] - dump present_result to rpa_python.txt
-[RPA][257] - listening for inputs
-[RPA][258] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][258] - listening for inputs
-[RPA][259] - dump present_result to rpa_python.txt
-[RPA][259] - listening for inputs
-[RPA][260] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][260] - listening for inputs
-[RPA][261] - dump present_result to rpa_python.txt
-[RPA][261] - listening for inputs
-[RPA][262] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][262] - listening for inputs
-[RPA][263] - dump present_result to rpa_python.txt
-[RPA][263] - listening for inputs
-[RPA][264] - exist_result = exist('//button[contains(.,"本地上传")]').toString()
-[RPA][264] - listening for inputs
-[RPA][265] - dump exist_result to rpa_python.txt
-[RPA][265] - listening for inputs
-[RPA][266] - click //button[contains(.,"本地上传")]
-[RPA][266] - listening for inputs
-[RPA][267] - exist_result = exist('//button[contains(.,"选择图片")]').toString()
-[RPA][267] - listening for inputs
-[RPA][268] - dump exist_result to rpa_python.txt
-[RPA][268] - listening for inputs
-[RPA][269] - click //button[contains(.,"选择图片")]
-[RPA][269] - listening for inputs
-[RPA][270] - js clipboard('https://img.tianditao.com/mall/product/202112/0307c302abd843d2a44c2b5a7d18dd74.jpg?x-oss-process=style/img750')
-[RPA][270] - listening for inputs
-[RPA][271] - keyboard [ctrl]v
-[RPA][271] - listening for inputs
-[RPA][272] - keyboard [enter]
-[RPA][272] - listening for inputs
-[RPA][273] - exist_result = exist('//div[contains(@class,"upload-file-status") and contains(.,"上传中")]').toString()
-[RPA][273] - listening for inputs
-[RPA][274] - dump exist_result to rpa_python.txt
-[RPA][274] - listening for inputs
-[RPA][275] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][275] - listening for inputs
-[RPA][276] - dump present_result to rpa_python.txt
-[RPA][276] - listening for inputs
-[RPA][277] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][277] - listening for inputs
-[RPA][278] - dump present_result to rpa_python.txt
-[RPA][278] - listening for inputs
-[RPA][279] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][279] - listening for inputs
-[RPA][280] - dump present_result to rpa_python.txt
-[RPA][280] - listening for inputs
-[RPA][281] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][281] - listening for inputs
-[RPA][282] - dump present_result to rpa_python.txt
-[RPA][282] - listening for inputs
-[RPA][283] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][283] - listening for inputs
-[RPA][284] - dump present_result to rpa_python.txt
-[RPA][284] - listening for inputs
-[RPA][285] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][285] - listening for inputs
-[RPA][286] - dump present_result to rpa_python.txt
-[RPA][286] - listening for inputs
-[RPA][287] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][287] - listening for inputs
-[RPA][288] - dump present_result to rpa_python.txt
-[RPA][288] - listening for inputs
-[RPA][289] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][289] - listening for inputs
-[RPA][290] - dump present_result to rpa_python.txt
-[RPA][290] - listening for inputs
-[RPA][291] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][291] - listening for inputs
-[RPA][292] - dump present_result to rpa_python.txt
-[RPA][292] - listening for inputs
-[RPA][293] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][293] - listening for inputs
-[RPA][294] - dump present_result to rpa_python.txt
-[RPA][294] - listening for inputs
-[RPA][295] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][295] - listening for inputs
-[RPA][296] - dump present_result to rpa_python.txt
-[RPA][296] - listening for inputs
-[RPA][297] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][297] - listening for inputs
-[RPA][298] - dump present_result to rpa_python.txt
-[RPA][298] - listening for inputs
-[RPA][299] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][299] - listening for inputs
-[RPA][300] - dump present_result to rpa_python.txt
-[RPA][300] - listening for inputs
-[RPA][301] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][301] - listening for inputs
-[RPA][302] - dump present_result to rpa_python.txt
-[RPA][302] - listening for inputs
-[RPA][303] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][303] - listening for inputs
-[RPA][304] - dump present_result to rpa_python.txt
-[RPA][304] - listening for inputs
-[RPA][305] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][305] - listening for inputs
-[RPA][306] - dump present_result to rpa_python.txt
-[RPA][306] - listening for inputs
-[RPA][307] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][307] - listening for inputs
-[RPA][308] - dump present_result to rpa_python.txt
-[RPA][308] - listening for inputs
-[RPA][309] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][309] - listening for inputs
-[RPA][310] - dump present_result to rpa_python.txt
-[RPA][310] - listening for inputs
-[RPA][311] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][311] - listening for inputs
-[RPA][312] - dump present_result to rpa_python.txt
-[RPA][312] - listening for inputs
-[RPA][313] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][313] - listening for inputs
-[RPA][314] - dump present_result to rpa_python.txt
-[RPA][314] - listening for inputs
-[RPA][315] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][315] - listening for inputs
-[RPA][316] - dump present_result to rpa_python.txt
-[RPA][316] - listening for inputs
-[RPA][317] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][317] - listening for inputs
-[RPA][318] - dump present_result to rpa_python.txt
-[RPA][318] - listening for inputs
-[RPA][319] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][319] - listening for inputs
-[RPA][320] - dump present_result to rpa_python.txt
-[RPA][320] - listening for inputs
-[RPA][321] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][321] - listening for inputs
-[RPA][322] - dump present_result to rpa_python.txt
-[RPA][322] - listening for inputs
-[RPA][323] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][323] - listening for inputs
-[RPA][324] - dump present_result to rpa_python.txt
-[RPA][324] - listening for inputs
-[RPA][325] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][325] - listening for inputs
-[RPA][326] - dump present_result to rpa_python.txt
-[RPA][326] - listening for inputs
-[RPA][327] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][327] - listening for inputs
-[RPA][328] - dump present_result to rpa_python.txt
-[RPA][328] - listening for inputs
-[RPA][329] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][329] - listening for inputs
-[RPA][330] - dump present_result to rpa_python.txt
-[RPA][330] - listening for inputs
-[RPA][331] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][331] - listening for inputs
-[RPA][332] - dump present_result to rpa_python.txt
-[RPA][332] - listening for inputs
-[RPA][333] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][333] - listening for inputs
-[RPA][334] - dump present_result to rpa_python.txt
-[RPA][334] - listening for inputs
-[RPA][335] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][335] - listening for inputs
-[RPA][336] - dump present_result to rpa_python.txt
-[RPA][336] - listening for inputs
-[RPA][337] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][337] - listening for inputs
-[RPA][338] - dump present_result to rpa_python.txt
-[RPA][338] - listening for inputs
-[RPA][339] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][339] - listening for inputs
-[RPA][340] - dump present_result to rpa_python.txt
-[RPA][340] - listening for inputs
-[RPA][341] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][341] - listening for inputs
-[RPA][342] - dump present_result to rpa_python.txt
-[RPA][342] - listening for inputs
-[RPA][343] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][343] - listening for inputs
-[RPA][344] - dump present_result to rpa_python.txt
-[RPA][344] - listening for inputs
-[RPA][345] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][345] - listening for inputs
-[RPA][346] - dump present_result to rpa_python.txt
-[RPA][346] - listening for inputs
-[RPA][347] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][347] - listening for inputs
-[RPA][348] - dump present_result to rpa_python.txt
-[RPA][348] - listening for inputs
-[RPA][349] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][349] - listening for inputs
-[RPA][350] - dump present_result to rpa_python.txt
-[RPA][350] - listening for inputs
-[RPA][351] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][351] - listening for inputs
-[RPA][352] - dump present_result to rpa_python.txt
-[RPA][352] - listening for inputs
-[RPA][353] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][353] - listening for inputs
-[RPA][354] - dump present_result to rpa_python.txt
-[RPA][354] - listening for inputs
-[RPA][355] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][355] - listening for inputs
-[RPA][356] - dump present_result to rpa_python.txt
-[RPA][356] - listening for inputs
-[RPA][357] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][357] - listening for inputs
-[RPA][358] - dump present_result to rpa_python.txt
-[RPA][358] - listening for inputs
-[RPA][359] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][359] - listening for inputs
-[RPA][360] - dump present_result to rpa_python.txt
-[RPA][360] - listening for inputs
-[RPA][361] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][361] - listening for inputs
-[RPA][362] - dump present_result to rpa_python.txt
-[RPA][362] - listening for inputs
-[RPA][363] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][363] - listening for inputs
-[RPA][364] - dump present_result to rpa_python.txt
-[RPA][364] - listening for inputs
-[RPA][365] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][365] - listening for inputs
-[RPA][366] - dump present_result to rpa_python.txt
-[RPA][366] - listening for inputs
-[RPA][367] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][367] - listening for inputs
-[RPA][368] - dump present_result to rpa_python.txt
-[RPA][368] - listening for inputs
-[RPA][369] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][369] - listening for inputs
-[RPA][370] - dump present_result to rpa_python.txt
-[RPA][370] - listening for inputs
-[RPA][371] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][371] - listening for inputs
-[RPA][372] - dump present_result to rpa_python.txt
-[RPA][372] - listening for inputs
-[RPA][373] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][373] - listening for inputs
-[RPA][374] - dump present_result to rpa_python.txt
-[RPA][374] - listening for inputs
-[RPA][375] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
-[RPA][375] - listening for inputs
-[RPA][376] - dump present_result to rpa_python.txt
-[RPA][376] - listening for inputs
-[RPA][377] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][190] - dump url() to rpa_python.txt

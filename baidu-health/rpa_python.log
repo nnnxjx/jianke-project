@@ -1,0 +1,32 @@
+
+START - automation started - Sat Nov 19 2022 18:50:50 GMT+0800 (中国标准时间)
+
+LIVE MODE - type done to quit
+ [RPA][STARTED]
+[RPA][0] - listening for inputs
+[RPA][1] - http://www.baidu.com
+[RPA][1] - listening for inputs
+[RPA][2] - exist_result = exist('kw').toString()
+[RPA][2] - listening for inputs
+[RPA][3] - dump exist_result to rpa_python.txt
+[RPA][3] - listening for inputs
+[RPA][4] - type kw as 金戈
+[RPA][4] - listening for inputs
+[RPA][5] - exist_result = exist('su').toString()
+[RPA][5] - listening for inputs
+[RPA][6] - dump exist_result to rpa_python.txt
+[RPA][6] - listening for inputs
+[RPA][7] - click su
+[RPA][7] - listening for inputs
+[RPA][8] - present_result = present('content_left').toString()
+[RPA][8] - listening for inputs
+[RPA][9] - dump present_result to rpa_python.txt
+[RPA][9] - listening for inputs
+[RPA][10] - exist_result = exist('result-op').toString()
+[RPA][10] - listening for inputs
+[RPA][11] - dump exist_result to rpa_python.txt
+[RPA][11] - listening for inputs
+[RPA][12] - read result-op to read_result
+[RPA][12] - listening for inputs
+[RPA][13] - dump read_result to rpa_python.txt
+[RPA][13] - listening for inputs

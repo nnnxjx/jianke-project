@@ -1,10 +1,14 @@
 
-START - automation started - Tue Aug 02 2022 14:42:45 GMT+0800 (中国标准时间)
+START - automation started - Fri Nov 04 2022 17:37:27 GMT+0800 (中国标准时间)
 
 LIVE MODE - type done to quit
  [RPA][STARTED]
 [RPA][0] - listening for inputs
-[RPA][1] - https://mms.pinduoduo.com/goods/category
+[RPA][1] - http://m.baidu.com
 [RPA][1] - listening for inputs
-[RPA][2] - dump url() to rpa_python.txt
+[RPA][2] - exist_result = exist('index-kw').toString()
 [RPA][2] - listening for inputs
+[RPA][3] - dump exist_result to rpa_python.txt
+[RPA][3] - listening for inputs
+[RPA][4] - type index-kw as 白云山
+[RPA][4] - listening for inputs

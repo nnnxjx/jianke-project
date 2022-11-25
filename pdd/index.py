@@ -9,7 +9,7 @@ username = '技术测试专用'
 password = 'jianke@123'
 gl_firstimageid = ''
 def readFiles(excel):
-  wb = xlrd.open_workbook(excel, encoding_override='utf-8')
+  wb = xlrd.open_workbook(excel, encoding_override='GBK')
   dfs = pd.read_excel(wb, dtype=str, header=0)
   return dfs
 
@@ -152,10 +152,14 @@ def upload(id):
     firstimage = images[0].split('?')[0]
     gl_firstimageid = re.findall(r'[^/]+(?!.*\/)', firstimage)[0]
     for image in images:
+      waitTime = 0
       print(r.present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]'))
       while(not r.present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]')):
         print("上传中")
         r.wait(1)
+        waitTime = waitTime + 1
+        if(waitTime>30):
+          break
       else:
         r.click('//button[contains(.,"本地上传")]')
         r.wait(2)
@@ -235,6 +239,7 @@ def auto():
       r.click('//td[contains(@class, "sku-preview-cell")]//span')
       r.exist('//div[@data-testid="beast-core-modal-inner"]')
       print(gl_firstimageid)
+      r.wait(2)
       r.type('//input[@placeholder= "请输入图片名称"]', gl_firstimageid)
       r.wait(1)
       r.click('//div[contains(@class, "suffixWrapper") and .="查询"]/div')
