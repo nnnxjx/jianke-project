@@ -97,6 +97,12 @@ def auto():
         r.click('//div[@class="pop-modal-content"]//div[@class="pop-radio-group"]/label[1]')
         r.click('//div[@class="pop-modal-footer"]//button[contains(@class,"radio-search__operation") and contains(.,"确定")]')
         r.wait(1)
+      #无理由退货
+      if(r.present('//label[contains(.,"无理由退货")]/following-sibling::*//div[@class="pop-select-selection"]')):
+          r.click('//label[contains(.,"无理由退货")]/following-sibling::*//div[@class="pop-select-selection"]')
+          r.wait(1)
+          r.click('//label[contains(.,"无理由退货")]/following-sibling::*//ul[@class="pop-select-dropdown-list"]/li[.="不支持7天无理由退货"]')
+
       #库内是否按批号管理
       if(r.present('//div[@name="attrNames"]//label[contains(.,"库内是否按批号管理")]/following-sibling::*//div[@class="pop-select-selection"]')):
           r.click('//div[@name="attrNames"]//label[contains(.,"库内是否按批号管理")]/following-sibling::*//div[@class="pop-select-selection"]')
