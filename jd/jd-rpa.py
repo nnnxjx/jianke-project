@@ -43,6 +43,7 @@ def auto():
   row= -1
   for df in dfs.values:
     try:
+      print("row="+ str(row))
       row = row + 1
       firstCatalog, secondCatalog, thirdCatalog, fourthCatalog = df[2], df[3], df[4], df[5]
       id, title = df[0],df[1]
@@ -50,17 +51,40 @@ def auto():
       jdprice,  marketprice, spec, storage = df[8], df[9], df[10], df[11]
       brand = df[12]
       r.url('https://ware.shop.jd.com/rest/shop/ware/navigation')
+      r.wait(1)
+      islogin = False
+      if 'login' in r.url():
+        islogin = True
       r.exist('//div[@class="vc-category-select"]')
-      r.click('//div[@class="vc-category-column__name" and .="'+ firstCatalog +'"]')
+      if islogin:
+        print('登录')
+        r.url('https://ware.shop.jd.com/rest/shop/ware/navigation')
+        r.exist('//div[@class="vc-category-select"]')
       r.wait(1)
-      r.click('//div[@class="vc-category-column__name" and .="'+ secondCatalog +'"]')
+      searchText = fourthCatalog if str(fourthCatalog) != 'nan' else thirdCatalog
+      print(searchText)
+      r.type('//input[contains(@class,"ser-input")]',searchText)
+      r.wait(0.5)
+      r.click('//span[@class="ser-icon"]')
       r.wait(1)
-      if (str(thirdCatalog) != 'nan'):
-        r.click('//div[@class="vc-category-column__name" and .="'+ thirdCatalog +'"]')
-        r.wait(1)
-      if (str(fourthCatalog) != 'nan'):
-        r.click('//div[@class="vc-category-column__name" and .="'+ fourthCatalog +'"]')
-        r.wait(1)
+      r.present('//div[@class="lian-ser"]/ul')
+      matchText = firstCatalog + '>' + secondCatalog + '>' + thirdCatalog
+      if(str(fourthCatalog) != 'nan'):
+        matchText = matchText + '>' + fourthCatalog
+      print(matchText)
+      r.click('//div[@class="lian-ser"]/ul/li[.="'+ matchText +'"]')
+      r.wait(1)
+      # r.click('//div[@class="vc-category-column__name" and .="'+ firstCatalog +'"]')
+      # r.wait(1)
+      # r.click('//div[@class="vc-category-column__name" and .="'+ secondCatalog +'"]')
+      # r.wait(1)
+      # if (str(thirdCatalog) != 'nan'):
+      #   r.click('//div[@class="vc-category-column__name" and .="'+ thirdCatalog +'"]')
+      #   r.wait(1)
+      # if (str(fourthCatalog) != 'nan'):
+      #   r.click('//div[@class="vc-category-column__name" and .="'+ fourthCatalog +'"]')
+      #   r.wait(1)
+
       r.exist('//*[@id="pubSubmit" and not (@disabled = "disabled")]')
       r.click('//*[@id="pubSubmit"]')
       r.exist('//div[@class="new-r"]')
