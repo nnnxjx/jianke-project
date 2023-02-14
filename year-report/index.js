@@ -2,13 +2,13 @@ const express = require("express") ;
 const fs = require("fs");
 const bodyParser= require("body-parser");
 const app = express()
-const port = 3001
+const port = 300
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({extended: false}));
 
 app.post('/verifycode', (req, res) => {
   const code = req.body.code;
-  console.log(code);
+  console.log(req.body);
   try{
   fs.appendFileSync('phoneCode.txt',"\n"+ code);
   } catch(e){
