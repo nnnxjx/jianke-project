@@ -51,7 +51,10 @@ class Company():
     try:
       driver.find_element_by_xpath('//*[@name="isGuarantee" and @value="2"]').click()
       driver.find_element_by_xpath('//*[@name="isWebradio" and @value="2"]').click()
-      driver.find_element_by_xpath('//*[@name="isTransferStockradio" and @value="2"]').click()
+      try:
+        driver.find_element_by_xpath('//*[@name="isTransferStockradio" and @value="2"]').click()
+      except:
+          print(0)
       driver.find_element_by_xpath('//*[@name="isInveInforadio" and @value="2"]').click()
     except Exception as e:
       print(0)
