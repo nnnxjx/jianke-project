@@ -9,7 +9,7 @@ username = '技术测试专用'
 password = 'jianke@123'
 gl_firstimageid = ''
 def readFiles(excel):
-  wb = xlrd.open_workbook(excel, encoding_override='GBK')
+  wb = xlrd.open_workbook(excel)
   dfs = pd.read_excel(wb, dtype=str, header=0)
   return dfs
 
@@ -19,7 +19,7 @@ def writeFiles(excel, dfs: pd.DataFrame):
 
 def init():
   r.init(visual_automation = True)
-  # r.error(True)
+  r.error(True)
   r.timeout(20)
   auto()
 
@@ -39,18 +39,24 @@ def getImages(productId):
 
 def RxStream(df):
   id,title,pizhunNum,brand,drugName,tongyongming, datelimit,drugSpecs,useFn = df[0],df[1],df[7],  df[8], df[10],df[12],df[13], df[14],df[21]
-  bianpin = brand + ' ' + tongyongming + ' ' +  drugSpecs + ' ' + pizhunNum
+  # bianpin = brand + ' ' + tongyongming + ' ' +  drugSpecs + ' ' + pizhunNum
+  biaopin = brand + ' ' + tongyongming
   r.click('//div[@class="standard-title"]/./following-sibling::div//input')
   r.wait(1)
-  r.clipboard(bianpin)
-  r.type('//div[@class="standard-title"]/./following-sibling::div//input',bianpin)
-  r.click('//div[@data-testid="beast-core-portal-main"]//ul//li[1]')
+  # r.clipboard(bianpin)
+  #//div[@data-testid="beast-core-portal-main"]//ul//li[contains(.,"弥凝") and contains(.,"醋酸去氨加压素片") and contains(.,"0.1mg*30片") and contains(.,"国药准字J20150118")]
+  r.type('//div[@class="standard-title"]/./following-sibling::div//input',biaopin)
+  xpath = '//div[@data-testid="beast-core-portal-main"]//ul//li[contains(.,"'+ brand +'") and contains(.,"'+ tongyongming +'") and contains(.,"'+ drugSpecs +'") and contains(.,"'+ pizhunNum+'")]'
+  if not r.exist(xpath):
+    return False
+  r.click(xpath)
   r.wait(1)
   r.click('//div[@class="bottom"]/button')
   r.wait(2)
   upload(id)
   r.wait(2)
   r.type('//label[contains(.,"商品标题")]/./following-sibling::div//input', '[clear]'+ title)
+  return True
 
 
 def OTCStream(df):
@@ -64,7 +70,7 @@ def OTCStream(df):
   r.type('//label[contains(.,"商品标题")]/./following-sibling::div//input', '[clear]'+ title)
 
   r.click('//label[contains(.,"品牌")]/./following-sibling::div//input')
-
+  r.wait(1)
   r.type('//label[contains(.,"品牌")]/./following-sibling::div//input', brand)
   r.wait(2)
   r.click('//ul[@role="listbox"]//li[@role="option"][1]')
@@ -78,10 +84,8 @@ def OTCStream(df):
   print(yongfaVal)
   if yongfaVal == '':
     r.click('//label[contains(.,"用法")]/./following-sibling::div//input')
-
-    r.type('//label[contains(.,"用法")]/./following-sibling::div//input', useFn)
     r.wait(1)
-    r.click('//ul[@role="listbox"]//li[@role="option"][1]')
+    r.click('//ul[@role="listbox"]//li[@role="option" and .="'+ useFn +'"]')
 
 def baojianStream(df):
   id,title,shipinType,pizhunNum,brand,drugName,datelimit,drugSpecs, madein,useFn = df[0],df[1],df[6] ,df[7],  df[8], df[10], df[13], df[14], df[15],df[21]
@@ -143,8 +147,9 @@ def auditGoodsStream(df):
 
 def upload(id):
     #商品轮播图
-    # return
-    r.click('body')
+    r.mouse('down')
+    r.mouse('up')
+    r.dom('window.onbeforeunload = function() {};')
     r.click('//div[@class="goods-basic-container"]//div[@class="uploadImgEnter"][1]')
     
     images = getImages(id)
@@ -152,29 +157,28 @@ def upload(id):
     firstimage = images[0].split('?')[0]
     gl_firstimageid = re.findall(r'[^/]+(?!.*\/)', firstimage)[0]
     for image in images:
-      waitTime = 0
-      print(r.present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]'))
-      while(not r.present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]')):
-        print("上传中")
-        r.wait(1)
-        waitTime = waitTime + 1
-        if(waitTime>30):
-          break
-      else:
-        r.click('//button[contains(.,"本地上传")]')
-        r.wait(2)
-        print("本地上传")
-      r.click('//button[contains(.,"选择图片")]')
+      r.click('//button[.="本地上传"]')
+      r.wait(2)
+      print("本地上传")
+      r.click('//button[.="选择图片"]')
       print("选择图片")
       r.clipboard(image)
       r.keyboard('[ctrl]v')
       r.wait(2)
       r.keyboard('[enter]')
-      r.exist('//div[contains(@class,"upload-file-status") and contains(.,"上传中")]')
-      #BTN_outerWrapper_9bbgji BTN_gray_9bbgji BTN_medium_9bbgji BTN_outerWrapperBtn_9bbgji BTN_disabled_9bbgji
+      r.wait(1)
+      r.exist('//div[@data-testid="beast-core-portal-main"]')
+      while True:
+        text =  r.read('//div[@data-testid="beast-core-portal-main"]')
+        if "上传中" in text:
+          continue
+        if "上传失败" in text:
+          r.click('//div[@data-testid="beast-core-portal-main"]//div[.="关闭"]')
+          break
+        break
+      r.wait(2)
     r.click('//button[contains(.,"确认")]')
 
-    
 
 def auto():
   dfs = readFiles('data.xlsx')
@@ -182,31 +186,34 @@ def auto():
   for df in dfs.values:
     try:
       row = row + 1
+      if  "是否上传" in dfs.columns  and  dfs.at[row, "是否上传"] == "上传成功" :
+        continue
       id, title, firstCatalog, secondCatalog , thirdCatalog, fourthCatalog =df[0],df[1],df[2] ,df[3], df[4], df[5]
       guige, storage, pindanPrice, singlePrice, discount =df[23], df[24], df[25], df[26], df[27]
       r.url('https://mms.pinduoduo.com/goods/category')
-      # if('login' in r.url()):
-      #   login()
-      r.wait(5)
+
+      r.exist('//div[@class="cate-container"]')
       r.click('//div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"'+firstCatalog+'")]')
-      r.wait(2)
+      r.wait(1)
       print(1)
       if (str(secondCatalog) != 'nan'):
         r.click('//div[@class="cate-container"]/div[2]//div[@class="all-items-container"]//li[contains(.,"'+secondCatalog+'")]')
-        r.wait(2)
+        r.wait(1)
         print(2)
       if (str(thirdCatalog) != 'nan'):
         r.click('//div[@class="cate-container"]/div[3]//div[@class="all-items-container"]//li[contains(.,"'+thirdCatalog+'")]')
-        r.wait(2)
+        r.wait(1)
         print(3)
       if (str(fourthCatalog) != 'nan'):
         r.click('//div[@class="cate-container"]/div[4]//div[@class="all-items-container"]//li[contains(.,"'+fourthCatalog+'")]')
-        r.wait(2)
+        r.wait(1)
         print(4)
       if 'OTC' in firstCatalog:
         OTCStream(df)
       elif '处方' in firstCatalog:
-        RxStream(df)
+        iscontinue = RxStream(df)
+        if not iscontinue:
+          continue
       elif '保健食品' in firstCatalog:
         baojianStream(df)
       elif '器械保健' in firstCatalog:
@@ -217,7 +224,8 @@ def auto():
       #guige
       #document.evaluate('//input[@placeholder= "规格类型1"]',document).iterateNext().click()
       if '处方' in firstCatalog:
-        r.type('//input[@placeholder= "自定义包装数量"]',guige)
+        num = "".join(list(filter(str.isdigit, guige)))
+        r.type('//input[@placeholder= "自定义包装数量"]',num)
       else:
         r.click('//button[contains(.,"添加规格类型")]')
         r.wait(1)
@@ -249,12 +257,17 @@ def auto():
       r.wait(1)
 
       r.click('//div[@class="goods-footer"]/button')
+      submitWait = 0
       while 'success' not in r.url():
-        r.wait(10)
+        submitWait  = submitWait + 1
+        if(submitWait>20):
+          break
+        r.wait(1)
+      dfs.loc[row, "是否上传"] = "上传成功"
+      writeFiles("data.xlsx",dfs=dfs)
     except Exception as e:
       print(e)
-      r.wait(5)
-      r.keyboard('[enter]')
+
 if __name__ == '__main__':
   init()
   

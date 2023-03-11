@@ -1,5 +1,5 @@
 
-START - automation started - Mon Nov 07 2022 13:45:31 GMT+0800 (中国标准时间)
+START - automation started - Fri Mar 10 2023 18:39:40 GMT+0800 (中国标准时间)
 
 LIVE MODE - type done to quit
  [RPA][STARTED]
@@ -8,378 +8,1985 @@ LIVE MODE - type done to quit
 [RPA][1] - listening for inputs
 [RPA][2] - https://mms.pinduoduo.com/goods/category
 [RPA][2] - listening for inputs
-[RPA][3] - exist_result = exist('//div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"处方�?)]').toString()
+[RPA][3] - exist_result = exist('//div[@class="cate-container"]').toString()
 [RPA][3] - listening for inputs
 [RPA][4] - dump exist_result to rpa_python.txt
 [RPA][4] - listening for inputs
-[RPA][5] - click //div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"处方�?)]
+[RPA][5] - exist_result = exist('//div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"OTC药品")]').toString()
 [RPA][5] - listening for inputs
-[RPA][6] - exist_result = exist('//div[@class="cate-container"]/div[2]//div[@class="all-items-container"]//li[contains(.,"男科用药")]').toString()
+[RPA][6] - dump exist_result to rpa_python.txt
 [RPA][6] - listening for inputs
-[RPA][7] - dump exist_result to rpa_python.txt
+[RPA][7] - click //div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"OTC药品")]
 [RPA][7] - listening for inputs
-[RPA][8] - click //div[@class="cate-container"]/div[2]//div[@class="all-items-container"]//li[contains(.,"男科用药")]
+[RPA][8] - exist_result = exist('//div[@class="cate-container"]/div[2]//div[@class="all-items-container"]//li[contains(.,"OTC药品")]').toString()
 [RPA][8] - listening for inputs
-[RPA][9] - exist_result = exist('//div[@class="cate-container"]/div[3]//div[@class="all-items-container"]//li[contains(.,"阳痿早泄")]').toString()
+[RPA][9] - dump exist_result to rpa_python.txt
 [RPA][9] - listening for inputs
-[RPA][10] - dump exist_result to rpa_python.txt
+[RPA][10] - click //div[@class="cate-container"]/div[2]//div[@class="all-items-container"]//li[contains(.,"OTC药品")]
 [RPA][10] - listening for inputs
-[RPA][11] - click //div[@class="cate-container"]/div[3]//div[@class="all-items-container"]//li[contains(.,"阳痿早泄")]
+[RPA][11] - exist_result = exist('//div[@class="cate-container"]/div[3]//div[@class="all-items-container"]//li[contains(.,"儿科用药")]').toString()
 [RPA][11] - listening for inputs
-[RPA][12] - exist_result = exist('//div[@class="standard-title"]/./following-sibling::div//input').toString()
+[RPA][12] - dump exist_result to rpa_python.txt
 [RPA][12] - listening for inputs
-[RPA][13] - dump exist_result to rpa_python.txt
+[RPA][13] - click //div[@class="cate-container"]/div[3]//div[@class="all-items-container"]//li[contains(.,"儿科用药")]
 [RPA][13] - listening for inputs
-[RPA][14] - click //div[@class="standard-title"]/./following-sibling::div//input
+[RPA][14] - exist_result = exist('//div[@class="cate-container"]/div[4]//div[@class="all-items-container"]//li[contains(.,"小儿肠胃")]').toString()
 [RPA][14] - listening for inputs
-[RPA][15] - js clipboard('千威 枸橼酸西地那非片 100mg*10�?�?国药准字H20203389')
+[RPA][15] - dump exist_result to rpa_python.txt
 [RPA][15] - listening for inputs
-[RPA][16] - exist_result = exist('//div[@class="standard-title"]/./following-sibling::div//input').toString()
+[RPA][16] - click //div[@class="cate-container"]/div[4]//div[@class="all-items-container"]//li[contains(.,"小儿肠胃")]
 [RPA][16] - listening for inputs
-[RPA][17] - dump exist_result to rpa_python.txt
+[RPA][17] - exist_result = exist('//div[@class="propertys-area"]//label[contains(.,"批准文号")]/../div//input').toString()
 [RPA][17] - listening for inputs
-[RPA][18] - type //div[@class="standard-title"]/./following-sibling::div//input as 千威 枸橼酸西地那非片 100mg*10�?�?国药准字H20203389
+[RPA][18] - dump exist_result to rpa_python.txt
 [RPA][18] - listening for inputs
-[RPA][19] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]//ul//li[1]').toString()
+[RPA][19] - type //div[@class="propertys-area"]//label[contains(.,"批准文号")]/../div//input as 国药准字B20020185
 [RPA][19] - listening for inputs
-[RPA][20] - dump exist_result to rpa_python.txt
+[RPA][20] - exist_result = exist('//div[@class="bottom"]/button').toString()
 [RPA][20] - listening for inputs
-[RPA][21] - click //div[@data-testid="beast-core-portal-main"]//ul//li[1]
+[RPA][21] - dump exist_result to rpa_python.txt
 [RPA][21] - listening for inputs
-[RPA][22] - exist_result = exist('//div[@class="bottom"]/button').toString()
+[RPA][22] - click //div[@class="bottom"]/button
 [RPA][22] - listening for inputs
-[RPA][23] - dump exist_result to rpa_python.txt
+[RPA][23] - mouse down
 [RPA][23] - listening for inputs
-[RPA][24] - click //div[@class="bottom"]/button
+[RPA][24] - mouse up
 [RPA][24] - listening for inputs
-[RPA][25] - exist_result = exist('body').toString()
+[RPA][25] - dom window.onbeforeunload = function() {};
 [RPA][25] - listening for inputs
-[RPA][26] - dump exist_result to rpa_python.txt
+[RPA][26] - dump dom_result to rpa_python.txt
 [RPA][26] - listening for inputs
-[RPA][27] - click body
+[RPA][27] - exist_result = exist('//div[@class="goods-basic-container"]//div[@class="uploadImgEnter"][1]').toString()
 [RPA][27] - listening for inputs
-[RPA][28] - exist_result = exist('//div[@class="goods-basic-container"]//div[@class="uploadImgEnter"][1]').toString()
+[RPA][28] - dump exist_result to rpa_python.txt
 [RPA][28] - listening for inputs
-[RPA][29] - dump exist_result to rpa_python.txt
+[RPA][29] - click //div[@class="goods-basic-container"]//div[@class="uploadImgEnter"][1]
 [RPA][29] - listening for inputs
-[RPA][30] - click //div[@class="goods-basic-container"]//div[@class="uploadImgEnter"][1]
+[RPA][30] - exist_result = exist('//button[.="本地上传"]').toString()
 [RPA][30] - listening for inputs
-[RPA][31] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][31] - dump exist_result to rpa_python.txt
 [RPA][31] - listening for inputs
-[RPA][32] - dump present_result to rpa_python.txt
+[RPA][32] - click //button[.="本地上传"]
 [RPA][32] - listening for inputs
-[RPA][33] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][33] - exist_result = exist('//button[.="选择图片"]').toString()
 [RPA][33] - listening for inputs
-[RPA][34] - dump present_result to rpa_python.txt
+[RPA][34] - dump exist_result to rpa_python.txt
 [RPA][34] - listening for inputs
-[RPA][35] - exist_result = exist('//button[contains(.,"本地上传")]').toString()
+[RPA][35] - click //button[.="选择图片"]
 [RPA][35] - listening for inputs
-[RPA][36] - dump exist_result to rpa_python.txt
+[RPA][36] - js clipboard('https://img.tianditao.com/mall/product/202107/fba3041f5c404ceb8cd45237812f4165.jpg?x-oss-process=style/img750')
 [RPA][36] - listening for inputs
-[RPA][37] - click //button[contains(.,"本地上传")]
+[RPA][37] - keyboard [ctrl]v
 [RPA][37] - listening for inputs
-[RPA][38] - exist_result = exist('//button[contains(.,"选择图片")]').toString()
+[RPA][38] - keyboard [enter]
 [RPA][38] - listening for inputs
-[RPA][39] - dump exist_result to rpa_python.txt
+[RPA][39] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][39] - listening for inputs
-[RPA][40] - click //button[contains(.,"选择图片")]
+[RPA][40] - dump exist_result to rpa_python.txt
 [RPA][40] - listening for inputs
-[RPA][41] - js clipboard('https://img.tianditao.com/mall/product/202105/b64cdbe08843401983742eb95d64b6e0.jpg?x-oss-process=style/img750')
+[RPA][41] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][41] - listening for inputs
-[RPA][42] - keyboard [ctrl]v
+[RPA][42] - dump exist_result to rpa_python.txt
 [RPA][42] - listening for inputs
-[RPA][43] - keyboard [enter]
+[RPA][43] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][43] - listening for inputs
-[RPA][44] - exist_result = exist('//div[contains(@class,"upload-file-status") and contains(.,"上传�?)]').toString()
+[RPA][44] - dump read_result to rpa_python.txt
 [RPA][44] - listening for inputs
-[RPA][45] - dump exist_result to rpa_python.txt
+[RPA][45] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][45] - listening for inputs
-[RPA][46] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][46] - dump exist_result to rpa_python.txt
 [RPA][46] - listening for inputs
-[RPA][47] - dump present_result to rpa_python.txt
+[RPA][47] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][47] - listening for inputs
-[RPA][48] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][48] - dump read_result to rpa_python.txt
 [RPA][48] - listening for inputs
-[RPA][49] - dump present_result to rpa_python.txt
+[RPA][49] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][49] - listening for inputs
-[RPA][50] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][50] - dump exist_result to rpa_python.txt
 [RPA][50] - listening for inputs
-[RPA][51] - dump present_result to rpa_python.txt
+[RPA][51] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][51] - listening for inputs
-[RPA][52] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][52] - dump read_result to rpa_python.txt
 [RPA][52] - listening for inputs
-[RPA][53] - dump present_result to rpa_python.txt
+[RPA][53] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][53] - listening for inputs
-[RPA][54] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][54] - dump exist_result to rpa_python.txt
 [RPA][54] - listening for inputs
-[RPA][55] - dump present_result to rpa_python.txt
+[RPA][55] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][55] - listening for inputs
-[RPA][56] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][56] - dump read_result to rpa_python.txt
 [RPA][56] - listening for inputs
-[RPA][57] - dump present_result to rpa_python.txt
+[RPA][57] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][57] - listening for inputs
-[RPA][58] - exist_result = exist('//button[contains(.,"本地上传")]').toString()
+[RPA][58] - dump exist_result to rpa_python.txt
 [RPA][58] - listening for inputs
-[RPA][59] - dump exist_result to rpa_python.txt
+[RPA][59] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][59] - listening for inputs
-[RPA][60] - click //button[contains(.,"本地上传")]
+[RPA][60] - dump read_result to rpa_python.txt
 [RPA][60] - listening for inputs
-[RPA][61] - exist_result = exist('//button[contains(.,"选择图片")]').toString()
+[RPA][61] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][61] - listening for inputs
 [RPA][62] - dump exist_result to rpa_python.txt
 [RPA][62] - listening for inputs
-[RPA][63] - click //button[contains(.,"选择图片")]
+[RPA][63] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][63] - listening for inputs
-[RPA][64] - js clipboard('https://img.tianditao.com/mall/product/202105/312f9b55a07749bd8d155df88dafb5ce.jpg?x-oss-process=style/img750')
+[RPA][64] - dump read_result to rpa_python.txt
 [RPA][64] - listening for inputs
-[RPA][65] - keyboard [ctrl]v
+[RPA][65] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][65] - listening for inputs
-[RPA][66] - keyboard [enter]
+[RPA][66] - dump exist_result to rpa_python.txt
 [RPA][66] - listening for inputs
-[RPA][67] - exist_result = exist('//div[contains(@class,"upload-file-status") and contains(.,"上传�?)]').toString()
+[RPA][67] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][67] - listening for inputs
-[RPA][68] - dump exist_result to rpa_python.txt
+[RPA][68] - dump read_result to rpa_python.txt
 [RPA][68] - listening for inputs
-[RPA][69] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][69] - exist_result = exist('//button[.="本地上传"]').toString()
 [RPA][69] - listening for inputs
-[RPA][70] - dump present_result to rpa_python.txt
+[RPA][70] - dump exist_result to rpa_python.txt
 [RPA][70] - listening for inputs
-[RPA][71] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][71] - click //button[.="本地上传"]
 [RPA][71] - listening for inputs
-[RPA][72] - dump present_result to rpa_python.txt
+[RPA][72] - exist_result = exist('//button[.="选择图片"]').toString()
 [RPA][72] - listening for inputs
-[RPA][73] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][73] - dump exist_result to rpa_python.txt
 [RPA][73] - listening for inputs
-[RPA][74] - dump present_result to rpa_python.txt
+[RPA][74] - click //button[.="选择图片"]
 [RPA][74] - listening for inputs
-[RPA][75] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][75] - js clipboard('https://img.tianditao.com/mall/product/202107/af106a5643684a58b5d27a86d5c63b9e.jpg?x-oss-process=style/img750')
 [RPA][75] - listening for inputs
-[RPA][76] - dump present_result to rpa_python.txt
+[RPA][76] - keyboard [ctrl]v
 [RPA][76] - listening for inputs
-[RPA][77] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][77] - keyboard [enter]
 [RPA][77] - listening for inputs
-[RPA][78] - dump present_result to rpa_python.txt
+[RPA][78] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][78] - listening for inputs
-[RPA][79] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][79] - dump exist_result to rpa_python.txt
 [RPA][79] - listening for inputs
-[RPA][80] - dump present_result to rpa_python.txt
+[RPA][80] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][80] - listening for inputs
-[RPA][81] - exist_result = exist('//button[contains(.,"本地上传")]').toString()
+[RPA][81] - dump exist_result to rpa_python.txt
 [RPA][81] - listening for inputs
-[RPA][82] - dump exist_result to rpa_python.txt
+[RPA][82] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][82] - listening for inputs
-[RPA][83] - click //button[contains(.,"本地上传")]
+[RPA][83] - dump read_result to rpa_python.txt
 [RPA][83] - listening for inputs
-[RPA][84] - exist_result = exist('//button[contains(.,"选择图片")]').toString()
+[RPA][84] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][84] - listening for inputs
 [RPA][85] - dump exist_result to rpa_python.txt
 [RPA][85] - listening for inputs
-[RPA][86] - click //button[contains(.,"选择图片")]
+[RPA][86] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][86] - listening for inputs
-[RPA][87] - js clipboard('https://img.tianditao.com/mall/product/202105/872adb4090554410bc6e7ec66aa14ccb.jpg?x-oss-process=style/img750')
+[RPA][87] - dump read_result to rpa_python.txt
 [RPA][87] - listening for inputs
-[RPA][88] - keyboard [ctrl]v
+[RPA][88] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][88] - listening for inputs
-[RPA][89] - keyboard [enter]
+[RPA][89] - dump exist_result to rpa_python.txt
 [RPA][89] - listening for inputs
-[RPA][90] - exist_result = exist('//div[contains(@class,"upload-file-status") and contains(.,"上传�?)]').toString()
+[RPA][90] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][90] - listening for inputs
-[RPA][91] - dump exist_result to rpa_python.txt
+[RPA][91] - dump read_result to rpa_python.txt
 [RPA][91] - listening for inputs
-[RPA][92] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][92] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][92] - listening for inputs
-[RPA][93] - dump present_result to rpa_python.txt
+[RPA][93] - dump exist_result to rpa_python.txt
 [RPA][93] - listening for inputs
-[RPA][94] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][94] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][94] - listening for inputs
-[RPA][95] - dump present_result to rpa_python.txt
+[RPA][95] - dump read_result to rpa_python.txt
 [RPA][95] - listening for inputs
-[RPA][96] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][96] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][96] - listening for inputs
-[RPA][97] - dump present_result to rpa_python.txt
+[RPA][97] - dump exist_result to rpa_python.txt
 [RPA][97] - listening for inputs
-[RPA][98] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][98] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][98] - listening for inputs
-[RPA][99] - dump present_result to rpa_python.txt
+[RPA][99] - dump read_result to rpa_python.txt
 [RPA][99] - listening for inputs
-[RPA][100] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][100] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][100] - listening for inputs
-[RPA][101] - dump present_result to rpa_python.txt
+[RPA][101] - dump exist_result to rpa_python.txt
 [RPA][101] - listening for inputs
-[RPA][102] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][102] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][102] - listening for inputs
-[RPA][103] - dump present_result to rpa_python.txt
+[RPA][103] - dump read_result to rpa_python.txt
 [RPA][103] - listening for inputs
-[RPA][104] - exist_result = exist('//button[contains(.,"本地上传")]').toString()
+[RPA][104] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][104] - listening for inputs
 [RPA][105] - dump exist_result to rpa_python.txt
 [RPA][105] - listening for inputs
-[RPA][106] - click //button[contains(.,"本地上传")]
+[RPA][106] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][106] - listening for inputs
-[RPA][107] - exist_result = exist('//button[contains(.,"选择图片")]').toString()
+[RPA][107] - dump read_result to rpa_python.txt
 [RPA][107] - listening for inputs
-[RPA][108] - dump exist_result to rpa_python.txt
+[RPA][108] - exist_result = exist('//button[.="本地上传"]').toString()
 [RPA][108] - listening for inputs
-[RPA][109] - click //button[contains(.,"选择图片")]
+[RPA][109] - dump exist_result to rpa_python.txt
 [RPA][109] - listening for inputs
-[RPA][110] - js clipboard('https://img.tianditao.com/mall/product/202207/3e53d0d653bb4a008ed17682cd7a5e03.png?x-oss-process=style/img750')
+[RPA][110] - click //button[.="本地上传"]
 [RPA][110] - listening for inputs
-[RPA][111] - keyboard [ctrl]v
+[RPA][111] - exist_result = exist('//button[.="选择图片"]').toString()
 [RPA][111] - listening for inputs
-[RPA][112] - keyboard [enter]
+[RPA][112] - dump exist_result to rpa_python.txt
 [RPA][112] - listening for inputs
-[RPA][113] - exist_result = exist('//div[contains(@class,"upload-file-status") and contains(.,"上传�?)]').toString()
+[RPA][113] - click //button[.="选择图片"]
 [RPA][113] - listening for inputs
-[RPA][114] - dump exist_result to rpa_python.txt
+[RPA][114] - js clipboard('https://img.tianditao.com/mall/product/202107/4f1de03621814d54a66422f8dd1901fe.jpg?x-oss-process=style/img750')
 [RPA][114] - listening for inputs
-[RPA][115] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][115] - keyboard [ctrl]v
 [RPA][115] - listening for inputs
-[RPA][116] - dump present_result to rpa_python.txt
+[RPA][116] - keyboard [enter]
 [RPA][116] - listening for inputs
-[RPA][117] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][117] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][117] - listening for inputs
-[RPA][118] - dump present_result to rpa_python.txt
+[RPA][118] - dump exist_result to rpa_python.txt
 [RPA][118] - listening for inputs
-[RPA][119] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][119] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][119] - listening for inputs
-[RPA][120] - dump present_result to rpa_python.txt
+[RPA][120] - dump exist_result to rpa_python.txt
 [RPA][120] - listening for inputs
-[RPA][121] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][121] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][121] - listening for inputs
-[RPA][122] - dump present_result to rpa_python.txt
+[RPA][122] - dump read_result to rpa_python.txt
 [RPA][122] - listening for inputs
-[RPA][123] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][123] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][123] - listening for inputs
-[RPA][124] - dump present_result to rpa_python.txt
+[RPA][124] - dump exist_result to rpa_python.txt
 [RPA][124] - listening for inputs
-[RPA][125] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][125] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][125] - listening for inputs
-[RPA][126] - dump present_result to rpa_python.txt
+[RPA][126] - dump read_result to rpa_python.txt
 [RPA][126] - listening for inputs
-[RPA][127] - present_result = present('//button[not(contains(@class,"disabled")) and contains(.,"本地上传")]').toString()
+[RPA][127] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][127] - listening for inputs
-[RPA][128] - dump present_result to rpa_python.txt
+[RPA][128] - dump exist_result to rpa_python.txt
 [RPA][128] - listening for inputs
-[RPA][129] - exist_result = exist('//button[contains(.,"本地上传")]').toString()
+[RPA][129] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][129] - listening for inputs
-[RPA][130] - dump exist_result to rpa_python.txt
+[RPA][130] - dump read_result to rpa_python.txt
 [RPA][130] - listening for inputs
-[RPA][131] - click //button[contains(.,"本地上传")]
+[RPA][131] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][131] - listening for inputs
-[RPA][132] - exist_result = exist('//button[contains(.,"选择图片")]').toString()
+[RPA][132] - dump exist_result to rpa_python.txt
 [RPA][132] - listening for inputs
-[RPA][133] - dump exist_result to rpa_python.txt
+[RPA][133] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][133] - listening for inputs
-[RPA][134] - click //button[contains(.,"选择图片")]
+[RPA][134] - dump read_result to rpa_python.txt
 [RPA][134] - listening for inputs
-[RPA][135] - js clipboard('https://img.tianditao.com/mall/product/202207/b3df17dc1a5b4c939c4e3610a70da370.png?x-oss-process=style/img750')
+[RPA][135] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][135] - listening for inputs
-[RPA][136] - keyboard [ctrl]v
+[RPA][136] - dump exist_result to rpa_python.txt
 [RPA][136] - listening for inputs
-[RPA][137] - keyboard [enter]
+[RPA][137] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][137] - listening for inputs
-[RPA][138] - exist_result = exist('//div[contains(@class,"upload-file-status") and contains(.,"上传�?)]').toString()
+[RPA][138] - dump read_result to rpa_python.txt
 [RPA][138] - listening for inputs
-[RPA][139] - dump exist_result to rpa_python.txt
+[RPA][139] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][139] - listening for inputs
-[RPA][140] - exist_result = exist('//button[contains(.,"确认")]').toString()
+[RPA][140] - dump exist_result to rpa_python.txt
 [RPA][140] - listening for inputs
-[RPA][141] - dump exist_result to rpa_python.txt
+[RPA][141] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][141] - listening for inputs
-[RPA][142] - click //button[contains(.,"确认")]
+[RPA][142] - dump read_result to rpa_python.txt
 [RPA][142] - listening for inputs
-[RPA][143] - exist_result = exist('//label[contains(.,"商品标题")]/./following-sibling::div//input').toString()
+[RPA][143] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][143] - listening for inputs
 [RPA][144] - dump exist_result to rpa_python.txt
 [RPA][144] - listening for inputs
-[RPA][145] - type //label[contains(.,"商品标题")]/./following-sibling::div//input as [clear]枸橼酸西地那非片
+[RPA][145] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][145] - listening for inputs
-[RPA][146] - exist_result = exist('//input[@placeholder= "自定义包装数�?]').toString()
+[RPA][146] - dump read_result to rpa_python.txt
 [RPA][146] - listening for inputs
-[RPA][147] - dump exist_result to rpa_python.txt
+[RPA][147] - exist_result = exist('//button[.="本地上传"]').toString()
 [RPA][147] - listening for inputs
-[RPA][148] - type //input[@placeholder= "自定义包装数�?] as 1
+[RPA][148] - dump exist_result to rpa_python.txt
 [RPA][148] - listening for inputs
-[RPA][149] - exist_result = exist('//td[contains(@class, "sku-input")][1]//input').toString()
+[RPA][149] - click //button[.="本地上传"]
 [RPA][149] - listening for inputs
-[RPA][150] - dump exist_result to rpa_python.txt
+[RPA][150] - exist_result = exist('//button[.="选择图片"]').toString()
 [RPA][150] - listening for inputs
-[RPA][151] - type //td[contains(@class, "sku-input")][1]//input as [clear]10
+[RPA][151] - dump exist_result to rpa_python.txt
 [RPA][151] - listening for inputs
-[RPA][152] - exist_result = exist('//td[contains(@class, "sku-input")][2]//input').toString()
+[RPA][152] - click //button[.="选择图片"]
 [RPA][152] - listening for inputs
-[RPA][153] - dump exist_result to rpa_python.txt
+[RPA][153] - js clipboard('https://img.tianditao.com/mall/product/202107/506841c0f774430d8234f38e191e501d.jpg?x-oss-process=style/img750')
 [RPA][153] - listening for inputs
-[RPA][154] - type //td[contains(@class, "sku-input")][2]//input as [clear]119
+[RPA][154] - keyboard [ctrl]v
 [RPA][154] - listening for inputs
-[RPA][155] - exist_result = exist('//td[contains(@class, "sku-input")][3]//input').toString()
+[RPA][155] - keyboard [enter]
 [RPA][155] - listening for inputs
-[RPA][156] - dump exist_result to rpa_python.txt
+[RPA][156] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][156] - listening for inputs
-[RPA][157] - type //td[contains(@class, "sku-input")][3]//input as [clear]129
+[RPA][157] - dump exist_result to rpa_python.txt
 [RPA][157] - listening for inputs
-[RPA][158] - exist_result = exist('//td[contains(@class, "sku-input")][4]//input').toString()
+[RPA][158] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][158] - listening for inputs
 [RPA][159] - dump exist_result to rpa_python.txt
 [RPA][159] - listening for inputs
-[RPA][160] - type //td[contains(@class, "sku-input")][4]//input as [clear]874751
+[RPA][160] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][160] - listening for inputs
-[RPA][161] - exist_result = exist('//div[@class="sn-content"]//input').toString()
+[RPA][161] - dump read_result to rpa_python.txt
 [RPA][161] - listening for inputs
-[RPA][162] - dump exist_result to rpa_python.txt
+[RPA][162] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][162] - listening for inputs
-[RPA][163] - type //div[@class="sn-content"]//input as [clear]874751
+[RPA][163] - dump exist_result to rpa_python.txt
 [RPA][163] - listening for inputs
-[RPA][164] - exist_result = exist('//input[@label="满件折扣"]').toString()
+[RPA][164] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][164] - listening for inputs
-[RPA][165] - dump exist_result to rpa_python.txt
+[RPA][165] - dump read_result to rpa_python.txt
 [RPA][165] - listening for inputs
-[RPA][166] - type //input[@label="满件折扣"] as [clear]9.9
+[RPA][166] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][166] - listening for inputs
-[RPA][167] - exist_result = exist('//td[contains(@class, "sku-preview-cell")]//span').toString()
+[RPA][167] - dump exist_result to rpa_python.txt
 [RPA][167] - listening for inputs
-[RPA][168] - dump exist_result to rpa_python.txt
+[RPA][168] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][168] - listening for inputs
-[RPA][169] - click //td[contains(@class, "sku-preview-cell")]//span
+[RPA][169] - dump read_result to rpa_python.txt
 [RPA][169] - listening for inputs
-[RPA][170] - exist_result = exist('//div[@data-testid="beast-core-modal-inner"]').toString()
+[RPA][170] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][170] - listening for inputs
 [RPA][171] - dump exist_result to rpa_python.txt
 [RPA][171] - listening for inputs
-[RPA][172] - exist_result = exist('//input[@placeholder= "请输入图片名�?]').toString()
+[RPA][172] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][172] - listening for inputs
-[RPA][173] - dump exist_result to rpa_python.txt
+[RPA][173] - dump read_result to rpa_python.txt
 [RPA][173] - listening for inputs
-[RPA][174] - type //input[@placeholder= "请输入图片名�?] as b64cdbe08843401983742eb95d64b6e0.jpg
+[RPA][174] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][174] - listening for inputs
-[RPA][175] - exist_result = exist('//div[contains(@class, "suffixWrapper") and .="查询"]/div').toString()
+[RPA][175] - dump exist_result to rpa_python.txt
 [RPA][175] - listening for inputs
-[RPA][176] - dump exist_result to rpa_python.txt
+[RPA][176] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][176] - listening for inputs
-[RPA][177] - click //div[contains(@class, "suffixWrapper") and .="查询"]/div
+[RPA][177] - dump read_result to rpa_python.txt
 [RPA][177] - listening for inputs
-[RPA][178] - exist_result = exist('//div[contains(@class, "MmsUiMaterialModal___cardBox")]').toString()
+[RPA][178] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
 [RPA][178] - listening for inputs
 [RPA][179] - dump exist_result to rpa_python.txt
 [RPA][179] - listening for inputs
-[RPA][180] - exist_result = exist('//div[contains(@data-testid, "beast-core-card")][1]').toString()
+[RPA][180] - read //div[@data-testid="beast-core-portal-main"] to read_result
 [RPA][180] - listening for inputs
-[RPA][181] - dump exist_result to rpa_python.txt
+[RPA][181] - dump read_result to rpa_python.txt
 [RPA][181] - listening for inputs
-[RPA][182] - click //div[contains(@data-testid, "beast-core-card")][1]
+[RPA][182] - exist_result = exist('//button[.="本地上传"]').toString()
 [RPA][182] - listening for inputs
-[RPA][183] - exist_result = exist('//button[contains(.,"确认")]').toString()
+[RPA][183] - dump exist_result to rpa_python.txt
 [RPA][183] - listening for inputs
-[RPA][184] - dump exist_result to rpa_python.txt
+[RPA][184] - click //button[.="本地上传"]
 [RPA][184] - listening for inputs
-[RPA][185] - click //button[contains(.,"确认")]
+[RPA][185] - exist_result = exist('//button[.="选择图片"]').toString()
 [RPA][185] - listening for inputs
-[RPA][186] - exist_result = exist('//div[@class="goods-footer"]/button').toString()
+[RPA][186] - dump exist_result to rpa_python.txt
 [RPA][186] - listening for inputs
-[RPA][187] - dump exist_result to rpa_python.txt
+[RPA][187] - click //button[.="选择图片"]
 [RPA][187] - listening for inputs
-[RPA][188] - click //div[@class="goods-footer"]/button
+[RPA][188] - js clipboard('https://img.tianditao.com/mall/product/202205/a7d5ac7ae58a426c90922b82c0779f6c.png?x-oss-process=style/img750')
 [RPA][188] - listening for inputs
-[RPA][189] - dump url() to rpa_python.txt
+[RPA][189] - keyboard [ctrl]v
 [RPA][189] - listening for inputs
-[RPA][190] - dump url() to rpa_python.txt
+[RPA][190] - keyboard [enter]
+[RPA][190] - listening for inputs
+[RPA][191] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][191] - listening for inputs
+[RPA][192] - dump exist_result to rpa_python.txt
+[RPA][192] - listening for inputs
+[RPA][193] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][193] - listening for inputs
+[RPA][194] - dump exist_result to rpa_python.txt
+[RPA][194] - listening for inputs
+[RPA][195] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][195] - listening for inputs
+[RPA][196] - dump read_result to rpa_python.txt
+[RPA][196] - listening for inputs
+[RPA][197] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][197] - listening for inputs
+[RPA][198] - dump exist_result to rpa_python.txt
+[RPA][198] - listening for inputs
+[RPA][199] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][199] - listening for inputs
+[RPA][200] - dump read_result to rpa_python.txt
+[RPA][200] - listening for inputs
+[RPA][201] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][201] - listening for inputs
+[RPA][202] - dump exist_result to rpa_python.txt
+[RPA][202] - listening for inputs
+[RPA][203] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][203] - listening for inputs
+[RPA][204] - dump read_result to rpa_python.txt
+[RPA][204] - listening for inputs
+[RPA][205] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][205] - listening for inputs
+[RPA][206] - dump exist_result to rpa_python.txt
+[RPA][206] - listening for inputs
+[RPA][207] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][207] - listening for inputs
+[RPA][208] - dump read_result to rpa_python.txt
+[RPA][208] - listening for inputs
+[RPA][209] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][209] - listening for inputs
+[RPA][210] - dump exist_result to rpa_python.txt
+[RPA][210] - listening for inputs
+[RPA][211] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][211] - listening for inputs
+[RPA][212] - dump read_result to rpa_python.txt
+[RPA][212] - listening for inputs
+[RPA][213] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][213] - listening for inputs
+[RPA][214] - dump exist_result to rpa_python.txt
+[RPA][214] - listening for inputs
+[RPA][215] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][215] - listening for inputs
+[RPA][216] - dump read_result to rpa_python.txt
+[RPA][216] - listening for inputs
+[RPA][217] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][217] - listening for inputs
+[RPA][218] - dump exist_result to rpa_python.txt
+[RPA][218] - listening for inputs
+[RPA][219] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][219] - listening for inputs
+[RPA][220] - dump read_result to rpa_python.txt
+[RPA][220] - listening for inputs
+[RPA][221] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][221] - listening for inputs
+[RPA][222] - dump exist_result to rpa_python.txt
+[RPA][222] - listening for inputs
+[RPA][223] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][223] - listening for inputs
+[RPA][224] - dump read_result to rpa_python.txt
+[RPA][224] - listening for inputs
+[RPA][225] - exist_result = exist('//button[.="本地上传"]').toString()
+[RPA][225] - listening for inputs
+[RPA][226] - dump exist_result to rpa_python.txt
+[RPA][226] - listening for inputs
+[RPA][227] - click //button[.="本地上传"]
+[RPA][227] - listening for inputs
+[RPA][228] - exist_result = exist('//button[.="选择图片"]').toString()
+[RPA][228] - listening for inputs
+[RPA][229] - dump exist_result to rpa_python.txt
+[RPA][229] - listening for inputs
+[RPA][230] - click //button[.="选择图片"]
+[RPA][230] - listening for inputs
+[RPA][231] - js clipboard('https://img.tianditao.com/mall/product/202207/a18338d77add4eaeae6420a5ada2aeb3.png?x-oss-process=style/img750')
+[RPA][231] - listening for inputs
+[RPA][232] - keyboard [ctrl]v
+[RPA][232] - listening for inputs
+[RPA][233] - keyboard [enter]
+[RPA][233] - listening for inputs
+[RPA][234] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][234] - listening for inputs
+[RPA][235] - dump exist_result to rpa_python.txt
+[RPA][235] - listening for inputs
+[RPA][236] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][236] - listening for inputs
+[RPA][237] - dump exist_result to rpa_python.txt
+[RPA][237] - listening for inputs
+[RPA][238] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][238] - listening for inputs
+[RPA][239] - dump read_result to rpa_python.txt
+[RPA][239] - listening for inputs
+[RPA][240] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][240] - listening for inputs
+[RPA][241] - dump exist_result to rpa_python.txt
+[RPA][241] - listening for inputs
+[RPA][242] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][242] - listening for inputs
+[RPA][243] - dump read_result to rpa_python.txt
+[RPA][243] - listening for inputs
+[RPA][244] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][244] - listening for inputs
+[RPA][245] - dump exist_result to rpa_python.txt
+[RPA][245] - listening for inputs
+[RPA][246] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][246] - listening for inputs
+[RPA][247] - dump read_result to rpa_python.txt
+[RPA][247] - listening for inputs
+[RPA][248] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][248] - listening for inputs
+[RPA][249] - dump exist_result to rpa_python.txt
+[RPA][249] - listening for inputs
+[RPA][250] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][250] - listening for inputs
+[RPA][251] - dump read_result to rpa_python.txt
+[RPA][251] - listening for inputs
+[RPA][252] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][252] - listening for inputs
+[RPA][253] - dump exist_result to rpa_python.txt
+[RPA][253] - listening for inputs
+[RPA][254] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][254] - listening for inputs
+[RPA][255] - dump read_result to rpa_python.txt
+[RPA][255] - listening for inputs
+[RPA][256] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][256] - listening for inputs
+[RPA][257] - dump exist_result to rpa_python.txt
+[RPA][257] - listening for inputs
+[RPA][258] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][258] - listening for inputs
+[RPA][259] - dump read_result to rpa_python.txt
+[RPA][259] - listening for inputs
+[RPA][260] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][260] - listening for inputs
+[RPA][261] - dump exist_result to rpa_python.txt
+[RPA][261] - listening for inputs
+[RPA][262] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][262] - listening for inputs
+[RPA][263] - dump read_result to rpa_python.txt
+[RPA][263] - listening for inputs
+[RPA][264] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][264] - listening for inputs
+[RPA][265] - dump exist_result to rpa_python.txt
+[RPA][265] - listening for inputs
+[RPA][266] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][266] - listening for inputs
+[RPA][267] - dump read_result to rpa_python.txt
+[RPA][267] - listening for inputs
+[RPA][268] - exist_result = exist('//button[contains(.,"确认")]').toString()
+[RPA][268] - listening for inputs
+[RPA][269] - dump exist_result to rpa_python.txt
+[RPA][269] - listening for inputs
+[RPA][270] - click //button[contains(.,"确认")]
+[RPA][270] - listening for inputs
+[RPA][271] - exist_result = exist('//label[contains(.,"商品标题")]/./following-sibling::div//input').toString()
+[RPA][271] - listening for inputs
+[RPA][272] - dump exist_result to rpa_python.txt
+[RPA][272] - listening for inputs
+[RPA][273] - type //label[contains(.,"商品标题")]/./following-sibling::div//input as [clear]好娃友 山麦健脾口服液 10ml*12支
+[RPA][273] - listening for inputs
+[RPA][274] - exist_result = exist('//label[contains(.,"品牌")]/./following-sibling::div//input').toString()
+[RPA][274] - listening for inputs
+[RPA][275] - dump exist_result to rpa_python.txt
+[RPA][275] - listening for inputs
+[RPA][276] - click //label[contains(.,"品牌")]/./following-sibling::div//input
+[RPA][276] - listening for inputs
+[RPA][277] - exist_result = exist('//label[contains(.,"品牌")]/./following-sibling::div//input').toString()
+[RPA][277] - listening for inputs
+[RPA][278] - dump exist_result to rpa_python.txt
+[RPA][278] - listening for inputs
+[RPA][279] - type //label[contains(.,"品牌")]/./following-sibling::div//input as 好娃友
+[RPA][279] - listening for inputs
+[RPA][280] - exist_result = exist('//ul[@role="listbox"]//li[@role="option"][1]').toString()
+[RPA][280] - listening for inputs
+[RPA][281] - dump exist_result to rpa_python.txt
+[RPA][281] - listening for inputs
+[RPA][282] - click //ul[@role="listbox"]//li[@role="option"][1]
+[RPA][282] - listening for inputs
+[RPA][283] - exist_result = exist('//input[@label="药品名称"]').toString()
+[RPA][283] - listening for inputs
+[RPA][284] - dump exist_result to rpa_python.txt
+[RPA][284] - listening for inputs
+[RPA][285] - type //input[@label="药品名称"] as 好娃友 山麦健脾口服液
+[RPA][285] - listening for inputs
+[RPA][286] - exist_result = exist('//input[@label="有效期"]').toString()
+[RPA][286] - listening for inputs
+[RPA][287] - dump exist_result to rpa_python.txt
+[RPA][287] - listening for inputs
+[RPA][288] - type //input[@label="有效期"] as 730
+[RPA][288] - listening for inputs
+[RPA][289] - exist_result = exist('//input[@label="药品规格"]').toString()
+[RPA][289] - listening for inputs
+[RPA][290] - dump exist_result to rpa_python.txt
+[RPA][290] - listening for inputs
+[RPA][291] - type //input[@label="药品规格"] as 10ml*12支
+[RPA][291] - listening for inputs
+[RPA][292] - exist_result = exist('//label[contains(.,"用法")]/./following-sibling::div//input').toString()
+[RPA][292] - listening for inputs
+[RPA][293] - dump exist_result to rpa_python.txt
+[RPA][293] - listening for inputs
+[RPA][294] - read //label[contains(.,"用法")]/./following-sibling::div//input to read_result
+[RPA][294] - listening for inputs
+[RPA][295] - dump read_result to rpa_python.txt
+[RPA][295] - listening for inputs
+[RPA][296] - exist_result = exist('//label[contains(.,"用法")]/./following-sibling::div//input').toString()
+[RPA][296] - listening for inputs
+[RPA][297] - dump exist_result to rpa_python.txt
+[RPA][297] - listening for inputs
+[RPA][298] - click //label[contains(.,"用法")]/./following-sibling::div//input
+[RPA][298] - listening for inputs
+[RPA][299] - exist_result = exist('//ul[@role="listbox"]//li[@role="option" and .="口服"]').toString()
+[RPA][299] - listening for inputs
+[RPA][300] - dump exist_result to rpa_python.txt
+[RPA][300] - listening for inputs
+[RPA][301] - click //ul[@role="listbox"]//li[@role="option" and .="口服"]
+[RPA][301] - listening for inputs
+[RPA][302] - exist_result = exist('//button[contains(.,"添加规格类型")]').toString()
+[RPA][302] - listening for inputs
+[RPA][303] - dump exist_result to rpa_python.txt
+[RPA][303] - listening for inputs
+[RPA][304] - click //button[contains(.,"添加规格类型")]
+[RPA][304] - listening for inputs
+[RPA][305] - exist_result = exist('//input[@placeholder= "规格类型1"]').toString()
+[RPA][305] - listening for inputs
+[RPA][306] - dump exist_result to rpa_python.txt
+[RPA][306] - listening for inputs
+[RPA][307] - click //input[@placeholder= "规格类型1"]
+[RPA][307] - listening for inputs
+[RPA][308] - exist_result = exist('//div[contains(@class,"dropdownMain")]//ul/li[1]').toString()
+[RPA][308] - listening for inputs
+[RPA][309] - dump exist_result to rpa_python.txt
+[RPA][309] - listening for inputs
+[RPA][310] - click //div[contains(@class,"dropdownMain")]//ul/li[1]
+[RPA][310] - listening for inputs
+[RPA][311] - exist_result = exist('//input[@placeholder= "请输入规格名称"]').toString()
+[RPA][311] - listening for inputs
+[RPA][312] - dump exist_result to rpa_python.txt
+[RPA][312] - listening for inputs
+[RPA][313] - type //input[@placeholder= "请输入规格名称"] as 1盒
+[RPA][313] - listening for inputs
+[RPA][314] - exist_result = exist('//td[contains(@class, "sku-input")][1]//input').toString()
+[RPA][314] - listening for inputs
+[RPA][315] - dump exist_result to rpa_python.txt
+[RPA][315] - listening for inputs
+[RPA][316] - type //td[contains(@class, "sku-input")][1]//input as [clear]10
+[RPA][316] - listening for inputs
+[RPA][317] - exist_result = exist('//td[contains(@class, "sku-input")][2]//input').toString()
+[RPA][317] - listening for inputs
+[RPA][318] - dump exist_result to rpa_python.txt
+[RPA][318] - listening for inputs
+[RPA][319] - type //td[contains(@class, "sku-input")][2]//input as [clear]40
+[RPA][319] - listening for inputs
+[RPA][320] - exist_result = exist('//td[contains(@class, "sku-input")][3]//input').toString()
+[RPA][320] - listening for inputs
+[RPA][321] - dump exist_result to rpa_python.txt
+[RPA][321] - listening for inputs
+[RPA][322] - type //td[contains(@class, "sku-input")][3]//input as [clear]45
+[RPA][322] - listening for inputs
+[RPA][323] - exist_result = exist('//td[contains(@class, "sku-input")][4]//input').toString()
+[RPA][323] - listening for inputs
+[RPA][324] - dump exist_result to rpa_python.txt
+[RPA][324] - listening for inputs
+[RPA][325] - type //td[contains(@class, "sku-input")][4]//input as [clear]207633
+[RPA][325] - listening for inputs
+[RPA][326] - exist_result = exist('//div[@class="sn-content"]//input').toString()
+[RPA][326] - listening for inputs
+[RPA][327] - dump exist_result to rpa_python.txt
+[RPA][327] - listening for inputs
+[RPA][328] - type //div[@class="sn-content"]//input as [clear]207633
+[RPA][328] - listening for inputs
+[RPA][329] - exist_result = exist('//input[@label="满件折扣"]').toString()
+[RPA][329] - listening for inputs
+[RPA][330] - dump exist_result to rpa_python.txt
+[RPA][330] - listening for inputs
+[RPA][331] - type //input[@label="满件折扣"] as [clear]9.9
+[RPA][331] - listening for inputs
+[RPA][332] - exist_result = exist('//td[contains(@class, "sku-preview-cell")]//span').toString()
+[RPA][332] - listening for inputs
+[RPA][333] - dump exist_result to rpa_python.txt
+[RPA][333] - listening for inputs
+[RPA][334] - click //td[contains(@class, "sku-preview-cell")]//span
+[RPA][334] - listening for inputs
+[RPA][335] - exist_result = exist('//div[@data-testid="beast-core-modal-inner"]').toString()
+[RPA][335] - listening for inputs
+[RPA][336] - dump exist_result to rpa_python.txt
+[RPA][336] - listening for inputs
+[RPA][337] - exist_result = exist('//input[@placeholder= "请输入图片名称"]').toString()
+[RPA][337] - listening for inputs
+[RPA][338] - dump exist_result to rpa_python.txt
+[RPA][338] - listening for inputs
+[RPA][339] - type //input[@placeholder= "请输入图片名称"] as fba3041f5c404ceb8cd45237812f4165.jpg
+[RPA][339] - listening for inputs
+[RPA][340] - exist_result = exist('//div[contains(@class, "suffixWrapper") and .="查询"]/div').toString()
+[RPA][340] - listening for inputs
+[RPA][341] - dump exist_result to rpa_python.txt
+[RPA][341] - listening for inputs
+[RPA][342] - click //div[contains(@class, "suffixWrapper") and .="查询"]/div
+[RPA][342] - listening for inputs
+[RPA][343] - exist_result = exist('//div[contains(@class, "MmsUiMaterialModal___cardBox")]').toString()
+[RPA][343] - listening for inputs
+[RPA][344] - dump exist_result to rpa_python.txt
+[RPA][344] - listening for inputs
+[RPA][345] - exist_result = exist('//div[contains(@data-testid, "beast-core-card")][1]').toString()
+[RPA][345] - listening for inputs
+[RPA][346] - dump exist_result to rpa_python.txt
+[RPA][346] - listening for inputs
+[RPA][347] - click //div[contains(@data-testid, "beast-core-card")][1]
+[RPA][347] - listening for inputs
+[RPA][348] - exist_result = exist('//button[contains(.,"确认")]').toString()
+[RPA][348] - listening for inputs
+[RPA][349] - dump exist_result to rpa_python.txt
+[RPA][349] - listening for inputs
+[RPA][350] - click //button[contains(.,"确认")]
+[RPA][350] - listening for inputs
+[RPA][351] - exist_result = exist('//div[@class="goods-footer"]/button').toString()
+[RPA][351] - listening for inputs
+[RPA][352] - dump exist_result to rpa_python.txt
+[RPA][352] - listening for inputs
+[RPA][353] - click //div[@class="goods-footer"]/button
+[RPA][353] - listening for inputs
+[RPA][354] - dump url() to rpa_python.txt
+[RPA][354] - listening for inputs
+[RPA][355] - dump url() to rpa_python.txt
+[RPA][355] - listening for inputs
+[RPA][356] - dump url() to rpa_python.txt
+[RPA][356] - listening for inputs
+[RPA][357] - dump url() to rpa_python.txt
+[RPA][357] - listening for inputs
+[RPA][358] - dump url() to rpa_python.txt
+[RPA][358] - listening for inputs
+[RPA][359] - dump url() to rpa_python.txt
+[RPA][359] - listening for inputs
+[RPA][360] - https://mms.pinduoduo.com/goods/category
+[RPA][360] - listening for inputs
+[RPA][361] - exist_result = exist('//div[@class="cate-container"]').toString()
+[RPA][361] - listening for inputs
+[RPA][362] - dump exist_result to rpa_python.txt
+[RPA][362] - listening for inputs
+[RPA][363] - exist_result = exist('//div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"OTC药品")]').toString()
+[RPA][363] - listening for inputs
+[RPA][364] - dump exist_result to rpa_python.txt
+[RPA][364] - listening for inputs
+[RPA][365] - click //div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"OTC药品")]
+[RPA][365] - listening for inputs
+[RPA][366] - exist_result = exist('//div[@class="cate-container"]/div[2]//div[@class="all-items-container"]//li[contains(.,"OTC药品")]').toString()
+[RPA][366] - listening for inputs
+[RPA][367] - dump exist_result to rpa_python.txt
+[RPA][367] - listening for inputs
+[RPA][368] - click //div[@class="cate-container"]/div[2]//div[@class="all-items-container"]//li[contains(.,"OTC药品")]
+[RPA][368] - listening for inputs
+[RPA][369] - exist_result = exist('//div[@class="cate-container"]/div[3]//div[@class="all-items-container"]//li[contains(.,"皮肤科用药")]').toString()
+[RPA][369] - listening for inputs
+[RPA][370] - dump exist_result to rpa_python.txt
+[RPA][370] - listening for inputs
+[RPA][371] - click //div[@class="cate-container"]/div[3]//div[@class="all-items-container"]//li[contains(.,"皮肤科用药")]
+[RPA][371] - listening for inputs
+[RPA][372] - exist_result = exist('//div[@class="cate-container"]/div[4]//div[@class="all-items-container"]//li[contains(.,"皮脂汗腺")]').toString()
+[RPA][372] - listening for inputs
+[RPA][373] - dump exist_result to rpa_python.txt
+[RPA][373] - listening for inputs
+[RPA][374] - click //div[@class="cate-container"]/div[4]//div[@class="all-items-container"]//li[contains(.,"皮脂汗腺")]
+[RPA][374] - listening for inputs
+[RPA][375] - exist_result = exist('//div[@class="propertys-area"]//label[contains(.,"批准文号")]/../div//input').toString()
+[RPA][375] - listening for inputs
+[RPA][376] - dump exist_result to rpa_python.txt
+[RPA][376] - listening for inputs
+[RPA][377] - type //div[@class="propertys-area"]//label[contains(.,"批准文号")]/../div//input as 国药准字B20020421
+[RPA][377] - listening for inputs
+[RPA][378] - exist_result = exist('//div[@class="bottom"]/button').toString()
+[RPA][378] - listening for inputs
+[RPA][379] - dump exist_result to rpa_python.txt
+[RPA][379] - listening for inputs
+[RPA][380] - click //div[@class="bottom"]/button
+[RPA][380] - listening for inputs
+[RPA][381] - mouse down
+[RPA][381] - listening for inputs
+[RPA][382] - mouse up
+[RPA][382] - listening for inputs
+[RPA][383] - dom window.onbeforeunload = function() {};
+[RPA][383] - listening for inputs
+[RPA][384] - dump dom_result to rpa_python.txt
+[RPA][384] - listening for inputs
+[RPA][385] - exist_result = exist('//div[@class="goods-basic-container"]//div[@class="uploadImgEnter"][1]').toString()
+[RPA][385] - listening for inputs
+[RPA][386] - dump exist_result to rpa_python.txt
+[RPA][386] - listening for inputs
+[RPA][387] - click //div[@class="goods-basic-container"]//div[@class="uploadImgEnter"][1]
+[RPA][387] - listening for inputs
+[RPA][388] - exist_result = exist('//button[.="本地上传"]').toString()
+[RPA][388] - listening for inputs
+[RPA][389] - dump exist_result to rpa_python.txt
+[RPA][389] - listening for inputs
+[RPA][390] - click //button[.="本地上传"]
+[RPA][390] - listening for inputs
+[RPA][391] - exist_result = exist('//button[.="选择图片"]').toString()
+[RPA][391] - listening for inputs
+[RPA][392] - dump exist_result to rpa_python.txt
+[RPA][392] - listening for inputs
+[RPA][393] - click //button[.="选择图片"]
+[RPA][393] - listening for inputs
+[RPA][394] - js clipboard('https://img.tianditao.com/upload/prodimage/201606/2016627162631146.jpg?x-oss-process=style/img750')
+[RPA][394] - listening for inputs
+[RPA][395] - keyboard [ctrl]v
+[RPA][395] - listening for inputs
+[RPA][396] - keyboard [enter]
+[RPA][396] - listening for inputs
+[RPA][397] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][397] - listening for inputs
+[RPA][398] - dump exist_result to rpa_python.txt
+[RPA][398] - listening for inputs
+[RPA][399] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][399] - listening for inputs
+[RPA][400] - dump exist_result to rpa_python.txt
+[RPA][400] - listening for inputs
+[RPA][401] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][401] - listening for inputs
+[RPA][402] - dump read_result to rpa_python.txt
+[RPA][402] - listening for inputs
+[RPA][403] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][403] - listening for inputs
+[RPA][404] - dump exist_result to rpa_python.txt
+[RPA][404] - listening for inputs
+[RPA][405] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][405] - listening for inputs
+[RPA][406] - dump read_result to rpa_python.txt
+[RPA][406] - listening for inputs
+[RPA][407] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][407] - listening for inputs
+[RPA][408] - dump exist_result to rpa_python.txt
+[RPA][408] - listening for inputs
+[RPA][409] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][409] - listening for inputs
+[RPA][410] - dump read_result to rpa_python.txt
+[RPA][410] - listening for inputs
+[RPA][411] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][411] - listening for inputs
+[RPA][412] - dump exist_result to rpa_python.txt
+[RPA][412] - listening for inputs
+[RPA][413] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][413] - listening for inputs
+[RPA][414] - dump read_result to rpa_python.txt
+[RPA][414] - listening for inputs
+[RPA][415] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][415] - listening for inputs
+[RPA][416] - dump exist_result to rpa_python.txt
+[RPA][416] - listening for inputs
+[RPA][417] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][417] - listening for inputs
+[RPA][418] - dump read_result to rpa_python.txt
+[RPA][418] - listening for inputs
+[RPA][419] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][419] - listening for inputs
+[RPA][420] - dump exist_result to rpa_python.txt
+[RPA][420] - listening for inputs
+[RPA][421] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][421] - listening for inputs
+[RPA][422] - dump read_result to rpa_python.txt
+[RPA][422] - listening for inputs
+[RPA][423] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][423] - listening for inputs
+[RPA][424] - dump exist_result to rpa_python.txt
+[RPA][424] - listening for inputs
+[RPA][425] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][425] - listening for inputs
+[RPA][426] - dump read_result to rpa_python.txt
+[RPA][426] - listening for inputs
+[RPA][427] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][427] - listening for inputs
+[RPA][428] - dump exist_result to rpa_python.txt
+[RPA][428] - listening for inputs
+[RPA][429] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][429] - listening for inputs
+[RPA][430] - dump read_result to rpa_python.txt
+[RPA][430] - listening for inputs
+[RPA][431] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][431] - listening for inputs
+[RPA][432] - dump exist_result to rpa_python.txt
+[RPA][432] - listening for inputs
+[RPA][433] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][433] - listening for inputs
+[RPA][434] - dump read_result to rpa_python.txt
+[RPA][434] - listening for inputs
+[RPA][435] - exist_result = exist('//button[.="本地上传"]').toString()
+[RPA][435] - listening for inputs
+[RPA][436] - dump exist_result to rpa_python.txt
+[RPA][436] - listening for inputs
+[RPA][437] - click //button[.="本地上传"]
+[RPA][437] - listening for inputs
+[RPA][438] - exist_result = exist('//button[.="选择图片"]').toString()
+[RPA][438] - listening for inputs
+[RPA][439] - dump exist_result to rpa_python.txt
+[RPA][439] - listening for inputs
+[RPA][440] - click //button[.="选择图片"]
+[RPA][440] - listening for inputs
+[RPA][441] - js clipboard('https://img.tianditao.com/upload/prodimage/201606/2016627162637552.jpg?x-oss-process=style/img750')
+[RPA][441] - listening for inputs
+[RPA][442] - keyboard [ctrl]v
+[RPA][442] - listening for inputs
+[RPA][443] - keyboard [enter]
+[RPA][443] - listening for inputs
+[RPA][444] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][444] - listening for inputs
+[RPA][445] - dump exist_result to rpa_python.txt
+[RPA][445] - listening for inputs
+[RPA][446] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][446] - listening for inputs
+[RPA][447] - dump exist_result to rpa_python.txt
+[RPA][447] - listening for inputs
+[RPA][448] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][448] - listening for inputs
+[RPA][449] - dump read_result to rpa_python.txt
+[RPA][449] - listening for inputs
+[RPA][450] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][450] - listening for inputs
+[RPA][451] - dump exist_result to rpa_python.txt
+[RPA][451] - listening for inputs
+[RPA][452] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][452] - listening for inputs
+[RPA][453] - dump read_result to rpa_python.txt
+[RPA][453] - listening for inputs
+[RPA][454] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][454] - listening for inputs
+[RPA][455] - dump exist_result to rpa_python.txt
+[RPA][455] - listening for inputs
+[RPA][456] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][456] - listening for inputs
+[RPA][457] - dump read_result to rpa_python.txt
+[RPA][457] - listening for inputs
+[RPA][458] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][458] - listening for inputs
+[RPA][459] - dump exist_result to rpa_python.txt
+[RPA][459] - listening for inputs
+[RPA][460] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][460] - listening for inputs
+[RPA][461] - dump read_result to rpa_python.txt
+[RPA][461] - listening for inputs
+[RPA][462] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][462] - listening for inputs
+[RPA][463] - dump exist_result to rpa_python.txt
+[RPA][463] - listening for inputs
+[RPA][464] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][464] - listening for inputs
+[RPA][465] - dump read_result to rpa_python.txt
+[RPA][465] - listening for inputs
+[RPA][466] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][466] - listening for inputs
+[RPA][467] - dump exist_result to rpa_python.txt
+[RPA][467] - listening for inputs
+[RPA][468] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][468] - listening for inputs
+[RPA][469] - dump read_result to rpa_python.txt
+[RPA][469] - listening for inputs
+[RPA][470] - exist_result = exist('//button[.="本地上传"]').toString()
+[RPA][470] - listening for inputs
+[RPA][471] - dump exist_result to rpa_python.txt
+[RPA][471] - listening for inputs
+[RPA][472] - click //button[.="本地上传"]
+[RPA][472] - listening for inputs
+[RPA][473] - exist_result = exist('//button[.="选择图片"]').toString()
+[RPA][473] - listening for inputs
+[RPA][474] - dump exist_result to rpa_python.txt
+[RPA][474] - listening for inputs
+[RPA][475] - click //button[.="选择图片"]
+[RPA][475] - listening for inputs
+[RPA][476] - js clipboard('https://img.tianditao.com/upload/prodimage/201606/2016627162645318.jpg?x-oss-process=style/img750')
+[RPA][476] - listening for inputs
+[RPA][477] - keyboard [ctrl]v
+[RPA][477] - listening for inputs
+[RPA][478] - keyboard [enter]
+[RPA][478] - listening for inputs
+[RPA][479] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][479] - listening for inputs
+[RPA][480] - dump exist_result to rpa_python.txt
+[RPA][480] - listening for inputs
+[RPA][481] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][481] - listening for inputs
+[RPA][482] - dump exist_result to rpa_python.txt
+[RPA][482] - listening for inputs
+[RPA][483] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][483] - listening for inputs
+[RPA][484] - dump read_result to rpa_python.txt
+[RPA][484] - listening for inputs
+[RPA][485] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][485] - listening for inputs
+[RPA][486] - dump exist_result to rpa_python.txt
+[RPA][486] - listening for inputs
+[RPA][487] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][487] - listening for inputs
+[RPA][488] - dump read_result to rpa_python.txt
+[RPA][488] - listening for inputs
+[RPA][489] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][489] - listening for inputs
+[RPA][490] - dump exist_result to rpa_python.txt
+[RPA][490] - listening for inputs
+[RPA][491] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][491] - listening for inputs
+[RPA][492] - dump read_result to rpa_python.txt
+[RPA][492] - listening for inputs
+[RPA][493] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][493] - listening for inputs
+[RPA][494] - dump exist_result to rpa_python.txt
+[RPA][494] - listening for inputs
+[RPA][495] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][495] - listening for inputs
+[RPA][496] - dump read_result to rpa_python.txt
+[RPA][496] - listening for inputs
+[RPA][497] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][497] - listening for inputs
+[RPA][498] - dump exist_result to rpa_python.txt
+[RPA][498] - listening for inputs
+[RPA][499] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][499] - listening for inputs
+[RPA][500] - dump read_result to rpa_python.txt
+[RPA][500] - listening for inputs
+[RPA][501] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][501] - listening for inputs
+[RPA][502] - dump exist_result to rpa_python.txt
+[RPA][502] - listening for inputs
+[RPA][503] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][503] - listening for inputs
+[RPA][504] - dump read_result to rpa_python.txt
+[RPA][504] - listening for inputs
+[RPA][505] - exist_result = exist('//button[.="本地上传"]').toString()
+[RPA][505] - listening for inputs
+[RPA][506] - dump exist_result to rpa_python.txt
+[RPA][506] - listening for inputs
+[RPA][507] - click //button[.="本地上传"]
+[RPA][507] - listening for inputs
+[RPA][508] - exist_result = exist('//button[.="选择图片"]').toString()
+[RPA][508] - listening for inputs
+[RPA][509] - dump exist_result to rpa_python.txt
+[RPA][509] - listening for inputs
+[RPA][510] - click //button[.="选择图片"]
+[RPA][510] - listening for inputs
+[RPA][511] - js clipboard('https://img.tianditao.com/mall/product/202208/fdb662fc54174e41905343cdbdee6d50.jpg?x-oss-process=style/img750')
+[RPA][511] - listening for inputs
+[RPA][512] - keyboard [ctrl]v
+[RPA][512] - listening for inputs
+[RPA][513] - keyboard [enter]
+[RPA][513] - listening for inputs
+[RPA][514] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][514] - listening for inputs
+[RPA][515] - dump exist_result to rpa_python.txt
+[RPA][515] - listening for inputs
+[RPA][516] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][516] - listening for inputs
+[RPA][517] - dump exist_result to rpa_python.txt
+[RPA][517] - listening for inputs
+[RPA][518] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][518] - listening for inputs
+[RPA][519] - dump read_result to rpa_python.txt
+[RPA][519] - listening for inputs
+[RPA][520] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][520] - listening for inputs
+[RPA][521] - dump exist_result to rpa_python.txt
+[RPA][521] - listening for inputs
+[RPA][522] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][522] - listening for inputs
+[RPA][523] - dump read_result to rpa_python.txt
+[RPA][523] - listening for inputs
+[RPA][524] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][524] - listening for inputs
+[RPA][525] - dump exist_result to rpa_python.txt
+[RPA][525] - listening for inputs
+[RPA][526] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][526] - listening for inputs
+[RPA][527] - dump read_result to rpa_python.txt
+[RPA][527] - listening for inputs
+[RPA][528] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][528] - listening for inputs
+[RPA][529] - dump exist_result to rpa_python.txt
+[RPA][529] - listening for inputs
+[RPA][530] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][530] - listening for inputs
+[RPA][531] - dump read_result to rpa_python.txt
+[RPA][531] - listening for inputs
+[RPA][532] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][532] - listening for inputs
+[RPA][533] - dump exist_result to rpa_python.txt
+[RPA][533] - listening for inputs
+[RPA][534] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][534] - listening for inputs
+[RPA][535] - dump read_result to rpa_python.txt
+[RPA][535] - listening for inputs
+[RPA][536] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][536] - listening for inputs
+[RPA][537] - dump exist_result to rpa_python.txt
+[RPA][537] - listening for inputs
+[RPA][538] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][538] - listening for inputs
+[RPA][539] - dump read_result to rpa_python.txt
+[RPA][539] - listening for inputs
+[RPA][540] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][540] - listening for inputs
+[RPA][541] - dump exist_result to rpa_python.txt
+[RPA][541] - listening for inputs
+[RPA][542] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][542] - listening for inputs
+[RPA][543] - dump read_result to rpa_python.txt
+[RPA][543] - listening for inputs
+[RPA][544] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][544] - listening for inputs
+[RPA][545] - dump exist_result to rpa_python.txt
+[RPA][545] - listening for inputs
+[RPA][546] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][546] - listening for inputs
+[RPA][547] - dump read_result to rpa_python.txt
+[RPA][547] - listening for inputs
+[RPA][548] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][548] - listening for inputs
+[RPA][549] - dump exist_result to rpa_python.txt
+[RPA][549] - listening for inputs
+[RPA][550] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][550] - listening for inputs
+[RPA][551] - dump read_result to rpa_python.txt
+[RPA][551] - listening for inputs
+[RPA][552] - exist_result = exist('//button[.="本地上传"]').toString()
+[RPA][552] - listening for inputs
+[RPA][553] - dump exist_result to rpa_python.txt
+[RPA][553] - listening for inputs
+[RPA][554] - click //button[.="本地上传"]
+[RPA][554] - listening for inputs
+[RPA][555] - exist_result = exist('//button[.="选择图片"]').toString()
+[RPA][555] - listening for inputs
+[RPA][556] - dump exist_result to rpa_python.txt
+[RPA][556] - listening for inputs
+[RPA][557] - click //button[.="选择图片"]
+[RPA][557] - listening for inputs
+[RPA][558] - js clipboard('https://img.tianditao.com/mall/product/202208/fd5b6250142c40328d5524ef1b1c6354.png?x-oss-process=style/img750')
+[RPA][558] - listening for inputs
+[RPA][559] - keyboard [ctrl]v
+[RPA][559] - listening for inputs
+[RPA][560] - keyboard [enter]
+[RPA][560] - listening for inputs
+[RPA][561] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][561] - listening for inputs
+[RPA][562] - dump exist_result to rpa_python.txt
+[RPA][562] - listening for inputs
+[RPA][563] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][563] - listening for inputs
+[RPA][564] - dump exist_result to rpa_python.txt
+[RPA][564] - listening for inputs
+[RPA][565] - read //div[@data-testid="beast-core-portal-main"] to read_result
+ERROR - cannot find //div[@data-testid="beast-core-portal-main"]
+[RPA][565] - listening for inputs
+[RPA][566] - dump read_result to rpa_python.txt
+[RPA][566] - listening for inputs
+[RPA][567] - exist_result = exist('//button[.="本地上传"]').toString()
+[RPA][567] - listening for inputs
+[RPA][568] - dump exist_result to rpa_python.txt
+[RPA][568] - listening for inputs
+[RPA][569] - click //button[.="本地上传"]
+[RPA][569] - listening for inputs
+[RPA][570] - exist_result = exist('//button[.="选择图片"]').toString()
+[RPA][570] - listening for inputs
+[RPA][571] - dump exist_result to rpa_python.txt
+[RPA][571] - listening for inputs
+[RPA][572] - click //button[.="选择图片"]
+[RPA][572] - listening for inputs
+[RPA][573] - js clipboard('https://img.tianditao.com/mall/product/202208/e514958d4a93446cb6d5e0ecb6c06c5d.png?x-oss-process=style/img750')
+[RPA][573] - listening for inputs
+[RPA][574] - keyboard [ctrl]v
+[RPA][574] - listening for inputs
+[RPA][575] - keyboard [enter]
+[RPA][575] - listening for inputs
+[RPA][576] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][576] - listening for inputs
+[RPA][577] - dump exist_result to rpa_python.txt
+[RPA][577] - listening for inputs
+[RPA][578] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][578] - listening for inputs
+[RPA][579] - dump exist_result to rpa_python.txt
+[RPA][579] - listening for inputs
+[RPA][580] - https://mms.pinduoduo.com/goods/category
+[RPA][580] - listening for inputs
+[RPA][581] - exist_result = exist('//div[@class="cate-container"]').toString()
+[RPA][581] - listening for inputs
+[RPA][582] - dump exist_result to rpa_python.txt
+[RPA][582] - listening for inputs
+[RPA][583] - exist_result = exist('//div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"OTC药品")]').toString()
+[RPA][583] - listening for inputs
+[RPA][584] - dump exist_result to rpa_python.txt
+[RPA][584] - listening for inputs
+[RPA][585] - click //div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"OTC药品")]
+[RPA][585] - listening for inputs
+[RPA][586] - exist_result = exist('//div[@class="cate-container"]/div[2]//div[@class="all-items-container"]//li[contains(.,"OTC药品")]').toString()
+[RPA][586] - listening for inputs
+[RPA][587] - dump exist_result to rpa_python.txt
+[RPA][587] - listening for inputs
+[RPA][588] - click //div[@class="cate-container"]/div[2]//div[@class="all-items-container"]//li[contains(.,"OTC药品")]
+[RPA][588] - listening for inputs
+[RPA][589] - exist_result = exist('//div[@class="cate-container"]/div[3]//div[@class="all-items-container"]//li[contains(.,"肝胆用药")]').toString()
+[RPA][589] - listening for inputs
+[RPA][590] - dump exist_result to rpa_python.txt
+[RPA][590] - listening for inputs
+[RPA][591] - click //div[@class="cate-container"]/div[3]//div[@class="all-items-container"]//li[contains(.,"肝胆用药")]
+[RPA][591] - listening for inputs
+[RPA][592] - exist_result = exist('//div[@class="propertys-area"]//label[contains(.,"批准文号")]/../div//input').toString()
+[RPA][592] - listening for inputs
+[RPA][593] - dump exist_result to rpa_python.txt
+[RPA][593] - listening for inputs
+[RPA][594] - type //div[@class="propertys-area"]//label[contains(.,"批准文号")]/../div//input as 国药准字B20020945
+[RPA][594] - listening for inputs
+[RPA][595] - exist_result = exist('//div[@class="bottom"]/button').toString()
+[RPA][595] - listening for inputs
+[RPA][596] - dump exist_result to rpa_python.txt
+[RPA][596] - listening for inputs
+[RPA][597] - click //div[@class="bottom"]/button
+[RPA][597] - listening for inputs
+[RPA][598] - mouse down
+[RPA][598] - listening for inputs
+[RPA][599] - mouse up
+[RPA][599] - listening for inputs
+[RPA][600] - dom window.onbeforeunload = function() {};
+[RPA][600] - listening for inputs
+[RPA][601] - dump dom_result to rpa_python.txt
+[RPA][601] - listening for inputs
+[RPA][602] - exist_result = exist('//div[@class="goods-basic-container"]//div[@class="uploadImgEnter"][1]').toString()
+[RPA][602] - listening for inputs
+[RPA][603] - dump exist_result to rpa_python.txt
+[RPA][603] - listening for inputs
+[RPA][604] - click //div[@class="goods-basic-container"]//div[@class="uploadImgEnter"][1]
+[RPA][604] - listening for inputs
+[RPA][605] - exist_result = exist('//button[.="本地上传"]').toString()
+[RPA][605] - listening for inputs
+[RPA][606] - dump exist_result to rpa_python.txt
+[RPA][606] - listening for inputs
+[RPA][607] - click //button[.="本地上传"]
+[RPA][607] - listening for inputs
+[RPA][608] - exist_result = exist('//button[.="选择图片"]').toString()
+[RPA][608] - listening for inputs
+[RPA][609] - dump exist_result to rpa_python.txt
+[RPA][609] - listening for inputs
+[RPA][610] - click //button[.="选择图片"]
+[RPA][610] - listening for inputs
+[RPA][611] - js clipboard('https://img.tianditao.com/mall/product/202206/0f239ccaecc54edda30334fca5237d8b.jpg?x-oss-process=style/img750')
+[RPA][611] - listening for inputs
+[RPA][612] - keyboard [ctrl]v
+[RPA][612] - listening for inputs
+[RPA][613] - keyboard [enter]
+[RPA][613] - listening for inputs
+[RPA][614] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][614] - listening for inputs
+[RPA][615] - dump exist_result to rpa_python.txt
+[RPA][615] - listening for inputs
+[RPA][616] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][616] - listening for inputs
+[RPA][617] - dump exist_result to rpa_python.txt
+[RPA][617] - listening for inputs
+[RPA][618] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][618] - listening for inputs
+[RPA][619] - dump read_result to rpa_python.txt
+[RPA][619] - listening for inputs
+[RPA][620] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][620] - listening for inputs
+[RPA][621] - dump exist_result to rpa_python.txt
+[RPA][621] - listening for inputs
+[RPA][622] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][622] - listening for inputs
+[RPA][623] - dump read_result to rpa_python.txt
+[RPA][623] - listening for inputs
+[RPA][624] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][624] - listening for inputs
+[RPA][625] - dump exist_result to rpa_python.txt
+[RPA][625] - listening for inputs
+[RPA][626] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][626] - listening for inputs
+[RPA][627] - dump read_result to rpa_python.txt
+[RPA][627] - listening for inputs
+[RPA][628] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][628] - listening for inputs
+[RPA][629] - dump exist_result to rpa_python.txt
+[RPA][629] - listening for inputs
+[RPA][630] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][630] - listening for inputs
+[RPA][631] - dump read_result to rpa_python.txt
+[RPA][631] - listening for inputs
+[RPA][632] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][632] - listening for inputs
+[RPA][633] - dump exist_result to rpa_python.txt
+[RPA][633] - listening for inputs
+[RPA][634] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][634] - listening for inputs
+[RPA][635] - dump read_result to rpa_python.txt
+[RPA][635] - listening for inputs
+[RPA][636] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][636] - listening for inputs
+[RPA][637] - dump exist_result to rpa_python.txt
+[RPA][637] - listening for inputs
+[RPA][638] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][638] - listening for inputs
+[RPA][639] - dump read_result to rpa_python.txt
+[RPA][639] - listening for inputs
+[RPA][640] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][640] - listening for inputs
+[RPA][641] - dump exist_result to rpa_python.txt
+[RPA][641] - listening for inputs
+[RPA][642] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][642] - listening for inputs
+[RPA][643] - dump read_result to rpa_python.txt
+[RPA][643] - listening for inputs
+[RPA][644] - exist_result = exist('//button[.="本地上传"]').toString()
+[RPA][644] - listening for inputs
+[RPA][645] - dump exist_result to rpa_python.txt
+[RPA][645] - listening for inputs
+[RPA][646] - click //button[.="本地上传"]
+[RPA][646] - listening for inputs
+[RPA][647] - exist_result = exist('//button[.="选择图片"]').toString()
+[RPA][647] - listening for inputs
+[RPA][648] - dump exist_result to rpa_python.txt
+[RPA][648] - listening for inputs
+[RPA][649] - click //button[.="选择图片"]
+[RPA][649] - listening for inputs
+[RPA][650] - js clipboard('https://img.tianditao.com/mall/product/202206/e865860ebf4749bd80f862fb6cea7392.jpg?x-oss-process=style/img750')
+[RPA][650] - listening for inputs
+[RPA][651] - keyboard [ctrl]v
+[RPA][651] - listening for inputs
+[RPA][652] - keyboard [enter]
+[RPA][652] - listening for inputs
+[RPA][653] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][653] - listening for inputs
+[RPA][654] - dump exist_result to rpa_python.txt
+[RPA][654] - listening for inputs
+[RPA][655] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][655] - listening for inputs
+[RPA][656] - dump exist_result to rpa_python.txt
+[RPA][656] - listening for inputs
+[RPA][657] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][657] - listening for inputs
+[RPA][658] - dump read_result to rpa_python.txt
+[RPA][658] - listening for inputs
+[RPA][659] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][659] - listening for inputs
+[RPA][660] - dump exist_result to rpa_python.txt
+[RPA][660] - listening for inputs
+[RPA][661] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][661] - listening for inputs
+[RPA][662] - dump read_result to rpa_python.txt
+[RPA][662] - listening for inputs
+[RPA][663] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][663] - listening for inputs
+[RPA][664] - dump exist_result to rpa_python.txt
+[RPA][664] - listening for inputs
+[RPA][665] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][665] - listening for inputs
+[RPA][666] - dump read_result to rpa_python.txt
+[RPA][666] - listening for inputs
+[RPA][667] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][667] - listening for inputs
+[RPA][668] - dump exist_result to rpa_python.txt
+[RPA][668] - listening for inputs
+[RPA][669] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][669] - listening for inputs
+[RPA][670] - dump read_result to rpa_python.txt
+[RPA][670] - listening for inputs
+[RPA][671] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][671] - listening for inputs
+[RPA][672] - dump exist_result to rpa_python.txt
+[RPA][672] - listening for inputs
+[RPA][673] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][673] - listening for inputs
+[RPA][674] - dump read_result to rpa_python.txt
+[RPA][674] - listening for inputs
+[RPA][675] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][675] - listening for inputs
+[RPA][676] - dump exist_result to rpa_python.txt
+[RPA][676] - listening for inputs
+[RPA][677] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][677] - listening for inputs
+[RPA][678] - dump read_result to rpa_python.txt
+[RPA][678] - listening for inputs
+[RPA][679] - exist_result = exist('//button[.="本地上传"]').toString()
+[RPA][679] - listening for inputs
+[RPA][680] - dump exist_result to rpa_python.txt
+[RPA][680] - listening for inputs
+[RPA][681] - click //button[.="本地上传"]
+[RPA][681] - listening for inputs
+[RPA][682] - exist_result = exist('//button[.="选择图片"]').toString()
+[RPA][682] - listening for inputs
+[RPA][683] - dump exist_result to rpa_python.txt
+[RPA][683] - listening for inputs
+[RPA][684] - click //button[.="选择图片"]
+[RPA][684] - listening for inputs
+[RPA][685] - js clipboard('https://img.tianditao.com/mall/product/202208/08dadae4bd6a45729414106a348ee4ec.jpg?x-oss-process=style/img750')
+[RPA][685] - listening for inputs
+[RPA][686] - keyboard [ctrl]v
+[RPA][686] - listening for inputs
+[RPA][687] - keyboard [enter]
+[RPA][687] - listening for inputs
+[RPA][688] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][688] - listening for inputs
+[RPA][689] - dump exist_result to rpa_python.txt
+[RPA][689] - listening for inputs
+[RPA][690] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][690] - listening for inputs
+[RPA][691] - dump exist_result to rpa_python.txt
+[RPA][691] - listening for inputs
+[RPA][692] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][692] - listening for inputs
+[RPA][693] - dump read_result to rpa_python.txt
+[RPA][693] - listening for inputs
+[RPA][694] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][694] - listening for inputs
+[RPA][695] - dump exist_result to rpa_python.txt
+[RPA][695] - listening for inputs
+[RPA][696] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][696] - listening for inputs
+[RPA][697] - dump read_result to rpa_python.txt
+[RPA][697] - listening for inputs
+[RPA][698] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][698] - listening for inputs
+[RPA][699] - dump exist_result to rpa_python.txt
+[RPA][699] - listening for inputs
+[RPA][700] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][700] - listening for inputs
+[RPA][701] - dump read_result to rpa_python.txt
+[RPA][701] - listening for inputs
+[RPA][702] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][702] - listening for inputs
+[RPA][703] - dump exist_result to rpa_python.txt
+[RPA][703] - listening for inputs
+[RPA][704] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][704] - listening for inputs
+[RPA][705] - dump read_result to rpa_python.txt
+[RPA][705] - listening for inputs
+[RPA][706] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][706] - listening for inputs
+[RPA][707] - dump exist_result to rpa_python.txt
+[RPA][707] - listening for inputs
+[RPA][708] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][708] - listening for inputs
+[RPA][709] - dump read_result to rpa_python.txt
+[RPA][709] - listening for inputs
+[RPA][710] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][710] - listening for inputs
+[RPA][711] - dump exist_result to rpa_python.txt
+[RPA][711] - listening for inputs
+[RPA][712] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][712] - listening for inputs
+[RPA][713] - dump read_result to rpa_python.txt
+[RPA][713] - listening for inputs
+[RPA][714] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][714] - listening for inputs
+[RPA][715] - dump exist_result to rpa_python.txt
+[RPA][715] - listening for inputs
+[RPA][716] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][716] - listening for inputs
+[RPA][717] - dump read_result to rpa_python.txt
+[RPA][717] - listening for inputs
+[RPA][718] - exist_result = exist('//button[.="本地上传"]').toString()
+[RPA][718] - listening for inputs
+[RPA][719] - dump exist_result to rpa_python.txt
+[RPA][719] - listening for inputs
+[RPA][720] - click //button[.="本地上传"]
+[RPA][720] - listening for inputs
+[RPA][721] - exist_result = exist('//button[.="选择图片"]').toString()
+[RPA][721] - listening for inputs
+[RPA][722] - dump exist_result to rpa_python.txt
+[RPA][722] - listening for inputs
+[RPA][723] - click //button[.="选择图片"]
+[RPA][723] - listening for inputs
+[RPA][724] - js clipboard('https://img.tianditao.com/mall/product/202208/c4e91259e8cb40a2aaffdd8889d80a7f.jpg?x-oss-process=style/img750')
+[RPA][724] - listening for inputs
+[RPA][725] - keyboard [ctrl]v
+[RPA][725] - listening for inputs
+[RPA][726] - keyboard [enter]
+[RPA][726] - listening for inputs
+[RPA][727] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][727] - listening for inputs
+[RPA][728] - dump exist_result to rpa_python.txt
+[RPA][728] - listening for inputs
+[RPA][729] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][729] - listening for inputs
+[RPA][730] - dump exist_result to rpa_python.txt
+[RPA][730] - listening for inputs
+[RPA][731] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][731] - listening for inputs
+[RPA][732] - dump read_result to rpa_python.txt
+[RPA][732] - listening for inputs
+[RPA][733] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][733] - listening for inputs
+[RPA][734] - dump exist_result to rpa_python.txt
+[RPA][734] - listening for inputs
+[RPA][735] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][735] - listening for inputs
+[RPA][736] - dump read_result to rpa_python.txt
+[RPA][736] - listening for inputs
+[RPA][737] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][737] - listening for inputs
+[RPA][738] - dump exist_result to rpa_python.txt
+[RPA][738] - listening for inputs
+[RPA][739] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][739] - listening for inputs
+[RPA][740] - dump read_result to rpa_python.txt
+[RPA][740] - listening for inputs
+[RPA][741] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][741] - listening for inputs
+[RPA][742] - dump exist_result to rpa_python.txt
+[RPA][742] - listening for inputs
+[RPA][743] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][743] - listening for inputs
+[RPA][744] - dump read_result to rpa_python.txt
+[RPA][744] - listening for inputs
+[RPA][745] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][745] - listening for inputs
+[RPA][746] - dump exist_result to rpa_python.txt
+[RPA][746] - listening for inputs
+[RPA][747] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][747] - listening for inputs
+[RPA][748] - dump read_result to rpa_python.txt
+[RPA][748] - listening for inputs
+[RPA][749] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][749] - listening for inputs
+[RPA][750] - dump exist_result to rpa_python.txt
+[RPA][750] - listening for inputs
+[RPA][751] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][751] - listening for inputs
+[RPA][752] - dump read_result to rpa_python.txt
+[RPA][752] - listening for inputs
+[RPA][753] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][753] - listening for inputs
+[RPA][754] - dump exist_result to rpa_python.txt
+[RPA][754] - listening for inputs
+[RPA][755] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][755] - listening for inputs
+[RPA][756] - dump read_result to rpa_python.txt
+[RPA][756] - listening for inputs
+[RPA][757] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][757] - listening for inputs
+[RPA][758] - dump exist_result to rpa_python.txt
+[RPA][758] - listening for inputs
+[RPA][759] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][759] - listening for inputs
+[RPA][760] - dump read_result to rpa_python.txt
+[RPA][760] - listening for inputs
+[RPA][761] - exist_result = exist('//button[.="本地上传"]').toString()
+[RPA][761] - listening for inputs
+[RPA][762] - dump exist_result to rpa_python.txt
+[RPA][762] - listening for inputs
+[RPA][763] - click //button[.="本地上传"]
+[RPA][763] - listening for inputs
+[RPA][764] - exist_result = exist('//button[.="选择图片"]').toString()
+[RPA][764] - listening for inputs
+[RPA][765] - dump exist_result to rpa_python.txt
+[RPA][765] - listening for inputs
+[RPA][766] - click //button[.="选择图片"]
+[RPA][766] - listening for inputs
+[RPA][767] - js clipboard('https://img.tianditao.com/mall/product/202208/851c5ef96d154e73898870bf8fdd1c1e.png?x-oss-process=style/img750')
+[RPA][767] - listening for inputs
+[RPA][768] - keyboard [ctrl]v
+[RPA][768] - listening for inputs
+[RPA][769] - keyboard [enter]
+[RPA][769] - listening for inputs
+[RPA][770] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][770] - listening for inputs
+[RPA][771] - dump exist_result to rpa_python.txt
+[RPA][771] - listening for inputs
+[RPA][772] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][772] - listening for inputs
+[RPA][773] - dump exist_result to rpa_python.txt
+[RPA][773] - listening for inputs
+[RPA][774] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][774] - listening for inputs
+[RPA][775] - dump read_result to rpa_python.txt
+[RPA][775] - listening for inputs
+[RPA][776] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][776] - listening for inputs
+[RPA][777] - dump exist_result to rpa_python.txt
+[RPA][777] - listening for inputs
+[RPA][778] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][778] - listening for inputs
+[RPA][779] - dump read_result to rpa_python.txt
+[RPA][779] - listening for inputs
+[RPA][780] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][780] - listening for inputs
+[RPA][781] - dump exist_result to rpa_python.txt
+[RPA][781] - listening for inputs
+[RPA][782] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][782] - listening for inputs
+[RPA][783] - dump read_result to rpa_python.txt
+[RPA][783] - listening for inputs
+[RPA][784] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][784] - listening for inputs
+[RPA][785] - dump exist_result to rpa_python.txt
+[RPA][785] - listening for inputs
+[RPA][786] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][786] - listening for inputs
+[RPA][787] - dump read_result to rpa_python.txt
+[RPA][787] - listening for inputs
+[RPA][788] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][788] - listening for inputs
+[RPA][789] - dump exist_result to rpa_python.txt
+[RPA][789] - listening for inputs
+[RPA][790] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][790] - listening for inputs
+[RPA][791] - dump read_result to rpa_python.txt
+[RPA][791] - listening for inputs
+[RPA][792] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][792] - listening for inputs
+[RPA][793] - dump exist_result to rpa_python.txt
+[RPA][793] - listening for inputs
+[RPA][794] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][794] - listening for inputs
+[RPA][795] - dump read_result to rpa_python.txt
+[RPA][795] - listening for inputs
+[RPA][796] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][796] - listening for inputs
+[RPA][797] - dump exist_result to rpa_python.txt
+[RPA][797] - listening for inputs
+[RPA][798] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][798] - listening for inputs
+[RPA][799] - dump read_result to rpa_python.txt
+[RPA][799] - listening for inputs
+[RPA][800] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][800] - listening for inputs
+[RPA][801] - dump exist_result to rpa_python.txt
+[RPA][801] - listening for inputs
+[RPA][802] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][802] - listening for inputs
+[RPA][803] - dump read_result to rpa_python.txt
+[RPA][803] - listening for inputs
+[RPA][804] - exist_result = exist('//button[.="本地上传"]').toString()
+[RPA][804] - listening for inputs
+[RPA][805] - dump exist_result to rpa_python.txt
+[RPA][805] - listening for inputs
+[RPA][806] - click //button[.="本地上传"]
+[RPA][806] - listening for inputs
+[RPA][807] - exist_result = exist('//button[.="选择图片"]').toString()
+[RPA][807] - listening for inputs
+[RPA][808] - dump exist_result to rpa_python.txt
+[RPA][808] - listening for inputs
+[RPA][809] - click //button[.="选择图片"]
+[RPA][809] - listening for inputs
+[RPA][810] - js clipboard('https://img.tianditao.com/mall/product/202206/7d904f810e924b53bf27319e16aad7e1.png?x-oss-process=style/img750')
+[RPA][810] - listening for inputs
+[RPA][811] - keyboard [ctrl]v
+[RPA][811] - listening for inputs
+[RPA][812] - keyboard [enter]
+[RPA][812] - listening for inputs
+[RPA][813] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][813] - listening for inputs
+[RPA][814] - dump exist_result to rpa_python.txt
+[RPA][814] - listening for inputs
+[RPA][815] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][815] - listening for inputs
+[RPA][816] - dump exist_result to rpa_python.txt
+[RPA][816] - listening for inputs
+[RPA][817] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][817] - listening for inputs
+[RPA][818] - dump read_result to rpa_python.txt
+[RPA][818] - listening for inputs
+[RPA][819] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][819] - listening for inputs
+[RPA][820] - dump exist_result to rpa_python.txt
+[RPA][820] - listening for inputs
+[RPA][821] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][821] - listening for inputs
+[RPA][822] - dump read_result to rpa_python.txt
+[RPA][822] - listening for inputs
+[RPA][823] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][823] - listening for inputs
+[RPA][824] - dump exist_result to rpa_python.txt
+[RPA][824] - listening for inputs
+[RPA][825] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][825] - listening for inputs
+[RPA][826] - dump read_result to rpa_python.txt
+[RPA][826] - listening for inputs
+[RPA][827] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][827] - listening for inputs
+[RPA][828] - dump exist_result to rpa_python.txt
+[RPA][828] - listening for inputs
+[RPA][829] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][829] - listening for inputs
+[RPA][830] - dump read_result to rpa_python.txt
+[RPA][830] - listening for inputs
+[RPA][831] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][831] - listening for inputs
+[RPA][832] - dump exist_result to rpa_python.txt
+[RPA][832] - listening for inputs
+[RPA][833] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][833] - listening for inputs
+[RPA][834] - dump read_result to rpa_python.txt
+[RPA][834] - listening for inputs
+[RPA][835] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][835] - listening for inputs
+[RPA][836] - dump exist_result to rpa_python.txt
+[RPA][836] - listening for inputs
+[RPA][837] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][837] - listening for inputs
+[RPA][838] - dump read_result to rpa_python.txt
+[RPA][838] - listening for inputs
+[RPA][839] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][839] - listening for inputs
+[RPA][840] - dump exist_result to rpa_python.txt
+[RPA][840] - listening for inputs
+[RPA][841] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][841] - listening for inputs
+[RPA][842] - dump read_result to rpa_python.txt
+[RPA][842] - listening for inputs
+[RPA][843] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][843] - listening for inputs
+[RPA][844] - dump exist_result to rpa_python.txt
+[RPA][844] - listening for inputs
+[RPA][845] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][845] - listening for inputs
+[RPA][846] - dump read_result to rpa_python.txt
+[RPA][846] - listening for inputs
+[RPA][847] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][847] - listening for inputs
+[RPA][848] - dump exist_result to rpa_python.txt
+[RPA][848] - listening for inputs
+[RPA][849] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][849] - listening for inputs
+[RPA][850] - dump read_result to rpa_python.txt
+[RPA][850] - listening for inputs
+[RPA][851] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][851] - listening for inputs
+[RPA][852] - dump exist_result to rpa_python.txt
+[RPA][852] - listening for inputs
+[RPA][853] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][853] - listening for inputs
+[RPA][854] - dump read_result to rpa_python.txt
+[RPA][854] - listening for inputs
+[RPA][855] - exist_result = exist('//button[.="本地上传"]').toString()
+[RPA][855] - listening for inputs
+[RPA][856] - dump exist_result to rpa_python.txt
+[RPA][856] - listening for inputs
+[RPA][857] - click //button[.="本地上传"]
+[RPA][857] - listening for inputs
+[RPA][858] - exist_result = exist('//button[.="选择图片"]').toString()
+[RPA][858] - listening for inputs
+[RPA][859] - dump exist_result to rpa_python.txt
+[RPA][859] - listening for inputs
+[RPA][860] - click //button[.="选择图片"]
+[RPA][860] - listening for inputs
+[RPA][861] - js clipboard('https://img.tianditao.com/mall/product/202208/79d741599f0540728349a6ac72b75322.png?x-oss-process=style/img750')
+[RPA][861] - listening for inputs
+[RPA][862] - keyboard [ctrl]v
+[RPA][862] - listening for inputs
+[RPA][863] - keyboard [enter]
+[RPA][863] - listening for inputs
+[RPA][864] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][864] - listening for inputs
+[RPA][865] - dump exist_result to rpa_python.txt
+[RPA][865] - listening for inputs
+[RPA][866] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][866] - listening for inputs
+[RPA][867] - dump exist_result to rpa_python.txt
+[RPA][867] - listening for inputs
+[RPA][868] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][868] - listening for inputs
+[RPA][869] - dump read_result to rpa_python.txt
+[RPA][869] - listening for inputs
+[RPA][870] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][870] - listening for inputs
+[RPA][871] - dump exist_result to rpa_python.txt
+[RPA][871] - listening for inputs
+[RPA][872] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][872] - listening for inputs
+[RPA][873] - dump read_result to rpa_python.txt
+[RPA][873] - listening for inputs
+[RPA][874] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][874] - listening for inputs
+[RPA][875] - dump exist_result to rpa_python.txt
+[RPA][875] - listening for inputs
+[RPA][876] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][876] - listening for inputs
+[RPA][877] - dump read_result to rpa_python.txt
+[RPA][877] - listening for inputs
+[RPA][878] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][878] - listening for inputs
+[RPA][879] - dump exist_result to rpa_python.txt
+[RPA][879] - listening for inputs
+[RPA][880] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][880] - listening for inputs
+[RPA][881] - dump read_result to rpa_python.txt
+[RPA][881] - listening for inputs
+[RPA][882] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][882] - listening for inputs
+[RPA][883] - dump exist_result to rpa_python.txt
+[RPA][883] - listening for inputs
+[RPA][884] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][884] - listening for inputs
+[RPA][885] - dump read_result to rpa_python.txt
+[RPA][885] - listening for inputs
+[RPA][886] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][886] - listening for inputs
+[RPA][887] - dump exist_result to rpa_python.txt
+[RPA][887] - listening for inputs
+[RPA][888] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][888] - listening for inputs
+[RPA][889] - dump read_result to rpa_python.txt
+[RPA][889] - listening for inputs
+[RPA][890] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][890] - listening for inputs
+[RPA][891] - dump exist_result to rpa_python.txt
+[RPA][891] - listening for inputs
+[RPA][892] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][892] - listening for inputs
+[RPA][893] - dump read_result to rpa_python.txt
+[RPA][893] - listening for inputs
+[RPA][894] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][894] - listening for inputs
+[RPA][895] - dump exist_result to rpa_python.txt
+[RPA][895] - listening for inputs
+[RPA][896] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][896] - listening for inputs
+[RPA][897] - dump read_result to rpa_python.txt
+[RPA][897] - listening for inputs
+[RPA][898] - exist_result = exist('//button[contains(.,"确认")]').toString()
+[RPA][898] - listening for inputs
+[RPA][899] - dump exist_result to rpa_python.txt
+[RPA][899] - listening for inputs
+[RPA][900] - click //button[contains(.,"确认")]
+[RPA][900] - listening for inputs
+[RPA][901] - exist_result = exist('//label[contains(.,"商品标题")]/./following-sibling::div//input').toString()
+[RPA][901] - listening for inputs
+[RPA][902] - dump exist_result to rpa_python.txt
+[RPA][902] - listening for inputs
+[RPA][903] - type //label[contains(.,"商品标题")]/./following-sibling::div//input as [clear]久久 龙牙肝泰胶囊 0.072克*10粒
+[RPA][903] - listening for inputs
+[RPA][904] - exist_result = exist('//label[contains(.,"品牌")]/./following-sibling::div//input').toString()
+[RPA][904] - listening for inputs
+[RPA][905] - dump exist_result to rpa_python.txt
+[RPA][905] - listening for inputs
+[RPA][906] - click //label[contains(.,"品牌")]/./following-sibling::div//input
+[RPA][906] - listening for inputs
+[RPA][907] - exist_result = exist('//label[contains(.,"品牌")]/./following-sibling::div//input').toString()
+[RPA][907] - listening for inputs
+[RPA][908] - dump exist_result to rpa_python.txt
+[RPA][908] - listening for inputs
+[RPA][909] - type //label[contains(.,"品牌")]/./following-sibling::div//input as 久久
+[RPA][909] - listening for inputs
+[RPA][910] - exist_result = exist('//ul[@role="listbox"]//li[@role="option"][1]').toString()
+[RPA][910] - listening for inputs
+[RPA][911] - dump exist_result to rpa_python.txt
+[RPA][911] - listening for inputs
+[RPA][912] - click //ul[@role="listbox"]//li[@role="option"][1]
+[RPA][912] - listening for inputs
+[RPA][913] - exist_result = exist('//input[@label="药品名称"]').toString()
+[RPA][913] - listening for inputs
+[RPA][914] - dump exist_result to rpa_python.txt
+[RPA][914] - listening for inputs
+[RPA][915] - type //input[@label="药品名称"] as 久久 龙牙肝泰胶囊
+[RPA][915] - listening for inputs
+[RPA][916] - exist_result = exist('//input[@label="有效期"]').toString()
+[RPA][916] - listening for inputs
+[RPA][917] - dump exist_result to rpa_python.txt
+[RPA][917] - listening for inputs
+[RPA][918] - type //input[@label="有效期"] as 730
+[RPA][918] - listening for inputs
+[RPA][919] - exist_result = exist('//input[@label="药品规格"]').toString()
+[RPA][919] - listening for inputs
+[RPA][920] - dump exist_result to rpa_python.txt
+[RPA][920] - listening for inputs
+[RPA][921] - type //input[@label="药品规格"] as 0.072克*10粒
+[RPA][921] - listening for inputs
+[RPA][922] - exist_result = exist('//label[contains(.,"用法")]/./following-sibling::div//input').toString()
+[RPA][922] - listening for inputs
+[RPA][923] - dump exist_result to rpa_python.txt
+[RPA][923] - listening for inputs
+[RPA][924] - read //label[contains(.,"用法")]/./following-sibling::div//input to read_result
+[RPA][924] - listening for inputs
+[RPA][925] - dump read_result to rpa_python.txt
+[RPA][925] - listening for inputs
+[RPA][926] - exist_result = exist('//label[contains(.,"用法")]/./following-sibling::div//input').toString()
+[RPA][926] - listening for inputs
+[RPA][927] - dump exist_result to rpa_python.txt
+[RPA][927] - listening for inputs
+[RPA][928] - click //label[contains(.,"用法")]/./following-sibling::div//input
+[RPA][928] - listening for inputs
+[RPA][929] - exist_result = exist('//ul[@role="listbox"]//li[@role="option" and .="口服"]').toString()
+[RPA][929] - listening for inputs
+[RPA][930] - dump exist_result to rpa_python.txt
+[RPA][930] - listening for inputs
+[RPA][931] - click //ul[@role="listbox"]//li[@role="option" and .="口服"]
+[RPA][931] - listening for inputs
+[RPA][932] - exist_result = exist('//button[contains(.,"添加规格类型")]').toString()
+[RPA][932] - listening for inputs
+[RPA][933] - dump exist_result to rpa_python.txt
+[RPA][933] - listening for inputs
+[RPA][934] - click //button[contains(.,"添加规格类型")]
+[RPA][934] - listening for inputs
+[RPA][935] - exist_result = exist('//input[@placeholder= "规格类型1"]').toString()
+[RPA][935] - listening for inputs
+[RPA][936] - dump exist_result to rpa_python.txt
+[RPA][936] - listening for inputs
+[RPA][937] - click //input[@placeholder= "规格类型1"]
+[RPA][937] - listening for inputs
+[RPA][938] - exist_result = exist('//div[contains(@class,"dropdownMain")]//ul/li[1]').toString()
+[RPA][938] - listening for inputs
+[RPA][939] - dump exist_result to rpa_python.txt
+[RPA][939] - listening for inputs
+[RPA][940] - click //div[contains(@class,"dropdownMain")]//ul/li[1]
+[RPA][940] - listening for inputs
+[RPA][941] - exist_result = exist('//input[@placeholder= "请输入规格名称"]').toString()
+[RPA][941] - listening for inputs
+[RPA][942] - dump exist_result to rpa_python.txt
+[RPA][942] - listening for inputs
+[RPA][943] - type //input[@placeholder= "请输入规格名称"] as 1盒
+[RPA][943] - listening for inputs
+[RPA][944] - exist_result = exist('//td[contains(@class, "sku-input")][1]//input').toString()
+[RPA][944] - listening for inputs
+[RPA][945] - dump exist_result to rpa_python.txt
+[RPA][945] - listening for inputs
+[RPA][946] - type //td[contains(@class, "sku-input")][1]//input as [clear]10
+[RPA][946] - listening for inputs
+[RPA][947] - exist_result = exist('//td[contains(@class, "sku-input")][2]//input').toString()
+[RPA][947] - listening for inputs
+[RPA][948] - dump exist_result to rpa_python.txt
+[RPA][948] - listening for inputs
+[RPA][949] - type //td[contains(@class, "sku-input")][2]//input as [clear]145
+[RPA][949] - listening for inputs
+[RPA][950] - exist_result = exist('//td[contains(@class, "sku-input")][3]//input').toString()
+[RPA][950] - listening for inputs
+[RPA][951] - dump exist_result to rpa_python.txt
+[RPA][951] - listening for inputs
+[RPA][952] - type //td[contains(@class, "sku-input")][3]//input as [clear]150
+[RPA][952] - listening for inputs
+[RPA][953] - exist_result = exist('//td[contains(@class, "sku-input")][4]//input').toString()
+[RPA][953] - listening for inputs
+[RPA][954] - dump exist_result to rpa_python.txt
+[RPA][954] - listening for inputs
+[RPA][955] - type //td[contains(@class, "sku-input")][4]//input as [clear]880745
+[RPA][955] - listening for inputs
+[RPA][956] - exist_result = exist('//div[@class="sn-content"]//input').toString()
+[RPA][956] - listening for inputs
+[RPA][957] - dump exist_result to rpa_python.txt
+[RPA][957] - listening for inputs
+[RPA][958] - type //div[@class="sn-content"]//input as [clear]880745
+[RPA][958] - listening for inputs
+[RPA][959] - exist_result = exist('//input[@label="满件折扣"]').toString()
+[RPA][959] - listening for inputs
+[RPA][960] - dump exist_result to rpa_python.txt
+[RPA][960] - listening for inputs
+[RPA][961] - type //input[@label="满件折扣"] as [clear]9.9
+[RPA][961] - listening for inputs
+[RPA][962] - exist_result = exist('//td[contains(@class, "sku-preview-cell")]//span').toString()
+[RPA][962] - listening for inputs
+[RPA][963] - dump exist_result to rpa_python.txt
+[RPA][963] - listening for inputs
+[RPA][964] - click //td[contains(@class, "sku-preview-cell")]//span
+[RPA][964] - listening for inputs
+[RPA][965] - exist_result = exist('//div[@data-testid="beast-core-modal-inner"]').toString()
+[RPA][965] - listening for inputs
+[RPA][966] - dump exist_result to rpa_python.txt
+[RPA][966] - listening for inputs
+[RPA][967] - exist_result = exist('//input[@placeholder= "请输入图片名称"]').toString()
+[RPA][967] - listening for inputs
+[RPA][968] - dump exist_result to rpa_python.txt
+[RPA][968] - listening for inputs
+[RPA][969] - type //input[@placeholder= "请输入图片名称"] as 0f239ccaecc54edda30334fca5237d8b.jpg
+[RPA][969] - listening for inputs
+[RPA][970] - exist_result = exist('//div[contains(@class, "suffixWrapper") and .="查询"]/div').toString()
+[RPA][970] - listening for inputs
+[RPA][971] - dump exist_result to rpa_python.txt
+[RPA][971] - listening for inputs
+[RPA][972] - click //div[contains(@class, "suffixWrapper") and .="查询"]/div
+[RPA][972] - listening for inputs
+[RPA][973] - exist_result = exist('//div[contains(@class, "MmsUiMaterialModal___cardBox")]').toString()
+[RPA][973] - listening for inputs
+[RPA][974] - dump exist_result to rpa_python.txt
+[RPA][974] - listening for inputs
+[RPA][975] - exist_result = exist('//div[contains(@data-testid, "beast-core-card")][1]').toString()
+[RPA][975] - listening for inputs
+[RPA][976] - dump exist_result to rpa_python.txt
+[RPA][976] - listening for inputs
+[RPA][977] - click //div[contains(@data-testid, "beast-core-card")][1]
+[RPA][977] - listening for inputs
+[RPA][978] - exist_result = exist('//button[contains(.,"确认")]').toString()
+[RPA][978] - listening for inputs
+[RPA][979] - dump exist_result to rpa_python.txt
+[RPA][979] - listening for inputs
+[RPA][980] - click //button[contains(.,"确认")]
+[RPA][980] - listening for inputs
+[RPA][981] - exist_result = exist('//div[@class="goods-footer"]/button').toString()
+[RPA][981] - listening for inputs
+[RPA][982] - dump exist_result to rpa_python.txt
+[RPA][982] - listening for inputs
+[RPA][983] - click //div[@class="goods-footer"]/button
+[RPA][983] - listening for inputs
+[RPA][984] - dump url() to rpa_python.txt
+[RPA][984] - listening for inputs
+[RPA][985] - dump url() to rpa_python.txt
+[RPA][985] - listening for inputs
+[RPA][986] - dump url() to rpa_python.txt
+[RPA][986] - listening for inputs
+[RPA][987] - dump url() to rpa_python.txt
+[RPA][987] - listening for inputs
+[RPA][988] - dump url() to rpa_python.txt
+[RPA][988] - listening for inputs
+[RPA][989] - dump url() to rpa_python.txt
+[RPA][989] - listening for inputs
+[RPA][990] - https://mms.pinduoduo.com/goods/category
+[RPA][990] - listening for inputs
+[RPA][991] - exist_result = exist('//div[@class="cate-container"]').toString()
+[RPA][991] - listening for inputs
+[RPA][992] - dump exist_result to rpa_python.txt
+[RPA][992] - listening for inputs
+[RPA][993] - exist_result = exist('//div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"OTC药品")]').toString()
