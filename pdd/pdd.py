@@ -83,8 +83,13 @@ def OTCStream(df):
   yongfaVal = r.read('//label[contains(.,"用法")]/./following-sibling::div//input')
   print(yongfaVal)
   if yongfaVal == '':
+    # r.click('//label[contains(.,"用法")]/./following-sibling::div//input')
+    # r.wait(1)
+    # r.click('//ul[@role="listbox"]//li[@role="option" and .="'+ useFn +'"]')
+    r.type('//label[contains(.,"用法")]/./following-sibling::div//input', useFn)
+    r.wait(2)
     r.click('//label[contains(.,"用法")]/./following-sibling::div//input')
-    r.wait(1)
+    r.wait(2)
     r.click('//ul[@role="listbox"]//li[@role="option" and .="'+ useFn +'"]')
 
 def baojianStream(df):
@@ -150,8 +155,9 @@ def upload(id):
     r.mouse('down')
     r.mouse('up')
     r.dom('window.onbeforeunload = function() {};')
+    r.dom('window.scroll(0,300);')
+
     r.click('//div[@class="goods-basic-container"]//div[@class="uploadImgEnter"][1]')
-    
     images = getImages(id)
     global gl_firstimageid
     firstimage = images[0].split('?')[0]
