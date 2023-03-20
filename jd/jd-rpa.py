@@ -1,4 +1,3 @@
-import re
 import rpa as r
 import pandas as pd
 import requests
@@ -19,6 +18,7 @@ def writeFiles(excel, dfs: pd.DataFrame):
 def init():
   r.init(visual_automation = True)
   r.timeout(20)
+  r.error(True)
   auto()
   r.close()
 
@@ -72,6 +72,10 @@ def auto():
       if(str(fourthCatalog) != 'nan'):
         matchText = matchText + '>' + fourthCatalog
       print(matchText)
+      if not r.exist('//div[@class="lian-ser"]/ul/li[.="'+ matchText +'"]'):
+        dfs.loc[row, '备注'] = '分类错误'
+        writeFiles('jd.xlsx', dfs)
+        continue
       r.click('//div[@class="lian-ser"]/ul/li[.="'+ matchText +'"]')
       r.wait(1)
       # r.click('//div[@class="vc-category-column__name" and .="'+ firstCatalog +'"]')
@@ -94,8 +98,6 @@ def auto():
       r.exist('//label[contains(.,"请选择规格")]')
       r.click('//label[contains(.,"请选择规格信息")]/./following-sibling::div//div[@class="pop-select-selection"]')
       spectext = r.read('//ul[@class="pop-select-dropdown-list"]/li[1]')
-      print(spectext)
-      print(r.read('//ul[@class="pop-select-dropdown-list"]'))
       if spectext == '无可选规格信息' or not r.exist('//ul[@class="pop-select-dropdown-list"]/li[.="'+ productspec +'"]'):
         dfs.loc[row, '备注'] = '无可选规格信息'
         writeFiles('jd.xlsx', dfs)
@@ -106,12 +108,11 @@ def auto():
       r.wait(2)
       r.exist('//div[.="药品库信息覆盖提示"]')
       r.click('//div[.="药品库信息覆盖提示"]//parent::*//button/span[.="是"]')
-      r.wait(2)
-      r.type('//label[contains(.,"货号")]/./following-sibling::div//input', id)
+
       r.type('//input[@name="title"]','[clear]'+ title)
+      r.dom('window.scroll(0,300);')
       brandTxt = r.read('//label[contains(.,"品牌")]/following-sibling::*//div[@class="ware-radiolist"]//input')
-      print(brandTxt)
-      if  not brandTxt:
+      if brandTxt == '':
         r.click('//label[contains(.,"品牌")]/following-sibling::*//div[@class="ware-radiolist"]/div')
         r.exist('//div[@class="pop-modal-content"]') 
         r.wait(1)
@@ -121,6 +122,8 @@ def auto():
         r.click('//div[@class="pop-modal-content"]//div[@class="pop-radio-group"]/label[1]')
         r.click('//div[@class="pop-modal-footer"]//button[contains(@class,"radio-search__operation") and contains(.,"确定")]')
         r.wait(1)
+      r.wait(2)
+      r.type('//label[contains(.,"货号")]/./following-sibling::div//input', id)
       #无理由退货
       if(r.present('//label[contains(.,"无理由退货")]/following-sibling::*//div[@class="pop-select-selection"]')):
           r.click('//label[contains(.,"无理由退货")]/following-sibling::*//div[@class="pop-select-selection"]')
@@ -163,11 +166,7 @@ def auto():
       r.wait(1)
       r.click('//li[@id="nav-10"]//label[contains(.,"发货地")]/./following-sibling::*/div[@class="pop-row"]/div[2]//ul[@class="pop-select-dropdown-list"]/li[.="广州市"]')
       r.click('//li[@id="nav-12"]//label[.="先款后货"]/preceding-sibling::*//input')
-      r.wait(1)
-      print(r.exist('//li[@class="container-layout" and contains(.,"发票限制")]//span[@class="pop-checkbox"]'))
-      # r.click('//li[@id="nav-12"]//label[.="限制开增值税发票"]/preceding-sibling::*//input')
-      # r.click('//li[@class="container-layout" and contains(.,"发票限制")]//span[@class="pop-checkbox"]')
-      # print('执行1')
+
       r.wait(1)
       r.click('//li[@class="container-layout" and contains(.,"发票限制")]//span[contains(@class,"pop-checkbox")]//input')
       r.wait(1)
