@@ -1,5 +1,5 @@
 
-START - automation started - Tue Mar 14 2023 11:47:20 GMT+0800 (中国标准时间)
+START - automation started - Tue May 16 2023 13:49:14 GMT+0800 (中国标准时间)
 
 LIVE MODE - type done to quit
  [RPA][STARTED]
@@ -12,29 +12,29 @@ LIVE MODE - type done to quit
 [RPA][3] - listening for inputs
 [RPA][4] - dump exist_result to rpa_python.txt
 [RPA][4] - listening for inputs
-[RPA][5] - exist_result = exist('//div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"OTC药品")]').toString()
+[RPA][5] - exist_result = exist('//div[@class="cate-container"]/div[1]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]').toString()
 [RPA][5] - listening for inputs
 [RPA][6] - dump exist_result to rpa_python.txt
 [RPA][6] - listening for inputs
-[RPA][7] - click //div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"OTC药品")]
+[RPA][7] - click //div[@class="cate-container"]/div[1]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]
 [RPA][7] - listening for inputs
-[RPA][8] - exist_result = exist('//div[@class="cate-container"]/div[2]//div[@class="all-items-container"]//li[contains(.,"OTC药品")]').toString()
+[RPA][8] - exist_result = exist('//div[@class="cate-container"]/div[2]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]').toString()
 [RPA][8] - listening for inputs
 [RPA][9] - dump exist_result to rpa_python.txt
 [RPA][9] - listening for inputs
-[RPA][10] - click //div[@class="cate-container"]/div[2]//div[@class="all-items-container"]//li[contains(.,"OTC药品")]
+[RPA][10] - click //div[@class="cate-container"]/div[2]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]
 [RPA][10] - listening for inputs
-[RPA][11] - exist_result = exist('//div[@class="cate-container"]/div[3]//div[@class="all-items-container"]//li[contains(.,"皮肤科用药")]').toString()
+[RPA][11] - exist_result = exist('//div[@class="cate-container"]/div[3]//div[contains(@class, "all-items-container")]//li[contains(.,"皮肤科用药")]').toString()
 [RPA][11] - listening for inputs
 [RPA][12] - dump exist_result to rpa_python.txt
 [RPA][12] - listening for inputs
-[RPA][13] - click //div[@class="cate-container"]/div[3]//div[@class="all-items-container"]//li[contains(.,"皮肤科用药")]
+[RPA][13] - click //div[@class="cate-container"]/div[3]//div[contains(@class, "all-items-container")]//li[contains(.,"皮肤科用药")]
 [RPA][13] - listening for inputs
-[RPA][14] - exist_result = exist('//div[@class="cate-container"]/div[4]//div[@class="all-items-container"]//li[contains(.,"皮脂汗腺")]').toString()
+[RPA][14] - exist_result = exist('//div[@class="cate-container"]/div[4]//div[contains(@class, "all-items-container")]//li[contains(.,"皮脂汗腺")]').toString()
 [RPA][14] - listening for inputs
 [RPA][15] - dump exist_result to rpa_python.txt
 [RPA][15] - listening for inputs
-[RPA][16] - click //div[@class="cate-container"]/div[4]//div[@class="all-items-container"]//li[contains(.,"皮脂汗腺")]
+[RPA][16] - click //div[@class="cate-container"]/div[4]//div[contains(@class, "all-items-container")]//li[contains(.,"皮脂汗腺")]
 [RPA][16] - listening for inputs
 [RPA][17] - exist_result = exist('//div[@class="propertys-area"]//label[contains(.,"批准文号")]/../div//input').toString()
 [RPA][17] - listening for inputs
@@ -92,64 +92,368 @@ LIVE MODE - type done to quit
 [RPA][43] - listening for inputs
 [RPA][44] - dump exist_result to rpa_python.txt
 [RPA][44] - listening for inputs
-[RPA][45] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][45] - https://mms.pinduoduo.com/goods/category
 [RPA][45] - listening for inputs
-[RPA][46] - dump read_result to rpa_python.txt
+[RPA][46] - exist_result = exist('//div[@class="cate-container"]').toString()
 [RPA][46] - listening for inputs
-[RPA][47] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][47] - dump exist_result to rpa_python.txt
 [RPA][47] - listening for inputs
-[RPA][48] - dump exist_result to rpa_python.txt
+[RPA][48] - exist_result = exist('//div[@class="cate-container"]/div[1]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]').toString()
 [RPA][48] - listening for inputs
-[RPA][49] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][49] - dump exist_result to rpa_python.txt
 [RPA][49] - listening for inputs
-[RPA][50] - dump read_result to rpa_python.txt
+[RPA][50] - click //div[@class="cate-container"]/div[1]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]
 [RPA][50] - listening for inputs
-[RPA][51] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][51] - exist_result = exist('//div[@class="cate-container"]/div[2]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]').toString()
 [RPA][51] - listening for inputs
 [RPA][52] - dump exist_result to rpa_python.txt
 [RPA][52] - listening for inputs
-[RPA][53] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][53] - click //div[@class="cate-container"]/div[2]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]
 [RPA][53] - listening for inputs
-[RPA][54] - dump read_result to rpa_python.txt
+[RPA][54] - exist_result = exist('//div[@class="cate-container"]/div[3]//div[contains(@class, "all-items-container")]//li[contains(.,"肠胃用药")]').toString()
 [RPA][54] - listening for inputs
-[RPA][55] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][55] - dump exist_result to rpa_python.txt
 [RPA][55] - listening for inputs
-[RPA][56] - dump exist_result to rpa_python.txt
+[RPA][56] - click //div[@class="cate-container"]/div[3]//div[contains(@class, "all-items-container")]//li[contains(.,"肠胃用药")]
 [RPA][56] - listening for inputs
-[RPA][57] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][57] - exist_result = exist('//div[@class="propertys-area"]//label[contains(.,"批准文号")]/../div//input').toString()
 [RPA][57] - listening for inputs
-[RPA][58] - dump read_result to rpa_python.txt
+[RPA][58] - dump exist_result to rpa_python.txt
 [RPA][58] - listening for inputs
-[RPA][59] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][59] - type //div[@class="propertys-area"]//label[contains(.,"批准文号")]/../div//input as 国药准字B20021064
 [RPA][59] - listening for inputs
-[RPA][60] - dump exist_result to rpa_python.txt
+[RPA][60] - exist_result = exist('//div[@class="bottom"]/button').toString()
 [RPA][60] - listening for inputs
-[RPA][61] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][61] - dump exist_result to rpa_python.txt
 [RPA][61] - listening for inputs
-[RPA][62] - dump read_result to rpa_python.txt
+[RPA][62] - click //div[@class="bottom"]/button
 [RPA][62] - listening for inputs
-[RPA][63] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][63] - mouse down
 [RPA][63] - listening for inputs
-[RPA][64] - dump exist_result to rpa_python.txt
+[RPA][64] - mouse up
 [RPA][64] - listening for inputs
-[RPA][65] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][65] - dom window.onbeforeunload = function() {};
 [RPA][65] - listening for inputs
-[RPA][66] - dump read_result to rpa_python.txt
+[RPA][66] - dump dom_result to rpa_python.txt
 [RPA][66] - listening for inputs
-[RPA][67] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][67] - dom window.scroll(0,300);
 [RPA][67] - listening for inputs
-[RPA][68] - dump exist_result to rpa_python.txt
+[RPA][68] - dump dom_result to rpa_python.txt
 [RPA][68] - listening for inputs
-[RPA][69] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][69] - exist_result = exist('//div[@class="goods-basic-container"]//div[@class="uploadImgEnter"][1]').toString()
 [RPA][69] - listening for inputs
-[RPA][70] - dump read_result to rpa_python.txt
+[RPA][70] - dump exist_result to rpa_python.txt
 [RPA][70] - listening for inputs
-[RPA][71] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][71] - click //div[@class="goods-basic-container"]//div[@class="uploadImgEnter"][1]
 [RPA][71] - listening for inputs
-[RPA][72] - dump exist_result to rpa_python.txt
+[RPA][72] - exist_result = exist('//button[.="本地上传"]').toString()
 [RPA][72] - listening for inputs
-[RPA][73] - read //div[@data-testid="beast-core-portal-main"] to read_result
+[RPA][73] - dump exist_result to rpa_python.txt
 [RPA][73] - listening for inputs
-[RPA][74] - dump read_result to rpa_python.txt
+[RPA][74] - click //button[.="本地上传"]
 [RPA][74] - listening for inputs
-[RPA][75] - exist_result = exist('//button[.="本地上传"]').toString()
+[RPA][75] - exist_result = exist('//button[.="选择图片"]').toString()
+[RPA][75] - listening for inputs
+[RPA][76] - dump exist_result to rpa_python.txt
+[RPA][76] - listening for inputs
+[RPA][77] - click //button[.="选择图片"]
+[RPA][77] - listening for inputs
+[RPA][78] - js clipboard('https://img.tianditao.com/upload/prodimage/201711/20171128171945413.jpg?x-oss-process=style/img750')
+[RPA][78] - listening for inputs
+[RPA][79] - keyboard [ctrl]v
+[RPA][79] - listening for inputs
+[RPA][80] - keyboard [enter]
+[RPA][80] - listening for inputs
+[RPA][81] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][81] - listening for inputs
+[RPA][82] - dump exist_result to rpa_python.txt
+[RPA][82] - listening for inputs
+[RPA][83] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][83] - listening for inputs
+[RPA][84] - dump exist_result to rpa_python.txt
+[RPA][84] - listening for inputs
+[RPA][85] - https://mms.pinduoduo.com/goods/category
+[RPA][85] - listening for inputs
+[RPA][86] - exist_result = exist('//div[@class="cate-container"]').toString()
+[RPA][86] - listening for inputs
+[RPA][87] - dump exist_result to rpa_python.txt
+[RPA][87] - listening for inputs
+[RPA][88] - exist_result = exist('//div[@class="cate-container"]/div[1]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]').toString()
+[RPA][88] - listening for inputs
+[RPA][89] - dump exist_result to rpa_python.txt
+[RPA][89] - listening for inputs
+[RPA][90] - click //div[@class="cate-container"]/div[1]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]
+[RPA][90] - listening for inputs
+[RPA][91] - exist_result = exist('//div[@class="cate-container"]/div[2]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]').toString()
+[RPA][91] - listening for inputs
+[RPA][92] - dump exist_result to rpa_python.txt
+[RPA][92] - listening for inputs
+[RPA][93] - click //div[@class="cate-container"]/div[2]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]
+[RPA][93] - listening for inputs
+[RPA][94] - exist_result = exist('//div[@class="cate-container"]/div[3]//div[contains(@class, "all-items-container")]//li[contains(.,"肠胃用药")]').toString()
+[RPA][94] - listening for inputs
+[RPA][95] - dump exist_result to rpa_python.txt
+[RPA][95] - listening for inputs
+[RPA][96] - click //div[@class="cate-container"]/div[3]//div[contains(@class, "all-items-container")]//li[contains(.,"肠胃用药")]
+[RPA][96] - listening for inputs
+[RPA][97] - exist_result = exist('//div[@class="propertys-area"]//label[contains(.,"批准文号")]/../div//input').toString()
+[RPA][97] - listening for inputs
+[RPA][98] - dump exist_result to rpa_python.txt
+[RPA][98] - listening for inputs
+[RPA][99] - type //div[@class="propertys-area"]//label[contains(.,"批准文号")]/../div//input as 国药准字B20040016
+[RPA][99] - listening for inputs
+[RPA][100] - exist_result = exist('//div[@class="bottom"]/button').toString()
+[RPA][100] - listening for inputs
+[RPA][101] - dump exist_result to rpa_python.txt
+[RPA][101] - listening for inputs
+[RPA][102] - click //div[@class="bottom"]/button
+[RPA][102] - listening for inputs
+[RPA][103] - mouse down
+[RPA][103] - listening for inputs
+[RPA][104] - mouse up
+[RPA][104] - listening for inputs
+[RPA][105] - dom window.onbeforeunload = function() {};
+[RPA][105] - listening for inputs
+[RPA][106] - dump dom_result to rpa_python.txt
+[RPA][106] - listening for inputs
+[RPA][107] - dom window.scroll(0,300);
+[RPA][107] - listening for inputs
+[RPA][108] - dump dom_result to rpa_python.txt
+[RPA][108] - listening for inputs
+[RPA][109] - exist_result = exist('//div[@class="goods-basic-container"]//div[@class="uploadImgEnter"][1]').toString()
+[RPA][109] - listening for inputs
+[RPA][110] - dump exist_result to rpa_python.txt
+[RPA][110] - listening for inputs
+[RPA][111] - click //div[@class="goods-basic-container"]//div[@class="uploadImgEnter"][1]
+[RPA][111] - listening for inputs
+[RPA][112] - exist_result = exist('//button[.="本地上传"]').toString()
+[RPA][112] - listening for inputs
+[RPA][113] - dump exist_result to rpa_python.txt
+[RPA][113] - listening for inputs
+[RPA][114] - click //button[.="本地上传"]
+[RPA][114] - listening for inputs
+[RPA][115] - exist_result = exist('//button[.="选择图片"]').toString()
+[RPA][115] - listening for inputs
+[RPA][116] - dump exist_result to rpa_python.txt
+[RPA][116] - listening for inputs
+[RPA][117] - click //button[.="选择图片"]
+[RPA][117] - listening for inputs
+[RPA][118] - js clipboard('https://img.tianditao.com/upload/prodimage/201605/201653016217781.jpg?x-oss-process=style/img750')
+[RPA][118] - listening for inputs
+[RPA][119] - keyboard [ctrl]v
+[RPA][119] - listening for inputs
+[RPA][120] - keyboard [enter]
+[RPA][120] - listening for inputs
+[RPA][121] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][121] - listening for inputs
+[RPA][122] - dump exist_result to rpa_python.txt
+[RPA][122] - listening for inputs
+[RPA][123] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][123] - listening for inputs
+[RPA][124] - dump exist_result to rpa_python.txt
+[RPA][124] - listening for inputs
+[RPA][125] - https://mms.pinduoduo.com/goods/category
+[RPA][125] - listening for inputs
+[RPA][126] - exist_result = exist('//div[@class="cate-container"]').toString()
+[RPA][126] - listening for inputs
+[RPA][127] - dump exist_result to rpa_python.txt
+[RPA][127] - listening for inputs
+[RPA][128] - exist_result = exist('//div[@class="cate-container"]/div[1]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]').toString()
+[RPA][128] - listening for inputs
+[RPA][129] - dump exist_result to rpa_python.txt
+[RPA][129] - listening for inputs
+[RPA][130] - click //div[@class="cate-container"]/div[1]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]
+[RPA][130] - listening for inputs
+[RPA][131] - exist_result = exist('//div[@class="cate-container"]/div[2]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]').toString()
+[RPA][131] - listening for inputs
+[RPA][132] - dump exist_result to rpa_python.txt
+[RPA][132] - listening for inputs
+[RPA][133] - https://mms.pinduoduo.com/goods/category
+[RPA][133] - listening for inputs
+[RPA][134] - exist_result = exist('//div[@class="cate-container"]').toString()
+[RPA][134] - listening for inputs
+[RPA][135] - dump exist_result to rpa_python.txt
+[RPA][135] - listening for inputs
+[RPA][136] - exist_result = exist('//div[@class="cate-container"]/div[1]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]').toString()
+[RPA][136] - listening for inputs
+[RPA][137] - dump exist_result to rpa_python.txt
+[RPA][137] - listening for inputs
+[RPA][138] - click //div[@class="cate-container"]/div[1]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]
+[RPA][138] - listening for inputs
+[RPA][139] - exist_result = exist('//div[@class="cate-container"]/div[2]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]').toString()
+[RPA][139] - listening for inputs
+[RPA][140] - dump exist_result to rpa_python.txt
+[RPA][140] - listening for inputs
+[RPA][141] - click //div[@class="cate-container"]/div[2]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]
+[RPA][141] - listening for inputs
+[RPA][142] - exist_result = exist('//div[@class="cate-container"]/div[3]//div[contains(@class, "all-items-container")]//li[contains(.,"肠胃用药")]').toString()
+[RPA][142] - listening for inputs
+[RPA][143] - dump exist_result to rpa_python.txt
+[RPA][143] - listening for inputs
+[RPA][144] - click //div[@class="cate-container"]/div[3]//div[contains(@class, "all-items-container")]//li[contains(.,"肠胃用药")]
+[RPA][144] - listening for inputs
+[RPA][145] - exist_result = exist('//div[@class="propertys-area"]//label[contains(.,"批准文号")]/../div//input').toString()
+[RPA][145] - listening for inputs
+[RPA][146] - dump exist_result to rpa_python.txt
+[RPA][146] - listening for inputs
+[RPA][147] - type //div[@class="propertys-area"]//label[contains(.,"批准文号")]/../div//input as 国药准字H10900086
+[RPA][147] - listening for inputs
+[RPA][148] - exist_result = exist('//div[@class="bottom"]/button').toString()
+[RPA][148] - listening for inputs
+[RPA][149] - dump exist_result to rpa_python.txt
+[RPA][149] - listening for inputs
+[RPA][150] - click //div[@class="bottom"]/button
+[RPA][150] - listening for inputs
+[RPA][151] - mouse down
+[RPA][151] - listening for inputs
+[RPA][152] - mouse up
+[RPA][152] - listening for inputs
+[RPA][153] - dom window.onbeforeunload = function() {};
+[RPA][153] - listening for inputs
+[RPA][154] - dump dom_result to rpa_python.txt
+[RPA][154] - listening for inputs
+[RPA][155] - dom window.scroll(0,300);
+[RPA][155] - listening for inputs
+[RPA][156] - dump dom_result to rpa_python.txt
+[RPA][156] - listening for inputs
+[RPA][157] - exist_result = exist('//div[@class="goods-basic-container"]//div[@class="uploadImgEnter"][1]').toString()
+[RPA][157] - listening for inputs
+[RPA][158] - dump exist_result to rpa_python.txt
+[RPA][158] - listening for inputs
+[RPA][159] - click //div[@class="goods-basic-container"]//div[@class="uploadImgEnter"][1]
+[RPA][159] - listening for inputs
+[RPA][160] - exist_result = exist('//button[.="本地上传"]').toString()
+[RPA][160] - listening for inputs
+[RPA][161] - dump exist_result to rpa_python.txt
+[RPA][161] - listening for inputs
+[RPA][162] - click //button[.="本地上传"]
+[RPA][162] - listening for inputs
+[RPA][163] - exist_result = exist('//button[.="选择图片"]').toString()
+[RPA][163] - listening for inputs
+[RPA][164] - dump exist_result to rpa_python.txt
+[RPA][164] - listening for inputs
+[RPA][165] - click //button[.="选择图片"]
+[RPA][165] - listening for inputs
+[RPA][166] - js clipboard('https://img.tianditao.com/upload/prodimage/201601/201612516212540.jpg?x-oss-process=style/img750')
+[RPA][166] - listening for inputs
+[RPA][167] - keyboard [ctrl]v
+[RPA][167] - listening for inputs
+[RPA][168] - keyboard [enter]
+[RPA][168] - listening for inputs
+[RPA][169] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][169] - listening for inputs
+[RPA][170] - dump exist_result to rpa_python.txt
+[RPA][170] - listening for inputs
+[RPA][171] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][171] - listening for inputs
+[RPA][172] - dump exist_result to rpa_python.txt
+[RPA][172] - listening for inputs
+[RPA][173] - https://mms.pinduoduo.com/goods/category
+[RPA][173] - listening for inputs
+[RPA][174] - exist_result = exist('//div[@class="cate-container"]').toString()
+[RPA][174] - listening for inputs
+[RPA][175] - dump exist_result to rpa_python.txt
+[RPA][175] - listening for inputs
+[RPA][176] - exist_result = exist('//div[@class="cate-container"]/div[1]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]').toString()
+[RPA][176] - listening for inputs
+[RPA][177] - dump exist_result to rpa_python.txt
+[RPA][177] - listening for inputs
+[RPA][178] - click //div[@class="cate-container"]/div[1]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]
+[RPA][178] - listening for inputs
+[RPA][179] - exist_result = exist('//div[@class="cate-container"]/div[2]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]').toString()
+[RPA][179] - listening for inputs
+[RPA][180] - dump exist_result to rpa_python.txt
+[RPA][180] - listening for inputs
+[RPA][181] - click //div[@class="cate-container"]/div[2]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]
+[RPA][181] - listening for inputs
+[RPA][182] - exist_result = exist('//div[@class="cate-container"]/div[3]//div[contains(@class, "all-items-container")]//li[contains(.,"感冒咳嗽")]').toString()
+[RPA][182] - listening for inputs
+[RPA][183] - dump exist_result to rpa_python.txt
+[RPA][183] - listening for inputs
+[RPA][184] - click //div[@class="cate-container"]/div[3]//div[contains(@class, "all-items-container")]//li[contains(.,"感冒咳嗽")]
+[RPA][184] - listening for inputs
+[RPA][185] - exist_result = exist('//div[@class="propertys-area"]//label[contains(.,"批准文号")]/../div//input').toString()
+[RPA][185] - listening for inputs
+[RPA][186] - dump exist_result to rpa_python.txt
+[RPA][186] - listening for inputs
+[RPA][187] - type //div[@class="propertys-area"]//label[contains(.,"批准文号")]/../div//input as 国药准字H10900089
+[RPA][187] - listening for inputs
+[RPA][188] - exist_result = exist('//div[@class="bottom"]/button').toString()
+[RPA][188] - listening for inputs
+[RPA][189] - dump exist_result to rpa_python.txt
+[RPA][189] - listening for inputs
+[RPA][190] - click //div[@class="bottom"]/button
+[RPA][190] - listening for inputs
+[RPA][191] - mouse down
+[RPA][191] - listening for inputs
+[RPA][192] - mouse up
+[RPA][192] - listening for inputs
+[RPA][193] - dom window.onbeforeunload = function() {};
+[RPA][193] - listening for inputs
+[RPA][194] - dump dom_result to rpa_python.txt
+[RPA][194] - listening for inputs
+[RPA][195] - dom window.scroll(0,300);
+[RPA][195] - listening for inputs
+[RPA][196] - dump dom_result to rpa_python.txt
+[RPA][196] - listening for inputs
+[RPA][197] - exist_result = exist('//div[@class="goods-basic-container"]//div[@class="uploadImgEnter"][1]').toString()
+[RPA][197] - listening for inputs
+[RPA][198] - dump exist_result to rpa_python.txt
+[RPA][198] - listening for inputs
+[RPA][199] - click //div[@class="goods-basic-container"]//div[@class="uploadImgEnter"][1]
+[RPA][199] - listening for inputs
+[RPA][200] - exist_result = exist('//button[.="本地上传"]').toString()
+[RPA][200] - listening for inputs
+[RPA][201] - dump exist_result to rpa_python.txt
+[RPA][201] - listening for inputs
+[RPA][202] - click //button[.="本地上传"]
+[RPA][202] - listening for inputs
+[RPA][203] - exist_result = exist('//button[.="选择图片"]').toString()
+[RPA][203] - listening for inputs
+[RPA][204] - dump exist_result to rpa_python.txt
+[RPA][204] - listening for inputs
+[RPA][205] - click //button[.="选择图片"]
+[RPA][205] - listening for inputs
+[RPA][206] - js clipboard('https://img.tianditao.com/mall/common/202205/5a793d022b6e43a7b870f31e8c5fcf40.jpeg?x-oss-process=style/img750')
+[RPA][206] - listening for inputs
+[RPA][207] - keyboard [ctrl]v
+[RPA][207] - listening for inputs
+[RPA][208] - keyboard [enter]
+[RPA][208] - listening for inputs
+[RPA][209] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][209] - listening for inputs
+[RPA][210] - dump exist_result to rpa_python.txt
+[RPA][210] - listening for inputs
+[RPA][211] - exist_result = exist('//div[@data-testid="beast-core-portal-main"]').toString()
+[RPA][211] - listening for inputs
+[RPA][212] - dump exist_result to rpa_python.txt
+[RPA][212] - listening for inputs
+[RPA][213] - https://mms.pinduoduo.com/goods/category
+[RPA][213] - listening for inputs
+[RPA][214] - exist_result = exist('//div[@class="cate-container"]').toString()
+[RPA][214] - listening for inputs
+[RPA][215] - dump exist_result to rpa_python.txt
+[RPA][215] - listening for inputs
+[RPA][216] - exist_result = exist('//div[@class="cate-container"]/div[1]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]').toString()
+[RPA][216] - listening for inputs
+[RPA][217] - dump exist_result to rpa_python.txt
+[RPA][217] - listening for inputs
+[RPA][218] - click //div[@class="cate-container"]/div[1]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]
+[RPA][218] - listening for inputs
+[RPA][219] - exist_result = exist('//div[@class="cate-container"]/div[2]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]').toString()
+[RPA][219] - listening for inputs
+[RPA][220] - dump exist_result to rpa_python.txt
+[RPA][220] - listening for inputs
+[RPA][221] - click //div[@class="cate-container"]/div[2]//div[contains(@class, "all-items-container")]//li[contains(.,"OTC药品")]
+[RPA][221] - listening for inputs
+[RPA][222] - exist_result = exist('//div[@class="cate-container"]/div[3]//div[contains(@class, "all-items-container")]//li[contains(.,"肠胃用药")]').toString()
+[RPA][222] - listening for inputs
+[RPA][223] - dump exist_result to rpa_python.txt
+[RPA][223] - listening for inputs
+[RPA][224] - click //div[@class="cate-container"]/div[3]//div[contains(@class, "all-items-container")]//li[contains(.,"肠胃用药")]
+[RPA][224] - listening for inputs
+[RPA][225] - exist_result = exist('//div[@class="propertys-area"]//label[contains(.,"批准文号")]/../div//input').toString()
+[RPA][225] - listening for inputs
+[RPA][226] - dump exist_result to rpa_python.txt
+[RPA][226] - listening for inputs
+[RPA][227] - type //div[@class="propertys-area"]//label[contains(.,"批准文号")]/../div//input as 国药准字H10910003

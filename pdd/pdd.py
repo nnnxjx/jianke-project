@@ -199,19 +199,19 @@ def auto():
       r.url('https://mms.pinduoduo.com/goods/category')
 
       r.exist('//div[@class="cate-container"]')
-      r.click('//div[@class="cate-container"]/div[1]//div[@class="all-items-container"]//li[contains(.,"'+firstCatalog+'")]')
+      r.click('//div[@class="cate-container"]/div[1]//div[contains(@class, "all-items-container")]//li[contains(.,"'+firstCatalog+'")]')
       r.wait(1)
       print(1)
       if (str(secondCatalog) != 'nan'):
-        r.click('//div[@class="cate-container"]/div[2]//div[@class="all-items-container"]//li[contains(.,"'+secondCatalog+'")]')
+        r.click('//div[@class="cate-container"]/div[2]//div[contains(@class, "all-items-container")]//li[contains(.,"'+secondCatalog+'")]')
         r.wait(1)
         print(2)
       if (str(thirdCatalog) != 'nan'):
-        r.click('//div[@class="cate-container"]/div[3]//div[@class="all-items-container"]//li[contains(.,"'+thirdCatalog+'")]')
+        r.click('//div[@class="cate-container"]/div[3]//div[contains(@class, "all-items-container")]//li[contains(.,"'+thirdCatalog+'")]')
         r.wait(1)
         print(3)
       if (str(fourthCatalog) != 'nan'):
-        r.click('//div[@class="cate-container"]/div[4]//div[@class="all-items-container"]//li[contains(.,"'+fourthCatalog+'")]')
+        r.click('//div[@class="cate-container"]/div[4]//div[contains(@class, "all-items-container")]//li[contains(.,"'+fourthCatalog+'")]')
         r.wait(1)
         print(4)
       if 'OTC' in firstCatalog:
