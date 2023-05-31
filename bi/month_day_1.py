@@ -2,6 +2,7 @@ import rpa as r
 
 def init():
   r.init()
+  r.debug(True)
   r.url('http://sjcm.jianke-inc.com/BIReport')
   r.wait(3)
   if 'auth' in r.url():
