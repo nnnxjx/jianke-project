@@ -1,0 +1,169 @@
+
+START - automation started - Wed May 31 2023 18:20:51 GMT+0800 (中国标准时间)
+
+LIVE MODE - type done to quit
+ [RPA][STARTED]
+[RPA][0] - listening for inputs
+[RPA][1] - timeout 20
+[RPA][1] - listening for inputs
+[RPA][2] - https://sell.publish.tmall.com/tmall/standard/category.htm
+[RPA][2] - listening for inputs
+[RPA][3] - exist_result = exist('//input[@role="combobox"]').toString()
+[RPA][3] - listening for inputs
+[RPA][4] - dump exist_result to rpa_python.txt
+[RPA][4] - listening for inputs
+[RPA][5] - exist_result = exist('//input[@role="combobox"]').toString()
+[RPA][5] - listening for inputs
+[RPA][6] - dump exist_result to rpa_python.txt
+[RPA][6] - listening for inputs
+[RPA][7] - type //input[@role="combobox"] as 同仁堂西黄丸 3g*10瓶/盒
+[RPA][7] - listening for inputs
+[RPA][8] - exist_result = exist('//button[contains(@class,"sell-spu-search-btn")]').toString()
+[RPA][8] - listening for inputs
+[RPA][9] - dump exist_result to rpa_python.txt
+[RPA][9] - listening for inputs
+[RPA][10] - click //button[contains(@class,"sell-spu-search-btn")]
+[RPA][10] - listening for inputs
+[RPA][11] - exist_result = exist('//div[contains(@class="next-overlay-wrapper")]').toString()
+[RPA][11] - listening for inputs
+[RPA][12] - dump exist_result to rpa_python.txt
+[RPA][12] - listening for inputs
+[RPA][13] - present_result = present('//div[contains(@class,"next-overlay-wrapper")]//div[@class="item-title-content"]/span[@class="item-title" and .="同仁堂西黄丸 3g*10瓶/盒"]').toString()
+[RPA][13] - listening for inputs
+[RPA][14] - dump present_result to rpa_python.txt
+[RPA][14] - listening for inputs
+[RPA][15] - exist_result = exist('//div[contains(@class,"next-overlay-wrapper")]//div[@class="item-title-content"]/span[@class="item-title" and .="同仁堂西黄丸 3g*10瓶/盒"]').toString()
+[RPA][15] - listening for inputs
+[RPA][16] - dump exist_result to rpa_python.txt
+[RPA][16] - listening for inputs
+[RPA][17] - click //div[contains(@class,"next-overlay-wrapper")]//div[@class="item-title-content"]/span[@class="item-title" and .="同仁堂西黄丸 3g*10瓶/盒"]
+[RPA][17] - listening for inputs
+[RPA][18] - exist_result = exist('//button[@name="spuPublishButton"]').toString()
+[RPA][18] - listening for inputs
+[RPA][19] - dump exist_result to rpa_python.txt
+[RPA][19] - listening for inputs
+[RPA][20] - click //button[@name="spuPublishButton"]
+[RPA][20] - listening for inputs
+[RPA][21] - exist_result = exist('//div[@id="product-card"]').toString()
+[RPA][21] - listening for inputs
+[RPA][22] - dump exist_result to rpa_python.txt
+[RPA][22] - listening for inputs
+[RPA][23] - dom window.scroll(0,300);
+[RPA][23] - listening for inputs
+[RPA][24] - dump dom_result to rpa_python.txt
+[RPA][24] - listening for inputs
+[RPA][25] - present_result = present('//div[@id="struct-itemProp"]//span[contains(@class,"sell-o-measurement-operand")]/input').toString()
+[RPA][25] - listening for inputs
+[RPA][26] - dump present_result to rpa_python.txt
+[RPA][26] - listening for inputs
+[RPA][27] - exist_result = exist('//div[@id="struct-price"]//input').toString()
+[RPA][27] - listening for inputs
+[RPA][28] - dump exist_result to rpa_python.txt
+[RPA][28] - listening for inputs
+[RPA][29] - type //div[@id="struct-price"]//input as 960
+[RPA][29] - listening for inputs
+[RPA][30] - exist_result = exist('//td[@id="0-skuPrice"]//input').toString()
+[RPA][30] - listening for inputs
+[RPA][31] - dump exist_result to rpa_python.txt
+[RPA][31] - listening for inputs
+[RPA][32] - type //td[@id="0-skuPrice"]//input as 960
+[RPA][32] - listening for inputs
+[RPA][33] - exist_result = exist('//td[@id="0-skuOuterId"]//input').toString()
+[RPA][33] - listening for inputs
+[RPA][34] - dump exist_result to rpa_python.txt
+[RPA][34] - listening for inputs
+[RPA][35] - type //td[@id="0-skuOuterId"]//input as 9640
+[RPA][35] - listening for inputs
+[RPA][36] - exist_result = exist('//div[@id="struct-outerId"]//input').toString()
+[RPA][36] - listening for inputs
+[RPA][37] - dump exist_result to rpa_python.txt
+[RPA][37] - listening for inputs
+[RPA][38] - type //div[@id="struct-outerId"]//input as 9640
+[RPA][38] - listening for inputs
+[RPA][39] - exist_result = exist('//div[@id="struct-tmExtractWay"]//span[.="买家承担运费"]').toString()
+[RPA][39] - listening for inputs
+[RPA][40] - dump exist_result to rpa_python.txt
+[RPA][40] - listening for inputs
+[RPA][41] - click //div[@id="struct-tmExtractWay"]//span[.="买家承担运费"]
+[RPA][41] - listening for inputs
+[RPA][42] - exist_result = exist('//div[@id="struct-tmExtractWay"]//span[.="使用运费模板"]').toString()
+[RPA][42] - listening for inputs
+[RPA][43] - dump exist_result to rpa_python.txt
+[RPA][43] - listening for inputs
+[RPA][44] - click //div[@id="struct-tmExtractWay"]//span[.="使用运费模板"]
+[RPA][44] - listening for inputs
+[RPA][45] - exist_result = exist('//div[@id="struct-tmExtractWay"]//span[@class="next-select-trigger-search"]').toString()
+[RPA][45] - listening for inputs
+[RPA][46] - dump exist_result to rpa_python.txt
+[RPA][46] - listening for inputs
+[RPA][47] - click //div[@id="struct-tmExtractWay"]//span[@class="next-select-trigger-search"]
+[RPA][47] - listening for inputs
+[RPA][48] - exist_result = exist('//ul[@role="listbox"]//li[@title="快递"]').toString()
+[RPA][48] - listening for inputs
+[RPA][49] - dump exist_result to rpa_python.txt
+[RPA][49] - listening for inputs
+[RPA][50] - click //ul[@role="listbox"]//li[@title="快递"]
+[RPA][50] - listening for inputs
+[RPA][51] - exist_result = exist('//div[@id="struct-title"]//input').toString()
+[RPA][51] - listening for inputs
+[RPA][52] - dump exist_result to rpa_python.txt
+[RPA][52] - listening for inputs
+[RPA][53] - type //div[@id="struct-title"]//input as 同仁堂西黄丸 3g*10瓶/盒
+[RPA][53] - listening for inputs
+[RPA][54] - exist_result = exist('//div[@id="struct-images"]//div[@class="sell-image"]').toString()
+[RPA][54] - listening for inputs
+[RPA][55] - dump exist_result to rpa_python.txt
+[RPA][55] - listening for inputs
+[RPA][56] - click //div[@id="struct-images"]//div[@class="sell-image"]
+[RPA][56] - listening for inputs
+[RPA][57] - exist_result = exist('//div[@class="media-img-plug"]').toString()
+[RPA][57] - listening for inputs
+[RPA][58] - dump exist_result to rpa_python.txt
+[RPA][58] - listening for inputs
+[RPA][59] - dom document.querySelector("body > div.next-overlay-wrapper.v2.opened > div > div > div > iframe").id = "keyword"
+[RPA][59] - listening for inputs
+[RPA][60] - dump dom_result to rpa_python.txt
+[RPA][60] - listening for inputs
+[RPA][61] - js chrome_step("Runtime.evaluate", {expression: "mainframe_context = null"})
+[RPA][61] - listening for inputs
+[RPA][62] - js chrome_step("Runtime.evaluate", {expression: "subframe_context = null"})
+[RPA][62] - listening for inputs
+[RPA][63] - js chrome_context = "document"; frame_step_offset_x = 0; frame_step_offset_y = 0;
+[RPA][63] - listening for inputs
+[RPA][64] - exist_result = exist('(//frame|//iframe)[@name="keyword" or @id="keyword"]').toString()
+[RPA][64] - listening for inputs
+[RPA][65] - dump exist_result to rpa_python.txt
+[RPA][65] - listening for inputs
+[RPA][66] - js new_context = "mainframe_context"
+[RPA][66] - listening for inputs
+[RPA][67] - js frame_xpath = '(//frame|//iframe)[@name="keyword" or @id="keyword"]'
+[RPA][67] - listening for inputs
+[RPA][68] - js frame_rect = chrome.getRect(xps666(frame_xpath))
+[RPA][68] - listening for inputs
+[RPA][69] - js frame_step_offset_x = frame_rect.left; frame_step_offset_y = frame_rect.top;
+[RPA][69] - listening for inputs
+[RPA][70] - js chrome_step("Runtime.evaluate", {expression: new_context + " = document.evaluate('" + frame_xpath + "'," + chrome_context + ",null,XPathResult.ORDERED_NODE_SNAPSHOT_TYPE,null).snapshotItem(0).contentDocument"})
+[RPA][70] - listening for inputs
+[RPA][71] - js chrome_context = new_context
+[RPA][71] - listening for inputs
+[RPA][72] - exist_result = exist('//div[@id="container"]//div[@class="list"]//div[contains(.,"上传图片") and contains(@class, "btn")]').toString()
+[RPA][72] - listening for inputs
+[RPA][73] - dump exist_result to rpa_python.txt
+[RPA][73] - listening for inputs
+[RPA][74] - exist_result = exist('//div[@id="container"]//div[@class="list"]//div[contains(.,"上传图片") and contains(@class, "btn")]').toString()
+[RPA][74] - listening for inputs
+[RPA][75] - dump exist_result to rpa_python.txt
+[RPA][75] - listening for inputs
+[RPA][76] - exist_result = exist('//div[@id="container"]//div[@class="list"]//div[contains(.,"上传图片") and contains(@class, "btn")]').toString()
+[RPA][76] - listening for inputs
+[RPA][77] - dump exist_result to rpa_python.txt
+[RPA][77] - listening for inputs
+[RPA][78] - exist_result = exist('//div[@id="container"]//div[@class="list"]//div[contains(.,"上传图片") and contains(@class, "btn")]').toString()
+[RPA][78] - listening for inputs
+[RPA][79] - dump exist_result to rpa_python.txt
+[RPA][79] - listening for inputs
+[RPA][80] - exist_result = exist('//div[@id="container"]//div[@class="list"]//div[contains(.,"上传图片") and contains(@class, "btn")]').toString()
+[RPA][80] - listening for inputs
+[RPA][81] - dump exist_result to rpa_python.txt
+[RPA][81] - listening for inputs
+[RPA][82] - exist_result = exist('//div[@id="container"]//div[@class="list"]//div[contains(.,"上传图片") and contains(@class, "btn")]').toString()
