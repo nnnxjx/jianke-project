@@ -28,7 +28,7 @@ def getProduct(productId):
 
 def doesWebElementExist(driver: WebDriver, xpath: str):
   try:
-    driver.find_element_by_xpath(xpath)
+    driver.find_element(By.XPATH, xpath)
     return True
   except Exception as e:
     return False
@@ -55,17 +55,22 @@ def init(driver: WebDriver):
       row = row + 1
       driver.get('https://sell.publish.tmall.com/tmall/standard/category.htm')
       WebDriverWait(driver, 60).until(EC.visibility_of_element_located((By.XPATH, '//input[@role="combobox"]')))
-      id, title,spec,price,catalog,isdrug = df[0],df[1], df[2], df[3],df[4],df[5]
-      netWeight, weight = df[6], df[7]
-      driver.find_element_by_xpath('//input[@role="combobox"]').send_keys(title)
-      driver.find_element_by_xpath('//button[contains(@class,"sell-spu-search-btn")]').click()
-      WebDriverWait(driver, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[contains(@class, "next-overlay-wrapper")]//div[@class="item-title-content"]')))
+      id, title,barcode,spec,price,catalog,isdrug = df[0],df[1], df[2], df[3],df[4],df[5], df[6]
+      netWeight, weight = df[7], df[8]
+      time.sleep(1)
+      if(doesWebElementExist(driver, '//*[@id="driver-popover-item"]')): 
+        driver.find_element(By.XPATH, '//button[@class="driver-close-btn"]').click()
+      time.sleep(1)
+      driver.find_element(By.XPATH, '//input[@role="combobox"]').send_keys(barcode)
+      time.sleep(1)
+      driver.find_element(By.XPATH, '//button[contains(@class,"sell-spu-search-btn")]').click()
+      WebDriverWait(driver, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[contains(@class, "next-overlay-wrapper")]')))
       time.sleep(2)
-      if not doesWebElementExist(driver, '//div[contains(@class,"next-overlay-wrapper")]//div[@class="item-title-content"]/span[@class="item-title" and .="'+  title+'"]'):
+      if not doesWebElementExist(driver, '//div[contains(@class,"next-overlay-wrapper")]//div[@class="item-title-content"]/span[@class="item-title"]'):
         print('无此商品： ' + title )
         continue
-      driver.find_element_by_xpath('//div[contains(@class,"next-overlay-wrapper")]//div[@class="item-title-content"]/span[@class="item-title" and .="'+  title+'"]').click()
-      driver.find_element_by_xpath('//button[@name="spuPublishButton"]').click()
+      driver.find_element(By.XPATH, '//div[contains(@class,"next-overlay-wrapper")]//div[@class="item-title-content"]/span[@class="item-title"]').click()
+      driver.find_element(By.XPATH, '//button[@name="spuPublishButton"]').click()
       time.sleep(0.5)
       WebDriverWait(driver, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@id="product-card"]')))
       time.sleep(1)
@@ -73,33 +78,33 @@ def init(driver: WebDriver):
       #商品属性
       #净含量
       if doesWebElementExist(driver,'//div[@id="struct-itemProp"]//span[contains(@class,"sell-o-measurement-operand")]/input'):
-        driver.find_element_by_xpath('//div[@id="struct-itemProp"]//span[contains(@class,"sell-o-measurement-operand")]/input').send_keys(netWeight)
+        driver.find_element(By.XPATH, '//div[@id="struct-itemProp"]//span[contains(@class,"sell-o-measurement-operand")]/input').send_keys(netWeight)
 
       #销售信息
-      driver.find_element_by_xpath('//div[@id="struct-price"]//input').send_keys(str(price))
-      # driver.find_element_by_xpath('//td[@id="0-skuPrice"]//input').send_keys(str(price))
-      driver.find_element_by_xpath('//td[@id="0-skuOuterId"]//input').send_keys(str(id))
-      driver.find_element_by_xpath('//div[@id="struct-outerId"]//input').send_keys(str(id))
+      driver.find_element(By.XPATH, '//div[@id="struct-price"]//input').send_keys(str(price))
+      # driver.find_element(By.XPATH, '//td[@id="0-skuPrice"]//input').send_keys(str(price))
+      driver.find_element(By.XPATH, '//td[@id="0-skuOuterId"]//input').send_keys(str(id))
+      driver.find_element(By.XPATH, '//div[@id="struct-outerId"]//input').send_keys(str(id))
       #物流信息
       time.sleep(1)
-      driver.find_element_by_xpath('//div[@id="struct-itemSizeWeight"]//label[.="物流重量"]/parent::*/parent::*/parent::*//input').send_keys(weight)
+      driver.find_element(By.XPATH, '//div[@id="struct-itemSizeWeight"]//label[.="物流重量"]/parent::*/parent::*/parent::*//input').send_keys(weight)
       driver.execute_script('window.scrollBy(0,500);')
       time.sleep(1)
-      driver.find_element_by_xpath('//div[@id="struct-tmExtractWay"]//span[.="买家承担运费"]/parent::*//input').click()
+      driver.find_element(By.XPATH, '//div[@id="struct-tmExtractWay"]//span[.="买家承担运费"]/parent::*//input').click()
       time.sleep(0.5)
-      driver.find_element_by_xpath('//div[@id="struct-tmExtractWay"]//span[.="使用运费模板"]/parent::*//input').click()
+      driver.find_element(By.XPATH, '//div[@id="struct-tmExtractWay"]//span[.="使用运费模板"]/parent::*//input').click()
       time.sleep(0.5)
-      driver.find_element_by_xpath('//div[@id="struct-tmExtractWay"]//span[@class="next-select-trigger-search"]').click()
-      driver.find_element_by_xpath('//ul[@role="listbox"]//li[@title="快递"]').click()
+      driver.find_element(By.XPATH, '//div[@id="struct-tmExtractWay"]//span[@class="next-select-trigger-search"]').click()
+      driver.find_element(By.XPATH, '//ul[@role="listbox"]//li[@title="快递"]').click()
       #商品描述
-      driver.find_element_by_xpath('//div[@id="struct-title"]//input').send_keys(title)
+      driver.find_element(By.XPATH, '//div[@id="struct-title"]//input').send_keys(title)
       
       #图片
       productInfo = getProduct(id)
       images = productInfo['mainData']['images']
       smaImageList = list(map(lambda image: image['smaImageUrl'].replace('img750','img800'), images))
       driver.execute_script('document.getElementsByClassName("sell-image")[0].click()')
-      # driver.find_element_by_xpath('//div[@id="struct-images"]//div[@class="sell-image"]').click()
+      # driver.find_element(By.XPATH, '//div[@id="struct-images"]//div[@class="sell-image"]').click()
       WebDriverWait(driver, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="media-img-plug"]')))
       driver.execute_script('document.querySelector("body > div.next-overlay-wrapper.v2.opened > div > div > div > iframe").id = "imageframe"')
       time.sleep(1)
@@ -112,9 +117,9 @@ def init(driver: WebDriver):
           imgcount = imgcount + 1
           if imgcount>=6:
             break
-          driver.find_element_by_xpath('//div[@id="container"]//div[@class="list"]//div[contains(.,"上传图片") and contains(@class, "btn")]').click()
+          driver.find_element(By.XPATH, '//div[@id="container"]//div[@class="list"]//div[contains(.,"上传图片") and contains(@class, "btn")]').click()
           filePath = downloadImgByUrl(image)
-          driver.find_element_by_xpath('//div[@class="drop-inner"]//input').send_keys(filePath)
+          driver.find_element(By.XPATH, '//div[@class="drop-inner"]//input').send_keys(filePath)
           time.sleep(1)
         except Exception as e:
           print(e)
@@ -129,10 +134,10 @@ def init(driver: WebDriver):
       WebDriverWait(driver, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@id="container"]//div[@class="list"]//div[contains(.,"上传图片") and contains(@class, "btn")]')))
       firstimage = smaImageList[0].split('?')[0]
       firstimageid = re.findall(r'[^/]+(?!.*\/)', firstimage)[0]
-      driver.find_element_by_xpath('//div[@id="container"]//div[@class="search-bar"]//div[@class="key filter"]//input').send_keys(firstimageid)
+      driver.find_element(By.XPATH, '//div[@id="container"]//div[@class="search-bar"]//div[@class="key filter"]//input').send_keys(firstimageid)
       webdriver.ActionChains(driver).key_down(Keys.ENTER).perform()
       time.sleep(2)
-      driver.find_element_by_xpath('//div[@id="list-items"]//div[@id="items"]/div').click()
+      driver.find_element(By.XPATH, '//div[@id="list-items"]//div[@id="items"]/div').click()
       driver.switch_to.default_content()
       webdriver.ActionChains(driver).move_by_offset(0,0).click().perform()
       time.sleep(2)
@@ -142,7 +147,7 @@ def init(driver: WebDriver):
       topWapManual = list(productInfo['mainData']['product']['topWapManual'])
       wapManual = list(productInfo['mainData']['product']['wapManual'])
       topWapManual.extend(wapManual)
-      driver.find_element_by_xpath('//div[@id="struct-tmDescription"]//div[@class="info-content"]//div[contains(@class,"ks-editor-toolbar-button") and contains(.,"本地上传图片")]').click()
+      driver.find_element(By.XPATH, '//div[@id="struct-tmDescription"]//div[@class="info-content"]//div[contains(@class,"ks-editor-toolbar-button") and contains(.,"本地上传图片")]').click()
       time.sleep(1)
       WebDriverWait(driver, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="media-img-plug"]')))
       driver.execute_script('document.querySelector("body > div.next-overlay-wrapper.opened > div.next-overlay-inner.sell-o-simple-dialog > div > div > div > iframe").id = "imageframe"')
@@ -152,21 +157,21 @@ def init(driver: WebDriver):
         time.sleep(1)
         WebDriverWait(driver, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@id="container"]//button[@id="uploadBtn"]')))
         filePath = downloadImgByUrl(wapurl)
-        driver.find_element_by_xpath('//div[@class="drop-zoom"]//input').send_keys(filePath)
+        driver.find_element(By.XPATH, '//div[@class="drop-zoom"]//input').send_keys(filePath)
         time.sleep(2)
         WebDriverWait(driver, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@id="container"]//div[@id="uploadNew"]')))
         time.sleep(2)
-        driver.find_element_by_xpath('//div[@id="container"]//div[@id="uploadNew"]').click()
+        driver.find_element(By.XPATH, '//div[@id="container"]//div[@id="uploadNew"]').click()
       time.sleep(1)
-      driver.find_element_by_xpath('//a[@class="next-dialog-close"]').click()
+      driver.find_element(By.XPATH, '//a[@class="next-dialog-close"]').click()
       driver.switch_to.default_content()
       #售后及其他
       driver.execute_script('window.scrollBy(0,1500);')
       time.sleep(1)
-      driver.find_element_by_xpath('//div[@id="struct-tmallSubStock"]//span[.="是" and @class="radio-item"]//input').click()
-      driver.find_element_by_xpath('//div[@id="struct-shelfTime"]//span[.="放入仓库" and @class="radio-item"]//input').click()
+      driver.find_element(By.XPATH, '//div[@id="struct-tmallSubStock"]//span[.="是" and @class="radio-item"]//input').click()
+      driver.find_element(By.XPATH, '//div[@id="struct-shelfTime"]//span[.="放入仓库" and @class="radio-item"]//input').click()
       time.sleep(1)
-      driver.find_element_by_xpath('//div[@id="struct-buttons"]//button[@_id="button-submit"]').click()
+      driver.find_element(By.XPATH, '//div[@id="struct-buttons"]//button[@_id="button-submit"]').click()
       time.sleep(10)
 
 
@@ -176,7 +181,7 @@ if __name__ == '__main__':
   USER_DIR=r"C:\Users\taosen\AppData\Local\Google\Chrome\User Data\Default"
   chrome_option = webdriver.ChromeOptions()
   # chrome_option.add_argument("disable-blink-features=AutomationControlled")
-  chrome_option.add_argument("--user-data-dir={}".format(USER_DIR))
+  # chrome_option.add_argument("--user-data-dir={}".format(USER_DIR))
   driver =webdriver.Chrome( chrome_options=chrome_option)
   with open("stealth.min.js", "r", encoding="utf-8") as f:
     js_code = f.read()
