@@ -20,6 +20,13 @@ def writeFiles(excel, dfs: pd.DataFrame):
     with pd.ExcelWriter(excel) as writer:
       dfs.to_excel(writer,index = False, header= True)
 
+def isAlertPersent(driver):
+  try:
+    driver.switch_to.alert
+    return True
+  except Exception as e:
+    return False
+
 def getProduct(productId):
   data = requests.get('https://fe-acgi.jianke.com/v3/products/'+str(productId))
   content = data.content.decode('utf-8')
@@ -51,9 +58,13 @@ def init(driver: WebDriver):
   dfs = readFiles('tmall.xlsx')
   row= -1
   for df in dfs.values:
+    try:
       print("row="+ str(row))
       row = row + 1
       driver.get('https://sell.publish.tmall.com/tmall/standard/category.htm')
+      if isAlertPersent(driver):
+        driver.switch_to.alert.accept()
+      driver.execute_script('window.onbeforeunload = function() {};')
       WebDriverWait(driver, 60).until(EC.visibility_of_element_located((By.XPATH, '//input[@role="combobox"]')))
       id, title,barcode,spec,price,catalog,isdrug = df[0],df[1], df[2], df[3],df[4],df[5], df[6]
       netWeight, weight = df[7], df[8]
@@ -67,13 +78,19 @@ def init(driver: WebDriver):
       WebDriverWait(driver, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[contains(@class, "next-overlay-wrapper")]')))
       time.sleep(2)
       if not doesWebElementExist(driver, '//div[contains(@class,"next-overlay-wrapper")]//div[@class="item-title-content"]/span[@class="item-title"]'):
-        print('无此商品： ' + title )
+        dfs.loc[row, '备注'] = '查无此商品'
+        writeFiles('tmall.xlsx', dfs)
         continue
+      # elif len(driver.find_elements(By.XPATH, '//div[contains(@class,"next-overlay-wrapper")]//div[@class="item-title-content"]/span[@class="item-title"]')) > 1:
+      #   dfs.loc[row, '备注'] = '条形码对应商品过多，请手动上架'
+      #   writeFiles('tmall.xlsx', dfs)
+      #   continue
       driver.find_element(By.XPATH, '//div[contains(@class,"next-overlay-wrapper")]//div[@class="item-title-content"]/span[@class="item-title"]').click()
       driver.find_element(By.XPATH, '//button[@name="spuPublishButton"]').click()
       time.sleep(0.5)
       WebDriverWait(driver, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@id="product-card"]')))
       time.sleep(1)
+      driver.execute_script('window.onbeforeunload = function() {};')
       driver.execute_script('window.scrollBy(0,300);')
       #商品属性
       #净含量
@@ -82,12 +99,14 @@ def init(driver: WebDriver):
 
       #销售信息
       driver.find_element(By.XPATH, '//div[@id="struct-price"]//input').send_keys(str(price))
-      # driver.find_element(By.XPATH, '//td[@id="0-skuPrice"]//input').send_keys(str(price))
       driver.find_element(By.XPATH, '//td[@id="0-skuOuterId"]//input').send_keys(str(id))
       driver.find_element(By.XPATH, '//div[@id="struct-outerId"]//input').send_keys(str(id))
       #物流信息
       time.sleep(1)
+      driver.execute_script('window.scrollBy(0,300);')
+      time.sleep(1)
       driver.find_element(By.XPATH, '//div[@id="struct-itemSizeWeight"]//label[.="物流重量"]/parent::*/parent::*/parent::*//input').send_keys(weight)
+      time.sleep(1)
       driver.execute_script('window.scrollBy(0,500);')
       time.sleep(1)
       driver.find_element(By.XPATH, '//div[@id="struct-tmExtractWay"]//span[.="买家承担运费"]/parent::*//input').click()
@@ -142,7 +161,7 @@ def init(driver: WebDriver):
       webdriver.ActionChains(driver).move_by_offset(0,0).click().perform()
       time.sleep(2)
       #电脑端描述
-      driver.execute_script('window.scrollBy(0,300);')
+      driver.execute_script('window.scrollBy(0,700);')
       time.sleep(1)
       topWapManual = list(productInfo['mainData']['product']['topWapManual'])
       wapManual = list(productInfo['mainData']['product']['wapManual'])
@@ -173,6 +192,8 @@ def init(driver: WebDriver):
       time.sleep(1)
       driver.find_element(By.XPATH, '//div[@id="struct-buttons"]//button[@_id="button-submit"]').click()
       time.sleep(10)
+    except Exception as e:
+      print(e)
 
 
 
