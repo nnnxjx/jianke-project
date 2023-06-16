@@ -117,7 +117,7 @@ def init(driver: WebDriver):
       driver.find_element(By.XPATH, '//ul[@role="listbox"]//li[@title="快递"]').click()
       #商品描述
       driver.find_element(By.XPATH, '//div[@id="struct-title"]//input').send_keys(title)
-      
+      driver.execute_script('window.scrollBy(0,300);')
       #图片
       productInfo = getProduct(id)
       images = productInfo['mainData']['images']
@@ -129,7 +129,7 @@ def init(driver: WebDriver):
       time.sleep(1)
       driver.switch_to.frame('imageframe')
       WebDriverWait(driver, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@id="container"]//div[@class="list"]//div[contains(.,"上传图片") and contains(@class, "btn")]')))
-      time.sleep(1)
+      time.sleep(2)
       imgcount = 0
       for image in smaImageList:
         try:
@@ -138,8 +138,9 @@ def init(driver: WebDriver):
             break
           driver.find_element(By.XPATH, '//div[@id="container"]//div[@class="list"]//div[contains(.,"上传图片") and contains(@class, "btn")]').click()
           filePath = downloadImgByUrl(image)
-          driver.find_element(By.XPATH, '//div[@class="drop-inner"]//input').send_keys(filePath)
           time.sleep(1)
+          driver.find_element(By.XPATH, '//div[@class="drop-inner"]//input').send_keys(filePath)
+          time.sleep(2)
         except Exception as e:
           print(e)
       driver.switch_to.default_content()
@@ -201,7 +202,7 @@ def init(driver: WebDriver):
 if __name__ == '__main__':
   USER_DIR=r"C:\Users\taosen\AppData\Local\Google\Chrome\User Data\Default"
   chrome_option = webdriver.ChromeOptions()
-  # chrome_option.add_argument("disable-blink-features=AutomationControlled")
+  chrome_option.add_argument("disable-blink-features=AutomationControlled")
   # chrome_option.add_argument("--user-data-dir={}".format(USER_DIR))
   driver =webdriver.Chrome( chrome_options=chrome_option)
   with open("stealth.min.js", "r", encoding="utf-8") as f:
