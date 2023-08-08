@@ -61,33 +61,40 @@ def auto():
         r.url('https://ware.shop.jd.com/rest/shop/ware/navigation')
         r.exist('//div[@class="vc-category-select"]')
       r.wait(1)
-      searchText = fourthCatalog if str(fourthCatalog) != 'nan' else thirdCatalog
-      print(searchText)
-      r.type('//input[contains(@class,"ser-input")]',searchText)
-      r.wait(0.5)
-      r.click('//span[@class="ser-icon"]')
-      r.wait(1)
-      r.present('//div[@class="lian-ser"]/ul')
-      matchText = firstCatalog + '>' + secondCatalog + '>' + thirdCatalog
-      if(str(fourthCatalog) != 'nan'):
-        matchText = matchText + '>' + fourthCatalog
-      print(matchText)
-      if not r.exist('//div[@class="lian-ser"]/ul/li[.="'+ matchText +'"]'):
-        dfs.loc[row, '备注'] = '分类错误'
-        writeFiles('jd.xlsx', dfs)
-        continue
-      r.click('//div[@class="lian-ser"]/ul/li[.="'+ matchText +'"]')
-      r.wait(1)
+      # searchText = fourthCatalog if str(fourthCatalog) != 'nan' else thirdCatalog
+      # print(searchText)
+      # r.type('//input[contains(@class,"ser-input")]',searchText)
+      # r.wait(0.5)
+      # r.click('//span[@class="ser-icon"]')
+      # r.wait(1)
+      # r.present('//div[@class="lian-ser"]/ul')
+      # matchText = firstCatalog + '>' + secondCatalog + '>' + thirdCatalog
+      # if(str(fourthCatalog) != 'nan'):
+      #   matchText = matchText + '>' + fourthCatalog
+      # print(matchText)
+      # if not r.exist('//div[@class="lian-ser"]/ul/li[.="'+ matchText +'"]'):
+      #   dfs.loc[row, '备注'] = '分类错误'
+      #   writeFiles('jd.xlsx', dfs)
+      #   continue
+      # r.click('//div[@class="lian-ser"]/ul/li[.="'+ matchText +'"]')
+      # r.wait(1)
+      #.forEach(ele=>{ console.log(ele.textContent); if(ele.textContent=='"+ firstCatalog +"'){ console.log('click:' + ele.textContent); ele.click();} })
+      #.find(el=>el.textContent=='"+ firstCatalog +"').click()
+      print(firstCatalog)
+      domtext= r.dom("var eles = Array.from(document.querySelector('[com-name=\"categoryList\"]').shadowRoot.querySelectorAll('div.vc-category-column:nth-child(1) div.vc-category-column__item')); for(var ele of eles){ if(ele.textContent=='"+ firstCatalog +"'){ ele.click()}}")
+      print("domtext" + domtext)
       # r.click('//div[@class="vc-category-column__name" and .="'+ firstCatalog +'"]')
-      # r.wait(1)
+      r.wait(2)
+      r.dom('document.querySelector(\'[com-name="categoryList"]\').shadowRoot.querySelectorAll(\'div.vc-category-column:nth-child(2) div.vc-category-column__item\').forEach(ele=>{  if(ele.textContent==\''+ secondCatalog +'\'){ ele.click()} })')
       # r.click('//div[@class="vc-category-column__name" and .="'+ secondCatalog +'"]')
-      # r.wait(1)
-      # if (str(thirdCatalog) != 'nan'):
-      #   r.click('//div[@class="vc-category-column__name" and .="'+ thirdCatalog +'"]')
-      #   r.wait(1)
-      # if (str(fourthCatalog) != 'nan'):
-      #   r.click('//div[@class="vc-category-column__name" and .="'+ fourthCatalog +'"]')
-      #   r.wait(1)
+      r.wait(2)
+      if (str(thirdCatalog) != 'nan'):
+        # r.click('//div[@class="vc-category-column__name" and .="'+ thirdCatalog +'"]')
+        r.dom('document.querySelector(\'[com-name="categoryList"]\').shadowRoot.querySelectorAll(\'div.vc-category-column:nth-child(2) div.vc-category-column__item\').forEach(ele=>{  if(ele.textContent==\''+ thirdCatalog +'\'){ ele.click()} })')
+        r.wait(2)
+      if (str(fourthCatalog) != 'nan'):
+        r.dom('document.querySelector(\'[com-name="categoryList"]\').shadowRoot.querySelectorAll(\'div.vc-category-column:nth-child(2) div.vc-category-column__item\').forEach(ele=>{  if(ele.textContent==\''+ fourthCatalog +'\'){ ele.click()} })')
+        r.wait(2)
 
       r.exist('//*[@id="pubSubmit" and not (@disabled = "disabled")]')
       r.click('//*[@id="pubSubmit"]')

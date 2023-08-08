@@ -107,7 +107,7 @@ def auto():
         r.click('//div[@class="pop-modal-footer"]//button[contains(@class,"radio-search__operation") and contains(.,"确定")]')
         r.wait(1)
       r.wait(2)
-      
+      r.type('//label[contains(.,"货号")]/./following-sibling::div//input', id)
       r.type('//label[contains(.,"[包装]长")]/./following-sibling::div//input', '1')
       r.type('//label[contains(.,"[包装]宽")]/./following-sibling::div//input', '1')
       r.type('//label[contains(.,"[包装]高")]/./following-sibling::div//input', '1')
@@ -233,7 +233,10 @@ def auto():
         r.keyboard('[enter]')
         r.wait(5)
       r.click('//div[@slot="footer"]/div[@class="clearfix"]/div[@class="fr"]/button[1]')
-      r.wait(1)
+      r.wait(2)
+      r.click('//div[@id="wareeditormo"]//div[@class="moblie-use"]/button')
+      r.wait(2)
+
       r.click('//li[@id="nav-10"]//label[contains(.,"发货地")]/./following-sibling::*//div[@class="pop-select-selection"]')
       r.wait(1)
       r.click('//li[@id="nav-10"]//label[contains(.,"发货地")]/./following-sibling::*//ul[@class="pop-select-dropdown-list"]/li[.="广东"]')

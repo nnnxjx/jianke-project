@@ -1,0 +1,21 @@
+
+START - automation started - Thu Aug 03 2023 16:34:07 GMT+0800 (中国标准时间)
+
+LIVE MODE - type done to quit
+ [RPA][STARTED]
+[RPA][0] - listening for inputs
+[RPA][1] - timeout 20
+[RPA][1] - listening for inputs
+[RPA][2] - https://ware.shop.jd.com/rest/shop/ware/navigation
+[RPA][2] - listening for inputs
+[RPA][3] - dump url() to rpa_python.txt
+[RPA][3] - listening for inputs
+[RPA][4] - exist_result = exist('//div[@class="vc-category-select"]').toString()
+[RPA][4] - listening for inputs
+[RPA][5] - dump exist_result to rpa_python.txt
+[RPA][5] - listening for inputs
+[RPA][6] - dom var eles = Array.from(document.querySelector('[com-name="categoryList"]').shadowRoot.querySelectorAll('div.vc-category-column:nth-child(1) div.vc-category-column__item')); for(var ele of eles){ if(ele.textContent=='医药'){ ele.click()}}
+ERROR - expected token 'in'
+[RPA][6] - listening for inputs
+[RPA][7] - dump dom_result to rpa_python.txt
+[RPA][7] - listening for inputs
