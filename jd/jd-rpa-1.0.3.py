@@ -15,7 +15,7 @@ class JDDrug:
   def __init__(self):
     chrome_option = webdriver.ChromeOptions()
     chrome_option.add_argument("disable-blink-features=AutomationControlled")
-    self.browser =webdriver.Chrome( chrome_options=chrome_option)
+    self.browser =webdriver.Chrome(options=chrome_option)
     with open("../stealth.min.js", "r", encoding="utf-8") as f:
       js_code = f.read()
   #防止selenium被认出来,隐藏其特征
@@ -51,7 +51,7 @@ class JDDrug:
       return None
   def isPresent(self, xpath):
     try:
-      element = self.browser.find_element_by_xpath(xpath)
+      element = self.browser.find_element(By.XPATH,xpath)
       return True
     except Exception:
       return False
@@ -59,6 +59,7 @@ class JDDrug:
   def catalogChoose(self, firstName, secondName, thirdName, forthName):
     self.browser.get('https://ware-jdm.jd.com/productlaunch/productIndex?source=1')
     WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="ware-components__wrap"]')))
+    time.sleep(3)
     self.browser.execute_script("Array.from(document.querySelector('[com-name=\"categoryList\"]').shadowRoot.querySelectorAll('div.vc-category-column:nth-child(1) div.vc-category-column__item')).find(el=>el.textContent=='"+ firstName +"').click()")
     time.sleep(2)
     self.browser.execute_script("Array.from(document.querySelector('[com-name=\"categoryList\"]').shadowRoot.querySelectorAll('div.vc-category-column:nth-child(2) div.vc-category-column__item')).find(el=>el.textContent=='"+ secondName +"').click()")
