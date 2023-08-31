@@ -13,7 +13,7 @@
 *.launch
 .settings/
 *.sublime-workspace
-
+*.jpg
 # IDE - VSCode
 .vscode/*
 !.vscode/settings.json

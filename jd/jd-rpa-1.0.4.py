@@ -59,17 +59,27 @@ class JDDrug:
   def catalogChoose(self, firstName, secondName, thirdName, forthName):
     self.browser.get('https://ware-jdm.jd.com/productlaunch/productIndex?source=1')
     WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="ware-components__wrap"]')))
-    time.sleep(3)
-    self.browser.execute_script("Array.from(document.querySelector('[com-name=\"categoryList\"]').shadowRoot.querySelectorAll('div.vc-category-column:nth-child(1) div.vc-category-column__item')).find(el=>el.textContent=='"+ firstName +"').click()")
-    time.sleep(2)
-    self.browser.execute_script("Array.from(document.querySelector('[com-name=\"categoryList\"]').shadowRoot.querySelectorAll('div.vc-category-column:nth-child(2) div.vc-category-column__item')).find(el=>el.textContent=='"+ secondName +"').click()")
-    time.sleep(2)
-    if (str(thirdName) != 'nan'):
-      self.browser.execute_script("Array.from(document.querySelector('[com-name=\"categoryList\"]').shadowRoot.querySelectorAll('div.vc-category-column:nth-child(3) div.vc-category-column__item')).find(el=>el.textContent=='"+ thirdName +"').click()")
-      time.sleep(2)
-    if (str(forthName) != 'nan'):
-      self.browser.execute_script("Array.from(document.querySelector('[com-name=\"categoryList\"]').shadowRoot.querySelectorAll('div.vc-category-column:nth-child(4) div.vc-category-column__item')).find(el=>el.textContent=='"+ forthName +"').click()")
-      time.sleep(2)
+    # time.sleep(3)
+    # self.browser.execute_script("Array.from(document.querySelector('[com-name=\"categoryList\"]').shadowRoot.querySelectorAll('div.vc-category-column:nth-child(1) div.vc-category-column__item')).find(el=>el.textContent=='"+ firstName +"').click()")
+    # time.sleep(2)
+    # self.browser.execute_script("Array.from(document.querySelector('[com-name=\"categoryList\"]').shadowRoot.querySelectorAll('div.vc-category-column:nth-child(2) div.vc-category-column__item')).find(el=>el.textContent=='"+ secondName +"').click()")
+    # time.sleep(2)
+    # if (str(thirdName) != 'nan'):
+    #   self.browser.execute_script("Array.from(document.querySelector('[com-name=\"categoryList\"]').shadowRoot.querySelectorAll('div.vc-category-column:nth-child(3) div.vc-category-column__item')).find(el=>el.textContent=='"+ thirdName +"').click()")
+    #   time.sleep(2)
+    # if (str(forthName) != 'nan'):
+    #   self.browser.execute_script("Array.from(document.querySelector('[com-name=\"categoryList\"]').shadowRoot.querySelectorAll('div.vc-category-column:nth-child(4) div.vc-category-column__item')).find(el=>el.textContent=='"+ forthName +"').click()")
+    #   time.sleep(2)
+    
+    searchText = forthName if str(forthName) != 'nan' else thirdName
+    self.find_element('//input[contains(@class,"el-input__inner")]').send_keys(searchText)
+    print(searchText)
+    WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[contains(@class,"category-select-drop")]')))
+    matchText = firstName + secondName + thirdName
+    if(str(forthName) != 'nan'):
+      matchText = matchText + forthName
+    time.sleep(1)
+    self.find_element('//div[contains(@class,"category-select-drop")]//ul[@class="el-dropdown-menu"]//li[.="'+ matchText +'"]').click()
     self.find_element('//button[contains(@class,"el-button--primary")]').click()
 
   def approvalChoose(self, row, approvalNo,productspec):
