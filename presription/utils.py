@@ -61,7 +61,7 @@ class utils:
     return os.path.join(os.getcwd(),dir_name, imageName)
 
   def uplaodImg(self, data):
-    result = requests.post('http://service-gateway.dev.jianke.com/order/orders/insertOtherOrderInfo',
+    result = requests.post('http://service-gateway.internal.jianke.com/order/orders/insertOtherOrderInfo',
     auth= HTTPBasicAuth("mall_app","app_password"),
     headers={
         "Content-Type" :"application/json"
