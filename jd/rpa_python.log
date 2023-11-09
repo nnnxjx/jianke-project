@@ -1,5 +1,5 @@
 
-START - automation started - Thu Aug 03 2023 16:34:07 GMT+0800 (中国标准时间)
+START - automation started - Thu Nov 09 2023 11:28:02 GMT+0800 (中国标准时间)
 
 LIVE MODE - type done to quit
  [RPA][STARTED]
@@ -14,8 +14,404 @@ LIVE MODE - type done to quit
 [RPA][4] - listening for inputs
 [RPA][5] - dump exist_result to rpa_python.txt
 [RPA][5] - listening for inputs
-[RPA][6] - dom var eles = Array.from(document.querySelector('[com-name="categoryList"]').shadowRoot.querySelectorAll('div.vc-category-column:nth-child(1) div.vc-category-column__item')); for(var ele of eles){ if(ele.textContent=='医药'){ ele.click()}}
-ERROR - expected token 'in'
+[RPA][6] - exist_result = exist('//input[contains(@class,"el-input__inner")]').toString()
 [RPA][6] - listening for inputs
-[RPA][7] - dump dom_result to rpa_python.txt
+[RPA][7] - dump exist_result to rpa_python.txt
 [RPA][7] - listening for inputs
+[RPA][8] - type //input[contains(@class,"el-input__inner")] as 鱼油
+[RPA][8] - listening for inputs
+[RPA][9] - present_result = present('//div[contains(@class,"category-select-drop")]').toString()
+[RPA][9] - listening for inputs
+[RPA][10] - dump present_result to rpa_python.txt
+[RPA][10] - listening for inputs
+[RPA][11] - exist_result = exist('//div[contains(@class,"category-select-drop")]//ul[@class="el-dropdown-menu"]//li[.="营养保健调节三高鱼油"]').toString()
+[RPA][11] - listening for inputs
+[RPA][12] - dump exist_result to rpa_python.txt
+[RPA][12] - listening for inputs
+[RPA][13] - exist_result = exist('//div[contains(@class,"category-select-drop")]//ul[@class="el-dropdown-menu"]//li[.="营养保健调节三高鱼油"]').toString()
+[RPA][13] - listening for inputs
+[RPA][14] - dump exist_result to rpa_python.txt
+[RPA][14] - listening for inputs
+[RPA][15] - click //div[contains(@class,"category-select-drop")]//ul[@class="el-dropdown-menu"]//li[.="营养保健调节三高鱼油"]
+[RPA][15] - listening for inputs
+[RPA][16] - exist_result = exist('//button[contains(@class,"el-button--primary")]').toString()
+[RPA][16] - listening for inputs
+[RPA][17] - dump exist_result to rpa_python.txt
+[RPA][17] - listening for inputs
+[RPA][18] - exist_result = exist('//button[contains(@class,"el-button--primary")]').toString()
+[RPA][18] - listening for inputs
+[RPA][19] - dump exist_result to rpa_python.txt
+[RPA][19] - listening for inputs
+[RPA][20] - click //button[contains(@class,"el-button--primary")]
+[RPA][20] - listening for inputs
+[RPA][21] - exist_result = exist('//div[@class="new-r"]').toString()
+[RPA][21] - listening for inputs
+[RPA][22] - dump exist_result to rpa_python.txt
+[RPA][22] - listening for inputs
+[RPA][23] - mouse down
+[RPA][23] - listening for inputs
+[RPA][24] - mouse up
+[RPA][24] - listening for inputs
+[RPA][25] - exist_result = exist('//input[@name="title"]').toString()
+[RPA][25] - listening for inputs
+[RPA][26] - dump exist_result to rpa_python.txt
+[RPA][26] - listening for inputs
+[RPA][27] - type //input[@name="title"] as [clear]鱼油软胶囊
+[RPA][27] - listening for inputs
+[RPA][28] - dom window.scroll(0,300);
+[RPA][28] - listening for inputs
+[RPA][29] - dump dom_result to rpa_python.txt
+[RPA][29] - listening for inputs
+[RPA][30] - present_result = present('//label[contains(.,"无理由退货")]/following-sibling::*//div[@class="pop-select-selection"]').toString()
+[RPA][30] - listening for inputs
+[RPA][31] - dump present_result to rpa_python.txt
+[RPA][31] - listening for inputs
+[RPA][32] - exist_result = exist('//label[contains(.,"无理由退货")]/following-sibling::*//div[@class="pop-select-selection"]').toString()
+[RPA][32] - listening for inputs
+[RPA][33] - dump exist_result to rpa_python.txt
+[RPA][33] - listening for inputs
+[RPA][34] - click //label[contains(.,"无理由退货")]/following-sibling::*//div[@class="pop-select-selection"]
+[RPA][34] - listening for inputs
+[RPA][35] - exist_result = exist('//label[contains(.,"无理由退货")]/following-sibling::*//ul[@class="pop-select-dropdown-list"]/li[.="支持7天无理由退货（一次性包装破损不支持）"]').toString()
+[RPA][35] - listening for inputs
+[RPA][36] - dump exist_result to rpa_python.txt
+[RPA][36] - listening for inputs
+[RPA][37] - click //label[contains(.,"无理由退货")]/following-sibling::*//ul[@class="pop-select-dropdown-list"]/li[.="支持7天无理由退货（一次性包装破损不支持）"]
+[RPA][37] - listening for inputs
+[RPA][38] - exist_result = exist('//div[@id="warebrand"]//input').toString()
+[RPA][38] - listening for inputs
+[RPA][39] - dump exist_result to rpa_python.txt
+[RPA][39] - listening for inputs
+[RPA][40] - read //div[@id="warebrand"]//input to read_result
+[RPA][40] - listening for inputs
+[RPA][41] - dump read_result to rpa_python.txt
+[RPA][41] - listening for inputs
+[RPA][42] - exist_result = exist('//div[@id="warebrand"]//div[@id="ware-brand-select"]').toString()
+[RPA][42] - listening for inputs
+[RPA][43] - dump exist_result to rpa_python.txt
+[RPA][43] - listening for inputs
+[RPA][44] - click //div[@id="warebrand"]//div[@id="ware-brand-select"]
+[RPA][44] - listening for inputs
+[RPA][45] - exist_result = exist('//div[@id="warebrand"]//ul[@class="pop-select-dropdown-list"]').toString()
+[RPA][45] - listening for inputs
+[RPA][46] - dump exist_result to rpa_python.txt
+[RPA][46] - listening for inputs
+[RPA][47] - js clipboard('富莱欣')
+[RPA][47] - listening for inputs
+[RPA][48] - keyboard [ctrl]v
+[RPA][48] - listening for inputs
+[RPA][49] - keyboard [enter]
+[RPA][49] - listening for inputs
+[RPA][50] - exist_result = exist('//div[@id="warebrand"]//ul[@class="pop-select-dropdown-list"]/li[1]').toString()
+[RPA][50] - listening for inputs
+[RPA][51] - dump exist_result to rpa_python.txt
+[RPA][51] - listening for inputs
+[RPA][52] - click //div[@id="warebrand"]//ul[@class="pop-select-dropdown-list"]/li[1]
+[RPA][52] - listening for inputs
+[RPA][53] - exist_result = exist('//label[contains(.,"货号")]/./following-sibling::div//input').toString()
+[RPA][53] - listening for inputs
+[RPA][54] - dump exist_result to rpa_python.txt
+[RPA][54] - listening for inputs
+[RPA][55] - type //label[contains(.,"货号")]/./following-sibling::div//input as 12290
+[RPA][55] - listening for inputs
+[RPA][56] - exist_result = exist('//label[contains(.,"[包装]长")]/./following-sibling::div//input').toString()
+[RPA][56] - listening for inputs
+[RPA][57] - dump exist_result to rpa_python.txt
+[RPA][57] - listening for inputs
+[RPA][58] - type //label[contains(.,"[包装]长")]/./following-sibling::div//input as 1
+[RPA][58] - listening for inputs
+[RPA][59] - exist_result = exist('//label[contains(.,"[包装]宽")]/./following-sibling::div//input').toString()
+[RPA][59] - listening for inputs
+[RPA][60] - dump exist_result to rpa_python.txt
+[RPA][60] - listening for inputs
+[RPA][61] - type //label[contains(.,"[包装]宽")]/./following-sibling::div//input as 1
+[RPA][61] - listening for inputs
+[RPA][62] - exist_result = exist('//label[contains(.,"[包装]高")]/./following-sibling::div//input').toString()
+[RPA][62] - listening for inputs
+[RPA][63] - dump exist_result to rpa_python.txt
+[RPA][63] - listening for inputs
+[RPA][64] - type //label[contains(.,"[包装]高")]/./following-sibling::div//input as 1
+[RPA][64] - listening for inputs
+[RPA][65] - exist_result = exist('//label[contains(.,"商品毛重")]/./following-sibling::div//input').toString()
+[RPA][65] - listening for inputs
+[RPA][66] - dump exist_result to rpa_python.txt
+[RPA][66] - listening for inputs
+[RPA][67] - type //label[contains(.,"商品毛重")]/./following-sibling::div//input as 1
+[RPA][67] - listening for inputs
+[RPA][68] - dom window.scroll(0,300);
+[RPA][68] - listening for inputs
+[RPA][69] - dump dom_result to rpa_python.txt
+[RPA][69] - listening for inputs
+[RPA][70] - present_result = present('//label[contains(.,"国产/进口")]').toString()
+[RPA][70] - listening for inputs
+[RPA][71] - dump present_result to rpa_python.txt
+[RPA][71] - listening for inputs
+[RPA][72] - exist_result = exist('//label[contains(.,"国产/进口")]/following-sibling::*//div[contains(@id,"attrList")]/div').toString()
+[RPA][72] - listening for inputs
+[RPA][73] - dump exist_result to rpa_python.txt
+[RPA][73] - listening for inputs
+[RPA][74] - click //label[contains(.,"国产/进口")]/following-sibling::*//div[contains(@id,"attrList")]/div
+[RPA][74] - listening for inputs
+[RPA][75] - exist_result = exist('//label[contains(.,"国产/进口")]/following-sibling::*//div[contains(@id,"attrList")]//ul[@class="pop-select-dropdown-list"]/li[.="国产"]').toString()
+[RPA][75] - listening for inputs
+[RPA][76] - dump exist_result to rpa_python.txt
+[RPA][76] - listening for inputs
+[RPA][77] - click //label[contains(.,"国产/进口")]/following-sibling::*//div[contains(@id,"attrList")]//ul[@class="pop-select-dropdown-list"]/li[.="国产"]
+[RPA][77] - listening for inputs
+[RPA][78] - present_result = present('//label[contains(.,"是否保健食品")]').toString()
+[RPA][78] - listening for inputs
+[RPA][79] - dump present_result to rpa_python.txt
+[RPA][79] - listening for inputs
+[RPA][80] - exist_result = exist('//label[contains(.,"是否保健食品")]/following-sibling::*//div[contains(@id,"attrList")]/div').toString()
+[RPA][80] - listening for inputs
+[RPA][81] - dump exist_result to rpa_python.txt
+[RPA][81] - listening for inputs
+[RPA][82] - click //label[contains(.,"是否保健食品")]/following-sibling::*//div[contains(@id,"attrList")]/div
+[RPA][82] - listening for inputs
+[RPA][83] - exist_result = exist('//label[contains(.,"是否保健食品")]/following-sibling::*//div[contains(@id,"attrList")]//ul[@class="pop-select-dropdown-list"]/li[.="保健食品（食健字）"]').toString()
+[RPA][83] - listening for inputs
+[RPA][84] - dump exist_result to rpa_python.txt
+[RPA][84] - listening for inputs
+[RPA][85] - click //label[contains(.,"是否保健食品")]/following-sibling::*//div[contains(@id,"attrList")]//ul[@class="pop-select-dropdown-list"]/li[.="保健食品（食健字）"]
+[RPA][85] - listening for inputs
+[RPA][86] - present_result = present('//label[contains(.,"剂型")]').toString()
+[RPA][86] - listening for inputs
+[RPA][87] - dump present_result to rpa_python.txt
+[RPA][87] - listening for inputs
+[RPA][88] - exist_result = exist('//label[contains(.,"剂型")]/following-sibling::*//div[contains(@id,"attrList")]//input').toString()
+[RPA][88] - listening for inputs
+[RPA][89] - dump exist_result to rpa_python.txt
+[RPA][89] - listening for inputs
+[RPA][90] - click //label[contains(.,"剂型")]/following-sibling::*//div[contains(@id,"attrList")]//input
+[RPA][90] - listening for inputs
+[RPA][91] - exist_result = exist('//label[contains(.,"剂型")]/following-sibling::*//div[contains(@id,"attrList")]//ul[@class="pop-select-dropdown-list"]/li[.="胶囊"]').toString()
+[RPA][91] - listening for inputs
+[RPA][92] - dump exist_result to rpa_python.txt
+[RPA][92] - listening for inputs
+[RPA][93] - click //label[contains(.,"剂型")]/following-sibling::*//div[contains(@id,"attrList")]//ul[@class="pop-select-dropdown-list"]/li[.="胶囊"]
+[RPA][93] - listening for inputs
+[RPA][94] - present_result = present('//label[contains(.,"规格")]').toString()
+[RPA][94] - listening for inputs
+[RPA][95] - dump present_result to rpa_python.txt
+[RPA][95] - listening for inputs
+[RPA][96] - present_result = present('//label[contains(.,"产品名称")]').toString()
+[RPA][96] - listening for inputs
+[RPA][97] - dump present_result to rpa_python.txt
+[RPA][97] - listening for inputs
+[RPA][98] - exist_result = exist('//label[contains(.,"产品名称")]/following-sibling::*//div[contains(@id,"attrList")]//input').toString()
+[RPA][98] - listening for inputs
+[RPA][99] - dump exist_result to rpa_python.txt
+[RPA][99] - listening for inputs
+[RPA][100] - type //label[contains(.,"产品名称")]/following-sibling::*//div[contains(@id,"attrList")]//input as 鱼油软胶囊
+[RPA][100] - listening for inputs
+[RPA][101] - present_result = present('//label[contains(.,"生产厂家")]').toString()
+[RPA][101] - listening for inputs
+[RPA][102] - dump present_result to rpa_python.txt
+[RPA][102] - listening for inputs
+[RPA][103] - exist_result = exist('//label[contains(.,"生产厂家")]/following-sibling::*//div[contains(@id,"attrList")]//input').toString()
+[RPA][103] - listening for inputs
+[RPA][104] - dump exist_result to rpa_python.txt
+[RPA][104] - listening for inputs
+[RPA][105] - type //label[contains(.,"生产厂家")]/following-sibling::*//div[contains(@id,"attrList")]//input as 南宁富莱欣生物科技有限公司
+[RPA][105] - listening for inputs
+[RPA][106] - present_result = present('//label[contains(.,"包装形式")]/following-sibling::*//div[contains(@id,"attrList")]//input').toString()
+[RPA][106] - listening for inputs
+[RPA][107] - dump present_result to rpa_python.txt
+[RPA][107] - listening for inputs
+[RPA][108] - exist_result = exist('//label[contains(.,"包装形式")]/following-sibling::*//div[contains(@id,"attrList")]//input').toString()
+[RPA][108] - listening for inputs
+[RPA][109] - dump exist_result to rpa_python.txt
+[RPA][109] - listening for inputs
+[RPA][110] - click //label[contains(.,"包装形式")]/following-sibling::*//div[contains(@id,"attrList")]//input
+[RPA][110] - listening for inputs
+[RPA][111] - exist_result = exist('//label[contains(.,"包装形式")]/following-sibling::*//div[contains(@id,"attrList")]//ul[@class="pop-select-dropdown-list"]/li[.="瓶装"]').toString()
+[RPA][111] - listening for inputs
+[RPA][112] - dump exist_result to rpa_python.txt
+[RPA][112] - listening for inputs
+[RPA][113] - click //label[contains(.,"包装形式")]/following-sibling::*//div[contains(@id,"attrList")]//ul[@class="pop-select-dropdown-list"]/li[.="瓶装"]
+[RPA][113] - listening for inputs
+[RPA][114] - present_result = present('//label[contains(.,"批准文号")]/following-sibling::*//div[contains(@id,"attrList")]//input').toString()
+[RPA][114] - listening for inputs
+[RPA][115] - dump present_result to rpa_python.txt
+[RPA][115] - listening for inputs
+[RPA][116] - exist_result = exist('//label[contains(.,"批准文号")]/following-sibling::*//div[contains(@id,"attrList")]//input').toString()
+[RPA][116] - listening for inputs
+[RPA][117] - dump exist_result to rpa_python.txt
+[RPA][117] - listening for inputs
+[RPA][118] - type //label[contains(.,"批准文号")]/following-sibling::*//div[contains(@id,"attrList")]//input as 国食健字G20110570
+[RPA][118] - listening for inputs
+[RPA][119] - exist_result = exist('//li[@id="nav-5"]//label[contains(.,"京东价")]/./following-sibling::div//input').toString()
+[RPA][119] - listening for inputs
+[RPA][120] - dump exist_result to rpa_python.txt
+[RPA][120] - listening for inputs
+[RPA][121] - type //li[@id="nav-5"]//label[contains(.,"京东价")]/./following-sibling::div//input as 129
+[RPA][121] - listening for inputs
+[RPA][122] - exist_result = exist('//li[@id="nav-5"]//label[contains(.,"市场价")]/./following-sibling::div//input').toString()
+[RPA][122] - listening for inputs
+[RPA][123] - dump exist_result to rpa_python.txt
+[RPA][123] - listening for inputs
+[RPA][124] - type //li[@id="nav-5"]//label[contains(.,"市场价")]/./following-sibling::div//input as 999
+[RPA][124] - listening for inputs
+[RPA][125] - exist_result = exist('//div[@class="wares-publish-sku-table"]//div[@prop-key="jdPrice"]//input').toString()
+[RPA][125] - listening for inputs
+[RPA][126] - dump exist_result to rpa_python.txt
+[RPA][126] - listening for inputs
+[RPA][127] - type //div[@class="wares-publish-sku-table"]//div[@prop-key="jdPrice"]//input as 129
+[RPA][127] - listening for inputs
+[RPA][128] - exist_result = exist('//div[@class="wares-publish-sku-table"]//div[@prop-key="stockNum"]//input').toString()
+[RPA][128] - listening for inputs
+[RPA][129] - dump exist_result to rpa_python.txt
+[RPA][129] - listening for inputs
+[RPA][130] - type //div[@class="wares-publish-sku-table"]//div[@prop-key="stockNum"]//input as 10
+[RPA][130] - listening for inputs
+[RPA][131] - dom window.scroll(0,300);
+[RPA][131] - listening for inputs
+[RPA][132] - dump dom_result to rpa_python.txt
+[RPA][132] - listening for inputs
+[RPA][133] - exist_result = exist('//div[@class="wares-publish-sku-table"]//table[@class="el-table__body"]//div[@class="shop-sku-attribute"]').toString()
+[RPA][133] - listening for inputs
+[RPA][134] - dump exist_result to rpa_python.txt
+[RPA][134] - listening for inputs
+[RPA][135] - click //div[@class="wares-publish-sku-table"]//table[@class="el-table__body"]//div[@class="shop-sku-attribute"]
+[RPA][135] - listening for inputs
+[RPA][136] - present_result = present('//div[@class="shop-sku-attribute-dialog"]//label[contains(.,"包装规格")]/following-sibling::*//input').toString()
+[RPA][136] - listening for inputs
+[RPA][137] - dump present_result to rpa_python.txt
+[RPA][137] - listening for inputs
+[RPA][138] - exist_result = exist('//div[@class="shop-sku-attribute-dialog"]//label[contains(.,"包装规格")]/following-sibling::*//input').toString()
+[RPA][138] - listening for inputs
+[RPA][139] - dump exist_result to rpa_python.txt
+[RPA][139] - listening for inputs
+[RPA][140] - click //div[@class="shop-sku-attribute-dialog"]//label[contains(.,"包装规格")]/following-sibling::*//input
+[RPA][140] - listening for inputs
+[RPA][141] - exist_result = exist('//div[contains(@id,"el-popper-container")]//div[contains(@class,"el-popper") and not(contains(@style,"none"))]//input').toString()
+[RPA][141] - listening for inputs
+[RPA][142] - dump exist_result to rpa_python.txt
+[RPA][142] - listening for inputs
+[RPA][143] - type //div[contains(@id,"el-popper-container")]//div[contains(@class,"el-popper") and not(contains(@style,"none"))]//input as 1
+[RPA][143] - listening for inputs
+[RPA][144] - exist_result = exist('//div[contains(@id,"el-popper-container")]//div[contains(@class,"el-popper") and not(contains(@style,"none"))]//div[@class="el-input-group__append"]//input').toString()
+[RPA][144] - listening for inputs
+[RPA][145] - dump exist_result to rpa_python.txt
+[RPA][145] - listening for inputs
+[RPA][146] - click //div[contains(@id,"el-popper-container")]//div[contains(@class,"el-popper") and not(contains(@style,"none"))]//div[@class="el-input-group__append"]//input
+[RPA][146] - listening for inputs
+[RPA][147] - exist_result = exist('//div[contains(@id,"el-popper-container")]//div[@class="el-select-dropdown"]//li[contains(@class,"el-select-dropdown__item") and .="瓶"]').toString()
+[RPA][147] - listening for inputs
+[RPA][148] - dump exist_result to rpa_python.txt
+[RPA][148] - listening for inputs
+[RPA][149] - click //div[contains(@id,"el-popper-container")]//div[@class="el-select-dropdown"]//li[contains(@class,"el-select-dropdown__item") and .="瓶"]
+[RPA][149] - listening for inputs
+[RPA][150] - exist_result = exist('//div[contains(@id,"el-popper-container")]//div[contains(@class,"el-popper") and not(contains(@style,"none"))]//button[.="确定"]').toString()
+[RPA][150] - listening for inputs
+[RPA][151] - dump exist_result to rpa_python.txt
+[RPA][151] - listening for inputs
+[RPA][152] - click //div[contains(@id,"el-popper-container")]//div[contains(@class,"el-popper") and not(contains(@style,"none"))]//button[.="确定"]
+[RPA][152] - listening for inputs
+[RPA][153] - present_result = present('//div[@class="shop-sku-attribute-dialog"]//label[contains(.,"包装形式")]/following-sibling::*//input').toString()
+[RPA][153] - listening for inputs
+[RPA][154] - dump present_result to rpa_python.txt
+[RPA][154] - listening for inputs
+[RPA][155] - present_result = present('//div[@class="shop-sku-attribute-dialog"]//label[contains(.,"批准文号")]/following-sibling::*//input').toString()
+[RPA][155] - listening for inputs
+[RPA][156] - dump present_result to rpa_python.txt
+[RPA][156] - listening for inputs
+[RPA][157] - present_result = present('//div[@class="shop-sku-attribute-dialog"]//label[contains(.,"总净含量")]/following-sibling::*//input').toString()
+[RPA][157] - listening for inputs
+[RPA][158] - dump present_result to rpa_python.txt
+[RPA][158] - listening for inputs
+[RPA][159] - exist_result = exist('//div[@class="shop-sku-attribute-dialog"]//label[contains(.,"总净含量")]/following-sibling::*//input').toString()
+[RPA][159] - listening for inputs
+[RPA][160] - dump exist_result to rpa_python.txt
+[RPA][160] - listening for inputs
+[RPA][161] - click //div[@class="shop-sku-attribute-dialog"]//label[contains(.,"总净含量")]/following-sibling::*//input
+[RPA][161] - listening for inputs
+[RPA][162] - exist_result = exist('//div[contains(@id,"el-popper-container")]//div[contains(@class,"el-popper") and not(contains(@style,"none"))]//input').toString()
+[RPA][162] - listening for inputs
+[RPA][163] - dump exist_result to rpa_python.txt
+[RPA][163] - listening for inputs
+[RPA][164] - click //div[contains(@id,"el-popper-container")]//div[contains(@class,"el-popper") and not(contains(@style,"none"))]//input
+[RPA][164] - listening for inputs
+[RPA][165] - exist_result = exist('//div[contains(@id,"el-popper-container")]//div[contains(@class,"el-popper") and not(contains(@style,"none"))]//input').toString()
+[RPA][165] - listening for inputs
+[RPA][166] - dump exist_result to rpa_python.txt
+[RPA][166] - listening for inputs
+[RPA][167] - type //div[contains(@id,"el-popper-container")]//div[contains(@class,"el-popper") and not(contains(@style,"none"))]//input as 300
+[RPA][167] - listening for inputs
+[RPA][168] - exist_result = exist('//div[contains(@id,"el-popper-container")]//div[contains(@class,"el-popper") and not(contains(@style,"none"))]//div[@class="el-input-group__append"]//input').toString()
+[RPA][168] - listening for inputs
+[RPA][169] - dump exist_result to rpa_python.txt
+[RPA][169] - listening for inputs
+[RPA][170] - click //div[contains(@id,"el-popper-container")]//div[contains(@class,"el-popper") and not(contains(@style,"none"))]//div[@class="el-input-group__append"]//input
+[RPA][170] - listening for inputs
+[RPA][171] - exist_result = exist('//div[contains(@id,"el-popper-container")]//div[@class="el-select-dropdown"]//li[contains(@class,"el-select-dropdown__item") and .="g"]').toString()
+[RPA][171] - listening for inputs
+[RPA][172] - dump exist_result to rpa_python.txt
+[RPA][172] - listening for inputs
+[RPA][173] - click //div[contains(@id,"el-popper-container")]//div[@class="el-select-dropdown"]//li[contains(@class,"el-select-dropdown__item") and .="g"]
+[RPA][173] - listening for inputs
+[RPA][174] - exist_result = exist('//div[contains(@id,"el-popper-container")]//div[contains(@class,"el-popper") and not(contains(@style,"none"))]//button[.="确定"]').toString()
+[RPA][174] - listening for inputs
+[RPA][175] - dump exist_result to rpa_python.txt
+[RPA][175] - listening for inputs
+[RPA][176] - click //div[contains(@id,"el-popper-container")]//div[contains(@class,"el-popper") and not(contains(@style,"none"))]//button[.="确定"]
+[RPA][176] - listening for inputs
+[RPA][177] - exist_result = exist('//div[@class="shop-sku-attribute-dialog"]/parent::*/following-sibling::*//button[.="确定"]').toString()
+[RPA][177] - listening for inputs
+[RPA][178] - dump exist_result to rpa_python.txt
+[RPA][178] - listening for inputs
+[RPA][179] - click //div[@class="shop-sku-attribute-dialog"]/parent::*/following-sibling::*//button[.="确定"]
+[RPA][179] - listening for inputs
+[RPA][180] - dom window.scroll(0,500);
+[RPA][180] - listening for inputs
+[RPA][181] - dump dom_result to rpa_python.txt
+[RPA][181] - listening for inputs
+[RPA][182] - exist_result = exist('//div[@id="wareskuimg"]//ul/li[1]').toString()
+[RPA][182] - listening for inputs
+[RPA][183] - dump exist_result to rpa_python.txt
+[RPA][183] - listening for inputs
+[RPA][184] - click //div[@id="wareskuimg"]//ul/li[1]
+[RPA][184] - listening for inputs
+[RPA][185] - exist_result = exist('//div[@class="shop-image-zone-dialog"]//div[@class="dialog-body__tree"]//div[@class="el-tree-node__content" and contains(.,"商品详情页")]').toString()
+[RPA][185] - listening for inputs
+[RPA][186] - dump exist_result to rpa_python.txt
+[RPA][186] - listening for inputs
+[RPA][187] - click //div[@class="shop-image-zone-dialog"]//div[@class="dialog-body__tree"]//div[@class="el-tree-node__content" and contains(.,"商品详情页")]
+[RPA][187] - listening for inputs
+[RPA][188] - exist_result = exist('//div[@class="shop-image-zone-dialog"]//button[.="本地上传"]').toString()
+[RPA][188] - listening for inputs
+[RPA][189] - dump exist_result to rpa_python.txt
+[RPA][189] - listening for inputs
+[RPA][190] - click //div[@class="shop-image-zone-dialog"]//button[.="本地上传"]
+[RPA][190] - listening for inputs
+[RPA][191] - exist_result = exist('//div[@class="uploader"]//button[.="选择图片"]').toString()
+[RPA][191] - listening for inputs
+[RPA][192] - dump exist_result to rpa_python.txt
+[RPA][192] - listening for inputs
+[RPA][193] - click //div[@class="uploader"]//button[.="选择图片"]
+[RPA][193] - listening for inputs
+[RPA][194] - js clipboard('https://img.tianditao.com/mall/product/202106/5b35030b13bc459680392e7a7661add9.jpg?x-oss-process=style/img800')
+[RPA][194] - listening for inputs
+[RPA][195] - keyboard [ctrl]v
+[RPA][195] - listening for inputs
+[RPA][196] - keyboard [enter]
+[RPA][196] - listening for inputs
+[RPA][197] - exist_result = exist('//div[@class="shop-image-zone-dialog"]//button[.="本地上传"]').toString()
+[RPA][197] - listening for inputs
+[RPA][198] - dump exist_result to rpa_python.txt
+[RPA][198] - listening for inputs
+[RPA][199] - click //div[@class="shop-image-zone-dialog"]//button[.="本地上传"]
+[RPA][199] - listening for inputs
+[RPA][200] - exist_result = exist('//div[@class="uploader"]//button[.="选择图片"]').toString()
+[RPA][200] - listening for inputs
+[RPA][201] - dump exist_result to rpa_python.txt
+[RPA][201] - listening for inputs
+[RPA][202] - click //div[@class="uploader"]//button[.="选择图片"]
+[RPA][202] - listening for inputs
+[RPA][203] - js clipboard('https://img.tianditao.com/mall/product/202106/fbda088015cd4df599d38dccf4aceb5b.jpg?x-oss-process=style/img800')
+[RPA][203] - listening for inputs
+[RPA][204] - keyboard [ctrl]v
+[RPA][204] - listening for inputs
+[RPA][205] - keyboard [enter]
+[RPA][205] - listening for inputs
+[RPA][206] - exist_result = exist('//div[@class="shop-image-zone-dialog"]//button[.="本地上传"]').toString()
