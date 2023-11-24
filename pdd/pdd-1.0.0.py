@@ -55,7 +55,7 @@ def RxStream(df):
   r.wait(2)
   upload(id)
   r.wait(2)
-  r.type('//label[contains(.,"商品标题")]/./following-sibling::div//input', '[clear]'+ title)
+  r.type('//div[@class="title-label"]//input', '[clear]'+ title)
   return True
 
 
@@ -67,7 +67,7 @@ def OTCStream(df):
   r.wait(2)
   upload(id)
   r.wait(2)
-  r.type('//label[contains(.,"商品标题")]/./following-sibling::div//input', '[clear]'+ title)
+  r.type('//div[@class="title-label"]//input', '[clear]'+ title)
 
   r.click('//label[contains(.,"品牌")]/./following-sibling::div//input')
   r.wait(1)
@@ -104,7 +104,7 @@ def baojianStream(df):
   r.wait(2)
   upload(id)
   r.wait(2)
-  r.type('//label[contains(.,"商品标题")]/./following-sibling::div//input', '[clear]'+ title)
+  r.type('//div[@class="title-label"]//input', '[clear]'+ title)
 
   r.click('//label[contains(.,"品牌")]/./following-sibling::div//input')
   r.type('//label[contains(.,"品牌")]/./following-sibling::div//input', brand)
@@ -129,7 +129,7 @@ def yiliaoqixieStream(df):
   r.wait(2)
   upload(id)
 
-  r.type('//label[contains(.,"商品标题")]/./following-sibling::div//input', '[clear]'+ title)
+  r.type('//div[@class="title-label"]//input', '[clear]'+ title)
 
   r.click('//label[contains(.,"品牌")]/./following-sibling::div//input')
   r.wait(1)
@@ -142,7 +142,7 @@ def auditGoodsStream(df):
   r.click('//div[@class="bottom"]/button')
   r.wait(2)
   upload(id)
-  r.type('//label[contains(.,"商品标题")]/./following-sibling::div//input', '[clear]'+ title)
+  r.type('//div[@class="title-label"]//input', '[clear]'+ title)
   r.click('//label[contains(.,"品牌")]/./following-sibling::div//input')
   r.wait(1)
   r.type('//label[contains(.,"品牌")]/./following-sibling::div//input', brand)
@@ -173,13 +173,13 @@ def upload(id):
       r.wait(2)
       r.keyboard('[enter]')
       r.wait(1)
-      r.exist('//div[@data-testid="beast-core-portal-main"]')
+      r.exist('//div[contains(@class,"upload-file-status")]')
       while True:
-        text =  r.read('//div[@data-testid="beast-core-portal-main"]')
+        text =  r.read('//div[contains(@class,"upload-file-status")]')
         if "上传中" in text:
           continue
         if "上传失败" in text:
-          r.click('//div[@data-testid="beast-core-portal-main"]//div[.="关闭"]')
+          r.click('//div[contains(@class,"upload-file-status")]/parent::*/parent::*/parent::*//div[.="关闭"]')
           break
         break
       r.wait(2)
@@ -201,19 +201,15 @@ def auto():
       r.exist('//div[@class="cate-container"]')
       r.click('//div[@class="cate-container"]/div[1]//div[contains(@class, "all-items-container")]//li[contains(.,"'+firstCatalog+'")]')
       r.wait(1)
-      print(1)
       if (str(secondCatalog) != 'nan'):
         r.click('//div[@class="cate-container"]/div[2]//div[contains(@class, "all-items-container")]//li[contains(.,"'+secondCatalog+'")]')
         r.wait(1)
-        print(2)
       if (str(thirdCatalog) != 'nan'):
         r.click('//div[@class="cate-container"]/div[3]//div[contains(@class, "all-items-container")]//li[contains(.,"'+thirdCatalog+'")]')
         r.wait(1)
-        print(3)
       if (str(fourthCatalog) != 'nan'):
         r.click('//div[@class="cate-container"]/div[4]//div[contains(@class, "all-items-container")]//li[contains(.,"'+fourthCatalog+'")]')
         r.wait(1)
-        print(4)
       if 'OTC' in firstCatalog:
         OTCStream(df)
       elif '处方' in firstCatalog:
