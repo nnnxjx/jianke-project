@@ -12,18 +12,17 @@ import requests
 import json
 from datetime import datetime
 from utils import utils
+from service import Service
 class PddPrescription:
-  startDate = str(datetime.now().date())
-  endDate = str(datetime.now().date())
-  print(startDate)
   def __init__(self) -> None:
     USER_DIR=r"C:\Users\taosen\AppData\Local\Google\Chrome\User Data\Default"
     chrome_option = webdriver.ChromeOptions()
     chrome_option.add_argument("disable-blink-features=AutomationControlled")
     # chrome_option.add_argument("--user-data-dir={}".format(USER_DIR))
     self.browser =webdriver.Chrome(options=chrome_option)
+    self.service = Service()
     self.utils = utils(self.browser)
-    self.loadConfig()
+    self.platform = '拼多多'
     with open("stealth.min.js", "r", encoding="utf-8") as f:
       js_code = f.read()
   #防止selenium被认出来,隐藏其特征
@@ -32,14 +31,6 @@ class PddPrescription:
     })
     self.browser.maximize_window()
 
-  def loadConfig(self):
-    loginConfig = self.utils.readJson('pdd.json')
-    self.username = loginConfig['username']
-    self.password = loginConfig['password']
-    if 'startDate' in loginConfig:
-      self.startDate = loginConfig['startDate']
-    if 'endDate' in loginConfig:
-      self.endDate = loginConfig['endDate']
 
   def login(self):
     self.browser.get('https://mms.pinduoduo.com/login/')
@@ -50,53 +41,52 @@ class PddPrescription:
     self.utils.find_element('//button[@data-testid="beast-core-button"]').click()
     time.sleep(1)
 
+  def getpartnerMsg(self):
+    
+    userinfostr = self.browser.execute_script('return window.localStorage["new_userinfo"]')
+    userinfo = json.loads(userinfostr)
+    return {
+      "id": userinfo['mall']['mall_id'],
+      'name': userinfo['mall']['mall_name']
+    }
+
   def start(self):
-    self.login()
+    # self.login()
+    self.browser.get('https://mms.pinduoduo.com/orders/medicine')
+    WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="_msfe_content"]')))
+    time.sleep(1)
+    partner = self.getpartnerMsg()
     try:
-      self.browser.get('https://mms.pinduoduo.com/orders/medicine')
-      WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="_msfe_content"]')))
-      time.sleep(1)
-      #time 
-      self.utils.find_element('//div[@data-testid="beast-core-rangePicker-input"]').click()
-      time.sleep(1)
-      yestdayEle = self.find_element('//div[@data-testid="beast-core-rangePicker-dropdown-contentRoot"]//td[contains(@class,"RPR_today")]/preceding-sibling::*[1]')
-      yestdayEle.click()
-      yestdayEle.click()
-      self.utils.find_element('//div[@data-testid="beast-core-rangePicker-dropdown-contentRoot"]//a[.="全天"]').click()
-      self.utils.find_element('//div[@data-testid="beast-core-rangePicker-dropdown-contentRoot"]//button[.="确认"]').click()
-      self.utils.find_element('//button[.="查询"]').click()
-      time.sleep(1)
       while True:
-        WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//table[contains(@class,"tableWrapper")]')))
-        self.getListImage()
-        if self.utils.doesWebElementExist('//li[contains(@class, "PGT_disabled") and contains(@class, "PGT_next") ]'):
-          break
-        else:
-          self.utils.find_element('//li[contains(@class, "PGT_next")]').click()
+        print('开始拉取处方，当前时间：{}'.format(datetime.now()))
+        orderlist = self.service.getNoPresriptionOrders(partner['id'])
+        for order in orderlist:
+          #order
+          self.utils.find_element('//div[@label="订单编号"]/following-sibling::div//input').send_keys(Keys.CONTROL+'a')
+          self.utils.find_element('//div[@label="订单编号"]/following-sibling::div//input').send_keys(order['thirdOrderCode'])
+          self.utils.find_element('//button[.="查询"]').click()
+          time.sleep(1)
+          WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//table[contains(@class,"tableWrapper")]')))
+          if self.utils.doesWebElementExist('//div[.="暂无数据"]'):
+            continue
+          prescriptionCode, imageUrl = self.getPresription()
+          self.service.presriptionReport(order['orderCode'], prescriptionCode, imageUrl)
+        time.sleep(60*10)
     except Exception as e:
       print(e)
+      self.service.rpawxwebhook(self.platform,partner['name'])
 
-  def getListImage(self):
-    trlist = self.browser.find_elements(By.XPATH, '//tr[@data-testid="beast-core-table-body-tr"]')
-    data= []
-    for trEle in trlist:
-      ordercode = trEle.find_element(By.XPATH,'./td[3]').text
-      trEle.find_element(By.XPATH, './/a[.="查看"]').click()
-      window_handles = self.browser.window_handles
-      self.browser.switch_to.window(window_handles[1])
-      time.sleep(1)
-      WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="detail-container"]')))
-      imageUrl = self.utils.find_element('//img[@alt="处方单原图"]').get_attribute('src')
-      print(imageUrl)
-      self.browser.close()
-      self.browser.switch_to.window(window_handles[0])
-      data.append({ 
-          "otherOrderCode": ordercode,
-          "prescriptionImageList": [imageUrl],
-      })
-    self.utils.uplaodImg(data)
-
-
+  def getPresription(self):
+    prescriptionCode = self.utils.find_element('//tbody[@data-testid="beast-core-table-middle-tbody"]/tr[1]/td[3]').text
+    self.utils.find_element('//tbody[@data-testid="beast-core-table-middle-tbody"]/tr[1]//a[.="查看"]').click()
+    window_handles = self.browser.window_handles
+    self.browser.switch_to.window(window_handles[1])
+    time.sleep(1)
+    WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="detail-container"]')))
+    imageUrl = self.utils.find_element('//img[@alt="处方单原图"]').get_attribute('src')
+    self.browser.close()
+    self.browser.switch_to.window(window_handles[0])
+    return prescriptionCode,imageUrl
 
 
 

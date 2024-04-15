@@ -80,3 +80,5 @@ class utils:
   def writeJson(self, file, content):
     with open(file, 'w') as f:
       json.dump(content, f)
+
+
