@@ -11,7 +11,7 @@ import pandas as pd
 import requests
 import json
 from datetime import datetime
-from utils import utils
+from common import utils
 class PddPrescription:
   startDate = str(datetime.now().date())
   endDate = str(datetime.now().date())

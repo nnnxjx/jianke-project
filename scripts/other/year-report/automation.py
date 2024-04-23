@@ -13,7 +13,7 @@ from selenium.webdriver.remote.webelement import WebElement
 from selenium.webdriver.remote.webdriver import WebDriver
 import numpy as np
 from reportenum import signEnum, errorEnum
-from utils import Utils
+from common import Utils
 from user import User
 from page.company import Company
 from page.asset import Asset

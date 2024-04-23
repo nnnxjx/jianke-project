@@ -10,7 +10,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.remote.webelement import WebElement
 import queue
-from utils import Utils
+from common import Utils
 from reportenum import signEnum, errorEnum
 class User():
   def lianRegistry(self, driver, regNo, leRep, certId, liaName, liaCertId):

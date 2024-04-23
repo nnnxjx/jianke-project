@@ -12,7 +12,7 @@ import pandas as pd
 import requests
 import json
 from datetime import datetime,timedelta
-from utils import utils
+from common import utils
 class JdPrescription:
   username = '技术测试3'
   password = 'jianke123'
