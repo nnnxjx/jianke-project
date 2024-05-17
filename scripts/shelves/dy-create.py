@@ -22,7 +22,7 @@ class DyShelves:
     if '结果' not in df.columns:
       df['结果']= ''
     r.url('https://fxg.jinritemai.com/ffa/g/spu-record?type=create&btm_ppre=a0.b0.c0.d0&btm_pre=a0.b0.c0.d0')
-    time.sleep(30)
+    time.sleep(15)
     self.closeModal()
     r.click('//div[@class="ecom-g-tabs-tab" and .="平台标品"]')
     for index, row in df.iterrows():
@@ -41,20 +41,34 @@ class DyShelves:
     product = self.service.getProduct(productId)
     images = product['images']
     itemImgs = self.utils.getItemImages(images)
-    print(itemImgs)
     handbook = product['product']
     commonTitle = handbook['commonTitle']
     brandDealerName = handbook['brandName']
     packing = handbook['packing']
     approvalNumber = handbook['approvalNumber']
+    approvalNumber = approvalNumber.split('(')[0]
     title = brandDealerName + commonTitle + packing
-    if(r.exist(
-      '//tbody[@class="ecom-g-table-tbody"]//tr//td[contains(.,"{}") and contains(.,"{}") and contains(.,"{}") and contains(.,"{}")]'
-      .format(commonTitle,packing,approvalNumber,brandDealerName)
-      )):
-      r.click('//tbody[@class="ecom-g-table-tbody"]//tr[contains(.,"{}") and contains(.,"{}") and contains(.,"{}") and contains(.,"{}")]//td//span[.="发布商品"]/a'
-      .format(commonTitle,packing,approvalNumber,brandDealerName))
-      r.wait(5)
+    r.exist('//tbody[@class="ecom-g-table-tbody"]//tr//td[contains(.,"{}")'.format(commonTitle))
+    sputext = r.read('//div[@style="display: block;"]//tbody[@class="ecom-g-table-tbody"]//tr[1]/td[1]')
+    print(commonTitle)
+    print(packing)
+    print(approvalNumber)
+    print(brandDealerName)
+    print(sputext)
+    # if(r.exist(
+    #   '//tbody[@class="ecom-g-table-tbody"]//tr//td[contains(.,"{}") and contains(.,"{}") and contains(.,"{}") and contains(.,"{}")]'
+    #   .format(commonTitle,packing,approvalNumber,brandDealerName)
+    #   )):
+    #   if r.read(('//tbody[@class="ecom-g-table-tbody"]//tr[contains(.,"{}") and contains(.,"{}") and contains(.,"{}") and contains(.,"{}")]/td[5]')
+    #   .format(commonTitle,packing,approvalNumber,brandDealerName)) == '审核中':
+    #     return '标品在审核中'
+    #   r.click('//tbody[@class="ecom-g-table-tbody"]//tr[contains(.,"{}") and contains(.,"{}") and contains(.,"{}") and contains(.,"{}")]//td//span[.="发布商品"]/a'
+    #   .format(commonTitle,packing,approvalNumber,brandDealerName))
+    if(commonTitle in sputext and packing in sputext and approvalNumber in sputext and brandDealerName in sputext):
+      if not r.read('//div[@style="display: block;"]//tbody[@class="ecom-g-table-tbody"]//tr[1]/td[5]') == '已上线':
+        return '标品在审核中或者下线'
+      r.click('//div[@style="display: block;"]//tbody[@class="ecom-g-table-tbody"]//tr[1]//td//span[.="发布商品"]/a')
+      r.wait(4)
       r.popup('https://fxg.jinritemai.com/ffa/g/create?fast_publish')
       result = self.detail(productId, title, itemImgs, price)
       
