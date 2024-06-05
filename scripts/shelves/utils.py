@@ -14,6 +14,8 @@ import xlrd
 from datetime import datetime,timedelta
 from requests.auth import HTTPBasicAuth
 from selenium.webdriver.common.action_chains import ActionChains
+from bs4 import BeautifulSoup
+
 class utils:
   # def __init__(self, driver) -> None:
   #   self.browser = driver
@@ -107,8 +109,14 @@ class utils:
 
   def getItemImages(self, images):
     useimages = list(filter(lambda image: ('isAppDisplay' not in image or image['isAppDisplay'] !=1) and ('imageUsage' not in image or image['imageUsage'] !=3 and image['imageUsage'] !=4 and image['imageUsage'] !=5), images))
-    return list(map(lambda image: image['imageUrl'] if 'http' in image['imageUrl'] else 'https://img.jianke.com'+image['imageUrl'], useimages))
+    return list(map(lambda image: image['imageUrl'] if 'http' in image['imageUrl'] else 'https://img.tianditao.com'+image['imageUrl'] + '?x-oss-process=style/img800', useimages))
 
-  
+  def getwapManual(self, wapManual):
+    imgs = []
+    html = BeautifulSoup(wapManual, 'html.parser')
+    imgTags = html.find_all('img')
+    for imgTag in imgTags:
+      imgs.append(imgTag.get('src'))
+    return imgs
 
 

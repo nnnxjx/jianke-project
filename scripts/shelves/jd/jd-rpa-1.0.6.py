@@ -63,15 +63,25 @@ class JDDrug:
     WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="ware-components__wrap"]')))
 
     
-    searchText = forthName if str(forthName) != 'nan' else thirdName
-    self.find_element('//input[contains(@class,"el-input__inner")]').send_keys(searchText)
-    print(searchText)
-    WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[contains(@class,"category-select-drop")]')))
-    matchText = firstName + secondName + thirdName
+    # searchText = forthName if str(forthName) != 'nan' else thirdName
+    # self.find_element('//input[contains(@class,"el-input__inner")]').send_keys(searchText)
+    # print(searchText)
+    # WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[contains(@class,"category-select-drop")]')))
+    # matchText = firstName + secondName + thirdName
+    # if(str(forthName) != 'nan'):
+    #   matchText = matchText + forthName
+    # time.sleep(1)
+    # self.find_element('//div[contains(@class,"category-select-drop")]//ul[@class="el-dropdown-menu"]//li[.="'+ matchText +'"]').click()
+
+    self.find_element('//div[@class="vc-category-select__content"]/div[1]//div[@class="vc-category-column__item" and .="'+ firstName +'"]').click()
+    time.sleep(0.5)
+    self.find_element('//div[@class="vc-category-select__content"]/div[2]//div[@class="vc-category-column__item" and .="'+ secondName +'"]').click()
+    time.sleep(0.5)
+    self.find_element('//div[@class="vc-category-select__content"]/div[3]//div[@class="vc-category-column__item" and .="'+ thirdName +'"]').click()
+    time.sleep(0.5)
     if(str(forthName) != 'nan'):
-      matchText = matchText + forthName
-    time.sleep(1)
-    self.find_element('//div[contains(@class,"category-select-drop")]//ul[@class="el-dropdown-menu"]//li[.="'+ matchText +'"]').click()
+      self.find_element('//div[@class="vc-category-select__content"]/div[4]//div[@class="vc-category-column__item" and .="'+ forthName +'"]').click()
+      time.sleep(0.5)
     self.find_element('//button[contains(@class,"el-button--primary")]').click()
 
   def approvalChoose(self, row, approvalNo,productspec):
