@@ -1,4 +1,4 @@
-__version__ = '1.0.0'
+__version__ = '1.0.3'
 import rpa as r
 import os
 import time
@@ -69,7 +69,7 @@ class DyShelves:
     approvalNumber = handbook['approvalNumber']
     approvalNumber = approvalNumber.split('(')[0]
     title = brandDealerName + commonTitle + packing
-    r.exist('//tbody[@class="ecom-g-table-tbody"]//tr//td[contains(.,"{}")'.format(commonTitle))
+    r.exist('//tbody[@class="ecom-g-table-tbody"]//tr//td[contains(.,"{}")]'.format(commonTitle))
     sputext = r.read('//div[@style="display: block;"]//tbody[@class="ecom-g-table-tbody"]//tr[1]/td[1]')
     print(commonTitle)
     print(packing)
@@ -145,9 +145,9 @@ class DyShelves:
     rangecount = 5 if len(itemImgs)>5 else len(itemImgs)
     for p in range (1, rangecount + 1):
       r.click('//div[@attr-field-id="主图"]//div[contains(@class,"upload_buttonGroup")][1]')
-      r.wait(0.5)
+      r.wait(0.8)
       r.hover('//div[@attr-field-id="主图"]//div[contains(@class,"upload_buttonGroup")][1]')
-      r.wait(0.5)
+      r.wait(0.8)
       r.click('//div[contains(@data-b-relation-ship,"主图")]//label')
       r.clipboard(itemImgs[p - 1])
       r.keyboard('[ctrl]v')
@@ -164,7 +164,7 @@ class DyShelves:
             break
       r.wait(1)
 
-    for p in range(1, len(itemImgs)):
+    for p in range(1, len(itemImgs)+ 1):
       # image = r.dom("return document.evaluate('//div[@attr-field-id=\"主图\"]//div[@role=\"button\"]["+ str(p)+"]//picture/img',document).iterateNext().getAttribute('src')")
       # print(image)
       # pngimage = image.replace('.image', '.png')
