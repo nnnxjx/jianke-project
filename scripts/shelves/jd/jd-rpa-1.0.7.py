@@ -7,6 +7,7 @@ from selenium.webdriver.support import expected_conditions as ec
 from selenium.webdriver.support.ui import WebDriverWait
 
 
+# 读取excel
 def read_files(excel):
     # 使用 xlrd 库打开Excel文件。
     # encoding_override='utf-8' 参数确保读取的Excel文件使用UTF-8编码。
@@ -19,16 +20,14 @@ def read_files(excel):
     return dfs
 
 
+# 写回excel
 def write_files(excel, dfs: pd.DataFrame):
     with pd.ExcelWriter(excel) as writer:
         dfs.to_excel(writer, index=False, header=True)
 
 
 class JDDrug:
-    """
-    初始化
-    """
-
+    # 初始化
     def __init__(self):
         self.dfs = None
         # 创建一个ChromeOptions对象，用于配置Chrome浏览器的设置
@@ -47,10 +46,7 @@ class JDDrug:
         # 最大化浏览器窗口。
         self.browser.maximize_window()
 
-    """
-    登录
-    """
-
+    # 登录
     def login(self):
         # 访问京东商城的网址
         self.browser.get('https://shop.jd.com/')
@@ -63,10 +59,7 @@ class JDDrug:
             time.sleep(2)
             return True
 
-    """
-    切换到页面警告框，切换成功说明有警告框返回True，如果页面没有警告框会引发异常返回False
-    """
-
+    # 切换到页面警告框，切换成功说明有警告框返回True，如果页面没有警告框会引发异常返回False
     def is_alert_present(self):
         try:
             # 切换到页面警告框
@@ -75,10 +68,7 @@ class JDDrug:
         except Exception as e:
             return False
 
-    """
-    获取元素
-    """
-
+    # 获取元素
     def find_element(self, xpath):
         try:
             element = WebDriverWait(self.browser, 30).until(ec.element_to_be_clickable((By.XPATH, xpath)))
@@ -90,10 +80,7 @@ class JDDrug:
             print(e)
             return None
 
-    """
-    类目选择
-    """
-
+    # 类目选择
     def catalog_choose(self, first_catalog_name, second_catalog_name, third_catalog_name, fourth_catalog_name):
         # 打开商品发布页面
         self.browser.get('https://ware-jdm.jd.com/productlaunch/productIndex?source=1')
@@ -119,9 +106,7 @@ class JDDrug:
             time.sleep(0.5)
         self.find_element('//button[contains(@class,"el-button--primary")]').click()
 
-    """
-    元素是否存在
-    """
+    # 元素是否存在
     def is_present(self, xpath):
         try:
             element = self.browser.find_element(By.XPATH, xpath)
@@ -129,10 +114,7 @@ class JDDrug:
         except Exception:
             return False
 
-
-    """
-    1.商品信息
-    """
+    # 1.商品信息
     def approval_choose(self, row, approval_no, product_spec):
         WebDriverWait(self.browser, 60).until(ec.visibility_of_element_located((By.XPATH, '//div[@class="content"]')))
         self.find_element('//label[contains(.,"批准文号")]/./following-sibling::div//input').send_keys(approval_no)
@@ -152,31 +134,53 @@ class JDDrug:
         self.find_element('//button[.="我知道了"]').click()
         return True
 
-    """
-    填写货号
-    """
+    # 填写货号
     def foundation_input(self, product_id):
         self.find_element('//label[contains(.,"货号")]/./following-sibling::div//input').send_keys(product_id)
 
-    """
-    填写2.规格描述
-    """
-    def price_input(self, jd_price, storage, product_id):
+    # 填写[库内是否按批号管理]、[库内是否按批号管理]
+    def warehouse_choose(self):
+        # 商品属性-库内是否按批号管理
+        if self.is_present('//label[contains(.,"库内是否按批号管理")]'):
+            self.find_element(
+                '//label[contains(.,"库内是否按批号管理")]/./following-sibling::div//div[contains( @class,"rcd-select")]').click()
+            time.sleep(1)
+            self.find_element(
+                '//div[@aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]/li[contains(.,"是")]').click()
+        if self.is_present('//label[contains(.,"库内是否按供应商管理")]'):
+            # 商品属性-库内是否按供应商管理
+            self.find_element(
+                '//label[contains(.,"库内是否按供应商管理")]/./following-sibling::div//div[contains( @class,"rcd-select")]').click()
+            time.sleep(1)
+            self.find_element(
+                '//div[@aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]/li[contains(.,"是")]').click()
+
+    # 填写2.规格描述
+    def price_input(self, jd_price, storage, product_id, second_catalog):
         # 销售属性-京东价(元)
         self.find_element('//div[@field="jdPrice"]//input').send_keys(jd_price)
-        # 销售属性-颜色
-        self.find_element('//div[@field="skus"]//input[@class="rcd-input__inner"]').send_keys('1')
-        # 销售属性-颜色-下拉框
-        self.find_element('//div[@field="skus"]//div[contains(@class, "rcd-select")]').click()
-        # 销售属性-选择盒装
-        self.find_element('//ul[contains(@class,"rcd-select-dropdown__list")]/li[.="盒装"]').click()
+
+        # 销售属性-规格
+        if second_catalog == '非处方药':
+            # 销售属性-颜色
+            self.find_element('//div[@field="skus"]//input[@class="rcd-input__inner"]').send_keys('1盒装')
+            self.find_element('//span[contains(.,"销售属性")]').click()
+        else:
+            # 销售属性-颜色
+            self.find_element('//div[@field="skus"]//input[@class="rcd-input__inner"]').send_keys('1')
+            # 销售属性-颜色-下拉框
+            self.find_element('//div[@field="skus"]//div[contains(@class, "rcd-select")]').click()
+            # 销售属性-选择盒装
+            self.find_element('//ul[contains(@class,"rcd-select-dropdown__list")]/li[.="盒装"]').click()
+
+        # 销售属性-复用SPU主图
         self.find_element('//div[@field="skus"]//button[.="复用SPU主图"]').click()
 
         # SKU详情-右上角其他信息
         self.find_element('//div[@id="skuTable"]//button[contains(.,"其他信息")]').click()
         time.sleep(1)
         # SKU详情-右上角其他信息-勾选[商家SKU]
-        self.find_element('//label[@class="rcd-checkbox" and .="商家SKU"]').click()
+        self.find_element('//label[@class="rcd-checkbox" and contains(.,"商家SKU")]').click()
 
         # SKU详情-京东价(元)
         self.find_element(
@@ -190,9 +194,7 @@ class JDDrug:
         # 商品详情
         self.find_element('//div[@field="productDesc"]//div[@contenteditable="true"]').send_keys('详见说明书')
 
-    """
-    提交并上架
-    """
+    # 提交并上架
     def publish(self):
         time.sleep(1)
         self.find_element('//div[@class="btn-box"]//button[.="提交并上架"]').click()
@@ -205,6 +207,7 @@ class JDDrug:
             else:
                 time.sleep(1)
 
+    # 开始
     def start(self):
         self.login()
         self.dfs = read_files("jd-1.xlsx")
@@ -222,8 +225,9 @@ class JDDrug:
                 if not self.approval_choose(index, approval_no, product_spec):
                     continue
                 self.foundation_input(product_id)
-                self.price_input(jd_price, storage, product_id)
-                # self.publish()
+                self.warehouse_choose()
+                self.price_input(jd_price, storage, product_id, second_catalog)
+                self.publish()
             except Exception as e:
                 print(e)
 
