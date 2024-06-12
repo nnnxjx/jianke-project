@@ -1,5 +1,6 @@
 import os
 import time
+import openpyxl
 from selenium.webdriver.common.keys import Keys
 from selenium import webdriver
 from selenium.webdriver.remote.webdriver import WebDriver
@@ -10,7 +11,6 @@ import re
 import pandas as pd
 import requests
 import json
-import xlrd
 from datetime import datetime,timedelta
 from requests.auth import HTTPBasicAuth
 from selenium.webdriver.common.action_chains import ActionChains
@@ -99,9 +99,22 @@ class utils:
       json.dump(content, f)
 
   def readFiles(self,excel):
-    wb = xlrd.open_workbook(excel)
-    dfs = pd.read_excel(wb, dtype=str, header=0)
-    return dfs
+    workbook = openpyxl.load_workbook(excel) 
+    # 选择第一个工作表  
+    worksheet = workbook.active  # 或者使用 workbook.worksheets[0]  
+      
+    # 提取数据  
+    data = []  
+    for row in worksheet.iter_rows(values_only=True):  
+        data.append(row)  
+      
+    # 假设第一行是列名  
+    header = data[0]  
+    data = data[1:]  # 移除标题行  
+      
+    # 创建 DataFrame  
+    df = pd.DataFrame(data, columns=header)  
+    return df
 
   def writeFiles(self, excel, dfs: pd.DataFrame):
       with pd.ExcelWriter(excel) as writer:
