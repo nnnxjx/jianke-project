@@ -126,7 +126,7 @@ class JDDrug:
         if specter == '无可选规格信息' or not self.is_present(
                 '//ul[contains(@class,"rcd-select-dropdown__list")]/li[contains(.,"' + product_spec + '")]'):
             self.dfs.loc[row, '备注'] = '无可选规格信息'
-            write_files('jd-1.xlsx', self.dfs)
+            write_files('jd.xlsx', self.dfs)
             return False
         time.sleep(1)
         self.find_element(
@@ -210,7 +210,7 @@ class JDDrug:
     # 开始
     def start(self):
         self.login()
-        self.dfs = read_files("jd-1.xlsx")
+        self.dfs = read_files("jd.xlsx")
         for index, df in self.dfs.iterrows():
             try:
                 first_catalog, second_catalog, third_catalog, fourth_catalog = df['一级类目'], df['二级类目'], df[
