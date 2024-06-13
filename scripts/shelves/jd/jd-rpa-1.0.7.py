@@ -198,9 +198,9 @@ class JDDrug:
     def publish(self):
         time.sleep(1)
         self.find_element('//div[@class="btn-box"]//button[.="提交并上架"]').click()
-        WebDriverWait(self.browser, 60).until(ec.visibility_of_element_located(
-            (By.XPATH, '//div[@class="submit-dialog"]//button[contains(.,"继续发布")]')))
-        self.find_element('//div[@class="submit-dialog"]//button[contains(.,"继续发布")]').click()
+        # WebDriverWait(self.browser, 60).until(ec.visibility_of_element_located(
+        #     (By.XPATH, '//div[@class="submit-dialog"]//button[contains(.,"继续发布")]')))
+        # self.find_element('//div[@class="submit-dialog"]//button[contains(.,"继续发布")]').click()
         while True:
             if 'success' in self.browser.current_url:
                 break
