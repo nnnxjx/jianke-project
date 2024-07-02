@@ -11,7 +11,7 @@ import json
 username = '技术测试专用'
 password = 'jianke@123'
 gl_firstimageid = ''
-run_type = 'tst'
+run_type = 'pro'
 
 
 def read_files(excel):
