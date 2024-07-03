@@ -64,7 +64,8 @@ class KsShelves:
     clearXpath = '//span[@role="button" and contains(@class,"goods-manage-input-clear-icon") and not(contains(@class,"goods-manage-input-clear-icon-hidden"))]'
     if r.present(clearXpath):
       r.click(clearXpath)
-    r.type('//span[@class="goods-manage-input-affix-wrapper"]//input', searchTitle)
+      r.wait(1)
+    r.type('//input[@id="standardName"]', searchTitle)
     self.tryclick('//div[@class="goods-manage-space-item"]/button[contains(@class,"goods-manage-btn-ghost")]')
     product = self.service.getProduct(productId)
     images = product['images']
@@ -198,14 +199,15 @@ class KsShelves:
       r.click('//div[contains(@class,"goods-select-dropdown") and not(contains(@class,"goods-popover-hidden"))]//div[@title="规格"]')
     if r.exist('//div[@id="itemRelease_spec"]//input[@type="text"]'):
       r.type('//div[@id="itemRelease_spec"]//input[@type="text"]', '1盒装')
-      r.mouse('down')
-      r.mouse('up')
+      # r.mouse('down')
+      # r.mouse('up')
+      r.click('//*[@id="itemRelease_spec"]')
       r.wait(0.8)
-      r.click('//div[@id="itemRelease_spec"]//div[contains(@class,"goods-formily-item")][3]')
-      r.hover('//div[@id="itemRelease_spec"]//div[contains(@class,"goods-formily-item")][3]')
-      r.wait(1)
-      r.click('//div[@class="kpro-seller-material-upload-popover-inner"]//img[1]')
-      r.wait(1)
+      # r.click('//div[@id="itemRelease_spec"]//div[contains(@class,"goods-formily-item")][3]')
+      # r.hover('//div[@id="itemRelease_spec"]//div[contains(@class,"goods-formily-item")][3]')
+      # r.wait(1)
+      # r.click('//div[@class="kpro-seller-material-upload-popover-inner"]//img[1]')
+      # r.wait(1)
     r.type('//div[@id="itemRelease_sku"]//tr[contains(@class,"goods-table-row-level-0")]/td[2]//input', str(storage))
     r.type('//div[@id="itemRelease_sku"]//tr[contains(@class,"goods-table-row-level-0")]/td[3]//input', str(price))
     r.type('//div[@id="itemRelease_sku"]//tr[contains(@class,"goods-table-row-level-0")]/td[4]//input', str(productId))
