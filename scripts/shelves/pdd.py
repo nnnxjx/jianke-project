@@ -435,6 +435,8 @@ def auto():
             r.wait(1)
             r.type('//td[contains(@class, "sku-input")][3]//input', '[clear]' + single_price)
             r.wait(1)
+            r.type('//td[contains(@class, "sku-input")][4]//input', '[clear]' + product_id)
+            r.wait(1)
             r.type('//div[@class="sn-content"]//input', '[clear]' + product_id)
             r.wait(1)
 
