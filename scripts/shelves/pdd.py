@@ -61,6 +61,15 @@ def get_images(product_dd):
     return list(map(lambda image: image['smaImageUrl'], images))
 
 
+def get_product_images(product_id):
+    data = requests.get('http://app-gateway-v3.internal.jianke.com/details/api/app/mainData/'+str(product_id))
+    content = data.content.decode('utf-8')
+    json_data = json.loads(content)
+    images = json_data['images']
+    use_images = list(filter(lambda image: ('isAppDisplay' not in image or image['isAppDisplay'] !=1) and ('imageUsage' not in image or image['imageUsage'] !=3 and image['imageUsage'] !=4 and image['imageUsage'] !=5), images))
+    return list(map(lambda image: image['imageUrl'] if 'http' in image['imageUrl'] else 'https://img.tianditao.com'+image['imageUrl'] + '?x-oss-process=style/img800', use_images))
+
+
 def rx_stream(df):
     """
     处方药-处理
@@ -319,7 +328,7 @@ def upload(product_id):
     r.wait(1)
 
     # 限制只能上传10张图片
-    images = get_images(product_id)
+    images = get_product_images(product_id)
     if len(images) > 10:
         images = images[:10]
 
