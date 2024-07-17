@@ -101,7 +101,7 @@ def otc_stream(df):
     """
     otc_continue = True
     print("OTC类别处理")
-    product_id, title, pizhun_num, brand, drug_name, drug_common_name, datelimit, drug_specs, use_fn = df[0], df[1], df[7], df[8], df[10], df[12], df[13], df[14], df[21]
+    product_id, title, pizhun_num, brand, drug_name, drug_common_name, datelimit, drug_specs, dosage, use_fn = df[0], df[1], df[7], df[8], df[10], df[12], df[13], df[14], df[20], df[21]
 
     # 根据所搜框提示语进行搜索
     search_tishici = r.read('//div[@class="category-search-standard-v2"]//div[@data-testid="beast-core-input"]//input/@placeholder')
@@ -227,6 +227,11 @@ def otc_stream(df):
     drug_specs_val = r.read('//div[@class="goods-basic-line goods-property"]//div[@class="goods-propertys"]//label[contains(.,"药品规格")]/../../following-sibling::div//input')
     if len(drug_specs_val) == 0:
         r.type('//div[@class="goods-basic-line goods-property"]//div[@class="goods-propertys"]//label[contains(.,"药品规格")]/../../following-sibling::div//input', drug_specs)
+        r.wait(1)
+    # 使用剂量
+    dosage_val = r.read('//div[@class="goods-basic-line goods-property"]//div[@class="goods-propertys"]//label[contains(.,"使用剂量")]/../../following-sibling::div//input')
+    if len(dosage_val) == 0:
+        r.type('//div[@class="goods-basic-line goods-property"]//div[@class="goods-propertys"]//label[contains(.,"使用剂量")]/../../following-sibling::div//input', dosage)
         r.wait(1)
     # 用法
     yongfa_val = r.read('//label[contains(.,"用法")]/../../following-sibling::div//input')
