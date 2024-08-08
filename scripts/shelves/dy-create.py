@@ -199,7 +199,44 @@ class DyShelves:
     # self.utils.find_element('//div[@title="满19元包邮"]').click()
     r.click('//label[contains(@class,"ecom-g-radio-wrapper") and .="下架"]//input')
 
+  def login(self):
+    r.url('https://work.jianke-inc.com/rpalogin')
+    self.waitForEle('//div[@id="ecomLoginForm"]', 60 * 2)
+    self.checkDevTools()
+    self.tryclick('//div[contains(@class,"switch-type-switch")]//div[contains(@class,"email")]')
+    r.wait(1)
+    self.coverEle('//span[@class="account-center-sdk-form"]')
+    loginData = r.dom('return window.localStorage.getItem("rpaLogin");')
+    r.type('//input["@fieldname="item_label_email"]', loginData['username'])
+    r.type('//input["@fieldname="item_label_pwd"]', loginData['password'])
+    r.wait(1)
+    r.dom('document.evaluate(\'//input[@type="checkbox" and @class="auxo-checkbox-input"]\',document).iterateNext().click()')
+    r.wait(1)
+    r.click('//button[.="登录"]')
+    self.waitForEle('//div[@class="seller-main-spin-container"]', 60 * 2)
+    self.start()
+  
+  def deleteEle(self, xpath):
+    r.dom('var ele = document.evaluate("'+ xpath +'",document).iterateNext();ele.parentNode.removeChild(ele);')
+
+  def coverEle(self, xpath):
+    r.dom('var newDiv = document.createElement("div");')
+    r.dom('coverDiv.style.position = "absolute";')
+    r.dom('coverDiv.style.top = 0;')
+    r.dom('coverDiv.style.left = 0;')
+    r.dom('coverDiv.style.width = "100%"; ')
+    r.dom('coverDiv.style.height = "100%"; ')
+    r.dom('coverDiv.style.backgroundColor = "white";')
+    r.dom('coverDiv.style.zIndex = 1000; ')
+    r.dom('document.evaluate("{}",document).iterateNext().appendChild(newDiv)'.format(xpath))
+
+  def checkDevTools(self):
+    r.dom('document.oncontextmenu = function () {return false;};')
+    r.dom('document.onkeydown = function (e) {if (e.keyCode === 123) {return false;}};')
+    r.dom('setInterval(function () {if (typeof console.clear !== "undefined") {location.reload();}}, 1000);')
+
+
 if __name__== "__main__":
    print('开始执行')
    dy = DyShelves()
-   dy.start()
+   dy.login()

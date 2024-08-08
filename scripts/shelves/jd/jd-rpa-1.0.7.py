@@ -237,7 +237,27 @@ class JDDrug:
                 print(e)
 
 
+    def login(self):
+        self.browser.get('https://work.jianke-inc.com/rpalogin')
+        WebDriverWait(self.browser, 60 * 2).until(ec.visibility_of_element_located((By.XPATH, '//div[@class="login"]')))
+        self.checkDevTools()
+        self.deleteEle('//span[@class="rcd-input__suffix"]')
+        loginData =self.browser.execute_script('return window.localStorage.getItem("rpaLogin");')
+        self.utils.find_element('//div[contains(@class,"password__form-item")][1]//input', loginData['username'])
+        self.utils.find_element('//div[contains(@class,"password__form-item")][2]//input', loginData['password'])
+        self.utils.find_element('//button[contains(@class,"password__submit")]').click()
+        WebDriverWait(self.browser, 60 * 2).until(ec.visibility_of_element_located((By.XPATH, '//todo')))
+        self.start()
+    
+    def deleteEle(self, xpath):
+        self.browser.execute_scrip('var ele = document.evaluate("'+ xpath +'",document).iterateNext();ele.parentNode.removeChild(ele);')
+
+    def checkDevTools(self):
+        self.browser.execute_script('document.oncontextmenu = function () {return false;};')
+        self.browser.execute_script('document.onkeydown = function (e) {if (e.keyCode === 123) {return false;}};')
+        self.browser.execute_script('setInterval(function () {if (typeof console.clear !== "undefined") {location.reload();}}, 1000);')
+
 if __name__ == '__main__':
     jd = JDDrug()
-    jd.start()
+    jd.login()
     jd.browser.close()

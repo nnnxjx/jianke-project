@@ -14,6 +14,7 @@ class KsShelves:
     # self.utils.detection()
     # self.browser = self.utils.browser
     self.excel = '/kuaishou.xlsx'
+    self.platform = 5
   
   def waitForEle(self,ele, timeout=10):
     while True:
@@ -66,7 +67,7 @@ class KsShelves:
       r.click(clearXpath)
       r.wait(1)
     r.type('//input[@id="standardName"]', searchTitle)
-    self.tryclick('//div[@class="goods-manage-space-item"]/button[contains(@class,"goods-manage-btn-ghost")]')
+    self.tryclick('//div[@class="goods-manage-space-item"]/button[contains(.,"查")]')
     product = self.service.getProduct(productId)
     images = product['images']
     itemImgs = self.utils.getItemImages(images)
@@ -214,8 +215,64 @@ class KsShelves:
     # self.utils.find_element('//div[@attr-field-id="价格与库存"]//td[contains(@class,"attr-column-field_price")]').send_keys(str(price))
     # self.utils.find_element('//div[@attr-field-id="价格与库存"]//td[contains(@class,"attr-column-field_code")]').send_keys(str(productId))
 
+  def login(self):
+    account_token = self.utils.getParamsToken(r.url(), 'redirect_url')
+    self.checkDevTools()
+    self.tryclick('//span[.="我是员工"]')
+    r.wait(1)
+    if r.present('//span[.="密码登录"]'):
+      self.tryclick('//span[.="密码登录"]')
+    r.wait(1)
+    self.deleteEle('//span[@class="kwaishop-login-pc-input-suffix"]')
+    username , password = self.getLoginData(account_token)
+    r.type('//input[@id="username"]','[clear]' + username)
+    r.type('//input[@id="password"]', '[clear]' + password)
+    r.click('//button[.="登 录"]')
+    self.waitForEle('//div[@id="micro-viewport"]', 60 * 2)
+
+  def checklogin(self):
+    r.url('http://rpa-ui.tst.jianke.com/?platform={}'.format(self.platform))
+    self.waitThirdplatform(60 * 2)
+    r.wait(3)
+    if not r.present('//div[@id="micro-viewport"]'):
+      self.login()
+    self.start()
+   
+  
+  def deleteEle(self, xpath):
+    print(r.dom('var ele = document.evaluate("'+ xpath +'",document).iterateNext();ele.parentNode.removeChild(ele);'))
+
+  def waitThirdplatform(self, timeout = 120):
+    while(True):
+      if  'kwaixiaodian' in  r.url():
+        return True
+      timeout = timeout - 1
+      r.wait(1)
+      if timeout < 0:
+        return False
+      
+  def getLoginData(self, account_token):
+    publickey, token = self.service.getShopPublicKey()
+    privatekey, base64publickey = self.utils.generateKeyPairs()
+    headers = {
+      'token': token,
+      'publickey': base64publickey
+    }
+    sharetoken = self.utils.derive(privatekey, publickey)
+    loginData = self.service.getShopAccount(account_token, headers)
+    while 'success' in loginData:
+      self.getLoginData(account_token)
+    username = loginData['loginname']
+    password = self.utils.decryptAES256(loginData['password'], sharetoken)
+    return username, password
+      
+  def checkDevTools(self):
+    print(r.dom('document.oncontextmenu = function () {return false;};'))
+    print(r.dom('document.onkeydown = function (e) {if (e.keyCode === 123) {return false;}};'))
+    print(r.dom('setInterval(function () {if (typeof console.clear !== "undefined") {location.reload();}}, 1000);'))
+
 
 if __name__== "__main__":
    print('开始执行')
    dy = KsShelves()
-   dy.start()
+   dy.checklogin()

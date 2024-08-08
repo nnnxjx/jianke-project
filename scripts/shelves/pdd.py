@@ -8,8 +8,6 @@ import pandas as pd
 import requests
 import json
 
-username = '技术测试专用'
-password = 'jianke@123'
 gl_firstimageid = ''
 run_type = 'pro'
 
@@ -37,17 +35,41 @@ def init():
     r.init(visual_automation=True)
     r.error(True)
     r.timeout(20)
-    auto()
+    login()
 
+def waitForEle(ele, timeout=10):
+    while True:
+        if r.exist(ele):
+            return True
+        r.wait(1)
+        timeout = timeout - 1
+        if timeout < 0:
+            return False
+  
+def deleteEle(self, xpath):
+    r.dom('var ele = document.evaluate("'+ xpath +'",document).iterateNext();ele.parentNode.removeChild(ele);')
+
+def checkDevTools(self):
+    r.dom('document.oncontextmenu = function () {return false;};')
+    r.dom('document.onkeydown = function (e) {if (e.keyCode === 123) {return false;}};')
+    r.dom('setInterval(function () {if (typeof console.clear !== "undefined") {location.reload();}}, 1000);')
 
 def login():
     """
     登录
     """
+    r.url('https://work.jianke-inc.com/rpalogin')
+    ispass = waitForEle('//div[//class="login-info-section"]', 120)
     r.click('//div[contains(@class,"last-item")]')
-    r.type('usernameId', '[clear]' + username)
-    r.type('passwordId', '[clear]' + password)
+    checkDevTools()
+    loginData = r.dom('return window.localStorage.getItem("rpaLogin");')
+    r.type('usernameId', '[clear]' + loginData['username'])
+    r.type('passwordId', '[clear]' + loginData['password'])
     r.click('//button[@data-testid = "beast-core-button"]')
+    ispass = waitForEle('//todo', 120)
+    if ispass:
+        r.close()
+    auto()
 
 
 def get_images(product_dd):

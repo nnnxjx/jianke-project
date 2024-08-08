@@ -3,7 +3,8 @@
 */dist/
 */sceenshot/
 */product/
-
+dist
+build
 */node_modules/
 # IDEs and editors
 /.idea

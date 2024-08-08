@@ -15,7 +15,15 @@ from datetime import datetime,timedelta
 from requests.auth import HTTPBasicAuth
 from selenium.webdriver.common.action_chains import ActionChains
 from bs4 import BeautifulSoup
-
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.backends import default_backend
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.serialization import load_der_public_key
+import base64
+from urllib.parse import urlparse, parse_qs
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from cryptography.hazmat.primitives import padding
 class utils:
   # def __init__(self, driver) -> None:
   #   self.browser = driver
@@ -131,5 +139,51 @@ class utils:
     for imgTag in imgTags:
       imgs.append(imgTag.get('src'))
     return imgs
+  
+  def generateKeyPairs(self):
+    private_key = ec.generate_private_key(ec.SECP256K1(), default_backend())
+    public_key = private_key.public_key()
 
+    base64_public_key = base64.b64encode(public_key.public_bytes(
+      encoding=serialization.Encoding.X962,
+      format=serialization.PublicFormat.UncompressedPoint,
+    )).decode()
+    return  private_key, base64_public_key
 
+  def derive(self, private_key: ec.EllipticCurvePrivateKey, public_key_str: str):
+    # public_key_str = 'MFYwEAYHKoZIzj0CAQYFK4EEAAoDQgAEsY2K9udQiBzjXnqmj995NR42KIYMKooIMMZUEKsnCKpIdwzv2XCCuW4FuODE4sG0Oma7fh/f5GtTOx8EgkQZnQ=='
+    public_key = load_der_public_key(base64.b64decode(public_key_str))
+    
+    return base64.b64encode(private_key.exchange(ec.ECDH(), public_key))
+  
+
+  def getParamsToken(self, url, redirect_param):
+    parsed_url = urlparse(url)
+
+    # 从查询字符串中解析参数
+    query_params = parse_qs(parsed_url.query)
+
+    # 获取token的值
+    # 注意：parse_qs返回的是列表，即使参数只有单个值
+    redirect_url = query_params.get(redirect_param, [None])[0]
+
+    parsed_redirect_url = urlparse(redirect_url)
+
+    # 从查询字符串中解析参数
+    query_redirect_params = parse_qs(parsed_redirect_url.query)
+    token = query_redirect_params.get('token', [None])[0]
+    return token
+  
+  def decryptAES256(self, content: str, sharekey: str):
+    textparams = content.split(':')
+    iv = bytes.fromhex(textparams[0])
+    encrypted_data = bytes.fromhex(textparams[1])
+    key = sharekey[:32]
+    cipher = Cipher(algorithms.AES(key), modes.CBC(iv), backend=default_backend())
+    decryptor = cipher.decryptor()
+    padder = padding.PKCS7(algorithms.AES.block_size).unpadder()
+    decrypted_padded_data = decryptor.update(encrypted_data) + decryptor.finalize()
+    result = padder.update(decrypted_padded_data) + padder.finalize()
+    return result.decode('utf-8')
+  # privatekey, pubkey = generateKeyPairs()
+  # print(derive(privatekey,''))

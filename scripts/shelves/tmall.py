@@ -23,6 +23,26 @@ class TmallShelve():
     self.excel = '/tmall.xlsx'
   __version__ = '1.1.1'
 
+  def login(self):
+    self.browser.get('https://work.jianke-inc.com/rpalogin')
+    WebDriverWait(self.browser, 60 * 2).until(EC.visibility_of_element_located((By.XPATH, '//div[@id="login"]')))
+    self.checkDevTools()
+    self.deleteEle('//div[@class="password-look-btn"]')
+    loginData =self.browser.execute_script('return window.localStorage.getItem("rpaLogin");')
+    self.utils.find_element('//input[@id="fm-login-id"]', loginData['username'])
+    self.utils.find_element('//input[@id="fm-login-password"]', loginData['password'])
+    self.utils.find_element('//button[.="登录"]').click()
+    WebDriverWait(self.browser, 60 * 2).until(EC.visibility_of_element_located((By.XPATH, '//todo')))
+    self.start()
+  
+  def deleteEle(self, xpath):
+    self.browser.execute_scrip('var ele = document.evaluate("'+ xpath +'",document).iterateNext();ele.parentNode.removeChild(ele);')
+
+  def checkDevTools(self):
+    self.browser.execute_script('document.oncontextmenu = function () {return false;};')
+    self.browser.execute_script('document.onkeydown = function (e) {if (e.keyCode === 123) {return false;}};')
+    self.browser.execute_script('setInterval(function () {if (typeof console.clear !== "undefined") {location.reload();}}, 1000);')
+
   def start(self):
     dfs = self.utils.readFiles(os.getcwd()+ self.excel)
     row= -1
@@ -197,4 +217,4 @@ class TmallShelve():
 if __name__ == '__main__':
 
   tmall = TmallShelve()
-  tmall.start()
+  tmall.login()

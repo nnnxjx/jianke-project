@@ -1,44 +1,39 @@
 # -*- mode: python ; coding: utf-8 -*-
 
-
-block_cipher = None
-
-
+_version = '1.1.0-tst'
 a = Analysis(
-    ['xiaohe.py'],
-    pathex=[],
+    ['src\\tmall_sale\\main.py'],
+    pathex=['./src'],
     binaries=[],
-    datas=[],
+    datas=[('resources', 'resources')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
     excludes=[],
-    win_no_prefer_redirects=False,
-    win_private_assemblies=False,
-    cipher=block_cipher,
-    noarchive=False,
+    noarchive=True,
+    optimize=0,
 )
-pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
-
+pyz = PYZ(a.pure)
+name = 'tmall-' + _version
 exe = EXE(
     pyz,
     a.scripts,
     a.binaries,
-    a.zipfiles,
     a.datas,
-    [],
-    name='xiaohe',
-    debug=False,
+    [('v', None, 'OPTION')],
+    name=name,
+    debug=True,
     bootloader_ignore_signals=False,
     strip=False,
     upx=True,
     upx_exclude=[],
     runtime_tmpdir=None,
-    console=True,
+    console=False,
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    icon='./resources/icon/tmall.ico'
 )
