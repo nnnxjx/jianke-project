@@ -225,7 +225,7 @@ class TmallShelve():
       WebDriverWait(self.browser, 60 * 2).until(EC.visibility_of_element_located((By.XPATH, '//div[@id="icestark-container"]')))
 
   def checklogin(self):
-      self.browser.get('http://rpa-ui.tst.jianke.com/?platform={}'.format(self.platform))
+      self.browser.get('http://rpa-ui.internal.jianke.com/?platform={}'.format(self.platform))
       self.driver.waitThirdplatform('taobao', 60 * 2)
       time.sleep(3)
       if not self.driver.doesWebElementExist('//div[@id="icestark-container"]'):

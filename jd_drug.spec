@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 
-_version = '1.1.0-tst'
+_version = '1.1.0'
 a = Analysis(
     ['src\\jd_drug_sale\\main.py'],
     pathex=['./src'],

@@ -535,7 +535,7 @@ def login():
 
 
 def checklogin():
-    r.url('http://rpa-ui.tst.jianke.com/?platform={}'.format(platform))
+    r.url('http://rpa-ui.internal.jianke.com/?platform={}'.format(platform))
     waitThirdplatform('pinduoduo', 60 * 2)
     r.wait(3)
     if not r.present('//div[@id="__next"]'):

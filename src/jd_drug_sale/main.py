@@ -214,7 +214,7 @@ class JDDrug:
         WebDriverWait(self.browser, 60 * 2).until(ec.visibility_of_element_located((By.XPATH, '//div[@id="jdb-shop-portal"]')))
 
     def checklogin(self):
-        self.browser.get('http://rpa-ui.tst.jianke.com/?platform={}'.format(self.platform))
+        self.browser.get('http://rpa-ui.internal.jianke.com/?platform={}'.format(self.platform))
         self.driver.waitThirdplatform('jd', 60 * 2)
         time.sleep(3)
         if not self.driver.doesWebElementExist('//div[@id="jdb-shop-portal"]'):

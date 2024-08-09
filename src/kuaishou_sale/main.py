@@ -233,7 +233,7 @@ class main:
     self.waitForEle('//div[@id="micro-viewport"]', 60 * 2)
 
   def checklogin(self):
-    r.url('http://rpa-ui.tst.jianke.com/?platform={}'.format(self.platform))
+    r.url('http://rpa-ui.internal.jianke.com/?platform={}'.format(self.platform))
     self.tagui.waitThirdplatform('kwaixiaodian', 60 * 2)
     r.wait(3)
     if not r.present('//div[@id="micro-viewport"]'):
