@@ -1,7 +1,6 @@
 import os
 import sys
 from urllib.parse import parse_qs, urlparse
-import openpyxl
 import re
 import pandas as pd
 import requests
@@ -79,4 +78,14 @@ def get_resource_path(relative_path):
       base_path = os.getcwd()
 
   return os.path.join(base_path, relative_path) 
+
+
+def getFloatFromStr(text):
+    try:
+      pattern = r'\d+\.?\d?'
+      evaluateMatch = re.search(pattern, text)
+      result = float(evaluateMatch.group())
+    except:
+      result = 0
+    return result
   

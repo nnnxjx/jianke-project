@@ -43,7 +43,6 @@ class Driver:
     try:
       element = WebDriverWait(self.browser, 10).until(EC.element_to_be_clickable((By.XPATH, xpath)))
       self.browser.execute_script("arguments[0].scrollIntoView({block: 'center',behavior: 'smooth' , inline: 'center'});", element)
-      time.sleep(1)
       return element
     except Exception as e:
       print(e)
