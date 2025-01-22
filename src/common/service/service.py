@@ -8,13 +8,8 @@ def getNoPresriptionOrders(partnerid):
      result = json.loads(content)
      return result['data']
 
-def presriptionReport(orderCode, prescriptionNumber, prescriptionFile):
-    data = {
-      "orderCode": orderCode,
-      "prescriptionFile": [prescriptionFile],
-      "prescriptionNumber": prescriptionNumber,
-    }
-    result = requests.post('http://ofc-order-business.internal.jianke.com/svc/thirdOrderSyncPrescription/sync', json.dumps(data),
+def presriptionReport(data):
+    result = requests.post('http://ofc-order-business.internal.jianke.com/svc/thirdOrderSyncPrescription/syncBatch', json.dumps(data),
     headers={
         "Content-Type" :"application/json"
     })

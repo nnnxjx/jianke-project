@@ -11,12 +11,13 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.action_chains import ActionChains
+from selenium.webdriver.chrome.service import Service
 from common.utils import base
-
+from webdriver_manager.chrome import ChromeDriverManager
 def detection():
     chrome_option = webdriver.ChromeOptions()
     chrome_option.add_argument("disable-blink-features=AutomationControlled")
-    browser =webdriver.Chrome(options=chrome_option)
+    browser =webdriver.Chrome(service=Service(ChromeDriverManager().install()),options=chrome_option)
     stealthpath = base.get_resource_path('./resources/stealth.min.js')
     with open(stealthpath, "r", encoding="utf-8") as f:
       js_code = f.read()

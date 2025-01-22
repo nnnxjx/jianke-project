@@ -1,0 +1,26 @@
+{
+    "watch_folder": "C:/Users/Administrator/Downloads",
+    "accounts": [
+    {
+        "shopName": "方舟健客大药房旗舰店",
+        "username": "开发测试拼多多2",
+        "password": "2024@ces"
+    },
+    {
+        "shopName": "方舟云康大药房旗舰店",
+        "username": "开发测试拼多多1",
+        "password": "2024@ces"
+    },
+    {
+        "shopName": "健客大药房旗舰店",
+        "username": "开发测试拼多多3",
+        "password": "2024@ces"
+    },
+    {
+        "shopName": "健客方舟大药房旗舰店",
+        "username": "开发测试拼多多",
+        "password": "2024@ces"
+    }
+]
+
+}
