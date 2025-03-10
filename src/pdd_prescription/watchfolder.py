@@ -61,7 +61,18 @@ class FileEventHandler(FileSystemEventHandler):
             for item in result:
                 if isinstance(item.get("prescriptionFile"), str):  # 检查是否为字符串
                     item["prescriptionFile"] = [item["prescriptionFile"]]
-            service.presriptionReport(result)
+
+                        # 新增分块逻辑
+            chunk_size = 1000
+            total = len(result)
+            for i in range(0, total, chunk_size):
+                chunk = result[i:i + chunk_size]
+                try:
+                    service.presriptionReport(chunk)
+                    print(f'处方签信息上报成功（批次 {i//chunk_size + 1}/{total//chunk_size + 1}）')
+                except Exception as e:
+                    print(f'批次 {i//chunk_size + 1} 上报失败，原因：{str(e)}')
+            # service.presriptionReport(result)
             print('处方签信息上报成功')
         except Exception as e:
             print(f'处方签信息上报失败,失败原因{e}')
