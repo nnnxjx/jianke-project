@@ -79,9 +79,8 @@ class PddPrescription:
         time.sleep(1)
   def stop(self):
      print('拉取pdd处方签信息结束，关闭app')
-     self.browser.close()
+     self.browser.quit()
     #  sys.exit()
-     os._exit(0)
 
   # 检查下载文件夹有没有今天的下载文件
   def checkTodayReport(self):
@@ -123,5 +122,9 @@ class PddPrescription:
 
 if __name__ == '__main__':
   jd = PddPrescription()
-  jd.start()
-  jd.stop()
+  try:
+    jd.start()
+  except Exception as e:
+     print(e)
+  finally:
+    jd.stop()
