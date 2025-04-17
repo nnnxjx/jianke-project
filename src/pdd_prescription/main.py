@@ -109,6 +109,7 @@ class PddPrescription:
         self.downloadReport()
         return
      self.browser.find_element(By.XPATH, '//div[@class="download-item"][1]//button').click()
+     time.sleep(10)
      return True
 
   
