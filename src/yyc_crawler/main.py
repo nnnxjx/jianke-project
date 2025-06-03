@@ -12,6 +12,29 @@ from selenium.webdriver.support.ui import WebDriverWait
 from common.utils import base
 from common.utils.driver import Driver
 from common.utils.driver import detection
+from common.utils.price import Price_Util
+import json
+from common.service import price_service
+from selenium.webdriver.common.action_chains import ActionChains
+from selenium.webdriver.common.keys import Keys
+
+if getattr(sys, 'frozen', False):  # 如果是打包后的 exe
+    base_path = sys._MEIPASS  # PyInstaller 的临时解压目录
+    config_file_path = os.path.join(os.path.dirname(sys.executable), "config.json")
+else:
+    base_path = os.path.dirname(__file__)
+    config_file_path = os.path.join(base_path, "config.json")
+print(config_file_path)
+# 读取配置文件函数
+def read_config():
+    try:
+        with open(config_file_path, 'r', encoding='utf-8') as file:
+            config = json.load(file)
+            print("读取配置文件:", config)
+            return config
+    except Exception as e:
+        print(f"读取配置文件失败: {e}")
+        return None
 #1药城
 class YYC_Crawler:
     # 初始化
@@ -19,61 +42,93 @@ class YYC_Crawler:
         self.browser = detection()
         # 创建一个ChromeOptions对象，用于配置Chrome浏览器的设置
         self.driver = Driver(self.browser)
-        self.packing = '10g*9袋'
-        self.name = '感冒灵颗粒'
-        self.brand = '999'
+        self.config = read_config()
+        self.password = self.config.get('password')
+        self.username = self.config.get('username')
+        self.platform = '壹药城'
         self.stockTest = 10000
-        self.keywords = self.packing + ' ' + self.name + ' ' + self.brand
-        self.result = []
-
-    def start(self):
+    
+    def login(self):
         self.browser.get('https://mall.yaoex.com/login')
+        WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//input[@id="username"]')))
+        self.driver.find_element('//input[@id="username"]').send_keys(self.username)
+        self.driver.find_element('//input[@id="password"]').send_keys(self.password)
+        time.sleep(1)
+       #todo 验证码
+        actions = ActionChains(self.browser)
+        actions.move_to_element(self.driver.find_element('//*[@id="captcha-box"]')).click().perform() # 按下 Enter 键
+        time.sleep(1)
+        self.driver.find_element('//input[@id="login-btn"]').click()
+    def start(self):
+        self.login()
         WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//input[@id="search2"]')))
-        self.driver.find_element('//input[@id="search2"]').send_keys(self.keywords)
-        self.driver.find_element('//div[@class="header-bg"]//button[@class="seach-img"]').click()
-        time.sleep(1)
-        self.guide()
-        self.list()
-        self.driver.find_element('//div[@class="operation-bar"]//label[contains(.,"价格")]').click()
-        time.sleep(1)
-        self.list()
-        self.driver.find_element('//div[@class="operation-bar"]//label[contains(.,"销量")]').click()
-        time.sleep(1)
-        self.list()
+        products = price_service.getWaitTaskProducts(self.platform)
+        searchXpath= '//input[@id="search2"]'
+        searchButtonXpath = '//div[@class="header-bg"]//button[@class="seach-img"]'
+        for product in products:
+            result = {
+                'platform': self.platform, #平台名称
+                'productCode':product['product_code'], #商品编码
+                'taskid': product['id'], #任务id
+                'productName': product['product_name'], #商品名称
+                'brand': product['brand'], #品牌
+                'packing': product['packing'], #规格
+                'prices':[]
+            }
+            self.driver.closeMoreHandles()
+            product['packing'] = product['packing'].replace('片', '').replace('丸', '')
+            keywords =  product['brand'] + ' ' + product['product_name']
+            # self.driver.find_element(searchXpath).clear()
+            self.driver.find_element(searchXpath).send_keys(Keys.CONTROL+'a')
+            self.driver.find_element(searchXpath).send_keys(keywords)
+            self.driver.find_element(searchButtonXpath).click()
+            searchXpath = '//div[@class="search-container"]//input'
+            searchButtonXpath = '//div[@class="search-container"]//button'
+            time.sleep(1)
+            self.guide()
+            self.list(result, product['brand'], product['product_name'], product['packing'])
+            price_service.reportPriceData(result)
+        # self.driver.find_element('//div[@class="operation-bar"]//label[contains(.,"价格")]').click()
+        # time.sleep(1)
+        # self.list()
+        # self.driver.find_element('//div[@class="operation-bar"]//label[contains(.,"销量")]').click()
+        # time.sleep(1)
+        # self.list()
 
     def guide(self):
-        # if self.driver.doesWebElementExist('//div[contains(@class,"tip2")]//button'):
-        #     self.driver.find_element('//div[contains(@class,"tip2")]//button').click()
-        #     time.sleep(0.5)
-        # if self.driver.doesWebElementExist('//div[contains(@class,"tip3")]//button'):
-        #     self.driver.find_element('//div[contains(@class,"tip3")]//button').click()
         return
 
-    
-    def list(self):
-        WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="pages-commodity-list"]')))
+
+
+    def list(self, result, brand, product_name, packing):
+        time.sleep(1)
+        WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="commodity-list"]')))
         drug_eles = self.browser.find_elements(By.XPATH, '//div[@class="pages-commodity-list"]/div')
         if drug_eles == None or len(drug_eles) == 0:
             return
         count = 0
         for drug_ele in drug_eles:
-          count = count +1
-          if(count>5):
+          if(count>=5):
               return
           title = drug_ele.find_element(By.XPATH,'.//div[@class="pages-commodity-card__title"]').text
-          if self.durg_check(title):
+          desc = drug_ele.find_element(By.XPATH, './/div[@class="pages-commodity-card__spec"]').text
+          if Price_Util().durg_check(title + desc, brand, product_name, packing):
+              count = count +1
+              self.browser.execute_script("arguments[0].scrollIntoView({block: 'center',behavior: 'smooth' , inline: 'center'});", drug_ele)
               drug_ele.find_element(By.XPATH, './/div[@class="pages-commodity-card__title"]').click()
               time.sleep(1)
-              self.detailpage()
+              data = self.detailpage()
+              window_handles = self.browser.window_handles
+              self.browser.switch_to.window(window_handles[0])
+              result['prices'].append(data)
   
     def detailpage(self):
       window_handles = self.browser.window_handles
       while len(window_handles)<2:
           time.sleep(1)
           window_handles = self.browser.window_handles
-      self.browser.switch_to.window(window_handles[1])
+      self.browser.switch_to.window(window_handles[-1])
       data = {
-          'discountedPrice': 0, #折后价
           'purchasePrice': 0, #采购价
           'approvalNumber': '', #批准文号
           'packing': '', #规格
@@ -86,36 +141,37 @@ class YYC_Crawler:
           'url': '', #url
           'title': '' #标题
       }
-      data['purchasePrice'] = self.driver.find_element('//div[@class="cur-price"]//span[@class="ant-statistic-content-value"]').text
+      time.sleep(1)
+      WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="yaoex-detail-product-desc"]')))
+      data['purchasePrice'] = self.driver.find_element('//div[@class="cur-price"]//span[@class="ant-statistic-content-value"]').text if self.driver.doesWebElementExist('//div[@class="cur-price"]//span[@class="ant-statistic-content-value"]') else 0
       data['approvalNumber'] = self.driver.find_element('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"批准文号")]/div[2]').text if self.driver.doesWebElementExist('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"批准文号")]/div[2]') else ''
       data['packing'] = self.driver.find_element('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"规格")]/div[2]').text if self.driver.find_element('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"规格")]/div[2]') else ''
       data['manufacturer'] = self.driver.find_element('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"生产厂家")]/div[2]').text if self.driver.find_element('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"生产厂家")]/div[2]') else ''
       data['massDate'] = self.driver.find_element('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"有效期至")]/div[2]').text if self.driver.find_element('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"有效期至")]/div[2]') else ''
       data['manufacturingDate'] = self.driver.find_element('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"生产日期")]/div[2]').text if self.driver.find_element('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"生产日期")]/div[2]') else ''
-      data['supplier'] = self.driver.find_element('//div[@class="yaoex-store-detail"]//div[@class="title"]').text
+      data['supplier'] = self.driver.find_element('//div[@class="yaoex-store-detail"]//div[@class="title"]').text if self.driver.doesWebElementExist('//div[@class="yaoex-store-detail"]//div[@class="title"]') else ''
       data['url'] = self.browser.current_url
-      data['title'] = self.driver.find_element('//div[@class="yaoex-product-detail__title"]').text
-      self.driver.find_element('//input[@role="spinbutton"]').clear()
-      self.driver.find_element('//input[@role="spinbutton"]').send_keys('0000')
-      self.driver.clickBlankArea()
-    #   self.driver.find_element('//div[@aria-label="Increase Value"]').click()
-      data['stock'] = int(self.browser.execute_script('return document.querySelector(\'input[role="spinbutton"\').value'))
-      if data['stock'] == self.stockTest:
-          data['isStockLimit'] = False
-          data['stock'] = 0
-      self.result.append(data)
+      data['title'] = self.driver.find_element('//div[@class="yaoex-product-detail__title"]').text if self.driver.doesWebElementExist('//div[@class="yaoex-product-detail__title"]') else ''
+      if self.driver.doesWebElementExist('//input[@role="spinbutton" and @disabled="disabled"]'):
+        data['isStockLimit'] = True
+        data['stock'] = 0
+      else:
+        self.driver.find_element('//input[@role="spinbutton"]').clear()
+        self.driver.find_element('//input[@role="spinbutton"]').send_keys('0000')
+        self.driver.clickBlankArea()
+        time.sleep(0.5)
+        #   self.driver.find_element('//div[@aria-label="Increase Value"]').click()
+        data['stock'] = int(self.browser.execute_script('return document.querySelector(\'input[role="spinbutton"\').value'))
+        if data['stock'] == self.stockTest:
+            data['isStockLimit'] = False
+            data['stock'] = 0
       self.browser.close()
-      self.browser.switch_to.window(window_handles[0])
+      return data
 
-
-  # 检查是否需要爬取数据
-    def durg_check(self, title):
-        if self.brand not in title or self.name not in title or self.packing not in title:
-            return False
-        return True
 
 if __name__ == '__main__':
     yyc = YYC_Crawler()
-    yyc.start()
-    print(yyc.result)
-    yyc.browser.close()
+    try:
+        yyc.start()
+    finally:
+        yyc.browser.quit()

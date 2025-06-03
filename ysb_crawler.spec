@@ -1,11 +1,29 @@
 # -*- mode: python ; coding: utf-8 -*-
+import os
+import glob
+# Miniforge 路径
+miniforge_path = 'D:\\ProgramData\\miniforge3'
 
-_version = '1.0.0'
+# 自动收集 OpenCV DLL
+def collect_opencv_binaries():
+    binaries = []
+    # OpenCV 主 DLL
+    opencv_dlls = glob.glob(os.path.join(miniforge_path, 'Library', 'bin', 'opencv_*.dll'))
+    for dll in opencv_dlls:
+        binaries.append((dll, '.'))
+    return binaries
+
+_version = '1.0.1'
 a = Analysis(
     ['src\\ysb_crawler\\main.py'],
     pathex=['./src'],
-    binaries=[],
-    datas=[('resources', 'resources')],
+   binaries=collect_opencv_binaries(),
+    datas=[
+        ('resources', 'resources'),
+        # 添加关键 OpenCV 配置文件
+        (os.path.join(miniforge_path, 'Lib', 'site-packages', 'cv2', 'config*.py'), 'cv2'),
+        (os.path.join(miniforge_path, 'Lib', 'site-packages', 'cv2', 'load_config_*.py'), 'cv2'),
+    ],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
@@ -26,7 +44,7 @@ exe = EXE(
     debug=True,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,
     upx_exclude=[],
     runtime_tmpdir=None,
     console=False,

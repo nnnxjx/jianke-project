@@ -38,6 +38,7 @@ def getProduct(productId):
     jsonData = json.loads(content)
     return jsonData
 
+
 def rpawxwebhook(platform, partnername):
     data = {
       "msgtype": "text",

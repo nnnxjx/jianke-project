@@ -12,6 +12,28 @@ from selenium.webdriver.support.ui import WebDriverWait
 from common.utils import base
 from common.utils.driver import Driver
 from common.utils.driver import detection
+from common.service import price_service
+from common.utils.price import Price_Util
+import json
+
+if getattr(sys, 'frozen', False):  # 如果是打包后的 exe
+    base_path = sys._MEIPASS  # PyInstaller 的临时解压目录
+    config_file_path = os.path.join(os.path.dirname(sys.executable), "config.json")
+else:
+    base_path = os.path.dirname(__file__)
+    config_file_path = os.path.join(base_path, "config.json")
+print(config_file_path)
+# 读取配置文件函数
+def read_config():
+    try:
+        with open(config_file_path, 'r', encoding='utf-8') as file:
+            config = json.load(file)
+            print("读取配置文件:", config)
+            return config
+    except Exception as e:
+        print(f"读取配置文件失败: {e}")
+        return None
+
 #药帮忙
 class YBM_Crawler:
     # 初始化
@@ -19,24 +41,49 @@ class YBM_Crawler:
         self.browser = detection()
         # 创建一个ChromeOptions对象，用于配置Chrome浏览器的设置
         self.driver = Driver(self.browser)
-        self.packing = '10g*9袋'
-        self.name = '感冒灵颗粒'
-        self.brand = '999'
+        self.config = read_config()
+        self.password = self.config.get('password')
+        self.username = self.config.get('username')
+        self.platform = '小药药'
         self.stockTest = 10000
-        self.keywords = self.packing + ' ' + self.name + ' ' + self.brand
-        self.result = []
+        
+
+    def login(self):
+        self.browser.get('https://www.ybm100.com/login/login.htm')
+        WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//input[@id="inputPhone"]')))
+        self.driver.find_element('//input[@id="inputPhone"]').send_keys(self.username)
+        self.driver.find_element('//input[@id="inputPassword"]').send_keys(self.password)
+        self.browser.execute_script('document.evaluate(\'//label[@id="agreement"]/input[@name="agreement"]\',document).iterateNext().click()')
+        # self.browser.find_element(by= By.XPATH, value='//label[@id="agreement"]/input[@name="agreement"]').click()
+        self.driver.find_element('//div[@class="controls"]/button').click()
 
     def start(self):
-        self.browser.get('https://www.ybm100.com/login/login.htm')
+        self.login()
         WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//input[@id="search"]')))
         self.guide()
-        self.driver.find_element('//input[@id="search"]').send_keys(self.keywords)
-        self.driver.find_element('//a[@id="search-btn"]').click()
-        self.list()
-        self.driver.find_element('//div[@class="tableTop-left"]//button[contains(.,"销量")]').click()
-        self.list()
-        self.driver.find_element('//div[@class="tableTop-left"]//button[contains(.,"价格")]').click()
-        self.list()
+        products = price_service.getWaitTaskProducts(self.platform)
+        for product in products:
+            result = {
+                'platform': self.platform, #平台名称
+                'productCode':product['product_code'], #商品编码
+                'taskid': product['id'], #任务id
+                'productName': product['product_name'], #商品名称
+                'brand': product['brand'], #品牌
+                'packing': product['packing'], #规格
+                'prices':[]
+            }
+            self.driver.closeMoreHandles()
+            product['packing'] = product['packing'].replace('片', 's').replace('丸', 's')
+            keywords =  product['brand'] + ' ' + product['product_name']
+            self.driver.find_element('//input[@id="search"]').clear()
+            self.driver.find_element('//input[@id="search"]').send_keys(keywords)
+            self.driver.find_element('//a[@id="search-btn"]').click()
+            self.list(result, product['brand'], product['product_name'], product['packing'])
+            price_service.reportPriceData(result)
+        # self.driver.find_element('//div[@class="tableTop-left"]//button[contains(.,"销量")]').click()
+        # self.list()
+        # self.driver.find_element('//div[@class="tableTop-left"]//button[contains(.,"价格")]').click()
+        # self.list()
 
     def guide(self):
         time.sleep(1)
@@ -47,32 +94,36 @@ class YBM_Crawler:
             return
 
     
-    def list(self):
+    def list(self, result, brand, product_name, packing):
         time.sleep(1)
-        WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//ul[contains(@class,"templist")]')))
+        WebDriverWait(self.browser, 120).until(EC.any_of(EC.visibility_of_element_located((By.XPATH, '//ul[contains(@class,"templist")]')), EC.visibility_of_element_located((By.XPATH, '//div[@class="no_goods"]')) ))
         time.sleep(1)
+        if self.driver.doesWebElementExist('//div[@class="douDiText"]') or self.driver.doesWebElementExist('//div[@class="no_goods"]'):
+            return
         drug_eles = self.browser.find_elements(By.XPATH, '//li[@class="templist-item"]')
         if drug_eles == None or len(drug_eles) == 0:
             return
         count = 0
         for drug_ele in drug_eles:
-          count = count +1
-          if(count>5):
+          if(count>=5):
               return
           title = drug_ele.find_element(By.XPATH,'.//div[@class="commonName"]').text
-          if self.durg_check(title):
-              drug_ele.find_element(By.XPATH, './/a').click()
+          if Price_Util().durg_check(title,brand,product_name,packing):
+              count = count +1
+              self.browser.execute_script("arguments[0].scrollIntoView({block: 'center',behavior: 'smooth' , inline: 'center'});", drug_ele)
+              drug_ele.find_element(By.XPATH, './/div[@class="images"]/a').click()
               time.sleep(1)
-              self.detailpage()
+              data = self.detailpage()
+              result['prices'].append(data)
+        return
   
     def detailpage(self):
       window_handles = self.browser.window_handles
       while len(window_handles)<2:
           time.sleep(1)
           window_handles = self.browser.window_handles
-      self.browser.switch_to.window(window_handles[1])
+      self.browser.switch_to.window(window_handles[-1])
       data = {
-          'discountedPrice': 0, #折后价
           'purchasePrice': 0, #采购价
           'approvalNumber': '', #批准文号
           'packing': '', #规格
@@ -85,7 +136,9 @@ class YBM_Crawler:
           'url': '', #url
           'title': '' #标题
       }
-      data['purchasePrice'] = self.driver.find_element('//span[@class="price"]').text
+      time.sleep(1)
+      WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="tongyong-info"]')))
+      data['purchasePrice'] = self.driver.find_element('//span[@class="price"]').text if self.driver.doesWebElementExist('//span[@class="price"]') else 0
       data['approvalNumber'] = self.driver.find_element('//div[@class="tongyong-info"]//span[contains(.,"批准文号")]/following-sibling::*').text if self.driver.doesWebElementExist('//div[@class="tongyong-info"]//span[contains(.,"批准文号")]/following-sibling::*') else ''
       data['packing'] = self.driver.find_element('//div[@class="tongyong-info"]//span[contains(.,"规　　格")]/following-sibling::*').text if self.driver.find_element('//div[@class="tongyong-info"]//span[contains(.,"规　　格")]/following-sibling::*') else ''
       data['manufacturer'] = self.driver.find_element('//div[@class="tongyong-info"]//span[contains(.,"生产厂家")]/following-sibling::*').text if self.driver.find_element('//div[@class="tongyong-info"]//span[contains(.,"生产厂家")]/following-sibling::*') else ''
@@ -93,7 +146,7 @@ class YBM_Crawler:
       data['manufacturingDate'] = self.driver.find_element('//div[@class="tongyong-info"]//span[contains(.,"生产日期")]/following-sibling::*').text if self.driver.find_element('//div[@class="tongyong-info"]//span[contains(.,"生产日期")]/following-sibling::*') else ''
       data['supplier'] = self.driver.find_element('//div[@class="qy-title"]').text if self.driver.doesWebElementExist('//div[@class="qy-title"]') else '自营'
       data['url'] = self.browser.current_url
-      data['title'] = self.driver.find_element('//div[@class="title"]').text
+      data['title'] = self.driver.find_element('//div[@class="title"]').text if self.driver.doesWebElementExist('//div[@class="title"]') else ''
       if self.driver.doesWebElementExist('//div[@class="goumaibox"]//span[contains(.,"限购")]'):
             stockLimitStr = self.driver.find_element('//div[@class="goumaibox"]//span[contains(.,"限购")]').text
             data['stock'] = base.getFloatFromStr(stockLimitStr)
@@ -101,19 +154,13 @@ class YBM_Crawler:
       else:
           data['stock'] = 0
           data['isStockLimit'] = False
-      self.result.append(data)
       self.browser.close()
       self.browser.switch_to.window(window_handles[0])
-
-
-  # 检查是否需要爬取数据
-    def durg_check(self, title):
-        if self.brand not in title or self.name not in title or self.packing not in title:
-            return False
-        return True
+      return data
 
 if __name__ == '__main__':
     ybm = YBM_Crawler()
-    ybm.start()
-    print(ybm.result)
-    ybm.browser.close()
+    try:
+        ybm.start()
+    finally:
+        ybm.browser.quit()

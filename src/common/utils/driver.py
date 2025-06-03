@@ -49,6 +49,14 @@ class Driver:
       print(e)
       return None
 
+  def closeMoreHandles(self):
+    window_handles = self.browser.window_handles
+    while len(window_handles)>1:
+        self.browser.switch_to.window(window_handles[-1])
+        self.browser.close()
+        window_handles = self.browser.window_handles
+    self.browser.switch_to.window(window_handles[0])
+
   def doesWebElementExist(self, xpath: str):
     try:
       self.browser.find_element(By.XPATH, xpath)
@@ -57,8 +65,9 @@ class Driver:
       return False
 
   def clickBlankArea(self):
-    action = ActionChains(self.browser)
-    action.move_by_offset(0,0).click().perform()
+    # action = ActionChains(self.browser)
+    # action.move_by_offset(0,0).click().perform()
+    self.browser.execute_script("arguments[0].blur();", self.browser.switch_to.active_element)
 
   def waitThirdplatform(self, keywordinurl, timeout = 120):
     while(True):
