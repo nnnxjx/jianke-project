@@ -96,7 +96,7 @@ class YBM_Crawler:
     
     def list(self, result, brand, product_name, packing):
         time.sleep(1)
-        WebDriverWait(self.browser, 120).until(EC.any_of(EC.visibility_of_element_located((By.XPATH, '//ul[contains(@class,"templist")]')), EC.visibility_of_element_located((By.XPATH, '//div[@class="no_goods"]')) ))
+        WebDriverWait(self.browser, 120).until(EC.any_of(EC.visibility_of_element_located((By.XPATH, '//ul[contains(@class,"templist")]')), EC.visibility_of_element_located((By.XPATH, '//div[@class="noGoods"]')) ))
         time.sleep(1)
         if self.driver.doesWebElementExist('//div[@class="douDiText"]') or self.driver.doesWebElementExist('//div[@class="no_goods"]'):
             return
@@ -111,7 +111,8 @@ class YBM_Crawler:
           if Price_Util().durg_check(title,brand,product_name,packing):
               count = count +1
               self.browser.execute_script("arguments[0].scrollIntoView({block: 'center',behavior: 'smooth' , inline: 'center'});", drug_ele)
-              drug_ele.find_element(By.XPATH, './/div[@class="images"]/a').click()
+            #   drug_ele.find_element(By.XPATH, './/div[@class="images"]/a').click()
+              self.browser.execute_script("arguments[0].click();", drug_ele.find_element(By.XPATH, './/div[@class="images"]/a'))
               time.sleep(1)
               data = self.detailpage()
               result['prices'].append(data)
