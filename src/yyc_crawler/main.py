@@ -142,13 +142,13 @@ class YYC_Crawler:
           'title': '' #标题
       }
       time.sleep(1)
-      WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="yaoex-detail-product-desc"]')))
+      WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="yaoex-product-info_container"]')))
       data['purchasePrice'] = self.driver.find_element('//div[@class="cur-price"]//span[@class="ant-statistic-content-value"]').text if self.driver.doesWebElementExist('//div[@class="cur-price"]//span[@class="ant-statistic-content-value"]') else 0
       data['approvalNumber'] = self.driver.find_element('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"批准文号")]/div[2]').text if self.driver.doesWebElementExist('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"批准文号")]/div[2]') else ''
-      data['packing'] = self.driver.find_element('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"规格")]/div[2]').text if self.driver.find_element('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"规格")]/div[2]') else ''
-      data['manufacturer'] = self.driver.find_element('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"生产厂家")]/div[2]').text if self.driver.find_element('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"生产厂家")]/div[2]') else ''
-      data['massDate'] = self.driver.find_element('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"有效期至")]/div[2]').text if self.driver.find_element('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"有效期至")]/div[2]') else ''
-      data['manufacturingDate'] = self.driver.find_element('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"生产日期")]/div[2]').text if self.driver.find_element('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"生产日期")]/div[2]') else ''
+      data['packing'] = self.driver.find_element('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"规格")]/div[2]').text if self.driver.doesWebElementExist('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"规格")]/div[2]') else ''
+      data['manufacturer'] = self.driver.find_element('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"生产厂家")]/div[2]').text if self.driver.doesWebElementExist('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"生产厂家")]/div[2]') else ''
+      data['massDate'] = self.driver.find_element('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"有效期至")]/div[2]').text if self.driver.doesWebElementExist('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"有效期至")]/div[2]') else ''
+      data['manufacturingDate'] = self.driver.find_element('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"生产日期")]/div[2]').text if self.driver.doesWebElementExist('//div[@class="yaoex-detail-product-desc"]//div[contains(.,"生产日期")]/div[2]') else ''
       data['supplier'] = self.driver.find_element('//div[@class="yaoex-store-detail"]//div[@class="title"]').text if self.driver.doesWebElementExist('//div[@class="yaoex-store-detail"]//div[@class="title"]') else ''
       data['url'] = self.browser.current_url
       data['title'] = self.driver.find_element('//div[@class="yaoex-product-detail__title"]').text if self.driver.doesWebElementExist('//div[@class="yaoex-product-detail__title"]') else ''
@@ -173,5 +173,7 @@ if __name__ == '__main__':
     yyc = YYC_Crawler()
     try:
         yyc.start()
+    except Exception as e:
+        print(e)
     finally:
         yyc.browser.quit()
