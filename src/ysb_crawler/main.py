@@ -65,7 +65,8 @@ class YSB_Crawler:
        
     
     def slide(self, type):
-        WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="yidun_modal"]')))
+        WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="yidun_modal"]//img[@class="yidun_bg-img"]')))
+        time.sleep(1)
         bigImageUrl = self.browser.find_element(By.XPATH,'//div[@class="yidun_modal"]//img[@class="yidun_bg-img"]').get_attribute('src')
         slideImageUrl = self.browser.find_element(By.XPATH,'//div[@class="yidun_modal"]//img[@class="yidun_jigsaw"]').get_attribute('src')
         x = compute_gap(bigImageUrl, slideImageUrl)
@@ -214,10 +215,11 @@ class YSB_Crawler:
 
 if __name__ == '__main__':
     ysb = YSB_Crawler()
-    ysb.start()
-    # try:
-    #     ysb.start()
-    # except Exception as e:
-    #     print(e)
-    # finally:
-    #     ysb.browser.quit()
+    # ysb.start()
+    try:
+        ysb.start()
+    except Exception as e:
+        time.sleep(600)
+        print('程序异常退出，error:' + str(e))
+    finally:
+        ysb.browser.quit()

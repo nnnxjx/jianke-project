@@ -174,6 +174,7 @@ if __name__ == '__main__':
     try:
         yyc.start()
     except Exception as e:
+        time.sleep(600)
         print(e)
     finally:
         yyc.browser.quit()

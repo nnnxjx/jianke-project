@@ -163,5 +163,8 @@ if __name__ == '__main__':
     ybm = YBM_Crawler()
     try:
         ybm.start()
+    except Exception as e:
+        time.sleep(600)
+        print(f"发生错误: {e}")
     finally:
         ybm.browser.quit()
