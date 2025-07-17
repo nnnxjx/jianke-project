@@ -76,6 +76,7 @@ class YYC_Crawler:
                 'prices':[]
             }
             self.driver.closeMoreHandles()
+            
             product['packing'] = product['packing'].replace('片', '').replace('丸', '')
             keywords =  product['brand'] + ' ' + product['product_name']
             # self.driver.find_element(searchXpath).clear()

@@ -4,12 +4,6 @@ from requests import request
 from selenium import webdriver
 from selenium.webdriver.support.ui import Select
 import pandas as pd
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
-from selenium.common.exceptions import TimeoutException
-from selenium.webdriver.common.by import By
-from selenium.webdriver.common.action_chains import ActionChains
-from selenium.webdriver.remote.webelement import WebElement
 from selenium.webdriver.remote.webdriver import WebDriver
 import numpy as np
 from reportenum import signEnum, errorEnum

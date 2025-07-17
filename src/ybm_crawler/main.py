@@ -73,6 +73,7 @@ class YBM_Crawler:
                 'prices':[]
             }
             self.driver.closeMoreHandles()
+            self.guide()
             product['packing'] = product['packing'].replace('片', 's').replace('丸', 's')
             keywords =  product['brand'] + ' ' + product['product_name']
             self.driver.find_element('//input[@id="search"]').clear()
@@ -88,8 +89,10 @@ class YBM_Crawler:
     def guide(self):
         time.sleep(1)
         try:
-            if self.driver.doesWebElementExist('//div[@id="pushModal"]'):
+            if self.driver.doesWebElementExist('//div[@id="pushModal" and contains(@style,"display: block;")]'):
                 self.driver.find_element('//div[@id="pushModal"]//div[@class="modal-content"]/img').click()
+            if self.driver.doesWebElementExist('//div[@class="l-control" and not(@style="display: none;")]'):
+                self.driver.find_element('//div[@class="iKnow"]').click()
         except:
             return
 
@@ -139,15 +142,15 @@ class YBM_Crawler:
       }
       time.sleep(1)
       WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="tongyong-info"]')))
-      data['purchasePrice'] = self.driver.find_element('//span[@class="price"]').text if self.driver.doesWebElementExist('//span[@class="price"]') else 0
-      data['approvalNumber'] = self.driver.find_element('//div[@class="tongyong-info"]//span[contains(.,"批准文号")]/following-sibling::*').text if self.driver.doesWebElementExist('//div[@class="tongyong-info"]//span[contains(.,"批准文号")]/following-sibling::*') else ''
-      data['packing'] = self.driver.find_element('//div[@class="tongyong-info"]//span[contains(.,"规　　格")]/following-sibling::*').text if self.driver.doesWebElementExist('//div[@class="tongyong-info"]//span[contains(.,"规　　格")]/following-sibling::*') else ''
-      data['manufacturer'] = self.driver.find_element('//div[@class="tongyong-info"]//span[contains(.,"生产厂家")]/following-sibling::*').text if self.driver.doesWebElementExist('//div[@class="tongyong-info"]//span[contains(.,"生产厂家")]/following-sibling::*') else ''
-      data['massDate'] = self.driver.find_element('//div[@class="tongyong-info"]//span[contains(.,"效　　期")]/following-sibling::*').text if self.driver.doesWebElementExist('//div[@class="tongyong-info"]//span[contains(.,"效　　期")]/following-sibling::*') else ''
-      data['manufacturingDate'] = self.driver.find_element('//div[@class="tongyong-info"]//span[contains(.,"生产日期")]/following-sibling::*').text if self.driver.doesWebElementExist('//div[@class="tongyong-info"]//span[contains(.,"生产日期")]/following-sibling::*') else ''
-      data['supplier'] = self.driver.find_element('//div[@class="qy-title"]').text if self.driver.doesWebElementExist('//div[@class="qy-title"]') else '自营'
+      data['purchasePrice'] = self.browser.find_element(By.XPATH, '//span[@class="price"]').text if self.driver.doesWebElementExist('//span[@class="price"]') else 0
+      data['approvalNumber'] = self.browser.find_element(By.XPATH, '//div[@class="tongyong-info"]//span[contains(.,"批准文号")]/following-sibling::*').text if self.driver.doesWebElementExist('//div[@class="tongyong-info"]//span[contains(.,"批准文号")]/following-sibling::*') else ''
+      data['packing'] = self.browser.find_element(By.XPATH, '//div[@class="tongyong-info"]//span[contains(.,"规　　格")]/following-sibling::*').text if self.driver.doesWebElementExist('//div[@class="tongyong-info"]//span[contains(.,"规　　格")]/following-sibling::*') else ''
+      data['manufacturer'] = self.browser.find_element(By.XPATH, '//div[@class="tongyong-info"]//span[contains(.,"生产厂家")]/following-sibling::*').text if self.driver.doesWebElementExist('//div[@class="tongyong-info"]//span[contains(.,"生产厂家")]/following-sibling::*') else ''
+      data['massDate'] = self.browser.find_element(By.XPATH, '//div[@class="tongyong-info"]//span[contains(.,"效　　期")]/following-sibling::*').text if self.driver.doesWebElementExist('//div[@class="tongyong-info"]//span[contains(.,"效　　期")]/following-sibling::*') else ''
+      data['manufacturingDate'] = self.browser.find_element(By.XPATH, '//div[@class="tongyong-info"]//span[contains(.,"生产日期")]/following-sibling::*').text if self.driver.doesWebElementExist('//div[@class="tongyong-info"]//span[contains(.,"生产日期")]/following-sibling::*') else ''
+      data['supplier'] = self.browser.find_element(By.XPATH, '//div[@class="qy-title"]').text if self.driver.doesWebElementExist('//div[@class="qy-title"]') else '自营'
       data['url'] = self.browser.current_url
-      data['title'] = self.driver.find_element('//div[@class="title"]').text if self.driver.doesWebElementExist('//div[@class="title"]') else ''
+      data['title'] = self.browser.find_element(By.XPATH, '//div[@class="title"]').text if self.driver.doesWebElementExist('//div[@class="title"]') else ''
       if self.driver.doesWebElementExist('//div[@class="goumaibox"]//span[contains(.,"限购")]'):
             stockLimitStr = self.driver.find_element('//div[@class="goumaibox"]//span[contains(.,"限购")]').text
             data['stock'] = base.getFloatFromStr(stockLimitStr)

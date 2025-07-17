@@ -7,7 +7,6 @@ import random
 from utils import utils
 from service import Service
 import re
-from selenium.webdriver.common.action_chains import ActionChains
 class BaiduLowprice:
   def __init__(self):
     self.util = utils()

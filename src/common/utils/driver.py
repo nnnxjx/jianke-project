@@ -10,14 +10,36 @@ from selenium.webdriver.remote.webdriver import WebDriver
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.common.by import By
-from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.chrome.service import Service
 from common.utils import base
 from webdriver_manager.chrome import ChromeDriverManager
 def detection():
     chrome_option = webdriver.ChromeOptions()
     chrome_option.add_argument("disable-blink-features=AutomationControlled")
-    browser =webdriver.Chrome(service=Service(ChromeDriverManager().install()),options=chrome_option)
+    browser =webdriver.Chrome(options=chrome_option)
+    stealthpath = base.get_resource_path('./resources/stealth.min.js')
+    with open(stealthpath, "r", encoding="utf-8") as f:
+      js_code = f.read()
+  #防止selenium被认出来,隐藏其特征
+    browser.execute_cdp_cmd("Page.addScriptToEvaluateOnNewDocument", {
+      "source": js_code
+    })
+    browser.maximize_window()
+    return browser
+
+def sincerely_detection():
+    local_appdata = os.environ.get('LOCALAPPDATA')
+    chromium_path = os.path.join(local_appdata, 'Chromium', 'Application', 'chrome.exe')
+    if not os.path.exists(chromium_path):
+      raise FileNotFoundError("未安装sincerely，请先安装sincerely")
+    userdata_path = os.path.join(local_appdata, 'Chromium', 'User Data')
+    service = Service(executable_path=base.get_resource_path("./resources/chromedriver.exe")) 
+    # 创建一个ChromeOptions对象，用于配置Chrome浏览器的设置
+    options = webdriver.ChromeOptions()
+    options.binary_location = chromium_path  # 指定Chrome浏览器的路径
+    options.add_argument("--user-data-dir=" + userdata_path)  # 指定用户数据目录
+    options.add_argument("--disable-blink-features=AutomationControlled")  # 禁用Blink相关的自动化标志
+    browser = webdriver.Chrome(options=options, service=service)
     stealthpath = base.get_resource_path('./resources/stealth.min.js')
     with open(stealthpath, "r", encoding="utf-8") as f:
       js_code = f.read()
@@ -68,6 +90,13 @@ class Driver:
     # action = ActionChains(self.browser)
     # action.move_by_offset(0,0).click().perform()
     self.browser.execute_script("arguments[0].blur();", self.browser.switch_to.active_element)
+
+  def element_blur(self):
+    self.browser.execute_script("arguments[0].blur();", self.browser.switch_to.active_element)
+
+  def element_focus(self, element):
+    self.browser.execute_script("arguments[0].focus();", element)
+    self.browser.execute_script("arguments[0].click();", element)
 
   def waitThirdplatform(self, keywordinurl, timeout = 120):
     while(True):

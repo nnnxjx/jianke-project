@@ -17,11 +17,13 @@ def downloadImgByUrl(url):
   if('.jpg' not in imageName):
     imageName = imageName.split('.')[0]+ '.jpg'
   if os.path.exists(dir_name + '/'+imageName):
-    return os.path.join(os.getcwd(),dir_name, imageName)
+    file_path = os.path.join(os.getcwd(),dir_name, imageName)
+    return os.path.normpath(file_path)
   r = requests.get(url)
   with open(dir_name + '/'+imageName, 'wb') as f:
     f.write(r.content)
-  return os.path.join(os.getcwd(),dir_name, imageName)
+  file_path = os.path.join(os.getcwd(),dir_name, imageName)
+  return os.path.normpath(file_path)    
 
 def readJson(file):
   result={}
@@ -76,8 +78,12 @@ def get_resource_path(relative_path):
       base_path = sys._MEIPASS  # PyInstaller 的临时文件夹
   except Exception:
       base_path = os.getcwd()
-
-  return os.path.join(base_path, relative_path) 
+  full_path = os.path.join(base_path, *relative_path.split('/'))
+    
+  if not os.path.exists(full_path):
+      raise FileNotFoundError(f"Resource not found: {full_path}")
+    
+  return full_path
 
 
 def getFloatFromStr(text):
