@@ -9,6 +9,7 @@ from selenium import webdriver
 from selenium.webdriver.remote.webdriver import WebDriver
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
 from common.utils import base
@@ -87,9 +88,8 @@ class Driver:
       return False
 
   def clickBlankArea(self):
-    # action = ActionChains(self.browser)
-    # action.move_by_offset(0,0).click().perform()
-    self.browser.execute_script("arguments[0].blur();", self.browser.switch_to.active_element)
+    action = ActionChains(self.browser)
+    action.move_by_offset(0,0).click().perform()
 
   def element_blur(self):
     self.browser.execute_script("arguments[0].blur();", self.browser.switch_to.active_element)

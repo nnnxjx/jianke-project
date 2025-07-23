@@ -8,12 +8,29 @@ import json
 
 from bs4 import BeautifulSoup
   
-def downloadImgByUrl(url):
+# def downloadImgByUrl(url):
+#   dir_name = './images'
+#   if not os.path.exists(dir_name):
+#     os.makedirs(dir_name)
+#   smallUrl = url.split('?')[0]
+#   imageName = re.findall(r'[^/]+(?!.*\/)', smallUrl)[0]
+#   if('.jpg' not in imageName):
+#     imageName = imageName.split('.')[0]+ '.jpg'
+#   if os.path.exists(dir_name + '/'+imageName):
+#     file_path = os.path.join(os.getcwd(),dir_name, imageName)
+#     return os.path.normpath(file_path)
+#   r = requests.get(url)
+#   with open(dir_name + '/'+imageName, 'wb') as f:
+#     f.write(r.content)
+#   file_path = os.path.join(os.getcwd(),dir_name, imageName)
+#   return os.path.normpath(file_path)
+
+def downloadImgByUrl(url, imageName=None):
   dir_name = './images'
   if not os.path.exists(dir_name):
     os.makedirs(dir_name)
   smallUrl = url.split('?')[0]
-  imageName = re.findall(r'[^/]+(?!.*\/)', smallUrl)[0]
+  imageName = re.findall(r'[^/]+(?!.*\/)', smallUrl)[0] if imageName is None else imageName
   if('.jpg' not in imageName):
     imageName = imageName.split('.')[0]+ '.jpg'
   if os.path.exists(dir_name + '/'+imageName):
@@ -23,7 +40,7 @@ def downloadImgByUrl(url):
   with open(dir_name + '/'+imageName, 'wb') as f:
     f.write(r.content)
   file_path = os.path.join(os.getcwd(),dir_name, imageName)
-  return os.path.normpath(file_path)    
+  return os.path.normpath(file_path)   
 
 def readJson(file):
   result={}
@@ -94,4 +111,11 @@ def getFloatFromStr(text):
     except:
       result = 0
     return result
+
+def getSpecTotal(spec):
+  if spec is None:
+    return 0
+  packing_nums = list(map(int, re.findall(r'\d+', spec)))
+  packing_reduce = reduce(lambda x,y: x*y, packing_nums) if packing_nums else 0
+  return packing_reduce
   

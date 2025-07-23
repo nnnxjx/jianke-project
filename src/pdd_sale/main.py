@@ -95,6 +95,7 @@ class PDD_Sale:
             return []
     
     def upload_images(self, product_id):
+        self.firstimage = ''
         """上传轮播图"""
         print("上传商品轮播图...")
         
@@ -142,7 +143,7 @@ class PDD_Sale:
         product_id, title, pizhun_num, brand, drug_name, tongyongming = \
             df['产品ID'], df['标题后缀'], df['批准文号'], df['品牌'], df['药品名称'], df['药品通用名']
         drug_specs = df['药品规格']
-        biaopin = f"{brand} {tongyongming}"
+        biaopin = pizhun_num
         
         # 点击搜索框
         if not self.safe_click('//div[@class="standard-title"]/./following-sibling::div//input'):
@@ -155,7 +156,7 @@ class PDD_Sale:
             return False
         
         # 构建匹配的XPath
-        xpath = f'//div[@data-testid="beast-core-portal-main"]//ul//li[contains(.,"{brand}") and contains(.,"{tongyongming}") and contains(.,"{drug_specs}") and contains(.,"{pizhun_num}")]'
+        xpath = f'//div[@data-testid="beast-core-portal-main"]//ul//li[contains(.,"{brand}") and contains(.,"{tongyongming}") and contains(.,"{drug_specs}")]'
         
         # 等待并点击匹配项
         if not self.safe_click(xpath):
@@ -323,7 +324,7 @@ class PDD_Sale:
     def select_simple_date(self, date_string):
         """选择简单日期"""
         print("选择简单日期...")
-        target_date = datetime.strptime(date_string, "%Y-%m-%d %H:%M:%S")
+        target_date = datetime.strptime(date_string, "%Y-%m-%d")
         target_year = target_date.year
         target_month = target_date.month
         target_day = target_date.day
@@ -455,15 +456,20 @@ class PDD_Sale:
         discount= df['满件折扣']
         if '处方' in first_catalog:
             # 处方药处理
-            num = "".join(filter(str.isdigit, goods_spec))
-            self.safe_type('//input[@placeholder= "自定义包装数量"]', num)
+            # num = "".join(filter(str.isdigit, goods_spec))
+            # self.safe_type('//input[@placeholder= "自定义包装数量"]', num)
             for index, spec in enumerate(specs):
                 guige = spec['规格名称']
                 index = index + 1
                 self.safe_type(f'//div[@class="package-container"]//div[contains(@class,"package-item-container")][{index}]//input[@placeholder= "自定义包装数量"]', guige)
-                time.sleep(1)
-                self.driver.element_blur()
                 time.sleep(0.5)
+                self.driver.element_blur()
+                self.safe_click(f'//div[@class="package-container"]//div[contains(@class,"package-item-container")][{index}]//input[@data-testid="beast-core-select-htmlInput"]')
+                time.sleep(0.5)
+                if self.driver.doesWebElementExist(f'//ul[@role="listbox"]//li[@role="option" and contains(.,"{goods_spec}")]'):
+                    self.safe_click(f'//ul[@role="listbox"]//li[@role="option" and contains(.,"{goods_spec}")]')
+                else :
+                    self.safe_click(f'//ul[@role="listbox"]//li[@role="option"][1]')
             time.sleep(0.5)
         else:
             # 添加规格类型
@@ -670,15 +676,16 @@ class PDD_Sale:
         self.safe_click(f'//div[@class="cate-container"]/div[1]//div[contains(@class, "all-items-container")]//li[contains(.,"{first_catalog}")]')
         time.sleep(1)
         
+        if not '处方' in first_catalog:
         # 二级分类
-        if str(second_catalog) != 'nan':
-            self.safe_click(f'//div[@class="cate-container"]/div[2]//div[contains(@class, "all-items-container")]//li[contains(.,"{second_catalog}")]')
-            time.sleep(1)
-        
-        # 三级分类
-        if str(third_catalog) != 'nan':
-            self.safe_click(f'//div[@class="cate-container"]/div[3]//div[contains(@class, "all-items-container")]//li[contains(.,"{third_catalog}")]')
-            time.sleep(1)
+            if str(second_catalog) != 'nan':
+                self.safe_click(f'//div[@class="cate-container"]/div[2]//div[contains(@class, "all-items-container")]//li[contains(.,"{second_catalog}")]')
+                time.sleep(1)
+            
+            # 三级分类
+            if str(third_catalog) != 'nan':
+                self.safe_click(f'//div[@class="cate-container"]/div[3]//div[contains(@class, "all-items-container")]//li[contains(.,"{third_catalog}")]')
+                time.sleep(1)
     
     # def handle_baojian_category(self, df):
     #     """处理保健食品分类"""
@@ -706,8 +713,8 @@ class PDD_Sale:
         dfs = pd.read_excel(self.excel, dtype=str, header=0)
         
         # 添加结果列
-        if '是否上传' not in dfs.columns:
-            dfs['是否上传'] = ''
+        if '结果' not in dfs.columns:
+            dfs['结果'] = ''
         
         for col in dfs.columns:
             if '.' in col:
@@ -724,29 +731,29 @@ class PDD_Sale:
             return
         
         # 处理每个商品
-        for index, row in dfs.iterrows():
+        for index, df in dfs.iterrows():
             try:
                 # 跳过已上传的商品
-                if pd.notna(row['是否上传']) and str(row['是否上传']) == '上传成功':
+                if pd.notna(df['结果']) and str(df['结果']) not in ('', 'nan'):
                     continue
                 
                 # 处理单个商品
-                if self.process_single_product(index, row):
-                    dfs.at[index, '是否上传'] = '上传成功'
-                    print(f"商品 {row['药品通用名']} 上传成功")
+                if self.process_single_product(index, df):
+                    dfs.at[index, '结果'] = '上传成功'
+                    print(f"商品 {df['药品通用名']} 上传成功")
                 else:
-                    message = '未知错误'
+                    message = '商品信息不匹配'
                     if self.driver.doesWebElementExist('//div[@class="error-message-content"]'):
                         message = self.driver.find_element('//div[@class="error-message-content"]').text
-                    dfs.at[index, '是否上传'] = f'上传失败,{message}'
-                    print(f"商品 {row['药品通用名']} 上传失败")
+                    dfs.at[index, '结果'] = f'上传失败,{message}'
+                    print(f"商品 {df['药品通用名']} 上传失败")
                 
                 # 保存结果
                 dfs.to_excel(self.excel, index=False)
                 
             except Exception as e:
                 print(f"处理商品时出错: {e}")
-                dfs.at[index, '是否上传'] = f'上传失败,系统错误: {str(e)}'
+                dfs.at[index, '结果'] = f'上传失败,系统错误: {str(e)}'
                 dfs.to_excel(self.excel, index=False)
     
     def __del__(self):
