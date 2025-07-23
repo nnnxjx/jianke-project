@@ -5,7 +5,7 @@ import re
 import pandas as pd
 import requests
 import json
-
+from functools import reduce
 from bs4 import BeautifulSoup
   
 # def downloadImgByUrl(url):

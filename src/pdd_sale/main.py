@@ -29,6 +29,8 @@ class PDD_Sale:
         self.excel = os.path.join(os.getcwd(), 'data', 'pdd.xlsx')
         self.firstimage = ''
         self.max_spec_num = 1
+        self.goods_spec = '盒'
+        self.error_message = ''
         self.run_type = 'prod'  # 'prod' 或 'test'
         
     def wait_for_element(self, xpath, timeout=10):
@@ -76,25 +78,7 @@ class PDD_Sale:
             return True
         return False
     
-    def get_product_images(self, product_id):
-        """获取商品图片"""
-        try:
-            data = requests.get(f'http://app-gateway-v3.internal.jianke.com/details/api/app/mainData/{product_id}')
-            content = data.content.decode('utf-8')
-            json_data = json.loads(content)
-            images = json_data['images']
-            use_images = list(filter(lambda image: 
-                ('isAppDisplay' not in image or image['isAppDisplay'] != 1) and 
-                ('imageUsage' not in image or image['imageUsage'] not in [3, 4, 5]), images))
-            return list(map(lambda image: 
-                image['imageUrl'] if 'http' in image['imageUrl'] 
-                else f'https://img.tianditao.com{image["imageUrl"]}?x-oss-process=style/img800', 
-                use_images))
-        except Exception as e:
-            print(f"获取商品图片失败: {e}")
-            return []
-    
-    def upload_images(self, product_id):
+    def upload_images(self, productData):
         self.firstimage = ''
         """上传轮播图"""
         print("上传商品轮播图...")
@@ -105,7 +89,6 @@ class PDD_Sale:
             return False
         
         # 获取商品图片
-        productData = getProduct(product_id)
         images = base.getItemImages(productData['images'])
         if not images:
             print("未获取到商品图片")
@@ -136,13 +119,15 @@ class PDD_Sale:
         
         return True
     
-    def handle_rx_category(self, df):
+    def handle_rx_category(self, df, productData):
         """处理处方药分类"""
         print("处理处方药分类...")
-        
+        if not self.rx_select_category(df):
+            return False
         product_id, title, pizhun_num, brand, drug_name, tongyongming = \
             df['产品ID'], df['标题后缀'], df['批准文号'], df['品牌'], df['药品名称'], df['药品通用名']
         drug_specs = df['药品规格']
+        pizhun_num = pizhun_num.split('/')[0].split('(')[0].split('（')[0].strip()
         biaopin = pizhun_num
         
         # 点击搜索框
@@ -155,15 +140,36 @@ class PDD_Sale:
         if not self.safe_type('//div[@class="standard-title"]/./following-sibling::div//input', biaopin):
             return False
         
+        WebDriverWait(self.browser, 10).until(
+            EC.any_of(
+                EC.presence_of_element_located((By.XPATH, f'//div[@data-testid="beast-core-input-autoComplete-dropdown"]//ul//li[1][contains(.,"{biaopin}")]')),
+                EC.presence_of_element_located((By.XPATH, f'//div[@data-testid="beast-core-input-autoComplete-dropdown"]//ul//li[1][contains(.,"暂无匹配标品")]')),
+            )
+        )
+        time.sleep(1)
+        eles = self.browser.find_elements(By.XPATH, '//div[@data-testid="beast-core-input-autoComplete-dropdown"]//ul//li[contains(@class,"searchItem")]')
+        if not eles:
+            self.error_message = '当前批药准字不存在标品'
+            return False
+        elif len(eles) == 1:
+            self.browser.execute_script("arguments[0].click();", eles[0])
+        else:
+            for ele in eles:
+                ele_text = ele.text
+                pizhun_pre_text = ele_text.split(biaopin)[0]
+                if brand in ele_text and tongyongming in ele_text and base.getSpecTotal(pizhun_pre_text) ==base.getSpecTotal(drug_specs):
+                    self.browser.execute_script("arguments[0].click();", ele)
+                    break
         # 构建匹配的XPath
-        xpath = f'//div[@data-testid="beast-core-portal-main"]//ul//li[contains(.,"{brand}") and contains(.,"{tongyongming}") and contains(.,"{drug_specs}")]'
+        
+        # xpath = f'//div[@data-testid="beast-core-portal-main"]//ul//li[contains(.,"{brand}") and contains(.,"{tongyongming}") and contains(.,"{drug_specs}")]'
         
         # 等待并点击匹配项
-        if not self.safe_click(xpath):
-            print("未找到匹配的标品")
-            return False
+        # if not self.safe_click(xpath):
+        #     print("未找到匹配的标品")
+        #     return False
         
-        time.sleep(1)
+        time.sleep(1.5)
         
         # 点击发布按钮
         if not self.safe_click('//button[@data-e2e-id="e2e-publish-button"]'):
@@ -172,7 +178,7 @@ class PDD_Sale:
         time.sleep(2)
         
         # 上传图片
-        if not self.upload_images(product_id):
+        if not self.upload_images(productData):
             return False
         
         time.sleep(2)
@@ -182,9 +188,14 @@ class PDD_Sale:
             return False
         self.fill_rx_basic_info(df)
         return True
+
     def fill_rx_basic_info(self, df):
         """填写处方药基本信息"""
         print("填写处方药基本信息...")
+        goods_spec = self.driver.find_element('//div[@id="property"]//label[.="药品规格"]/parent::*/parent::*/parent::*//input').get_attribute('value')
+        goods_spec = goods_spec.split('/')[-1]
+        if goods_spec !='':
+            self.goods_spec = goods_spec
         shelf_life,expiry_date  = df['剩余保质期'], df['到期日期']
         # 剩余保质期
         if self.driver.doesWebElementExist('//label[contains(.,"剩余保质期")]/../../following-sibling::div//input'):
@@ -203,11 +214,12 @@ class PDD_Sale:
                 self.select_simple_date(expiry_date)
                 time.sleep(1)
 
-    def handle_otc_category(self, df):
+    def handle_otc_category(self, df, productData):
         """处理OTC药品分类"""
         print("处理OTC药品分类...")
-        
-        product_id, title, pizhun_num, brand, drug_name, drug_common_name = \
+        if not self.otc_select_category(df):
+            return False
+        product_id, title, pizhun_num, brand, drug_name, tongyongming = \
             df['产品ID'], df['标题后缀'], df['批准文号'], df['品牌'], df['药品名称'], df['药品通用名']
         drug_specs = df['药品规格']
         shelf_life,expiry_date  = df['剩余保质期'], df['到期日期']
@@ -221,35 +233,36 @@ class PDD_Sale:
         
         # 根据提示语决定搜索内容
         if "批准文号" in search_placeholder:
-            search_text = pizhun_num
+            biaopin = pizhun_num
         else:
-            search_text = f"{brand} {drug_common_name}"
+            biaopin = f"{brand} {tongyongming}"
         
-        if not self.safe_type('//div[@class="category-search-standard-v2"]//div[@data-testid="beast-core-input"]//input', search_text):
+        if not self.safe_type('//div[@class="category-search-standard-v2"]//div[@data-testid="beast-core-input"]//input', biaopin):
             return False
         
         time.sleep(1)
         
-        # 检查搜索结果
-        try:
-            first_result = self.browser.find_element(By.XPATH, '//div[@data-testid="beast-core-input-autoComplete-dropdown"]//div[@data-testid="beast-core-portal-main"]//li[1]').text
-            if first_result == "暂无匹配标品":
-                self.safe_click('//div[@class="category-search-standard-v2"]//div[@data-testid="beast-core-input"]//input/../div')
-            else:
-                # 选择匹配项
-                if "批准文号" in search_placeholder:
-                    xpath = f'//div[@data-testid="beast-core-input-autoComplete-dropdown"]//div[@data-testid="beast-core-portal-main"]//li[contains(.,"{pizhun_num}")]'
-                else:
-                    xpath = f'//div[@data-testid="beast-core-input-autoComplete-dropdown"]//div[@data-testid="beast-core-portal-main"]//li[contains(.,"{brand}") and contains(.,"{drug_common_name}") and contains(.,"{drug_specs}") and contains(.,"{pizhun_num}")]'
-                
-                if not self.safe_click(xpath):
-                    self.safe_click('//div[@class="category-search-standard-v2"]//div[@data-testid="beast-core-input"]//input/../div')
-        except Exception as e:
-            print(f"处理搜索结果时出错: {e}")
-            return False
-        
+        WebDriverWait(self.browser, 10).until(
+            EC.any_of(
+                EC.presence_of_element_located((By.XPATH, f'//div[@data-testid="beast-core-input-autoComplete-dropdown"]//ul//li[1][contains(.,"{biaopin}")]')),
+                EC.presence_of_element_located((By.XPATH, f'//div[@data-testid="beast-core-input-autoComplete-dropdown"]//ul//li[1][contains(.,"暂无匹配标品")]')),
+            )
+        )
         time.sleep(1)
-        
+        eles = self.browser.find_elements(By.XPATH, '//div[@data-testid="beast-core-input-autoComplete-dropdown"]//ul//li[contains(@class,"searchItem")]')
+        if not eles:
+            self.error_message = '当前品牌+通用名不存在标品'
+            return False
+        elif len(eles) == 1:
+            self.browser.execute_script("arguments[0].click();", eles[0])
+        else:
+            for ele in eles:
+                ele_text = ele.text
+                pizhun_pre_text = ele_text.split(' ')[2]
+                if brand in ele_text and tongyongming in ele_text and base.getSpecTotal(pizhun_pre_text) ==base.getSpecTotal(drug_specs):
+                    self.browser.execute_script("arguments[0].click();", ele)
+                    break
+        time.sleep(1.5)
         # 点击发布按钮
         if not self.safe_click('//button[@data-e2e-id="e2e-publish-button"]'):
             return False
@@ -267,7 +280,7 @@ class PDD_Sale:
         self.wait_for_element('//div[@id="goods-basic"]')
         time.sleep(1)
         # 上传图片
-        if not self.upload_images(product_id):
+        if not self.upload_images(productData):
             return False
         
         time.sleep(1)
@@ -425,7 +438,8 @@ class PDD_Sale:
                 
         except Exception as e:
             print(f"导航年月时发生错误: {e}")
-    def handle_specs_and_inventory(self, df):
+    
+    def handle_specs_and_inventory(self, df, productData):
         """处理规格与库存"""
         print("处理规格与库存...")
         spec_fields = ['规格名称', '库存', '拼单价', '单买价', '规格编码']
@@ -451,7 +465,10 @@ class PDD_Sale:
             if has_data:
                 specs.append(spec_data)
 
-        goods_spec = df['商品规格']
+        # goods_spec = df['商品规格']
+        # goods_spec = productData['product']['unit']
+        goods_spec = self.goods_spec
+        otc_goods_spec = df['商品规格']
         product_id = df['产品ID']
         discount= df['满件折扣']
         if '处方' in first_catalog:
@@ -477,7 +494,7 @@ class PDD_Sale:
                 time.sleep(1)
                 self.safe_click('//input[@placeholder= "规格类型1"]')
                 time.sleep(1)
-                self.safe_click(f'//div[contains(@class,"dropdownMain")]//ul/li[contains(.,"{goods_spec}")]')
+                self.safe_click(f'//div[contains(@class,"dropdownMain")]//ul/li[contains(.,"{otc_goods_spec}")]')
                 time.sleep(1)
                 for index, spec in enumerate(specs):
                     guige = spec['规格名称']
@@ -528,47 +545,45 @@ class PDD_Sale:
         if not self.safe_click(f'//div[@data-e2e-id="e2e-sku-table"]//tbody//tr[{index}]//div[@class="goods-sku-img"]//span[@class="sku-preview-img"]'):
             return False
         time.sleep(0.5)
-        if not self.wait_for_element('//div[@data-testid="beast-core-modal-inner"]'):
-            return False
-        time.sleep(0.5)
-        if not self.safe_click('//div[@data-testid="beast-core-modal-inner"]//button[contains(.,"本地上传")]'):
-            return False
-        time.sleep(1)
-        self.safe_click('//div[@data-testid="beast-core-modal-inner"]//button[contains(.,"选择图片")]')
-        time.sleep(1)
-        pyperclip.copy(self.firstimage)
-        pyautogui.hotkey('ctrl', 'v')
-        time.sleep(1)
-        pyautogui.press('enter')
-        # pyautogui.write(self.firstimage)
-        # pyautogui.press('enter')
-        # time.sleep(1)
-        
-        # 复制图片链接并粘贴
-        # self.browser.execute_script(f"navigator.clipboard.writeText('{self.firstimage}')")
-        # time.sleep(0.5)
-        
-        # ActionChains(self.browser).key_down(Keys.CONTROL).send_keys('v').key_up(Keys.CONTROL).perform()
-        # time.sleep(1)
-        
-        # ActionChains(self.browser).send_keys(Keys.ENTER).perform()
-        
-        # 等待图片上传完成
-        wait_time = 10
-        while wait_time > 0:
-            if self.driver.doesWebElementExist('//div[@data-testid="beast-core-card"]//label[@data-checked="true"]'):
-                break
+        if index == 1:
+            if not self.wait_for_element('//div[@data-testid="beast-core-modal-inner"]'):
+                return False
+            time.sleep(0.5)
+            if not self.safe_click('//div[@data-testid="beast-core-modal-inner"]//button[contains(.,"本地上传")]'):
+                return False
             time.sleep(1)
-            wait_time -= 1
+            self.safe_click('//div[@data-testid="beast-core-modal-inner"]//button[contains(.,"选择图片")]')
+            time.sleep(1)
+            pyperclip.copy(self.firstimage)
+            pyautogui.hotkey('ctrl', 'v')
+            time.sleep(1)
+            pyautogui.press('enter')
         
-        if wait_time <= 0:
-            raise Exception("等待图片上传超时")
-        
-        time.sleep(1)
-        
-        # 确认选择
-        self.safe_click('//button[contains(.,"确认")]')
-        
+            # 等待图片上传完成
+            wait_time = 10
+            while wait_time > 0:
+                if self.driver.doesWebElementExist('//div[@data-testid="beast-core-card"]//label[@data-checked="true"]'):
+                    break
+                time.sleep(1)
+                wait_time -= 1
+            
+            if wait_time <= 0:
+                self.error_message = '图片上传失败，图片尺寸不符合平台要求'
+                return False
+            time.sleep(1)
+            # 确认选择
+            self.safe_click('//button[contains(.,"确认")]')
+        else:
+            search_text = self.firstimage.split('\\')[-1].split('.')[0]
+            self.safe_type('//div[@data-testid="beast-core-modal-inner"]//input[@data-testid="beast-core-input-htmlInput"]', Keys.CONTROL + 'a')
+            self.safe_type('//div[@data-testid="beast-core-modal-inner"]//input[@data-testid="beast-core-input-htmlInput"]', search_text)
+            time.sleep(1)
+            self.safe_click('//div[@data-testid="beast-core-modal-inner"]//div[@data-testid="beast-core-input-suffix" and contains(.,"查询")]')
+            WebDriverWait(self.browser, 10).until(EC.presence_of_element_located((By.XPATH, f'//div[contains(@class, "cardBoxWrapperItem") and contains(.,"{search_text}")][1]')))
+            self.browser.find_element(By.XPATH, f'//div[contains(@class, "cardBoxWrapperItem") and contains(.,"{search_text}")][1]//div[@data-testid="beast-core-checkbox-checkIcon"]').click()
+            time.sleep(1)
+            self.safe_click('//div[@data-testid="beast-core-modal-inner"]//button[contains(.,"确认")]')
+            time.sleep(1)
         return True
     
     
@@ -597,31 +612,34 @@ class PDD_Sale:
             if self.safe_click('//div[@class="goods-footer"]/button[contains(.,"提交并上架")]'):
                 time.sleep(1)
             
-            if df['剩余保质期'] == '6个月以内':
-                self.wait_for_element('//div[@data-testid="beast-core-modal-inner"]')
-                time.sleep(1)
-                self.safe_click('//div[@data-testid="beast-core-modal-inner"]//button[@data-testid="beast-core-modal-ok-button"]')
-                time.sleep(1)
                 # 等待提交完成
-                submit_wait = 0
-                while 'success' not in self.browser.current_url:
-                    submit_wait += 1
-                    if submit_wait > 20:
-                        return False
+            submit_wait = 0
+            while 'success' not in self.browser.current_url:
+                if df['剩余保质期'] == '6个月以内':
+                    self.wait_for_element('//div[@data-testid="beast-core-modal-inner"]')
                     time.sleep(1)
-                
-                return True
+                    self.safe_click('//div[@data-testid="beast-core-modal-inner"]//button[@data-testid="beast-core-modal-ok-button"]')
+                    time.sleep(1)
+                if self.driver.doesWebElementExist('//div[@data-testid="beast-core-modal-inner"]'):
+                    self.safe_click('//div[@data-testid="beast-core-modal-inner"]//button[@data-testid="beast-core-modal-ok-button"]')
+                submit_wait += 1
+                if submit_wait > 20:
+                    return False
+                time.sleep(1)
+            
+            return True
         
         return False
     
     def process_single_product(self, index, df):
         """处理单个商品"""
         try:
+            self.error_message = ''
             product_id, common_name, first_catalog, second_catalog, third_catalog = \
                 df['产品ID'], df['药品通用名'], df['一级分类'], df['二级分类'], df['三级分类']
             
             print(f"处理商品: {common_name}")
-            
+            productData = getProduct(product_id)
             # 跳转到商品分类页面
             self.browser.get('https://mms.pinduoduo.com/goods/category')
             time.sleep(1)
@@ -631,7 +649,7 @@ class PDD_Sale:
                 return False
             
             # 选择商品分类
-            self.select_category(first_catalog, second_catalog, third_catalog)
+            # self.select_category(first_catalog, second_catalog, third_catalog)
             
             # 根据分类处理商品
             category_handlers = {
@@ -645,7 +663,7 @@ class PDD_Sale:
             success = False
             for category_type, handler in category_handlers.items():
                 if category_type in first_catalog:
-                    success = handler(df)
+                    success = handler(df, productData)
                     break
             
             if not success:
@@ -653,7 +671,7 @@ class PDD_Sale:
                 return False
             
             # 处理规格与库存
-            if not self.handle_specs_and_inventory(df):
+            if not self.handle_specs_and_inventory(df, productData):
                 return False
             
             if not self.server_verify(df):
@@ -668,42 +686,44 @@ class PDD_Sale:
             print(f"处理商品时出错: {e}")
             return False
     
-    def select_category(self, first_catalog, second_catalog, third_catalog):
+    def rx_select_category(self, df):
         """选择商品分类"""
         print("选择商品分类...")
-        
+        first_catalog=df['一级分类']
         # 一级分类
         self.safe_click(f'//div[@class="cate-container"]/div[1]//div[contains(@class, "all-items-container")]//li[contains(.,"{first_catalog}")]')
         time.sleep(1)
-        
-        if not '处方' in first_catalog:
-        # 二级分类
-            if str(second_catalog) != 'nan':
-                self.safe_click(f'//div[@class="cate-container"]/div[2]//div[contains(@class, "all-items-container")]//li[contains(.,"{second_catalog}")]')
-                time.sleep(1)
+        return True
+        # if not '处方' in first_catalog:
+        # # 二级分类
+        #     if str(second_catalog) != 'nan':
+        #         self.safe_click(f'//div[@class="cate-container"]/div[2]//div[contains(@class, "all-items-container")]//li[contains(.,"{second_catalog}")]')
+        #         time.sleep(1)
             
-            # 三级分类
-            if str(third_catalog) != 'nan':
-                self.safe_click(f'//div[@class="cate-container"]/div[3]//div[contains(@class, "all-items-container")]//li[contains(.,"{third_catalog}")]')
+        #     # 三级分类
+        #     if str(third_catalog) != 'nan':
+        #         self.safe_click(f'//div[@class="cate-container"]/div[3]//div[contains(@class, "all-items-container")]//li[contains(.,"{third_catalog}")]')
+        #         time.sleep(1)
+    
+    def otc_select_category(self, df):
+        """选择商品分类"""
+        print("选择商品分类...")
+        common_name = df['药品通用名']
+        self.safe_type('//div[@class="keywords-search"]//input', common_name)
+        time.sleep(0.5)
+        self.safe_click('//div[@class="keywords-search"]//input')
+        self.wait_for_element('//div[@data-testid="beast-core-input-autoComplete-dropdown"]')
+        time.sleep(1)
+        catalogs = self.browser.find_elements(By.XPATH,'//div[@data-testid="beast-core-input-autoComplete-dropdown"]//ul/li[contains(@class,"searchItem")]')
+        for catalog in catalogs:
+            if 'OTC药品 > OTC药品' in catalog.text:
+                catalog.click()
                 time.sleep(1)
-    
-    # def handle_baojian_category(self, df):
-    #     """处理保健食品分类"""
-    #     print("处理保健食品分类...")
-    #     # 实现保健食品的具体处理逻辑
-    #     return True
-    
-    # def handle_yiliaoqixie_category(self, df):
-    #     """处理医疗器械分类"""
-    #     print("处理医疗器械分类...")
-    #     # 实现医疗器械的具体处理逻辑
-    #     return True
-    
-    # def handle_audit_goods_category(self, df):
-    #     """处理成人用品分类"""
-    #     print("处理成人用品分类...")
-    #     # 实现成人用品的具体处理逻辑
-    #     return True
+                return True
+        self.error_message = '当前通用名未找到对应的分类'
+        return False
+        # todo
+
     
     def start(self):
         """开始自动上架流程"""
@@ -743,7 +763,9 @@ class PDD_Sale:
                     print(f"商品 {df['药品通用名']} 上传成功")
                 else:
                     message = '商品信息不匹配'
-                    if self.driver.doesWebElementExist('//div[@class="error-message-content"]'):
+                    if self.error_message:
+                        message = self.error_message
+                    elif self.driver.doesWebElementExist('//div[@class="error-message-content"]'):
                         message = self.driver.find_element('//div[@class="error-message-content"]').text
                     dfs.at[index, '结果'] = f'上传失败,{message}'
                     print(f"商品 {df['药品通用名']} 上传失败")
