@@ -250,6 +250,12 @@ class DyShelvesSelenium:
         time.sleep(0.5)
         self.driver.safe_click( '//div[@attr-field-id="运费模板"]//div[@class="ecom-g-select-selector"]')
         self.driver.safe_click('//div[@title="满19元包邮"]')
+        
+        delivery_policy = self.browser.find_element(By.XPATH, '//div[@attr-field-id="售后政策"]//div[@class="ecom-g-select-selector"]').text
+        if delivery_policy != "不支持7天无理由退货":
+            self.driver.safe_click('//div[@attr-field-id="售后政策"]//div[@class="ecom-g-select-selector"]')
+            time.sleep(1)  # 等待下拉框出现，否则会找不到
+            self.driver.safe_click('//div[@title="不支持7天无理由退货"]')
         # 商品状态
         # move_ele = self.browser.find_element(By.XPATH, '//div[@id="goodsEditScrollContainer-其他信息"]')
         # self.browser.execute_script('arguments[0].scrollIntoView({block: "center", behavior: "smooth", inline: "center"});',move_ele)
