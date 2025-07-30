@@ -17,6 +17,7 @@ from common.utils.driver import sincerely_detection
 from common.utils import crypto
 from common.service.service import getProduct
 import pandas as pd
+import random
 
 class TmallShelve():
   def __init__(self):
@@ -25,6 +26,7 @@ class TmallShelve():
         self.excel = os.path.join(os.getcwd(), 'data', 'tmall.xlsx')
         # 创建一个ChromeOptions对象，用于配置Chrome浏览器的设置
         self.driver = Driver(self.browser)
+        self.error_message = ''
         self.image_list = []
 
 
@@ -45,7 +47,9 @@ class TmallShelve():
                     print(f"商品 {df['商品名称']} 上传成功")
         else:
             message = '未知错误'
-            if self.driver.doesWebElementExist('//div[@class="error-content-detail"]'):
+            if self.error_message:
+                message = self.error_message
+            elif self.driver.doesWebElementExist('//div[@class="error-content-detail"]'):
                 message = self.driver.find_element('//div[@class="error-content-detail"]').text
             dfs.at[index, '结果'] = f'上传失败,{message}'
             print(f"商品 {df['商品名称']} 上传失败")
@@ -63,6 +67,7 @@ class TmallShelve():
 
 
   def single_handle(self, df):
+    self.error_message = ''
     if not self.search(df):
       return False
     time.sleep(1)
@@ -87,142 +92,6 @@ class TmallShelve():
       return False
     return True
 
-    # #商品属性
-    # #净含量
-    # if self.driver.doesWebElementExist('//div[@id="struct-itemProp"]//span[contains(@class,"sell-o-measurement-operand")]/input'):
-    #   self.driver.find_element('//div[@id="struct-itemProp"]//span[contains(@class,"sell-o-measurement-operand")]/input').send_keys('0.01')
-
-    # #销售信息
-
-    # if '产品名称' in self.driver.find_element('//div[@id="sale-card"]//div[@id="struct-saleProp"]').text:
-    #   self.driver.find_element('//div[@id="sale-card"]//div[@id="struct-saleProp"]//span[contains(@class,"next-select-single")]').click()
-    #   time.sleep(0.5)
-    #   self.driver.find_element('//div[@class="sell-o-select-options"]//div[@class="options-item"][1]').click()
-    #   self.driver.find_element('//div[@id="sale-card"]//div[@id="struct-saleProp"]//div[contains(@class,"sell-measurement-sale-props-item")]//div[@class="overlay"]').click()
-    #   time.sleep(0.5)
-    #   self.driver.find_element('//div[@class="sell-info overlay-info"]//input').send_keys('1')
-    #   self.driver.find_element('//div[@class="sell-info overlay-info"]//span[contains(@class,"next-select-single")]').click()
-    #   self.driver.find_element('//div[@class="sell-o-select-options"]//div[@class="options-item" and @title="盒"]').click()
-      
-    # #一口价
-    # self.driver.find_element('//div[@id="struct-price"]//input').send_keys(str(price))
-
-    # self.driver.find_element('//td[@id="0-skuOuterId"]//input').send_keys(str(id))
-
-    # self.driver.find_element('//td[@id="0-skuStock"]//input').send_keys(Keys.CONTROL+'a')
-    # self.driver.find_element('//td[@id="0-skuStock"]//input').send_keys(str(storage))
-    # self.driver.find_element('//div[@id="struct-outerId"]//input').send_keys(str(id))
-
-    # #物流信息
-    # time.sleep(1)
-    # self.browser.execute_script('window.scrollBy(0,300);')
-    # time.sleep(1)
-    # self.driver.find_element('//div[@id="struct-itemSizeWeight"]//label[.="物流重量"]/parent::*/parent::*/parent::*//input').send_keys('0.01')
-    # time.sleep(1)
-    # self.browser.execute_script('window.scrollBy(0,300);')
-    # provinceEle =self.browser.find_element(By.XPATH, '//div[@id="struct-location"]//div[@class="area"]//div[@class="item"][1]//input')
-    # self.browser.execute_script("arguments[0].click();", provinceEle)
-    # self.driver.find_element('//div[@class="sell-o-select-options"]//div[@class="options-item" and @title="广东"]').click()
-
-    # # self.browser.find_element(By.XPATH,'//div[@id="struct-tmExtractWay"]//input[@type="checkbox" and @value="2"]').click()
-    # if self.driver.doesWebElementExist('//div[@id="struct-tmExtractWay"]//input[@type="checkbox" and @value="2" and @aria-checked="false"]'):
-    #   youjiEle = self.browser.find_element(By.XPATH,'//div[@id="struct-tmExtractWay"]//input[@type="checkbox" and @value="2" and @aria-checked="false"]')
-    #   self.browser.execute_script("arguments[0].click();", youjiEle)
-    # # self.browser.execute_script('document.evaluate(\'//div[@id="struct-tmExtractWay"]//input[@type="checkbox" and @value="2"]\',document).iterateNext().click()')
-    # time.sleep(1)
-    # self.browser.execute_script('document.evaluate(\'//div[@id="struct-tmExtractWay"]//span[.="买家承担运费"]/parent::*//input\',document).iterateNext().click()')
-    # # self.browser.find_element(By.XPATH,'//div[@id="struct-tmExtractWay"]//span[.="买家承担运费"]/parent::*//input').click()
-    # time.sleep(0.5)
-    # self.browser.execute_script('document.evaluate(\'//div[@id="struct-tmExtractWay"]//span[.="使用运费模板"]/parent::*//input\',document).iterateNext().click()')
-    # # self.browser.find_element(By.XPATH,'//div[@id="struct-tmExtractWay"]//span[.="使用运费模板"]/parent::*//input').click()
-    # time.sleep(0.5)
-    # kuaidiElement = self.browser.find_element(By.XPATH,'//div[@id="struct-tmExtractWay"]//span[@class="next-select-trigger-search"]//input[@role="combobox"]')
-    # self.browser.execute_script('arguments[0].click()', kuaidiElement)
-    # self.driver.find_element('//ul[@role="listbox"]//li[@title="快递"]').click()
-    # #商品描述
-    # self.browser.find_element(By.XPATH, '//div[@id="struct-title"]//input').send_keys(title)
-    # self.browser.execute_script('window.scrollBy(0,300);')
-    # #图片
-    # product = self.service.getProduct(id)
-    # images = product['images']
-    # itemImgs = base.getItemImages(images)
-    # self.browser.execute_script('document.getElementsByClassName("sell-image")[0].click()')
-    # WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="media-img-plug"]')))
-    # # self.browser.execute_script('document.querySelector("body > div.next-overlay-wrapper.v2.opened > div > div > div > iframe").id = "imageframe"')
-    # self.browser.execute_script('document.evaluate(\'//div[@class="media-img-plug"]/iframe\',document).iterateNext().id="imageframe"')
-    # time.sleep(1)
-    # self.browser.switch_to.frame('imageframe')
-    # WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@id="container"]//div[@class="list"]//div[contains(.,"上传图片") and contains(@class, "btn")]')))
-    # time.sleep(2)
-    # imgcount = 0
-    # for image in itemImgs:
-    #   try:
-    #     imgcount = imgcount + 1
-    #     if imgcount>=6:
-    #       break
-    #     self.browser.find_element(By.XPATH, '//div[@id="container"]//div[@class="list"]//div[contains(.,"上传图片") and contains(@class, "btn")]').click()
-    #     filePath = base.downloadImgByUrl(image)
-    #     time.sleep(1)
-    #     self.browser.find_element(By.XPATH, '//div[@class="drop-inner"]//input').send_keys(filePath)
-    #     time.sleep(2)
-    #   except Exception as e:
-    #     print(e)
-    # self.browser.switch_to.default_content()
-    # self.browser.execute_script('window.scrollBy(0,300);')
-    # webdriver.ActionChains(self.browser).move_by_offset(0,0).click().perform()
-    # self.driver.find_element('//div[@id="struct-guideImageGroup"]//div[@class="sell-image"]').click()
-    # # self.browser.execute_script('document.querySelector("#struct-whiteBgImage > div.next-loading.next-loading-inline > div > ul > li > div").click()')
-    # time.sleep(1)
-    # self.browser.execute_script('document.evaluate(\'//div[@class="media-img-plug"]/iframe\',document).iterateNext().id="imageframe"')
-    # time.sleep(1)
-    # self.browser.switch_to.frame('imageframe')
-    # WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@id="container"]//div[@class="list"]//div[contains(.,"上传图片") and contains(@class, "btn")]')))
-    # try:
-    #     self.browser.find_element(By.XPATH, '//div[@id="container"]//div[@class="list"]//div[contains(.,"上传图片") and contains(@class, "btn")]').click()
-    #     filePath = base.downloadImgByUrl(itemImgs[0])
-    #     time.sleep(1)
-    #     self.browser.find_element(By.XPATH, '//div[@class="drop-inner"]//input').send_keys(filePath)
-    #     time.sleep(2)
-    # except Exception as e:
-    #     print(e)
-    # self.browser.switch_to.default_content()
-    # webdriver.ActionChains(self.browser).move_by_offset(0,0).click().perform()
-    # time.sleep(2)
-    # #电脑端描述
-    # self.browser.execute_script('window.scrollBy(0,700);')
-    # time.sleep(1)
-    # wapManualHtml = product['product']['wapManual']
-    # wapManual = base.getwapManual(wapManualHtml)
-    # wapManual = wapManual[:1]
-    # self.browser.find_element(By.XPATH, '//div[@id="struct-tmDescription"]//div[@class="info-content"]//div[contains(@class,"ks-editor-toolbar-button") and contains(.,"本地上传图片")]').click()
-    # time.sleep(1)
-    # WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="media-img-plug"]')))
-    # # self.browser.execute_script('document.querySelector("body > div.next-overlay-wrapper.opened > div.next-overlay-inner.sell-o-simple-dialog > div > div > div > iframe").id = "imageframe"')
-    # self.browser.execute_script('document.evaluate(\'//div[@class="media-img-plug"]/iframe\',document).iterateNext().id="imageframe"')
-    # time.sleep(1)
-    # self.browser.switch_to.frame('imageframe')
-    # for wapurl in wapManual:
-    #   time.sleep(1)
-    #   WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@id="container"]//button[@id="uploadBtn"]')))
-    #   filePath = base.downloadImgByUrl(wapurl)
-    #   self.browser.find_element(By.XPATH, '//div[@class="drop-zoom"]//input').send_keys(filePath)
-    #   time.sleep(2)
-    #   WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@id="container"]//div[@id="uploadNew"]')))
-    #   time.sleep(2)
-    #   self.browser.find_element(By.XPATH, '//div[@id="container"]//div[@id="uploadNew"]').click()
-    # time.sleep(1)
-    # self.browser.find_element(By.XPATH, '//a[@class="next-dialog-close"]').click()
-    # self.browser.switch_to.default_content()
-    # #售后及其他
-    # self.browser.execute_script('window.scrollBy(0,1500);')
-    # time.sleep(1)
-    # kucunEle =self.browser.find_element(By.XPATH, '//div[@id="struct-tmallSubStock"]//span[.="是" and @class="radio-item"]//input')
-    # self.browser.execute_script("arguments[0].click();", kucunEle)
-    # self.browser.find_element(By.XPATH, '//div[@id="struct-shelfTime"]//span[.="放入仓库" and @class="radio-item"]//input').click()
-    # time.sleep(1)
-    # self.browser.find_element(By.XPATH, '//div[@id="struct-buttons"]//button[@_id="button-submit"]').click()
-    # time.sleep(10)
-
 
   def basic_info(self, df, productData):
     id= df['商品编码']
@@ -242,6 +111,7 @@ class TmallShelve():
     type = df['类型']
     barcode = df['条码']
     price = df['价格']
+    self.browser.execute_script('window.scrollBy(0,300);')
     element = self.browser.find_element(By.XPATH, '//div[@id="sale-card"]')
     self.browser.execute_script("arguments[0].scrollIntoView({block: 'center',behavior: 'smooth' , inline: 'center'});", element)
     if not '处方' in type:
@@ -249,12 +119,13 @@ class TmallShelve():
       # time.sleep(0.5)
       # self.driver.find_element('//div[@class="sell-o-select-options"]//div[@class="options-item"][1]').click()
       self.driver.find_element('//div[@id="sale-card"]//div[@id="struct-saleProp"]//span[contains(@class,"next-select-single")]').click()
-      time.sleep(0.5)
+      time.sleep(1)
       self.driver.find_element('//div[@class="sell-o-select-options"]//div[@class="options-item"][1]').click()
       self.driver.find_element('//div[@id="sale-card"]//div[@id="struct-saleProp"]//div[contains(@class,"sell-measurement-sale-props-item")]//div[@class="overlay"]').click()
-      time.sleep(0.5)
+      time.sleep(1)
       self.driver.find_element('//div[@class="sell-info overlay-info"]//input').send_keys('1')
       self.driver.find_element('//div[@class="sell-info overlay-info"]//span[contains(@class,"next-select-single")]').click()
+      time.sleep(0.5)
       self.driver.find_element('//div[@class="sell-o-select-options"]//div[@class="options-item" and @title="盒"]').click()
       self.driver.clickBlankArea()
     time.sleep(1)
@@ -314,14 +185,16 @@ class TmallShelve():
     self.driver.find_element('//div[@id="struct-guideImageGroup"]//div[@class="image-empty"]').click()
     self.browser.switch_to.frame('image-v2')
     WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@id="container"]')))
-    time.sleep(0.5)
+    time.sleep(random.randint(1, 2))
     self.driver.find_element('//div[@id="container"]//div[@class="list"]//div[@class="key filter"]//input').send_keys(image_first)
-    time.sleep(0.5)
+    time.sleep(random.randint(1, 2))
     ActionChains(self.browser).send_keys(Keys.ENTER).perform()
     WebDriverWait(self.browser, 10).until(EC.visibility_of_element_located((By.XPATH, f'//div[@id="container"]//div[@id="items"]/div[contains(.,"{image_first}")]')))
+    time.sleep(random.randint(1, 2))
     self.driver.find_element(f'//div[@id="container"]//div[@id="items"]/div[contains(.,"{image_first}")]').click()
-    time.sleep(0.5)
+    time.sleep(random.randint(1, 2))
     self.browser.switch_to.default_content()
+    time.sleep(random.randint(1, 2))
     # 宝贝详情
     self.driver.find_element('//div[@id="struct-descRepublicOfSell"]//div[@data-type="pic"]').click()
     baby_frame = self.browser.find_element(By.XPATH, '//div[@role="dialog"]//iframe')
@@ -331,12 +204,14 @@ class TmallShelve():
       image = image.split('.')[0]
       self.driver.find_element('//div[@id="ice-container"]//input[@role="searchbox"]').send_keys(Keys.CONTROL+'a')
       self.driver.find_element('//div[@id="ice-container"]//input[@role="searchbox"]').send_keys(image)
+      time.sleep(random.randint(1, 2))
       ActionChains(self.browser).send_keys(Keys.ENTER).perform()
       WebDriverWait(self.browser, 10).until(EC.visibility_of_element_located((By.XPATH, f'//div[@id="sucai_tu_selector_scrollMain"]/div[1][contains(.,"{image}")]')))
       # self.driver.find_element(f'//div[@id="sucai_tu_selector_scrollMain"]//div[@id="items"]/div[contains(.,"{image}")]//input[@type="checkbox"]').click()
+      time.sleep(random.randint(1, 2))
       checkbox_ele = self.browser.find_element( By.XPATH, f'//div[@id="sucai_tu_selector_scrollMain"]/div[1][contains(.,"{image}")]//input[@type="checkbox"]')
       self.browser.execute_script("arguments[0].click();", checkbox_ele)
-      time.sleep(0.5)
+      time.sleep(random.randint(1, 2))
     self.driver.find_element('//div[@id="ice-container"]//button[contains(.,"确定")]').click()
     self.browser.switch_to.default_content()
     return True
@@ -348,7 +223,7 @@ class TmallShelve():
       if 'success' in self.browser.current_url:
         return True
       if self.driver.doesWebElementExist('//div[@role="dialog" and @label="风险确认"]'):
-         self.driver.find_element('//div[@role="dialog" and @label="风险确认"]//button[contains(.,"确定提交")]').click()
+         self.driver.find_element('//div[@role="dialog" and @label="风险确认"]//button[contains(.,"确认提交")]').click()
       wait_time -= 1
       time.sleep(1)
     time.sleep(10)
@@ -372,6 +247,7 @@ class TmallShelve():
         WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="sell-component-general-category-search-result"]')))
         time.sleep(2)
         if not self.driver.doesWebElementExist('//div[@class="sell-component-general-category-search-result"]//div[contains(@class,"sell-component-general-category-result-spu")]'):
+          self.error_message = '此条码没有对应的标品'
           return False
         # self.browser.find_element(By.XPATH, '//div[contains(@class,"next-overlay-wrapper")]//div[@class="item-title-content"]/span[@class="item-title"]').click()
         self.browser.find_element(By.XPATH, '//div[@class="sell-component-general-category-footer"]//div[@class="right-bar"]//button').click()
@@ -406,11 +282,13 @@ class TmallShelve():
       image = image.split('.')[0]
       self.driver.find_element('//div[@id="ice-container"]//input[@role="searchbox"]').send_keys(Keys.CONTROL+'a')
       self.driver.find_element('//div[@id="ice-container"]//input[@role="searchbox"]').send_keys(image)
+      time.sleep(1) # 等待输入完成后再发送 Enter 键
       ActionChains(self.browser).send_keys(Keys.ENTER).perform()
       WebDriverWait(self.browser, 10).until(EC.visibility_of_element_located((By.XPATH, f'//div[@id="sucai_tu_selector_scrollMain"]/div[1][contains(.,"{image}")]')))
+      time.sleep(1)
       checkbox_ele = self.browser.find_element( By.XPATH, f'//div[@id="sucai_tu_selector_scrollMain"]/div[1][contains(.,"{image}")]//input[@type="checkbox"]')
       self.browser.execute_script("arguments[0].click();", checkbox_ele)
-      time.sleep(0.5)
+      time.sleep(1)
     self.browser.switch_to.default_content()
     return True
 

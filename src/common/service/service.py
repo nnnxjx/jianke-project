@@ -33,10 +33,13 @@ def getShopAccount(token, headers):
      return result
 
 def getProduct(productId):
-    data = requests.get('http://app-gateway-v3.internal.jianke.com/details/api/app/mainData/'+str(productId))
-    content = data.content.decode('utf-8')
-    jsonData = json.loads(content)
-    return jsonData
+    try:
+        data = requests.get('http://app-gateway-v3.internal.jianke.com/details/api/app/mainData/'+str(productId))
+        content = data.content.decode('utf-8')
+        jsonData = json.loads(content)
+        return jsonData
+    except:
+        return None
 
 
 def rpawxwebhook(platform, partnername):

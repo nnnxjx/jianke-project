@@ -14,6 +14,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
 from common.utils import base
 from webdriver_manager.chrome import ChromeDriverManager
+from selenium.common.exceptions import TimeoutException, NoSuchElementException
 def detection():
     chrome_option = webdriver.ChromeOptions()
     chrome_option.add_argument("disable-blink-features=AutomationControlled")
@@ -40,6 +41,8 @@ def sincerely_detection():
     options.binary_location = chromium_path  # 指定Chrome浏览器的路径
     options.add_argument("--user-data-dir=" + userdata_path)  # 指定用户数据目录
     options.add_argument("--disable-blink-features=AutomationControlled")  # 禁用Blink相关的自动化标志
+    options.add_experimental_option("excludeSwitches", ["enable-automation"])
+    options.add_experimental_option('useAutomationExtension', False)
     browser = webdriver.Chrome(options=options, service=service)
     stealthpath = base.get_resource_path('./resources/stealth.min.js')
     with open(stealthpath, "r", encoding="utf-8") as f:
@@ -131,3 +134,48 @@ class Driver:
         ele.appendChild(coverDiv);
         '''.format(color, xpath)
       self.browser.execute_script(js)
+
+  def wait_for_element(self, xpath, timeout=10):
+        """等待元素出现"""
+        try:
+            element = WebDriverWait(self.browser, timeout).until(
+                EC.presence_of_element_located((By.XPATH, xpath))
+            )
+            return element
+        except TimeoutException:
+            return None
+    
+  def wait_for_clickable(self, xpath, timeout=10):
+      """等待元素可点击"""
+      try:
+          element = WebDriverWait(self.browser, timeout).until(
+              EC.element_to_be_clickable((By.XPATH, xpath))
+          )
+          return element
+      except TimeoutException:
+          return None
+  
+  def safe_click(self, xpath, timeout=10):
+      """安全点击元素"""
+      element = self.wait_for_clickable(xpath, timeout)
+      if element:
+          self.browser.execute_script("arguments[0].scrollIntoView({block: 'center',behavior: 'smooth' , inline: 'center'});", element)
+          try:
+              element.click()
+              return True
+          except Exception:
+              # 如果普通点击失败，尝试JS点击
+              self.browser.execute_script("arguments[0].click();", element)
+              return True
+      return False
+  
+  def safe_type(self, xpath, text, clear=True, timeout=10):
+      """安全输入文本"""
+      element = self.wait_for_element(xpath, timeout)
+      if element:
+          self.browser.execute_script("arguments[0].scrollIntoView({block: 'center',behavior: 'smooth' , inline: 'center'});", element)
+          if clear:
+              element.clear()
+          element.send_keys(text)
+          return True
+      return False
