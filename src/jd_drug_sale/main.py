@@ -22,6 +22,7 @@ class JDDrug:
         self.browser = sincerely_detection()
         self.excel = os.path.join(os.getcwd(), 'data', 'jd.xlsx')
         self.error_message = ''
+        self.max_spec_num = 1
         # 创建一个ChromeOptions对象，用于配置Chrome浏览器的设置
         self.driver = Driver(self.browser)
 
@@ -33,6 +34,58 @@ class JDDrug:
             return True
         except Exception as e:
             return False
+
+    # 开始
+    def start(self):
+        self.browser.get('https://shop.jd.com/jdm/home/')
+        if  not self.driver.wait_for_element('//div[@id="app"]', 120):
+            print('请先登录京东再操作rpa')
+            return
+        
+        dfs = base.readFiles(self.excel)
+        for col in dfs.columns:
+            if '.' in col:
+                parts = col.split('.')
+                if len(parts) == 2 and parts[1].isdigit():
+                    self.max_spec_num = max(self.max_spec_num, int(parts[1]))
+        for index, df in dfs.iterrows():
+            try:
+                if self.single_process(df):
+                    dfs.at[index, '结果'] = '上传成功'
+                else:
+                    message = '未知错误'
+                    if self.error_message:
+                        message = self.error_message
+                    dfs.at[index, '结果'] = f'上传失败, {message}'
+            except Exception as e:
+                dfs.at[index, '结果'] = f'系统错误, {str(e)}'
+                print(e)
+            dfs.to_excel(self.excel, index=False)
+
+    def single_process(self, df):
+        try:
+            first_catalog, second_catalog, third_catalog, fourth_catalog = df['类目一'], df['类目二'], df[
+                '类目三'], df['类目四']
+            if not self.catalog_choose(first_catalog, second_catalog, third_catalog, fourth_catalog):
+                return False
+            category_handlers = {
+                'OTC': self.handle_otc_process,
+                '处方': self.handle_rx_process,
+            }
+            success = False
+            for category_type, handler in category_handlers.items():
+                if category_type in second_catalog:
+                    success = handler(df)
+                    break
+            if not success:
+                return False
+            if not self.publish():
+                return False
+        except Exception as e:
+            print(e)
+            return False
+        return True
+
 
     # 类目选择
     def catalog_choose(self, first_catalog_name, second_catalog_name, third_catalog_name, fourth_catalog_name):
@@ -70,6 +123,8 @@ class JDDrug:
 
     def handle_otc_process(self, df):
         product_spec = df['规格信息'].strip()
+        product_id = df['商品ID']
+
         WebDriverWait(self.browser, 60).until(ec.visibility_of_element_located((By.XPATH, '//div[@class="content-box"]')))
         self.driver.find_element('//label[contains(.,"批准文号")]/./following-sibling::div//input').send_keys(approval_no)
         time.sleep(1)
@@ -88,11 +143,14 @@ class JDDrug:
         time.sleep(1)
         self.driver.find_element('//div[@title="货号"]//input').send_keys(product_id)
         time.sleep(1)
-        if not self.fill_otc_basic_info(df):
+        if not self.fill_basic_info(df):
+            return False
+        time.sleep(1)
+        if not self.otc_goods_spec(df):
             return False
         return True
         
-    def fill_otc_basic_info(self, df):
+    def fill_basic_info(self, df):
         # 商品信息
         drug_dosage_form = df['药品剂型'].strip()
         country = df['国产/进口'].strip()
@@ -123,65 +181,146 @@ class JDDrug:
                         time.sleep(1)
 
         return True
-    # 填写货号
-    def foundation_input(self, product_id):
-        
-        return True
-    # 填写[库内是否按批号管理]、[库内是否按批号管理]
-    def warehouse_choose(self):
-        # 商品属性-库内是否按批号管理
-        if self.is_present('//label[contains(.,"库内是否按批号管理")]'):
-            self.driver.find_element(
-                '//label[contains(.,"库内是否按批号管理")]/./following-sibling::div//div[contains( @class,"rcd-select")]').click()
+
+    def get_spec_data(self, df):
+        spec_fields = ['规格', '价格', '库存', '商家sku']
+        specs = []
+        for spec_num in range(0, self.max_spec_num + 1):
+            spec_data = {}
+            has_data = False
+            
+            for field in spec_fields:
+                if spec_num == 0:
+                    # 第一个规格，列名带.1后缀
+                    col_name = f"{field}"
+                else:
+                    # 其他规格，列名带相应数字后缀
+                    col_name = f"{field}.{spec_num}"
+                
+                value = df[col_name]
+                spec_data[field] = value
+                if pd.notna(value) and value != '':
+                    has_data = True
+            # 只有当规格有数据时才添加
+            if has_data:
+                specs.append(spec_data)
+        return specs
+
+    def fill_sku_detail(self, specs):
+        self.driver.safe_click('//div[@sku-table__title]//button[contains(.,"其他信息")]')
+        self.driver.wait_for_element('//div[contains(@class,"rcd-popper")]//div[@class="column-item" and contains(.,"商家SKU")]')
+        time.sleep(0.5)
+        if not self.driver.doesWebElementExist('//div[contains(@class,"rcd-popper")]//div[@class="column-item" and contains(.,"商家SKU")]//span[contains(@class,"is-checked")]'):
+            self.driver.safe_click('//div[contains(@class,"rcd-popper")]//div[@class="column-item" and contains(.,"商家SKU")]//span[contains(@class,"rcd-checkbox__input")]')
+        time.sleep(0.5)
+
+        for index, spec in enumerate(specs):
+            guige = spec['规格']
+            storage = spec['库存']
+            price = spec['价格']
+            skucode = spec['商家sku']
+            time.sleep(0.5)
+            # 价格及库存
+            price_fields = [
+                (f'//tbody[@class="render-content"]//tr[@data-index={index}]//div[@class="shop-jd-price"]//input', str(price)),
+                (f'//tbody[@class="render-content"]//tr[@data-index={index}]//div[@class="shop-inventory"]//input', str(storage)),
+                (f'//tbody[@class="render-content"]//tr[@data-index={index}]//div[@class="shop-sku"]//input', str(skucode)),
+            ]
+
+            for xpath, value in price_fields:
+                if self.driver.doesWebElementExist(xpath):
+                    input_element = self.browser.find_element(By.XPATH, xpath)
+                    input_element.clear()
+                    input_element.send_keys(value)
+                    time.sleep(1)
+            return True
+
+    def otc_goods_spec(self, df):
+        specs = self.get_spec_data(df)
+        for index, spec in enumerate(specs):
+            guige = spec['规格']
+            index = index + 1
+            self.driver.safe_type(f'//div[@class="sale-attr-wrap"]//div[@class="head" and contains(.,"规格")]/parent::*//div[@class="components-list"]//div[@class="shop-form-item-tips"][{index}]//input[@id="shop-input_1"]', guige)
             time.sleep(1)
-            self.driver.find_element(
-                '//div[@aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]/li[contains(.,"是")]').click()
-        if self.is_present('//label[contains(.,"库内是否按供应商管理")]'):
-            # 商品属性-库内是否按供应商管理
-            self.driver.find_element(
-                '//label[contains(.,"库内是否按供应商管理")]/./following-sibling::div//div[contains( @class,"rcd-select")]').click()
+            self.driver.element_blur()
             time.sleep(1)
-            self.driver.find_element(
-                '//div[@aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]/li[contains(.,"是")]').click()
-
-    # 填写2.规格描述
-    def price_input(self, jd_price, storage, product_id, second_catalog):
-        # 销售属性-京东价(元)
-        self.driver.find_element('//div[@field="jdPrice"]//input').send_keys(jd_price)
-
-        # 销售属性-规格
-        if second_catalog == '非处方药':
-            # 销售属性-颜色
-            self.driver.find_element('//div[@field="skus"]//input[@class="rcd-input__inner"]').send_keys('1盒装')
-            self.driver.find_element('//span[contains(.,"销售属性")]').click()
-        else:
-            # 销售属性-颜色
-            self.driver.find_element('//div[@field="skus"]//input[@class="rcd-input__inner"]').send_keys('1')
-            # 销售属性-颜色-下拉框
-            self.driver.find_element('//div[@field="skus"]//div[contains(@class, "rcd-select")]').click()
-            # 销售属性-选择盒装
-            self.driver.find_element('//ul[contains(@class,"rcd-select-dropdown__list")]/li[.="盒装"]').click()
-
-        # 销售属性-复用SPU主图
-        self.driver.find_element('//div[@field="skus"]//button[.="复用SPU主图"]').click()
-
-        # SKU详情-右上角其他信息
-        self.driver.find_element('//div[@id="skuTable"]//button[contains(.,"其他信息")]').click()
+            self.driver.safe_click(f'//div[@class="sale-attr-wrap"]//div[@class="head" and contains(.,"规格")]/parent::*//div[@class="components-list"]//div[@class="shop-form-item-tips"][{index}]//button')
+            time.sleep(0.5)
+        self.fill_sku_detail(specs)
         time.sleep(1)
-        # SKU详情-右上角其他信息-勾选[商家SKU]
-        self.driver.find_element('//label[@class="rcd-checkbox" and contains(.,"商家SKU")]').click()
-
-        # SKU详情-京东价(元)
-        self.driver.find_element(
-            '//div[contains(@class,"jd-pro-v-table-base")]//div[@class="shop-jd-price"]//input').send_keys(jd_price)
-        # SKU详情-库存
-        self.driver.find_element(
-            '//div[contains(@class,"jd-pro-v-table-base")]//div[@class="shop-inventory"]//input').send_keys(storage)
-        # SKU详情-商家SKU
-        self.driver.find_element('//div[contains(@class,"jd-pro-v-table-base")]//div[@class="shop-sku"]//input').send_keys(
-            product_id)
-        # 商品详情
-        self.driver.find_element('//div[@field="productDesc"]//div[@contenteditable="true"]').send_keys('详见说明书')
+        return True
+    
+    def handle_rx_process(self, df):
+        common_name = df['通用名']
+        brand = df['品牌']
+        product_id = df['商品ID']
+        self.driver.safe_click('//form[@title="健康通用名"]//div[@class="shop-form-item-tips" and contains(.,"通用名")]//input')
+        time.sleep(1)
+        self.driver.safe_type('//form[@title="健康通用名"]//div[@class="shop-form-item-tips" and contains(.,"通用名")]//input', common_name)
+        time.sleep(1)
+        WebDriverWait(self.browser, 10).until(ec.any_of(
+            ec.visibility_of_element_located((By.XPATH, f'//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]/li[.="{common_name}"]')),
+            ec.visibility_of_element_located((By.XPATH, '//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//div[@class="vc-select-empty"]')),
+        ))
+        if self.driver.doesWebElementExist('//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//div[@class="vc-select-empty"]'):
+            self.error_message = '通用名查询失败'
+            return False
+        time.sleep(1)
+        self.driver.safe_click('//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]/li[.="{common_name}"]')
+        time.sleep(1)
+        self.driver.safe_click('//form[@title="健康通用名"]//div[@class="shop-form-item-tips" and contains(.,"品牌")]//input')
+        time.sleep(1)
+        self.driver.safe_type('//form[@title="健康通用名"]//div[@class="shop-form-item-tips" and contains(.,"品牌")]//input', brand)
+        time.sleep(1)
+        WebDriverWait(self.browser, 10).until(ec.any_of(
+            ec.visibility_of_element_located((By.XPATH, f'//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]/li[contains(., "{brand}")]')),
+            ec.visibility_of_element_located((By.XPATH, '//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//div[@class="vc-select-empty"]')),
+        ))
+        if self.driver.doesWebElementExist('//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//div[@class="vc-select-empty"]'):
+            self.error_message = '品牌查询失败'
+            return False
+        time.sleep(1)
+        self.driver.safe_click(f'//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]/li[contains(., "{brand}")]')
+        time.sleep(1)
+        self.driver.find_element('//button[.="我知道了"]').click()
+        time.sleep(1)
+        self.driver.find_element('//div[@title="货号"]//input').send_keys(product_id)
+        time.sleep(1)
+        if not self.fill_basic_info(df):
+            return  False
+        if not self.rx_goods_spec(df):
+            return False
+        return True
+    
+    def rx_goods_spec(self, df):
+        specs = self.get_spec_data(df)
+        for index, spec in enumerate(specs):
+            guige = spec['规格']
+            self.driver.safe_click(f'//div[@title="健康销售属性"]//div[@class="rcd-row"]/div[{index + 1}]//input')
+            self.driver.wait_for_element('//div[@aria-label="选择标品" and @aria-modal="true"]')
+            time.sleep(0.5)
+            eles = self.browser.find_elements(By.XPATH, '//div[@aria-label="选择标品" and @aria-modal="true"]//tbody/tr')
+            for ele in eles:
+                common_name_text = ele .find_element(By.XPATH, './td[2]').text
+                brand_text = ele.find_element(By.XPATH, './td[3]').text
+                spec_text = ele.find_element(By.XPATH, './td[5]').text
+                if common_name_text == df['通用名'] and brand_text == df['品牌'] and base.getSpecTotal(spec_text)  == base.getSpecTotal(df['规格']):
+                    ele.find_element(By.XPATH, './td[1]//input').click()
+                    break
+            else:
+                self.error_message = '未匹配对应规格'
+                return False
+            time.sleep(1)
+            self.driver.safe_click('//div[@aria-label="选择标品" and aria-modal="true"]//button[.="保存"]')
+            time.sleep(1)
+            self.driver.safe_type('//div[@aria-label="标品设置" and aria-modal="true"]//input[@id="rc-id-4187-289"]', str(guige))
+            time.sleep(0.5)
+            self.driver.safe_click('//div[@aria-label="标品设置" and aria-modal="true"]//button[.="确定"]')
+        
+        #sku详情
+        if not self.fill_sku_detail(specs):
+            return False
+        return True
 
     # 提交并上架
     def publish(self):
@@ -199,58 +338,10 @@ class JDDrug:
                 publishtime = publishtime - 1
                 if(publishtime < 0 ):
                     break
-
-
-    # 开始
-    def start(self):
-        self.browser.get('https://shop.jd.com/jdm/home/')
-        if self.driver.wait_for_element('//div[@id="app"]', 120):
-            print('请先登录京东再操作rpa')
-            return
-        
-        dfs = base.readFiles(self.excel)
-        for index, df in dfs.iterrows():
-            try:
-                if self.single_process(df):
-                    dfs.at[index, '结果'] = '上传成功'
-                else:
-                    message = '未知错误'
-                    if self.error_message:
-                        message = self.error_message
-                    dfs.at[index, '结果'] = f'上传失败, {message}'
-            except Exception as e:
-                dfs.at[index, '结果'] = f'系统错误, {str(e)}'
-                print(e)
-            dfs.to_excel(self.excel, index=False)
-
-    def single_process(self, df):
-        try:
-            first_catalog, second_catalog, third_catalog, fourth_catalog = df['一级类目'], df['二级类目'], df[
-                '三级类目'], df['四级类目']
-            product_id = df['商品ID']
-            common_title = df['通用名']
-            approval_no = df['批准文号']
-            product_spec = df['规格']
-            jd_price = df['价格']
-            storage = df['库存']
-            if not self.catalog_choose(first_catalog, second_catalog, third_catalog, fourth_catalog):
-                return False
-            category_handlers = {
-                'OTC': self.handle_otc_process,
-                '处方': self.handle_rx_process,
-            }
-            if not self.foundation_input(product_id):
-                return False
-            if not self.warehouse_choose():
-                return False
-            if not self.price_input(jd_price, storage, product_id, second_catalog):
-                return False
-            if not self.publish():
-                return False
-        except Exception as e:
-            print(e)
-            return False
         return True
+
+
+
 
 if __name__ == '__main__':
     jd = JDDrug()

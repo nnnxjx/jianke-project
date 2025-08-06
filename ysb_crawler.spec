@@ -13,7 +13,7 @@ def collect_opencv_binaries():
         binaries.append((dll, '.'))
     return binaries
 
-_version = '1.0.1'
+_version = '1.0.2'
 a = Analysis(
     ['src\\ysb_crawler\\main.py'],
     pathex=['./src'],

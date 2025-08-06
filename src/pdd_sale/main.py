@@ -2,6 +2,9 @@
 import doctest
 import sys
 import os
+
+from numpy.matrixlib.defmatrix import mat
+
 curPath = os.path.abspath(os.path.dirname(__file__))
 rootPath = os.path.split(curPath)[0]
 sys.path.append(rootPath)
@@ -262,23 +265,31 @@ class PDD_Sale:
         if not eles:
             self.error_message = '当前批药准字不存在标品'
             return False
-        elif len(eles) == 1:
-            self.browser.execute_script("arguments[0].click();", eles[0])
+        # elif len(eles) == 1:
+        #     self.browser.execute_script("arguments[0].click();", eles[0])
         else:
+            matchList = []
             for ele in eles:
                 ele_text = ele.text
-                pizhun_pre_text = ele_text.split(biaopin)[0]
-                if brand in ele_text and tongyongming in ele_text and base.getSpecTotal(pizhun_pre_text) ==base.getSpecTotal(drug_specs):
-                    self.browser.execute_script("arguments[0].click();", ele)
-                    break
-        # 构建匹配的XPath
-        
-        # xpath = f'//div[@data-testid="beast-core-portal-main"]//ul//li[contains(.,"{brand}") and contains(.,"{tongyongming}") and contains(.,"{drug_specs}")]'
-        
-        # 等待并点击匹配项
-        # if not self.safe_click(xpath):
-        #     print("未找到匹配的标品")
-        #     return False
+                pizhun_pre_text = ele_text.split(' ')[2]
+                if brand in ele_text and tongyongming in ele_text and base.isSpecMatch(pizhun_pre_text, drug_specs):
+                    matchList.append(ele)
+                    # self.browser.execute_script("arguments[0].click();", ele)
+                    # break
+            if len(matchList) == 1:
+                self.browser.execute_script("arguments[0].click();", matchList[0])
+            elif len(matchList) > 1:
+                for ele in matchList:
+                    ele_text = ele.text
+                    pizhun_pre_text = ele_text.split(' ')[2]
+                    if brand in ele_text and tongyongming in ele_text and (drug_specs in pizhun_pre_text or pizhun_pre_text in drug_specs):
+                        self.browser.execute_script("arguments[0].click();", ele)
+                        break
+                    else:
+                        self.browser.execute_script("arguments[0].click();", matchList[0])
+            elif len(matchList) == 0 :
+                self.error_message = '未匹配对应分类，查看品牌和规格信息等'
+                return False
         
         time.sleep(1.5)
         
@@ -398,15 +409,31 @@ class PDD_Sale:
         if not eles:
             self.error_message = '当前品牌+通用名不存在标品'
             return False
-        elif len(eles) == 1:
-            self.browser.execute_script("arguments[0].click();", eles[0])
+        # elif len(eles) == 1:
+            # self.browser.execute_script("arguments[0].click();", eles[0])
         else:
+            matchList = []
             for ele in eles:
                 ele_text = ele.text
                 pizhun_pre_text = ele_text.split(' ')[2]
-                if brand in ele_text and tongyongming in ele_text and base.getSpecTotal(pizhun_pre_text) ==base.getSpecTotal(drug_specs):
-                    self.browser.execute_script("arguments[0].click();", ele)
-                    break
+                if brand in ele_text and tongyongming in ele_text and base.isSpecMatch(pizhun_pre_text, drug_specs):
+                    matchList.append(ele)
+                    # self.browser.execute_script("arguments[0].click();", ele)
+                    # break
+            if len(matchList) == 1:
+                self.browser.execute_script("arguments[0].click();", matchList[0])
+            elif len(matchList) > 1:
+                for ele in matchList:
+                    ele_text = ele.text
+                    pizhun_pre_text = ele_text.split(' ')[2]
+                    if brand in ele_text and tongyongming in ele_text and (drug_specs in pizhun_pre_text or pizhun_pre_text in drug_specs):
+                        self.browser.execute_script("arguments[0].click();", ele)
+                        break
+                    else:
+                        self.browser.execute_script("arguments[0].click();", matchList[0])
+            elif len(matchList) == 0 :
+                self.error_message = '未匹配对应分类，查看品牌和规格信息等'
+                return False
         time.sleep(1.5)
         # 点击发布按钮
         if not self.safe_click('//button[@data-e2e-id="e2e-publish-button"]'):

@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 
-_version = '1.0.1'
+_version = '1.0.2'
 a = Analysis(
     ['src\\yyc_crawler\\main.py'],
     pathex=['./src'],

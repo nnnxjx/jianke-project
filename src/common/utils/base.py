@@ -115,7 +115,110 @@ def getFloatFromStr(text):
 def getSpecTotal(spec):
   if spec is None:
     return 0
-  packing_nums = list(map(int, re.findall(r'\d+', spec)))
+  packing_nums = list(map(float, re.findall(r'\d+(?:\.\d+)?', spec)))
   packing_reduce = reduce(lambda x,y: x*y, packing_nums) if packing_nums else 0
   return packing_reduce
+
+def isSpecMatch(spec1, spec2):
+  # if spec1 is None or spec2 is None:
+  #   return False
+  # if spec1 in spec2 or spec2 in spec1:
+  #   return True
+  return getSpecTotal(spec1) == getSpecTotal(spec2)
+
+# def isSpecMatch(spec1, spec2):
+#   """
+#   智能规格匹配算法，处理平台间规格写法不一致的问题
+#   支持24粒*2盒 vs 12粒*2板*2盒，以及12片 vs 12s等单位差异
+#   """
+#   if spec1 is None or spec2 is None:
+#     return False
+  
+#   # 标准化规格字符串
+#   def normalize_spec(spec):
+#     # 统一单位映射 - 只映射简写，不映射标准单位
+#     unit_mapping = {
+#       's': '片', 'S': '片', 'p': '片', 'P': '片',
+#       'l': '粒', 'L': '粒'
+#     }
+    
+#     # 提取数字和单位 - 保持原始单位不变
+#     parts = re.findall(r'(\d+(?:\.\d+)?)\s*([a-zA-Zg袋盒ml片粒支瓶板]*)', str(spec).lower())
+#     normalized = []
+    
+#     for num, unit in parts:
+#       num = float(num)
+#       unit = unit.strip()
+#       # 只替换简写单位，保留标准单位
+#       for old, new in unit_mapping.items():
+#         if unit == old.lower():
+#           unit = new
+#           break
+#       normalized.append((num, unit))
+    
+#     return normalized
+  
+#   # 计算总数量（乘积）
+#   def get_total_quantity(normalized_parts):
+#     # 只计算包装数量，不包括重量/容量单位
+#     quantities = [num for num, unit in normalized_parts if unit in ['片', '粒', '袋', '支', '瓶', '板', '盒', '丸']]
+#     return reduce(lambda x, y: x * y, quantities) if quantities else 0
+  
+#   # 标准化两个规格
+#   norm1 = normalize_spec(spec1)
+#   norm2 = normalize_spec(spec2)
+  
+#   # 如果标准化后完全相同，直接匹配
+#   if norm1 == norm2:
+#     return True
+  
+#   # 跳过总数量的检查，直接比较药品单位数量
+  
+#   # 检查关键规格信息（避免6g*12袋 vs 12g*6袋的混淆，以及10ml vs 56ml的问题）
+#   # 提取重量/容量规格（g、mg、ml等）
+#   weight1 = [(num, unit) for num, unit in norm1 if unit in ['g', 'mg', 'ml']]
+#   weight2 = [(num, unit) for num, unit in norm2 if unit in ['g', 'mg', 'ml']]
+  
+#   # 如果都有重量规格，必须完全匹配
+#   if weight1 and weight2:
+#     # 按单位分组比较
+#     weight1_dict = {}
+#     weight2_dict = {}
+#     for num, unit in weight1:
+#       weight1_dict[unit] = weight1_dict.get(unit, 0) + num
+#     for num, unit in weight2:
+#       weight2_dict[unit] = weight2_dict.get(unit, 0) + num
+    
+#     return weight1_dict == weight2_dict
+  
+#   # 如果一个有重量规格，一个没有，直接不匹配
+#   if bool(weight1) != bool(weight2):
+#     return False
+  
+#   # 直接比较药品单位的数量
+#   def get_drug_quantity(normalized_parts):
+#     # 找到第一个药品单位（片、粒、袋、支、丸）的数值
+#     main_units = ['片', '粒', '袋', '支', '丸']
+#     for num, unit in normalized_parts:
+#       if unit in main_units:
+#         return num
+#     return 0
+  
+#   # 直接比较药品单位的数量
+#   drug1 = get_drug_quantity(norm1)
+#   drug2 = get_drug_quantity(norm2)
+  
+#   # 如果都有药品单位且数值相同，则匹配
+#   if drug1 > 0 and drug2 > 0 and abs(drug1 - drug2) < 0.001:
+#     return True
+  
+#   # 如果没有药品单位，检查包装结构
+#   pack1 = [(num, unit) for num, unit in norm1 if unit in ['瓶', '盒', '板']]
+#   pack2 = [(num, unit) for num, unit in norm2 if unit in ['瓶', '盒', '板']]
+  
+#   # 计算包装总数量
+#   pack_total1 = reduce(lambda x, y: x * y, [num for num, unit in pack1]) if pack1 else 0
+#   pack_total2 = reduce(lambda x, y: x * y, [num for num, unit in pack2]) if pack2 else 0
+  
+#   return abs(pack_total1 - pack_total2) < 0.001
   
