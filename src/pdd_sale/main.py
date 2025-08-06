@@ -279,14 +279,16 @@ class PDD_Sale:
             if len(matchList) == 1:
                 self.browser.execute_script("arguments[0].click();", matchList[0])
             elif len(matchList) > 1:
+                match = False
                 for ele in matchList:
                     ele_text = ele.text
                     pizhun_pre_text = ele_text.split(' ')[2]
                     if brand in ele_text and tongyongming in ele_text and (drug_specs in pizhun_pre_text or pizhun_pre_text in drug_specs):
+                        match = True
                         self.browser.execute_script("arguments[0].click();", ele)
                         break
-                    else:
-                        self.browser.execute_script("arguments[0].click();", matchList[0])
+                if not match:
+                    self.browser.execute_script("arguments[0].click();", matchList[0])
             elif len(matchList) == 0 :
                 self.error_message = '未匹配对应分类，查看品牌和规格信息等'
                 return False
@@ -423,14 +425,16 @@ class PDD_Sale:
             if len(matchList) == 1:
                 self.browser.execute_script("arguments[0].click();", matchList[0])
             elif len(matchList) > 1:
+                match = False
                 for ele in matchList:
                     ele_text = ele.text
                     pizhun_pre_text = ele_text.split(' ')[2]
                     if brand in ele_text and tongyongming in ele_text and (drug_specs in pizhun_pre_text or pizhun_pre_text in drug_specs):
+                        match = True
                         self.browser.execute_script("arguments[0].click();", ele)
                         break
-                    else:
-                        self.browser.execute_script("arguments[0].click();", matchList[0])
+                if not match:
+                    self.browser.execute_script("arguments[0].click();", matchList[0])
             elif len(matchList) == 0 :
                 self.error_message = '未匹配对应分类，查看品牌和规格信息等'
                 return False
