@@ -112,8 +112,9 @@ class DyShelvesSelenium:
                     except NoSuchElementException:
                         pass
                 dfs.at[idx, "结果"] = f"商品提交失败,{message}"
-            self.browser.close()
-            self.browser.switch_to.window(self.browser.window_handles[0])
+            if len(self.browser.window_handles) > 1:
+                self.browser.close()
+                self.browser.switch_to.window(self.browser.window_handles[0])
             base.writeFiles(self.excel_file, dfs)
 
 
@@ -138,27 +139,27 @@ class DyShelvesSelenium:
             packing = packing if packing else handbook["packing"]
             approval_number = handbook["approvalNumber"].split("(")[0]
             title = brand_name + common_title + packing
-
-            # 等待表格加载
-            WebDriverWait(self.browser, 10).until(EC.any_of(
-                EC.visibility_of_element_located((By.XPATH, f'//div[@data-btm="c74711" and @style="display: block;"]//tbody[@class="ecom-g-table-tbody"]//td[contains(.,"{common_title}")]')),
-                EC.visibility_of_element_located((By.XPATH, f'//div[@data-btm="c74711" and @style="display: block;"]//tbody[@class="ecom-g-table-tbody"]//td[contains(."暂无数据")]')),
-            ))
-            # 检查是否有数据
-            if self.driver.doesWebElementExist('//div[@data-btm="c74711" and @style="display: block;"]//tbody[@class="ecom-g-table-tbody"]//td[contains(.,"暂无数据")]'):
+            if not self.driver.wait_for_element(f'//div[@data-btm="c74711" and @style="display: block;"]//tbody[@class="ecom-g-table-tbody"]//td[contains(.,"{spu}")]', 10):
                 self.error_message = "未找到上线标品"
                 return False
-            tr = self.browser.find_element(By.XPATH, '//div[@data-btm="c74711" and @style="display: block;"]//tbody[@class="ecom-g-table-tbody"]/tr[1]')
-            # sputext = tr.find_element(By.XPATH, "./td[1]").text
 
-            # checklist = [common_title, packing, approval_number, brand_name]
-            # if not all(c in sputext for c in checklist):
-            #     return f"商品信息匹配不上，抖音标品信息：{sputext}， 健客信息：{'/'.join(checklist)}"
 
-            # status = tr.find_element(By.XPATH, "./td[5]").text
-            # if status != "已上线":
-            #     return "标品在审核中或者下线"
-
+            # time.sleep(4)
+            # # 等待表格加载
+            # WebDriverWait(self.browser, 10).until(EC.any_of(
+            #     EC.visibility_of_element_located((By.XPATH, f'//div[@data-btm="c74711" and @style="display: block;"]//tbody[@class="ecom-g-table-tbody"]//td[contains(.,"{spu}")]')),
+            #     EC.visibility_of_element_located((By.XPATH, f'//div[@data-btm="c74711" and @style="display: block;"]//tbody[@class="ecom-g-table-tbody"]//td[contains(.,"暂无数据")]')),
+            # ))
+            # time.sleep(2)
+            # # 检查是否有数据
+            # if self.driver.doesWebElementExist('//div[@data-btm="c74711" and @style="display: block;"]//tbody[@class="ecom-g-table-tbody"]//td[contains(.,"暂无数据")]'):
+            #     self.error_message = "未找到上线标品"
+            #     return False
+            
+            eles = self.browser.find_elements(By.XPATH, f'//div[@data-btm="c74711" and @style="display: block;"]//tbody[@class="ecom-g-table-tbody"]//td[contains(.,"{spu}")]')
+            if len(eles)>1:
+                self.error_message = "条码对应多个标品"
+                return False
             # 发布商品
             self.driver.safe_click(('//div[@data-btm="c74711" and @style="display: block;"]//tbody[@class="ecom-g-table-tbody"]/tr[1]//span[.="发布商品"]/a'))
 

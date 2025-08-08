@@ -51,6 +51,10 @@ class TmallShelve():
                 message = self.error_message
             elif self.driver.doesWebElementExist('//div[@class="error-content-detail"]'):
                 message = self.driver.find_element('//div[@class="error-content-detail"]').text
+            elif self.driver.doesWebElementExist('//div[@class="sell-component-info-wrapper-message-wrap"]'):
+                message = self.driver.find_element('//div[@class="sell-component-info-wrapper-message-wrap"]').text
+            elif self.driver.doesWebElementExist('//div[@class="error-content-title"]'):
+                message = self.driver.find_element('//div[@class="error-content-title"]').text
             dfs.at[index, '结果'] = f'上传失败,{message}'
             print(f"商品 {df['商品名称']} 上传失败")
         

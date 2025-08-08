@@ -41,17 +41,21 @@ def read_config():
 class YSB_Crawler:
     # 初始化
     def __init__(self):
-        self.browser = detection()
+        self.browser = detection('ysbuser')
+
         # 创建一个ChromeOptions对象，用于配置Chrome浏览器的设置
         self.driver = Driver(self.browser)
         self.config = read_config()
         self.password = self.config.get('password')
         self.username = self.config.get('username')
+        self.shardIndex = self.config.get('shardIndex')
+        self.shardTotal = self.config.get('shardTotal')
+
         self.platform = '药师帮'
         self.stockTest = 10000
 
     def login(self):
-        self.browser.get('https://dian.ysbang.cn/#/home')
+        # self.browser.get('https://dian.ysbang.cn/#/home')
         WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//input[@name="userAccount"]')))
         self.driver.find_element('//input[@name="userAccount"]').send_keys(self.username)
         self.driver.find_element('//input[@id="password"]').send_keys(self.password)
@@ -62,6 +66,8 @@ class YSB_Crawler:
           time.sleep(2)
           if not self.driver.doesWebElementExist('//div[@class="yidun_modal"]'):
             break
+        WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//input[@id="searchKey"]')))
+
        
     
     def slide(self, type):
@@ -85,9 +91,12 @@ class YSB_Crawler:
         time.sleep(0.5)
 
     def start(self):
-        self.login()
+        self.browser.get('https://dian.ysbang.cn/#/home')
+        if  not self.driver.wait_for_element('//div[@class="main-layout"]', 10):
+            self.login()
         WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//input[@id="searchKey"]')))
-        products = price_service.getWaitTaskProducts(self.platform)
+        products = price_service.getWaitTaskProducts(self.platform, self.shardIndex, self.shardTotal)
+
         for product in products:
             result = {
                 'platform': self.platform, #平台名称
@@ -104,6 +113,7 @@ class YSB_Crawler:
             if self.driver.doesWebElementExist('//input[@id="searchKey"]/following-sibling::i[@class="clear-icon" and not(@style="display: none;") ]'):
                 self.browser.find_element(By.XPATH,'//input[@id="searchKey"]/following-sibling::i[@class="clear-icon" and not(@style="display: none;") ]').click()
                 time.sleep(1)
+            self.browser.execute_script('window.scrollBy(0,-10000);')
             self.driver.find_element('//input[@id="searchKey"]').send_keys(keywords)
             self.driver.find_element('//span[@class="search-btn"]').click()
             time.sleep(1)
@@ -219,7 +229,7 @@ if __name__ == '__main__':
     try:
         ysb.start()
     except Exception as e:
-        time.sleep(600)
+        # time.sleep(600)
         print('程序异常退出，error:' + str(e))
     finally:
         ysb.browser.quit()

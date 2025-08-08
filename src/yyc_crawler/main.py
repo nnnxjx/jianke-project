@@ -39,17 +39,21 @@ def read_config():
 class YYC_Crawler:
     # 初始化
     def __init__(self):
-        self.browser = detection()
+        self.browser = detection('yycuser')
+
         # 创建一个ChromeOptions对象，用于配置Chrome浏览器的设置
         self.driver = Driver(self.browser)
         self.config = read_config()
         self.password = self.config.get('password')
         self.username = self.config.get('username')
+        self.shardIndex = self.config.get('shardIndex')
+        self.shardTotal = self.config.get('shardTotal')
+
         self.platform = '壹药城'
         self.stockTest = 10000
     
     def login(self):
-        self.browser.get('https://mall.yaoex.com/login')
+        # self.browser.get('https://mall.yaoex.com/login')
         WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//input[@id="username"]')))
         self.driver.find_element('//input[@id="username"]').send_keys(self.username)
         self.driver.find_element('//input[@id="password"]').send_keys(self.password)
@@ -59,12 +63,20 @@ class YYC_Crawler:
         actions.move_to_element(self.driver.find_element('//*[@id="captcha-box"]')).click().perform() # 按下 Enter 键
         time.sleep(1)
         self.driver.find_element('//input[@id="login-btn"]').click()
-    def start(self):
-        self.login()
         WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//input[@id="search2"]')))
-        products = price_service.getWaitTaskProducts(self.platform)
-        searchXpath= '//input[@id="search2"]'
-        searchButtonXpath = '//div[@class="header-bg"]//button[@class="seach-img"]'
+
+    def start(self):
+        self.browser.get('https://mall.yaoex.com/v2/pages/#/product/search?catId=8&catName=%E8%83%83%E8%82%A0%E9%81%93')
+        time.sleep(2)
+        if not self.driver.wait_for_element('//div[@class="search-container"]//input', 10):
+            self.login()
+            time.sleep(2)
+            self.browser.get('https://mall.yaoex.com/v2/pages/#/product/search?catId=8&catName=%E8%83%83%E8%82%A0%E9%81%93')
+        WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="search-container"]//input')))
+        products = price_service.getWaitTaskProducts(self.platform, self.shardIndex, self.shardTotal)
+
+        # searchXpath= '//input[@id="search2"]'
+        # searchButtonXpath = '//div[@class="header-bg"]//button[@class="seach-img"]'
         for product in products:
             result = {
                 'platform': self.platform, #平台名称
@@ -80,11 +92,9 @@ class YYC_Crawler:
             product['packing'] = product['packing'].replace('片', '').replace('丸', '')
             keywords =  product['brand'] + ' ' + product['product_name']
             # self.driver.find_element(searchXpath).clear()
-            self.driver.find_element(searchXpath).send_keys(Keys.CONTROL+'a')
-            self.driver.find_element(searchXpath).send_keys(keywords)
-            self.driver.find_element(searchButtonXpath).click()
-            searchXpath = '//div[@class="search-container"]//input'
-            searchButtonXpath = '//div[@class="search-container"]//button'
+            self.driver.find_element('//div[@class="search-container"]//input').send_keys(Keys.CONTROL+'a')
+            self.driver.find_element('//div[@class="search-container"]//input').send_keys(keywords)
+            self.driver.find_element('//div[@class="search-container"]//button').click()
             time.sleep(1)
             self.guide()
             self.list(result, product['brand'], product['product_name'], product['packing'])
@@ -175,7 +185,7 @@ if __name__ == '__main__':
     try:
         yyc.start()
     except Exception as e:
-        time.sleep(600)
+        # time.sleep(600)
         print(e)
     finally:
         yyc.browser.quit()

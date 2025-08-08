@@ -1,4 +1,6 @@
 {
     "username": "13450251257",
-    "password": "q123456"
+    "password": "q123456",
+    "shardIndex": 0,
+    "shardTotal": 1
 }

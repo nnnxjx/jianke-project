@@ -15,10 +15,24 @@ from selenium.webdriver.chrome.service import Service
 from common.utils import base
 from webdriver_manager.chrome import ChromeDriverManager
 from selenium.common.exceptions import TimeoutException, NoSuchElementException
-def detection():
+def detection(userdatapath):
+    local_appdata = os.environ.get('LOCALAPPDATA')
+    local_program_files = os.environ.get('PROGRAMFILES')
+    chrome_path = os.path.join(local_program_files, 'Google', 'Chrome', 'Application', 'chrome.exe')
+    if not os.path.exists(chrome_path):
+      raise FileNotFoundError("请安装chrome浏览器")
+    userdatapath = userdatapath if userdatapath else 'UserDataRPA'
+
+    userdata_path = os.path.join(local_appdata, 'Google', 'Chrome', userdatapath)
     chrome_option = webdriver.ChromeOptions()
-    chrome_option.add_argument("disable-blink-features=AutomationControlled")
-    browser =webdriver.Chrome(options=chrome_option)
+    chrome_option.binary_location = chrome_path  # 指定Chrome浏览器的路径
+    chrome_option.add_argument("--user-data-dir=" + userdata_path)  # 指定用户数据目录
+    chrome_option.add_argument("--disable-blink-features=AutomationControlled")  # 禁用Blink相关的自动化标志
+    chrome_option.add_experimental_option("excludeSwitches", ["enable-automation"])
+    chrome_option.add_experimental_option('useAutomationExtension', False)
+    service = Service(executable_path=base.get_resource_path("./resources/chromedriver139.exe")) 
+    browser =webdriver.Chrome(options=chrome_option,service=service)
+
     stealthpath = base.get_resource_path('./resources/stealth.min.js')
     with open(stealthpath, "r", encoding="utf-8") as f:
       js_code = f.read()
@@ -35,7 +49,7 @@ def sincerely_detection():
     if not os.path.exists(chromium_path):
       raise FileNotFoundError("未安装sincerely，请先安装sincerely")
     userdata_path = os.path.join(local_appdata, 'Chromium', 'User Data')
-    service = Service(executable_path=base.get_resource_path("./resources/chromedriver.exe")) 
+    service = Service(executable_path=base.get_resource_path("./resources/chromedriver134.exe")) 
     # 创建一个ChromeOptions对象，用于配置Chrome浏览器的设置
     options = webdriver.ChromeOptions()
     options.binary_location = chromium_path  # 指定Chrome浏览器的路径

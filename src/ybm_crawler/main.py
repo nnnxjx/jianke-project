@@ -38,12 +38,14 @@ def read_config():
 class YBM_Crawler:
     # 初始化
     def __init__(self):
-        self.browser = detection()
+        self.browser = detection('ybmuser')
         # 创建一个ChromeOptions对象，用于配置Chrome浏览器的设置
         self.driver = Driver(self.browser)
         self.config = read_config()
         self.password = self.config.get('password')
         self.username = self.config.get('username')
+        self.shardIndex = self.config.get('shardIndex')
+        self.shardTotal = self.config.get('shardTotal')
         self.platform = '小药药'
         self.stockTest = 10000
         
@@ -56,12 +58,21 @@ class YBM_Crawler:
         self.browser.execute_script('document.evaluate(\'//label[@id="agreement"]/input[@name="agreement"]\',document).iterateNext().click()')
         # self.browser.find_element(by= By.XPATH, value='//label[@id="agreement"]/input[@name="agreement"]').click()
         self.driver.find_element('//div[@class="controls"]/button').click()
+        WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="cms-page-container"]')))
+
+
 
     def start(self):
-        self.login()
+        self.browser.get('https://www.ybm100.com/search/skuInfoByCategory.htm?categoryThirdId=100287#/search/index')
+        search_ele = self.driver.wait_for_element('//input[@id="search"]', 10)
+        if not search_ele:
+            self.login()
+            time.sleep(2)
+            self.browser.get('https://www.ybm100.com/search/skuInfoByCategory.htm?categoryThirdId=100287#/search/index')
         WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//input[@id="search"]')))
         self.guide()
-        products = price_service.getWaitTaskProducts(self.platform)
+        products = price_service.getWaitTaskProducts(self.platform,  self.shardIndex, self.shardTotal)
+
         for product in products:
             result = {
                 'platform': self.platform, #平台名称

@@ -2,9 +2,13 @@ import json
 import requests
 from requests.auth import HTTPBasicAuth
 
-def getWaitTaskProducts(platform):
-    data = requests.get('http://service-gateway.internal.jianke.com/pfp/product-task/waitexcute/'+str(platform)
-    , auth=HTTPBasicAuth('mall_app', 'JKapp.123'))
+def getWaitTaskProducts(platform, shardIndex, shardTotal):
+    params = {
+        'shardIndex': shardIndex,
+        'shardTotal': shardTotal
+    }
+    data = requests.get('http://service-gateway.internal.jianke.com/pfp/product-task/waitexcute/'+str(platform),
+    auth=HTTPBasicAuth('mall_app', 'JKapp.123'), params=params)
     content = data.content.decode('utf-8')
     result = json.loads(content)
     return result
