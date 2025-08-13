@@ -1,0 +1,13 @@
+# 项目级Python路径配置
+# 将此文件放在项目根目录，或使用环境变量
+
+# 方法一：创建.pth文件（永久生效）
+# 1. 找到Python的site-packages目录
+# 2. 创建一个文件名为 py-rpa.pth
+# 3. 内容如下：
+D:\workspace\mis\py-rpa
+D:\workspace\mis\py-rpa\src
+
+# 方法二：使用PYTHONPATH环境变量（推荐）
+# 在Windows中设置环境变量：
+# PYTHONPATH=D:\workspace\mis\py-rpa;D:\workspace\mis\py-rpa\src

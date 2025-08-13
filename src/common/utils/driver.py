@@ -15,6 +15,7 @@ from selenium.webdriver.chrome.service import Service
 from common.utils import base
 from webdriver_manager.chrome import ChromeDriverManager
 from selenium.common.exceptions import TimeoutException, NoSuchElementException
+import undetected_chromedriver as uc
 def detection(userdatapath):
     local_appdata = os.environ.get('LOCALAPPDATA')
     local_program_files = os.environ.get('PROGRAMFILES')
@@ -26,13 +27,13 @@ def detection(userdatapath):
     userdata_path = os.path.join(local_appdata, 'Google', 'Chrome', userdatapath)
     chrome_option = webdriver.ChromeOptions()
     chrome_option.binary_location = chrome_path  # 指定Chrome浏览器的路径
+    chrome_option.add_argument("start-maximized")
     chrome_option.add_argument("--user-data-dir=" + userdata_path)  # 指定用户数据目录
     chrome_option.add_argument("--disable-blink-features=AutomationControlled")  # 禁用Blink相关的自动化标志
     chrome_option.add_experimental_option("excludeSwitches", ["enable-automation"])
     chrome_option.add_experimental_option('useAutomationExtension', False)
     service = Service(executable_path=base.get_resource_path("./resources/chromedriver139.exe")) 
     browser =webdriver.Chrome(options=chrome_option,service=service)
-
     stealthpath = base.get_resource_path('./resources/stealth.min.js')
     with open(stealthpath, "r", encoding="utf-8") as f:
       js_code = f.read()
@@ -40,8 +41,29 @@ def detection(userdatapath):
     browser.execute_cdp_cmd("Page.addScriptToEvaluateOnNewDocument", {
       "source": js_code
     })
-    browser.maximize_window()
+  #   browser.maximize_window()
     return browser
+
+def undriver_detection():
+  chrome_option = uc.ChromeOptions()
+  local_appdata = os.environ.get('LOCALAPPDATA')
+  chromium_path = os.path.join(local_appdata, 'Chromium', 'Application', 'chrome.exe')
+  if not os.path.exists(chromium_path):
+    raise FileNotFoundError("未安装sincerely，请先安装sincerely")
+  userdata_path = os.path.join(local_appdata, 'Chromium', 'User Data')
+  # chrome_option.add_argument("start-maximized")
+  chrome_option.binary_location = chromium_path  # 指定Chrome浏览器的路径
+  chrome_option.add_argument("--user-data-dir=" + userdata_path)  # 指定用户数据目录
+  chrome_option.add_argument("--profile-directory=Default") 
+  # chrome_option.add_argument("--disable-blink-features=AutomationControlled")  # 禁用Blink相关的自动化标志
+  # chrome_option.add_experimental_option("excludeSwitches", ["enable-automation"])
+  # chrome_option.add_experimental_option('useAutomationExtension', False)
+
+  browser = uc.Chrome(options=chrome_option
+  , driver_executable_path=base.get_resource_path("./resources/chromedriver134.exe"),
+    use_subprocess=True)
+  browser.maximize_window()
+  return browser
 
 def sincerely_detection():
     local_appdata = os.environ.get('LOCALAPPDATA')
