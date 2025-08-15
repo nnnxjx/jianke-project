@@ -66,6 +66,10 @@ class JDDrug:
                         message = self.error_message
                     elif self.driver.doesWebElementExist('//div[@class="platform-error-tip"]'):
                         message = self.driver.find_element('//div[@class="platform-error-tip"]').text
+                    elif self.driver.doesWebElementExist('//div[contains(@class,"rcd-form-item__error")]'):
+                        message = self.driver.find_element('//div[contains(@class,"rcd-form-item__error")]').text
+                    elif self.driver.doesWebElementExist('//div[@class="warning-box"]'):
+                        message = self.driver.find_element('//div[@class="warning-box"]').text
 
                     dfs.at[index, '结果'] = f'上传失败, {message}'
             except Exception as e:
@@ -75,6 +79,7 @@ class JDDrug:
 
     def single_process(self, df):
         try:
+            self.error_message = ''
             first_catalog, second_catalog, third_catalog, fourth_catalog = df['类目一'], df['类目二'], df[
                 '类目三'], df['类目四']
             if not self.catalog_choose(first_catalog, second_catalog, third_catalog, fourth_catalog):
@@ -272,7 +277,7 @@ class JDDrug:
                     input_element = self.browser.find_element(By.XPATH, xpath)
                     input_element.clear()
                     input_element.send_keys(value)
-                    time.sleep(1)
+                    time.sleep(0.5)
         return True
 
     def otc_goods_spec(self, df):
@@ -314,7 +319,7 @@ class JDDrug:
         self.driver.safe_type('//form[@title="健康通用名"]//div[@class="shop-form-item-tips" and contains(.,"品牌")]//input', brand)
         time.sleep(1)
         WebDriverWait(self.browser, 10).until(ec.any_of(
-            ec.visibility_of_element_located((By.XPATH, f'//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]//li')),
+            ec.visibility_of_element_located((By.XPATH, f'//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]//li[contains(.,"{brand}")]')),
 
             ec.visibility_of_element_located((By.XPATH, '//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//p[@class="rcd-select-dropdown__empty"]')),
         ))
