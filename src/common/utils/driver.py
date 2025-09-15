@@ -44,6 +44,24 @@ def detection(userdatapath):
   #   browser.maximize_window()
     return browser
 
+def edge_detection(userdatapath):
+    local_appdata = os.environ.get('LOCALAPPDATA')
+    local_program_files = os.path.join('C:', 'Program Files (x86)')
+    edge_path = os.path.join(local_program_files, 'Microsoft', 'Edge', 'Application', 'msedge.exe')
+    if not os.path.exists(edge_path):
+      raise FileNotFoundError("请安装edge浏览器")
+    # userdatapath = userdatapath if userdatapath else 'UserDataRPA'
+    edge_option = webdriver.EdgeOptions()
+    edge_option.binary_location = edge_path  # 指定Edge浏览器的路径
+    edge_option.add_argument("start-maximized")
+    # edge_option.add_argument("--user-data-dir=" + userdatapath)  # 指定用户数据目录
+    edge_option.add_argument("--disable-blink-features=AutomationControlled")  # 禁用Blink相关的自动化标志
+    edge_option.add_experimental_option("excludeSwitches", ["enable-automation"])
+    edge_option.add_experimental_option('useAutomationExtension', False)
+    service = Service(executable_path=base.get_resource_path("./resources/msedgedriver140.exe")) 
+    browser =webdriver.Edge(options=edge_option,service=service)
+    return browser
+
 def undriver_detection():
   chrome_option = uc.ChromeOptions()
   local_appdata = os.environ.get('LOCALAPPDATA')

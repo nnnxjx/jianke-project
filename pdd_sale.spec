@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 
-_version = '1.1.2.8'
+_version = '1.1.3'
 a = Analysis(
     ['src\\pdd_sale\\main.py'],
     pathex=['./src'],
@@ -15,7 +15,7 @@ a = Analysis(
     optimize=0,
 )
 pyz = PYZ(a.pure)
-name = 'pdd-' + _version
+name = 'pdd-sale' + _version
 exe = EXE(
     pyz,
     a.scripts,

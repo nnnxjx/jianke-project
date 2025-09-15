@@ -7,6 +7,8 @@ import requests
 import json
 from functools import reduce
 from bs4 import BeautifulSoup
+import time
+import random
   
 # def downloadImgByUrl(url):
 #   dir_name = './images'
@@ -102,6 +104,8 @@ def get_resource_path(relative_path):
     
   return full_path
 
+def wait_random_time(min_seconds=1, max_seconds=3):
+    time.sleep(random.uniform(min_seconds, max_seconds))
 
 def getFloatFromStr(text):
     try:

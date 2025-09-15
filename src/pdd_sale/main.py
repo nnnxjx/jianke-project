@@ -35,6 +35,7 @@ class PDD_Sale:
         self.goods_spec = '盒'
         self.error_message = ''
         self.run_type = 'prod'  # 'prod' 或 'test'
+        self.container_v = 'v2'
         
     def wait_for_element(self, xpath, timeout=10):
         """等待元素出现"""
@@ -87,7 +88,7 @@ class PDD_Sale:
         print("上传商品轮播图...")
         
         # 等待上传区域出现
-        if not self.wait_for_element('//div[@class="goods-basic-container"]//div[@class="goods-basic-line carouse"]//div[@class="uploadImgEnter"]'):
+        if not self.wait_for_element('//div[@class="goods-basic-container"]//div[@id="picture"]'):
             print("上传区域未找到")
             return False
         
@@ -106,7 +107,7 @@ class PDD_Sale:
             print(f"上传第{i+1}张图片...")
             location_url = base.downloadImgByUrl(image)
             self.browser.find_element(By.XPATH,'//input[@data-tracking-click-viewid="carousel_img_localfile_upload"]').send_keys(location_url)
-            time.sleep(1)
+            base.wait_random_time(2,3)
             wait_time = 10  # 等待时间
             while True:  # 等待上传完成
                 if self.driver.doesWebElementExist(f'//div[@id="picture"]//div[contains(@class, "MaterialModalButton_v2_materialContainer")]/*[{i+1}]/div[@data-testid="beast-core-progress"]'):
@@ -189,8 +190,14 @@ class PDD_Sale:
                 return False
             # 跳转到商品分类页面
             self.browser.get('https://mms.pinduoduo.com/goods/category')
-            time.sleep(1)
-            
+            self.driver.wait_for_element('//div[@class="mf-mms-goods-container"]')
+            base.wait_random_time(2,4)
+
+            if self.driver.doesWebElementExist('//div[@data-testid="beast-core-tab-top"]'):
+                self.container_v = 'v3'
+                self.driver.find_element('//div[@data-tracking-click-viewid="cate_tree_tab"]').click()
+                base.wait_random_time(1,3)
+
             # 等待分类容器加载
             if not self.wait_for_element('//div[@class="cate-container"]'):
                 return False
@@ -383,10 +390,10 @@ class PDD_Sale:
         else:
             dosage = '口服'
         # 获取搜索框提示语
-        search_placeholder = self.browser.find_element(By.XPATH, '//div[@class="category-search-standard-v2"]//div[@data-testid="beast-core-input"]//input').get_attribute('placeholder')
+        search_placeholder = self.browser.find_element(By.XPATH, f'//div[@class="category-search-standard-{self.container_v}"]//div[@data-testid="beast-core-input"]//input').get_attribute('placeholder')
         
         # 点击搜索框
-        if not self.safe_click('//div[@class="category-search-standard-v2"]//div[@data-testid="beast-core-input"]//input'):
+        if not self.safe_click(f'//div[@class="category-search-standard-{self.container_v}"]//div[@data-testid="beast-core-input"]//input'):
             return False
         
         # 根据提示语决定搜索内容
@@ -395,7 +402,7 @@ class PDD_Sale:
         else:
             biaopin = f"{brand} {tongyongming}"
         
-        if not self.safe_type('//div[@class="category-search-standard-v2"]//div[@data-testid="beast-core-input"]//input', biaopin):
+        if not self.safe_type(f'//div[@class="category-search-standard-{self.container_v}"]//div[@data-testid="beast-core-input"]//input', biaopin):
             return False
         
         time.sleep(1)
@@ -438,7 +445,7 @@ class PDD_Sale:
             elif len(matchList) == 0 :
                 self.error_message = '未匹配对应分类，查看品牌和规格信息等'
                 return False
-        time.sleep(1.5)
+        base.wait_random_time(2,3)
         # 点击发布按钮
         if not self.safe_click('//button[@data-e2e-id="e2e-publish-button"]'):
             return False
@@ -454,12 +461,12 @@ class PDD_Sale:
                 return False
             time.sleep(1)
         self.wait_for_element('//div[@id="goods-basic"]')
-        time.sleep(1)
+        base.wait_random_time(1,2)
         # 上传图片
         if not self.upload_images(productData):
             return False
         
-        time.sleep(1)
+        base.wait_random_time(1,2)
         
         # 填写商品信息
         if not self.fill_otc_basic_info(title, drug_name, shelf_life, expiry_date, mass_date, dosage):
@@ -472,15 +479,15 @@ class PDD_Sale:
         print("选择商品分类...")
         common_name = df['药品通用名']
         self.safe_type('//div[@class="keywords-search"]//input', common_name)
-        time.sleep(0.5)
+        base.wait_random_time(1,2)
         self.safe_click('//div[@class="keywords-search"]//input')
         self.wait_for_element('//div[@data-testid="beast-core-input-autoComplete-dropdown"]')
-        time.sleep(1)
+        base.wait_random_time(1,2)
         catalogs = self.browser.find_elements(By.XPATH,'//div[@data-testid="beast-core-input-autoComplete-dropdown"]//ul/li[contains(@class,"searchItem")]')
         for catalog in catalogs:
             if 'OTC药品 > OTC药品' in catalog.text:
                 catalog.click()
-                time.sleep(1)
+                base.wait_random_time(1,2)
                 return True
         self.error_message = '当前通用名未找到对应的分类'
         return False
@@ -507,18 +514,18 @@ class PDD_Sale:
                 if not current_value:
                     if is_dropdown:
                         input_element.click()
-                        time.sleep(1)
+                        base.wait_random_time(1,2)
                     input_element.send_keys(field_value)
-                    time.sleep(1)
+                    base.wait_random_time(1,2)
                     if is_dropdown:
                         self.safe_click('//ul[@role="listbox"]//li[@role="option"][1]')
-                        time.sleep(1)
+                        base.wait_random_time(1,2)
         #用法
         if self.driver.doesWebElementExist('//label[contains(.,"用法")]/../../following-sibling::div//input'):
             dosage_input = self.browser.find_element(By.XPATH,'//label[contains(.,"用法")]/../../following-sibling::div//input')
             if not dosage_input.get_attribute('value'):
                 self.safe_click('//label[contains(.,"用法")]/../../following-sibling::div//input')
-                time.sleep(1)
+                base.wait_random_time(1,2)
                 self.safe_click(f'//ul[@role="listbox"]//li[@role="option" and .="{dosage}"]')
         
         # 剩余保质期
@@ -526,9 +533,9 @@ class PDD_Sale:
             shelf_life_input = self.browser.find_element(By.XPATH, '//label[contains(.,"剩余保质期")]/../../following-sibling::div//input')
             if not shelf_life_input.get_attribute('value'):
                 self.safe_click('//label[contains(.,"剩余保质期")]/../../following-sibling::div//input')
-                time.sleep(1)
+                base.wait_random_time(1,2)
                 self.safe_click('//ul[@role="listbox"]//li[@role="option" and .="{}"]'.format(shelf_life))
-                time.sleep(1)
+                base.wait_random_time(1,2)
 
         # 到期日期
         if self.driver.doesWebElementExist('//label[contains(.,"到期日期")]/../../following-sibling::div//input'):
@@ -536,7 +543,7 @@ class PDD_Sale:
             if not expiry_date_input.get_attribute('value'):
                 self.safe_click('//label[contains(.,"到期日期")]/../../following-sibling::div//input')
                 self.select_simple_date(expiry_date)
-                time.sleep(1)
+                base.wait_random_time(1,2)
         return True
 
     def select_simple_date(self, date_string):
@@ -615,7 +622,7 @@ class PDD_Sale:
             # 执行导航点击
             for i in range(clicks_needed):
                 arrow_button.click()
-                time.sleep(0.3)  # 等待页面更新
+                time.sleep(1)  # 等待页面更新
                 
                 # 验证当前月份是否正确更新（可选的验证步骤）
                 if i % 5 == 0:  # 每5次点击验证一次，避免过度验证
@@ -685,38 +692,38 @@ class PDD_Sale:
                 guige = spec['规格名称']
                 index = index + 1
                 self.safe_type(f'//div[@class="package-container"]//div[contains(@class,"package-item-container")][{index}]//input[@placeholder= "自定义包装数量"]', guige)
-                time.sleep(0.5)
+                base.wait_random_time(1,2)
                 self.driver.element_blur()
                 self.safe_click(f'//div[@class="package-container"]//div[contains(@class,"package-item-container")][{index}]//input[@data-testid="beast-core-select-htmlInput"]')
-                time.sleep(0.5)
+                base.wait_random_time(1,2)
                 if self.driver.doesWebElementExist(f'//ul[@role="listbox"]//li[@role="option" and contains(.,"{goods_spec}")]'):
                     self.safe_click(f'//ul[@role="listbox"]//li[@role="option" and contains(.,"{goods_spec}")]')
                 else :
                     self.safe_click(f'//ul[@role="listbox"]//li[@role="option"][1]')
-            time.sleep(0.5)
+            base.wait_random_time(1,2)
         else:
             # 添加规格类型
             if self.safe_click('//button[contains(.,"添加规格类型")]'):
-                time.sleep(1)
+                base.wait_random_time(1,2)
                 self.safe_click('//input[@placeholder= "规格类型1"]')
-                time.sleep(1)
+                base.wait_random_time(1,2)
                 self.safe_click(f'//div[contains(@class,"dropdownMain")]//ul/li[contains(.,"{otc_goods_spec}")]')
-                time.sleep(1)
+                base.wait_random_time(1,2)
                 for index, spec in enumerate(specs):
                     guige = spec['规格名称']
                     index = index + 1
                     self.safe_type(f'//div[@class="goods-spec-row-box"]//div[@data-testid="beast-core-grid-col-wrapper"]/div/div[{index}]//input[@placeholder= "请输入规格名称"]', guige)
-                    time.sleep(1)
+                    base.wait_random_time(1,2)
                     self.driver.element_blur()
-                    time.sleep(0.5)
-                time.sleep(0.5)
+                    base.wait_random_time(1,2)
+                base.wait_random_time(1,2)
         for index, spec in enumerate(specs):
             guige = spec['规格名称']
             storage = spec['库存']
             pindan_price = spec['拼单价']
             single_price = spec['单买价']
             guidecode = spec['规格编码']
-            time.sleep(0.5)
+            base.wait_random_time(1,2)
             index = index + 1
             # 价格及库存
             price_fields = [
@@ -731,16 +738,16 @@ class PDD_Sale:
                     input_element = self.browser.find_element(By.XPATH, xpath)
                     input_element.clear()
                     input_element.send_keys(value)
-                    time.sleep(1)
+                    base.wait_random_time(1,2)
 
                 # 设置预览图
             self.set_preview_image(index)
-        time.sleep(1)
+        base.wait_random_time(1,2)
         self.safe_type('//div[@id="out_goods_sn"]//input', str(product_id))
         # 满减折扣
         self.driver.find_element('//input[@data-tracking-viewid="count_discount"]').send_keys(Keys.CONTROL+'a')
         self.driver.find_element('//input[@data-tracking-viewid="count_discount"]').send_keys(str(discount))
-        time.sleep(1)
+        base.wait_random_time(1,2)
         
         return True
     
@@ -776,21 +783,21 @@ class PDD_Sale:
             if wait_time <= 0:
                 self.error_message = '图片上传失败，图片尺寸不符合平台要求'
                 return False
-            time.sleep(random.uniform(1, 2))
+            time.sleep(random.uniform(2, 3))
             # 确认选择
             self.safe_click('//button[contains(.,"确认")]')
         else:
             search_text = self.firstimage.split('\\')[-1].split('.')[0]
             self.safe_type('//div[@data-testid="beast-core-modal-inner"]//input[@data-testid="beast-core-input-htmlInput"]', Keys.CONTROL + 'a')
             self.safe_type('//div[@data-testid="beast-core-modal-inner"]//input[@data-testid="beast-core-input-htmlInput"]', search_text)
-            time.sleep(random.uniform(1, 2))
+            time.sleep(random.uniform(2, 3))
             self.safe_click('//div[@data-testid="beast-core-modal-inner"]//div[@data-testid="beast-core-input-suffix" and contains(.,"查询")]')
             WebDriverWait(self.browser, 10).until(EC.presence_of_element_located((By.XPATH, f'//div[contains(@class, "cardBoxWrapperItem") and contains(.,"{search_text}")][1]')))
-            time.sleep(random.uniform(1, 2))
+            time.sleep(random.uniform(2, 3))
             self.browser.find_element(By.XPATH, f'//div[contains(@class, "cardBoxWrapperItem") and contains(.,"{search_text}")][1]//div[@data-testid="beast-core-checkbox-checkIcon"]').click()
-            time.sleep(random.uniform(1, 2))
+            time.sleep(random.uniform(2, 3))
             self.safe_click('//div[@data-testid="beast-core-modal-inner"]//button[contains(.,"确认")]')
-            time.sleep(random.uniform(1, 2))
+            time.sleep(random.uniform(2, 3))
         return True
     
     def server_verify(self, df):
@@ -816,16 +823,16 @@ class PDD_Sale:
         else:
             print("提交并上架...")
             if self.safe_click('//div[@class="goods-footer"]/button[contains(.,"提交并上架")]'):
-                time.sleep(1)
+                base.wait_random_time(1,2)
             
                 # 等待提交完成
             submit_wait = 0
             while 'success' not in self.browser.current_url:
                 if df['剩余保质期'] == '6个月以内':
                     self.wait_for_element('//div[@data-testid="beast-core-modal-inner"]')
-                    time.sleep(1)
+                    base.wait_random_time(1,2)
                     self.safe_click('//div[@data-testid="beast-core-modal-inner"]//button[@data-testid="beast-core-modal-ok-button"]')
-                    time.sleep(1)
+                    base.wait_random_time(1,2)
                 if self.driver.doesWebElementExist('//div[@data-testid="beast-core-modal-inner"]'):
                     self.safe_click('//div[@data-testid="beast-core-modal-inner"]//button[@data-testid="beast-core-modal-ok-button"]')
                 submit_wait += 1

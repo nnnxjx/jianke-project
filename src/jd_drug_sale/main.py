@@ -15,7 +15,7 @@ from common.utils import base
 from common.utils.driver import Driver
 from common.utils.driver import sincerely_detection,undriver_detection
 from common.utils import crypto
-
+import random
 class JDDrug:
     # 初始化
     def __init__(self):
@@ -36,6 +36,9 @@ class JDDrug:
             return True
         except Exception as e:
             return False
+
+    def wait_random_time(self, min_seconds=1, max_seconds=3):
+        time.sleep(random.uniform(min_seconds, max_seconds))
 
     # 开始
     def start(self):
@@ -121,21 +124,21 @@ class JDDrug:
         # 等待一个特定的元素在页面上可见。它会等待最多60秒，直到页面上出现xpath为"//div[@class="ware-components__wrap"]"的元素。(类目选择框)
         WebDriverWait(self.browser, 60).until(
             ec.visibility_of_element_located((By.XPATH, '//div[@class="vc-category-select__content"]')))
-        time.sleep(1)
+        self.wait_random_time()
         self.driver.find_element(
             '//div[@class="vc-category-select__content"]/div[1]//div[@class="vc-category-column__item" and .="' + first_catalog_name + '"]').click()
-        time.sleep(0.5)
+        self.wait_random_time()
         self.driver.find_element(
             '//div[@class="vc-category-select__content"]/div[2]//div[@class="vc-category-column__item" and .="' + second_catalog_name + '"]').click()
-        time.sleep(0.5)
+        self.wait_random_time()
         self.driver.find_element(
             '//div[@class="vc-category-select__content"]/div[3]//div[@class="vc-category-column__item" and .="' + third_catalog_name + '"]').click()
-        time.sleep(0.5)
+        self.wait_random_time()
         if str(fourth_catalog_name) != 'nan':
             self.driver.find_element(
                 '//div[@class="vc-category-select__content"]/div[4]//div[@class="vc-category-column__item" and .="' + fourth_catalog_name + '"]').click()
-            time.sleep(0.5)
-        self.driver.find_element('//button[contains(@class,"el-button--primary") and contains(.,"下一步")]').click()
+            self.wait_random_time()
+        self.driver.find_element('//button[@class="jd-button jd-button--primary" and contains(.,"下一步")]').click()
         return True
     # 元素是否存在
     def is_present(self, xpath):
@@ -151,10 +154,10 @@ class JDDrug:
         approval_no = df['批准文号'].strip()
         WebDriverWait(self.browser, 60).until(ec.visibility_of_element_located((By.XPATH, '//div[@class="content-box"]')))
         self.driver.find_element('//label[contains(.,"批准文号")]/./following-sibling::div//input').send_keys(approval_no)
-        time.sleep(1)
+        self.wait_random_time()
         self.driver.find_element(
             '//label[contains(.,"规格信息")]/./following-sibling::div//div[contains( @class,"rcd-select")]').click()
-        time.sleep(1)
+        self.wait_random_time()
         specter = self.driver.find_element('//ul[contains(@class,"rcd-select-dropdown__list")]/li[1]').text.strip()
         if specter == '无可选规格信息' or not self.driver.doesWebElementExist(
                 '//ul[contains(@class,"rcd-select-dropdown__list")]/li[contains(.,"' + product_spec + '")]'):
@@ -162,14 +165,14 @@ class JDDrug:
             return False
         self.driver.find_element(
             '//ul[contains(@class,"rcd-select-dropdown__list")]/li[contains(.,"' + product_spec + '")]').click()
-        time.sleep(1)
+        self.wait_random_time()
         self.driver.find_element('//button[.="我知道了"]').click()
-        time.sleep(1)
+        self.wait_random_time()
         self.driver.find_element('//div[@title="货号"]//input').send_keys(product_id)
-        time.sleep(1)
+        self.wait_random_time()
         if not self.fill_basic_info(df):
             return False
-        time.sleep(1)
+        self.wait_random_time()
         if not self.otc_goods_spec(df):
             return False
         return True
@@ -177,7 +180,7 @@ class JDDrug:
     def fill_basic_info(self, df):
         element = self.browser.find_element(By.XPATH, '//div[@title="属性信息"]')
         self.browser.execute_script("arguments[0].scrollIntoView({block: 'center',behavior: 'smooth' , inline: 'center'});", element)
-        time.sleep(0.5)
+        self.wait_random_time()
         self.browser.execute_script('window.scrollTo(0, 300);')
         # 商品信息
         drug_dosage_form = df['药品剂型'].strip()
@@ -210,20 +213,20 @@ class JDDrug:
                 if not current_value:
                     if is_dropdown:
                         content_element.find_element(By.XPATH, './/div[@class="adv-select"]').click()
-                        time.sleep(1)
+                        self.wait_random_time()
                     else:
                          content_element.find_element(By.XPATH, './/input').send_keys(field_value)
-                    time.sleep(1)
+                    self.wait_random_time()
                     if is_dropdown:
                         self.driver.safe_click(f'//div[@aria-hidden="false"]//div[@class="rcd-select-dropdown"]//li[.="{field_value}"]')
-                        time.sleep(1)
+                        self.wait_random_time()
         
         # 解决系统默认用法用量超长问题
         if self.driver.doesWebElementExist('//div[@title="属性信息"]//span[@title="用法用量"]/parent::*/parent::*/div[@class="rcd-form-item__content"]'):
              useage_text = self.driver.find_element('//div[@title="属性信息"]//span[@title="用法用量"]/parent::*/parent::*/div[@class="rcd-form-item__content"]//input').get_attribute('value')
              if len(useage_text) >= 25:
                 self.driver.find_element('//div[@title="属性信息"]//span[@title="用法用量"]/parent::*/parent::*/div[@class="rcd-form-item__content"]//input').clear()
-                time.sleep(1)
+                self.wait_random_time()
                 self.driver.find_element('//div[@title="属性信息"]//span[@title="用法用量"]/parent::*/parent::*/div[@class="rcd-form-item__content"]//input').send_keys('详情请见说明书，具体情况遵医嘱。')
         return True
 
@@ -254,17 +257,17 @@ class JDDrug:
     def fill_sku_detail(self, specs):
         self.driver.safe_click('//div[@id="skuTable"]//button[contains(.,"其他信息")]')
         self.driver.wait_for_element('//div[contains(@class,"rcd-popper")]//div[@class="column-item" and contains(.,"商家SKU")]')
-        time.sleep(0.5)
+        self.wait_random_time()
         if not self.driver.doesWebElementExist('//div[contains(@class,"rcd-popper")]//div[@class="column-item" and contains(.,"商家SKU")]//span[contains(@class,"is-checked")]'):
             self.driver.safe_click('//div[contains(@class,"rcd-popper")]//div[@class="column-item" and contains(.,"商家SKU")]//span[contains(@class,"rcd-checkbox__input")]')
-        time.sleep(0.5)
+        self.wait_random_time()
 
         for index, spec in enumerate(specs):
             guige = spec['规格']
             storage = spec['库存']
             price = spec['价格']
             skucode = spec['商家sku']
-            time.sleep(0.5)
+            self.wait_random_time()
             # 价格及库存
             price_fields = [
                 (f'//tbody[@class="render-content"]//tr[@data-index={index}]//div[@class="shop-jd-price"]//input', str(price)),
@@ -277,7 +280,7 @@ class JDDrug:
                     input_element = self.browser.find_element(By.XPATH, xpath)
                     input_element.clear()
                     input_element.send_keys(value)
-                    time.sleep(0.5)
+                    self.wait_random_time()
         return True
 
     def otc_goods_spec(self, df):
@@ -286,14 +289,14 @@ class JDDrug:
             guige = spec['规格']
             index = index + 1
             self.driver.safe_type(f'//div[@class="sale-attr-wrap"]//div[@class="head" and contains(.,"规格")]/parent::*//div[@class="components-list"]//div[@class="shop-form-item-tips"][{index}]//input', guige)
-            time.sleep(1)
+            self.wait_random_time()
             self.driver.clickBlankArea()
-            time.sleep(1)
+            self.wait_random_time()
             self.driver.safe_click(f'//div[@class="sale-attr-wrap"]//div[@class="head" and contains(.,"规格")]/parent::*//div[@class="components-list"]//div[@class="shop-form-item-tips"][{index}]//button')
-            time.sleep(0.5)
+            self.wait_random_time()
         if not self.fill_sku_detail(specs):
             return False
-        time.sleep(1)
+        self.wait_random_time()
         return True
     
     def handle_rx_process(self, df):
@@ -301,9 +304,9 @@ class JDDrug:
         brand = df['品牌']
         product_id = df['商品ID']
         self.driver.safe_click('//form[@title="健康通用名"]//div[@class="shop-form-item-tips" and contains(.,"通用名")]//input')
-        time.sleep(1)
+        self.wait_random_time()
         self.driver.safe_type('//form[@title="健康通用名"]//div[@class="shop-form-item-tips" and contains(.,"通用名")]//input', common_name)
-        time.sleep(1)
+        self.wait_random_time()
         WebDriverWait(self.browser, 10).until(ec.any_of(
             ec.visibility_of_element_located((By.XPATH, f'//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]/li[.="{common_name}"]')),
             ec.visibility_of_element_located((By.XPATH, '//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//div[@class="vc-select-empty"]')),
@@ -311,13 +314,13 @@ class JDDrug:
         if self.driver.doesWebElementExist('//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//div[@class="vc-select-empty"]'):
             self.error_message = '通用名查询失败'
             return False
-        time.sleep(1)
+        self.wait_random_time()
         self.driver.safe_click(f'//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]/li[.="{common_name}"]')
-        time.sleep(1)
+        self.wait_random_time()
         self.driver.safe_click('//form[@title="健康通用名"]//div[@class="shop-form-item-tips" and contains(.,"品牌")]//input')
-        time.sleep(1)
+        self.wait_random_time()
         self.driver.safe_type('//form[@title="健康通用名"]//div[@class="shop-form-item-tips" and contains(.,"品牌")]//input', brand)
-        time.sleep(1)
+        self.wait_random_time()
         WebDriverWait(self.browser, 10).until(ec.any_of(
             ec.visibility_of_element_located((By.XPATH, f'//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]//li[contains(.,"{brand}")]')),
 
@@ -329,13 +332,13 @@ class JDDrug:
         if not self.driver.doesWebElementExist(f'//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]//li//font[contains(., "{brand}") and @style="color:#3768FA"]'):
             self.error_message = '不存在当前品牌'
             return False
-        time.sleep(1)
+        self.wait_random_time()
         self.driver.safe_click(f'//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]//li//font[contains(., "{brand}") and @style="color:#3768FA"]/ancestor::li')
-        time.sleep(1)
+        self.wait_random_time()
         self.driver.find_element('//button[.="我知道了"]').click()
-        time.sleep(1)
+        self.wait_random_time()
         self.driver.find_element('//div[@title="货号"]//input').send_keys(product_id)
-        time.sleep(1)
+        self.wait_random_time()
         if not self.fill_basic_info(df):
             return  False
         if not self.rx_goods_spec(df):
@@ -350,7 +353,7 @@ class JDDrug:
             guige = spec['规格']
             self.driver.safe_click(f'//div[@title="健康销售属性"]//div[@class="rcd-row"]/div[{index + 1}]//input')
             self.driver.wait_for_element('//div[@class="rcd-overlay" and not(contains(@style,"display: none"))]//div[@aria-label="选择标品" and @aria-modal="true"]')
-            time.sleep(1)
+            self.wait_random_time()
             eles = self.browser.find_elements(By.XPATH, '//div[@class="rcd-overlay" and not(contains(@style,"display: none"))]//div[@aria-label="选择标品" and @aria-modal="true"]//tbody/tr')
             for ele in eles:
                 common_name_text = ele .find_element(By.XPATH, './td[2]//div[@class="line2"]').text
@@ -364,13 +367,13 @@ class JDDrug:
             else:
                 self.error_message = '未匹配对应规格'
                 return False
-            time.sleep(1)
+            self.wait_random_time()
             self.driver.safe_click('//div[@class="rcd-overlay" and not(contains(@style,"display: none"))]//div[@aria-label="选择标品" and @aria-modal="true"]//button[.="保存"]')
-            time.sleep(1)
+            self.wait_random_time()
             self.driver.safe_type('//div[@class="rcd-overlay" and not(contains(@style,"display: none"))]//div[@aria-label="标品设置" and @aria-modal="true"]//table[@class="rcd-table__body"]//input[@class="rcd-input__inner"]', str(guige))
-            time.sleep(1)
+            self.wait_random_time()
             self.driver.safe_click('//div[@class="rcd-overlay" and not(contains(@style,"display: none"))]//div[@aria-label="标品设置" and @aria-modal="true"]//button[.="确定"]')
-            time.sleep(2)
+            self.wait_random_time(2,4)
 
         #sku详情
         if not self.fill_sku_detail(specs):
@@ -379,12 +382,12 @@ class JDDrug:
 
     def transport(self, df):
        self.driver.safe_click('//div[@field="transportId"]//span[@class="rcd-input__suffix"]')
-       time.sleep(1)
+       self.wait_random_time()
        return True
 
     # 提交并上架
     def publish(self):
-        time.sleep(1)
+        self.wait_random_time()
         self.driver.find_element('//div[@class="btn-box"]//button[.="提交并上架"]').click()
         # WebDriverWait(self.browser, 60).until(ec.visibility_of_element_located(
         #     (By.XPATH, '//div[@class="submit-dialog"]//button[contains(.,"继续发布")]')))
@@ -392,10 +395,10 @@ class JDDrug:
         publishtime = 15
         while True:
             if 'success' in self.browser.current_url:
-                time.sleep(1)
+                self.wait_random_time()
                 break
             else:
-                time.sleep(1)
+                self.wait_random_time()
                 publishtime = publishtime - 1
                 if(publishtime < 0 ):
                     return False
