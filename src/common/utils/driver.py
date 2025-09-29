@@ -46,7 +46,7 @@ def detection(userdatapath):
 
 def edge_detection(userdatapath):
     local_appdata = os.environ.get('LOCALAPPDATA')
-    local_program_files = os.path.join('C:', 'Program Files (x86)')
+    local_program_files = os.environ.get('PROGRAMFILES(X86)', '')
     edge_path = os.path.join(local_program_files, 'Microsoft', 'Edge', 'Application', 'msedge.exe')
     if not os.path.exists(edge_path):
       raise FileNotFoundError("请安装edge浏览器")
