@@ -32,7 +32,7 @@ def detection(userdatapath):
     chrome_option.add_argument("--disable-blink-features=AutomationControlled")  # 禁用Blink相关的自动化标志
     chrome_option.add_experimental_option("excludeSwitches", ["enable-automation"])
     chrome_option.add_experimental_option('useAutomationExtension', False)
-    service = Service(executable_path=base.get_resource_path("./resources/chromedriver139.exe")) 
+    service = Service(executable_path=base.get_resource_path("./resources/chromedriver141.exe")) 
     browser =webdriver.Chrome(options=chrome_option,service=service)
     stealthpath = base.get_resource_path('./resources/stealth.min.js')
     with open(stealthpath, "r", encoding="utf-8") as f:

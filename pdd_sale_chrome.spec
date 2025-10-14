@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 
-_version = '1.1.3'
+_version = '1.1.3.1'
 a = Analysis(
     ['src\\pdd_sale\\main_chrome.py'],
     pathex=['./src'],
