@@ -52,12 +52,12 @@ class YBM_Crawler:
 
     def login(self):
         self.browser.get('https://www.ybm100.com/login/login.htm')
-        WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//input[@id="inputPhone"]')))
-        self.driver.find_element('//input[@id="inputPhone"]').send_keys(self.username)
-        self.driver.find_element('//input[@id="inputPassword"]').send_keys(self.password)
-        self.browser.execute_script('document.evaluate(\'//label[@id="agreement"]/input[@name="agreement"]\',document).iterateNext().click()')
+        WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//input[@placeholder="请输入账号"]')))
+        self.driver.find_element('//input[@placeholder="请输入账号"]').send_keys(self.username)
+        self.driver.find_element('//input[@placeholder="请输入密码"]').send_keys(self.password)
+        self.browser.execute_script('document.evaluate(\'//input[@type="checkbox"]\',document).iterateNext().click()')
         # self.browser.find_element(by= By.XPATH, value='//label[@id="agreement"]/input[@name="agreement"]').click()
-        self.driver.find_element('//div[@class="controls"]/button').click()
+        self.driver.find_element('//div[@class="el-form-item__content"]/button').click()
         WebDriverWait(self.browser, 120).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="cms-page-container"]')))
 
 
@@ -178,7 +178,7 @@ if __name__ == '__main__':
     try:
         ybm.start()
     except Exception as e:
-        time.sleep(600)
+        time.sleep(60)
         print(f"发生错误: {e}")
     finally:
         ybm.browser.quit()

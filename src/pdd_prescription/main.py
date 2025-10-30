@@ -40,7 +40,7 @@ def read_config():
 
 class PddPrescription:
   def __init__(self) -> None:
-        self.browser = detection()
+        self.browser = detection('pdd_prescription')
         self.driver = Driver(self.browser)
         self.config = read_config()
         self.accounts = self.config.get('accounts')
