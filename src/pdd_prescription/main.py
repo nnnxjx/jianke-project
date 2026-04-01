@@ -39,14 +39,12 @@ def read_config():
         return None
 
 class PddPrescription:
-  def __init__(self) -> None:
-        self.browser = detection('pdd_prescription')
+  def __init__(self, account, watch_folder) -> None:
+        username = account.get('username')
+        self.browser = detection(f'pdd_prescription_{username}')
         self.driver = Driver(self.browser)
-        self.config = read_config()
-        self.accounts = self.config.get('accounts')
-        # self.username = self.config.get('username')
-        # self.password = self.config.get('password')
-        self.watch_folder = self.config.get('watch_folder')
+        self.account = account
+        self.watch_folder = watch_folder
 
 
   def login(self, username, password):
@@ -56,7 +54,10 @@ class PddPrescription:
     self.driver.find_element('//input[@id="usernameId"]').send_keys(username)
     self.driver.find_element('//input[@id="passwordId"]').send_keys(password)
     self.driver.find_element('//button[@data-testid="beast-core-button"]').click()
-    time.sleep(1)
+    time.sleep(2)
+    if self.driver.doesWebElementExist('//div[@class="vertify-code"]'):
+        print(f'检测到短信验证码，等待60s手动处理...')
+        WebDriverWait(self.browser, 60).until_not(EC.presence_of_element_located((By.XPATH, '//div[@class="vertify-code"]')))
   
   def logout(self):
     # self.driver.find_element('//div[@class="user-info-top"]/div[@class="user-name"]').click()
@@ -65,18 +66,15 @@ class PddPrescription:
 
 
   def start(self):
-    print('拉取pdd处方签信息开始')
-    if(self.accounts):
-       for account in self.accounts:
-        
-        self.login(account.get('username'), account.get('password'))
-        print(f'登录到店铺 {account.get('shopName')}')
+    shop = self.account.get('shopName')
+    print(f'开始处理店铺: {shop}')
+    self.browser.get('https://mms.pinduoduo.com/orders/medicine/exportList')
+    time.sleep(2)
+    if 'login' in self.browser.current_url:
+        print(f'店铺 {shop} 需要登录')
+        self.login(self.account.get('username'), self.account.get('password'))
         time.sleep(3)
-        # isTodayReport = self.checkTodayReport()
-        # if not isTodayReport:
-        self.downloadReport()
-        self.logout()
-        time.sleep(1)
+    self.downloadReport()
   def stop(self):
      print('拉取pdd处方签信息结束，关闭app')
      self.browser.quit()
@@ -122,10 +120,14 @@ class PddPrescription:
     self.downloadReport()
 
 if __name__ == '__main__':
-  jd = PddPrescription()
-  try:
-    jd.start()
-  except Exception as e:
-     print(e)
-  finally:
-    jd.stop()
+  config = read_config()
+  accounts = config.get('accounts', [])
+  watch_folder = config.get('watch_folder')
+  for account in accounts:
+    pdd = PddPrescription(account, watch_folder)
+    try:
+      pdd.start()
+    except Exception as e:
+      print(f"店铺 {account.get('shopName')} 处理失败: {e}")
+    finally:
+      pdd.stop()

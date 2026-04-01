@@ -1,0 +1,41 @@
+{
+    "download_folder": "C:/Users/taohe/Downloads",
+    "csv_folder": "C:/Users/taohe/Downloads",
+    "accounts": [
+        {
+            "shopName": "健客方舟大药房旗舰店",
+            "username": "健客方舟-拉取处方",
+            "password": "2026@chany"
+        },
+        {
+            "shopName": "方舟健客大药房旗舰店",
+            "username": "方舟健客-拉取处方",
+            "password": "2026@chany"
+        },
+        {
+            "shopName": "方舟云康大药房旗舰店",
+            "username": "方舟云康-拉取处方",
+            "password": "2026@chany"
+        },
+        {
+            "shopName": "启石大药房旗舰店",
+            "username": "启石-拉取处方",
+            "password": "2026@chany"
+        },
+        {
+            "shopName": "方舟健客上海大药房旗舰店",
+            "username": "海阳-拉取处方",
+            "password": "2026@chany"
+        },
+        {
+            "shopName": "方舟健客北京大药房旗舰店",
+            "username": "团结-拉取处方",
+            "password": "2026@chany"
+        },
+        {
+            "shopName": "健客大药房旗舰店",
+            "username": "健客-拉取处方",
+            "password": "2026@chany"
+        }
+    ]
+}

@@ -14,9 +14,173 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
 from common.utils import base
 from webdriver_manager.chrome import ChromeDriverManager
+from webdriver_manager.core.os_manager import OperationSystemManager
 from selenium.common.exceptions import TimeoutException, NoSuchElementException
 import undetected_chromedriver as uc
-def detection(userdatapath):
+import shutil
+import re
+import platform
+import requests
+import zipfile
+import io
+import struct
+
+
+def _guess_major_from_install_dir(exe_path):
+    install_dir = os.path.dirname(exe_path)
+    if not os.path.isdir(install_dir):
+        return None
+    versions = []
+    for entry in os.listdir(install_dir):
+        entry_path = os.path.join(install_dir, entry)
+        if not os.path.isdir(entry_path):
+            continue
+        if re.fullmatch(r'\d+\.\d+\.\d+\.\d+', entry):
+            versions.append(tuple(int(part) for part in entry.split('.')))
+    if not versions:
+        return None
+    latest = max(versions)
+    return str(latest[0])
+
+
+def _get_browser_major_version(exe_path):
+    major = _guess_major_from_install_dir(exe_path)
+    if major:
+        return major
+    raise RuntimeError(f"无法获取浏览器版本: {exe_path}")
+
+
+def _get_drivers_dir():
+    if getattr(sys, 'frozen', False):
+        return os.path.join(os.path.dirname(sys.executable), 'drivers')
+    return os.path.join(os.getcwd(), 'drivers')
+
+
+def _resolve_windows_os_type():
+    machine = platform.machine().lower()
+    if machine.endswith('64'):
+        return 'win64', 'x64'
+    return 'win32', 'x86'
+
+
+def _read_windows_binary_arch(exe_path):
+    try:
+        with open(exe_path, 'rb') as f:
+            if f.read(2) != b'MZ':
+                return None
+            f.seek(0x3C)
+            pe_offset = struct.unpack('<I', f.read(4))[0]
+            f.seek(pe_offset)
+            if f.read(4) != b'PE\x00\x00':
+                return None
+            machine = struct.unpack('<H', f.read(2))[0]
+    except OSError:
+        return None
+    return {
+        0x14C: 'x86',
+        0x8664: 'x64',
+        0xAA64: 'arm64',
+    }.get(machine)
+
+
+def _assert_driver_arch(driver_path, expected_arch):
+    if not expected_arch:
+        return
+    actual_arch = _read_windows_binary_arch(driver_path)
+    if actual_arch and actual_arch != expected_arch:
+        raise RuntimeError(
+            f"下载的驱动位数不匹配，期望 {expected_arch}，实际 {actual_arch}: {driver_path}"
+        )
+
+
+def _version_tuple(version):
+    return tuple(int(part) for part in str(version).split('.') if part.isdigit())
+
+
+def _pick_cft_download_url(versions, major, os_type):
+    major_prefix = f"{major}."
+    candidates = [v for v in versions if str(v.get('version', '')).startswith(major_prefix)]
+    if not candidates:
+        raise RuntimeError(f"未找到 Chrome {major} 对应的 chromedriver 版本")
+    latest = max(candidates, key=lambda item: _version_tuple(item.get('version', '0')))
+    downloads = latest.get('downloads', {}).get('chromedriver', [])
+    for item in downloads:
+        if item.get('platform') == os_type and item.get('url'):
+            return item['url']
+    raise RuntimeError(f"未找到平台 {os_type} 的 chromedriver 下载地址")
+
+
+def _download_chromedriver_from_cft(major, os_type, target_path):
+    meta_resp = requests.get(
+        'https://googlechromelabs.github.io/chrome-for-testing/known-good-versions-with-downloads.json',
+        timeout=30
+    )
+    meta_resp.raise_for_status()
+    versions = meta_resp.json().get('versions', [])
+    download_url = _pick_cft_download_url(versions, major=major, os_type=os_type)
+
+    zip_resp = requests.get(download_url, timeout=120)
+    zip_resp.raise_for_status()
+    with zipfile.ZipFile(io.BytesIO(zip_resp.content)) as zf:
+        member = next(
+            (name for name in zf.namelist() if name.lower().endswith('chromedriver.exe')),
+            None
+        )
+        if not member:
+            raise RuntimeError('下载包中未找到 chromedriver.exe')
+        os.makedirs(os.path.dirname(target_path), exist_ok=True)
+        with zf.open(member) as src, open(target_path, 'wb') as dst:
+            shutil.copyfileobj(src, dst)
+    return target_path
+
+
+def _get_chromedriver_path(browser_exe_path):
+    major = _get_browser_major_version(browser_exe_path)
+    driver_name = f"chromedriver{major}.exe"
+    try:
+        return base.get_resource_path(f"./resources/{driver_name}")
+    except FileNotFoundError:
+        pass
+    drivers_dir = _get_drivers_dir()
+    local_path = os.path.join(drivers_dir, driver_name)
+    os_type = None
+    expected_arch = None
+    if sys.platform.startswith('win'):
+        os_type, expected_arch = _resolve_windows_os_type()
+    if os.path.exists(local_path):
+        try:
+            _assert_driver_arch(local_path, expected_arch)
+            return local_path
+        except RuntimeError:
+            try:
+                os.remove(local_path)
+            except OSError:
+                pass
+    try:
+        manager_kwargs = {'driver_version': major}
+        if os_type:
+            manager_kwargs['os_system_manager'] = OperationSystemManager(os_type=os_type)
+        downloaded = ChromeDriverManager(**manager_kwargs).install()
+        _assert_driver_arch(downloaded, expected_arch)
+        os.makedirs(drivers_dir, exist_ok=True)
+        shutil.copy2(downloaded, local_path)
+        return local_path
+    except Exception as e:
+        if os_type:
+            try:
+                downloaded_path = _download_chromedriver_from_cft(
+                    major=major,
+                    os_type=os_type,
+                    target_path=local_path
+                )
+                _assert_driver_arch(downloaded_path, expected_arch)
+                return downloaded_path
+            except Exception as fallback_err:
+                raise RuntimeError(f"chromedriver v{major} 下载失败: {e}; CfT回退失败: {fallback_err}")
+        raise RuntimeError(f"chromedriver v{major} 下载失败: {e}")
+
+
+def detection(userdatapath, download_dir=None):
     local_appdata = os.environ.get('LOCALAPPDATA')
     local_program_files = os.environ.get('PROGRAMFILES')
     chrome_path = os.path.join(local_program_files, 'Google', 'Chrome', 'Application', 'chrome.exe')
@@ -32,7 +196,16 @@ def detection(userdatapath):
     chrome_option.add_argument("--disable-blink-features=AutomationControlled")  # 禁用Blink相关的自动化标志
     chrome_option.add_experimental_option("excludeSwitches", ["enable-automation"])
     chrome_option.add_experimental_option('useAutomationExtension', False)
-    service = Service(executable_path=base.get_resource_path("./resources/chromedriver141.exe")) 
+    prefs = {"profile.default_content_setting_values.automatic_downloads": 1}
+    if download_dir:
+        os.makedirs(download_dir, exist_ok=True)
+        prefs.update({
+            "download.default_directory": os.path.abspath(download_dir),
+            "download.prompt_for_download": False,
+            "download.directory_upgrade": True,
+        })
+    chrome_option.add_experimental_option("prefs", prefs)
+    service = Service(executable_path=_get_chromedriver_path(chrome_path))
     browser =webdriver.Chrome(options=chrome_option,service=service)
     stealthpath = base.get_resource_path('./resources/stealth.min.js')
     with open(stealthpath, "r", encoding="utf-8") as f:
@@ -78,7 +251,7 @@ def undriver_detection():
   # chrome_option.add_experimental_option('useAutomationExtension', False)
 
   browser = uc.Chrome(options=chrome_option
-  , driver_executable_path=base.get_resource_path("./resources/chromedriver134.exe"),
+  , driver_executable_path=_get_chromedriver_path(chromium_path),
     use_subprocess=True)
   browser.maximize_window()
   return browser
@@ -89,7 +262,7 @@ def sincerely_detection():
     if not os.path.exists(chromium_path):
       raise FileNotFoundError("未安装sincerely，请先安装sincerely")
     userdata_path = os.path.join(local_appdata, 'Chromium', 'User Data')
-    service = Service(executable_path=base.get_resource_path("./resources/chromedriver134.exe")) 
+    service = Service(executable_path=_get_chromedriver_path(chromium_path)) 
     # 创建一个ChromeOptions对象，用于配置Chrome浏览器的设置
     options = webdriver.ChromeOptions()
     options.binary_location = chromium_path  # 指定Chrome浏览器的路径
