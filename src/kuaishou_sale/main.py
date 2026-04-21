@@ -43,7 +43,7 @@ class main:
     df = base.readFiles(self.excel)
     if '结果' not in df.columns:
       df['结果']= ''
-    r.url('https://s.kwaixiaodian.com/zone/goods/manage/spu/list')
+    r.url('https://s.kwaixiaodian.com/zone/standard/manage-spu-list')
     self.waitForEle('//div[@class="goods-manage-tabs-content-holder"]', 60)
     for index, row in df.iterrows():
       if(str(row['结果'])!='' and str(row['结果'])!='nan' and row['结果'] is not None):
