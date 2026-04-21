@@ -14,7 +14,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.common.keys import Keys
 from selenium.common.exceptions import TimeoutException, NoSuchElementException
-from common.utils.driver import sincerely_detection, Driver
+from common.utils.driver import sincerely_detection, Driver, undriver_detection
 from common.utils import base
 from common.service.service import getProduct
 import base64
@@ -24,7 +24,7 @@ from datetime import datetime
 
 class PDD_Sale:
     def __init__(self):
-        self.browser = sincerely_detection()
+        self.browser = undriver_detection()
         self.driver = Driver(self.browser)
         self.excel = os.path.join(os.getcwd(), 'data', 'pdd.xlsx')
         self.firstimage = ''
