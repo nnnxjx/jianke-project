@@ -1,0 +1,10 @@
+pyinstaller
+pandas
+openpyxl
+selenium
+requests
+beautifulsoup4
+pyautogui
+pyperclip
+webdriver-manager
+undetected-chromedriver
