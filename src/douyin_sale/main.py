@@ -204,7 +204,7 @@ class DyShelvesSelenium:
         if not self.upload_imgs(product_id, item_imgs):
             return False
         time.sleep(1)
-        if not self.price_item(product_id, price):
+        if not self.price_item(product_id, price, 0):
             return False
         time.sleep(1)
         if not self.delivery():
@@ -238,11 +238,13 @@ class DyShelvesSelenium:
         self.driver.safe_click('//div[@attr-field-id="商品详情"]//a[.="从主图填入"]')
         return True
 
-    def price_item(self, product_id, price):
+    def price_item(self, product_id, price, stock):
         move_ele = self.browser.find_element(By.XPATH, '//div[@id="goodsEditScrollContainer-价格库存"]')
         self.browser.execute_script('arguments[0].scrollIntoView({block: "center", behavior: "smooth", inline: "center"});',move_ele)
         self.driver.find_element('//div[@attr-field-id="价格与库存"]//td[contains(@class,"attr-column-field_price")]//input').send_keys(price)
         self.driver.find_element('//div[@attr-field-id="价格与库存"]//td[contains(@class,"attr-column-field_code")]//input').send_keys(product_id)
+        self.driver.find_element('//div[@attr-field-id="价格与库存"]//td[contains(@class,"attr-column-field_stock_info")]//input').send_keys(stock)
+
         return True
     def delivery(self):
         # self.browser.execute_script('window.scrollBy(0,300);')

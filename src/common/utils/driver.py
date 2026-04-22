@@ -17,7 +17,6 @@ from common.utils import base
 from webdriver_manager.chrome import ChromeDriverManager
 from webdriver_manager.core.os_manager import OperationSystemManager
 from selenium.common.exceptions import TimeoutException, NoSuchElementException
-import undetected_chromedriver as uc
 import shutil
 import re
 import platform
@@ -259,6 +258,14 @@ def edge_detection(userdatapath):
 
 
 def undriver_detection():
+    try:
+        import undetected_chromedriver as uc
+    except ModuleNotFoundError as e:
+        raise RuntimeError(
+            "当前 Python 环境无法加载 undetected-chromedriver。"
+            "如果要使用 undriver_detection，请改用 Python 3.11 或安装兼容版本依赖。"
+        ) from e
+
     chrome_option = uc.ChromeOptions()
     local_appdata = os.environ.get("LOCALAPPDATA")
     chromium_path = os.path.join(local_appdata, "Chromium", "Application", "chrome.exe")
