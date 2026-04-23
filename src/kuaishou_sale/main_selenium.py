@@ -61,14 +61,24 @@ class KuaishouSaleSelenium:
         self.error_message = message
         return False
 
+    def wait_after_ui_action(self):
+        base.wait_random_time(2, 3)
+
     def try_click(self, xpath, timeout=10):
         try_count = 0
         while try_count <= 3:
             if self.driver.safe_click(xpath, timeout):
+                self.wait_after_ui_action()
                 return True
             self.close_modal()
             time.sleep(1)
             try_count += 1
+        return False
+
+    def safe_type(self, xpath, value, timeout=10):
+        if self.driver.safe_type(xpath, value, timeout=timeout):
+            self.wait_after_ui_action()
+            return True
         return False
 
     def read_text(self, xpath, timeout=10):
@@ -84,7 +94,15 @@ class KuaishouSaleSelenium:
         except Exception:
             pass
         self.browser.execute_script("arguments[0].value = '';", element)
+        self.wait_after_ui_action()
         return True
+
+    def get_select_value_by_label(self, label):
+        input_xpath = f'//label[text()="{label}"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//input[@type="text"]'
+        element = self.wait_for_element(input_xpath, 3)
+        if not element:
+            return ""
+        return (element.get_attribute("value") or "").strip()
 
     def switch_to_latest_window(self, current_handles=None, timeout=10):
         current_handles = current_handles or self.browser.window_handles
@@ -123,13 +141,13 @@ class KuaishouSaleSelenium:
             self.browser.quit()
 
     def shelve(self, row, product_id, price, brand, packing, approval_number):
+        self.wait_after_ui_action()
         search_title = f"{approval_number} {brand} {packing}".strip()
         clear_xpath = '//input[@id="standardName"]/following-sibling::span[contains(@class,"kwaishop-tianhe-standard-pc-input-suffix")]//span[@role="button" and contains(@class,"kwaishop-tianhe-standard-pc-input-clear-icon")]'
         if self.driver.doesWebElementExist(clear_xpath):
             self.try_click(clear_xpath)
             time.sleep(1)
-
-        self.driver.safe_type('//input[@id="standardName"]', search_title)
+        self.safe_type('//input[@id="standardName"]', search_title)
         if not self.try_click('//button[contains(.,"查")]'):
             return self.set_error("上传失败,标品查询失败")
 
@@ -202,22 +220,23 @@ class KuaishouSaleSelenium:
         #     '//div[@class="goods-modal-confirm-btns"]//button[contains(@class,"goods-btn-primary")]'
         # )
         # self.driver.safe_type('//div[@id="itemRelease_title"]//input', title)
-
+        self.wait_after_ui_action()
         result = self.upload_imgs()
         if not result:
             return result
-
+        self.wait_after_ui_action()
         if not self.continue_to_product_info():
             return False
-        time.sleep(1)
+        self.wait_after_ui_action()
         if not self.fill_required_attributes():
             return False
-        time.sleep(1)
+        self.wait_after_ui_action()
         if not self.price_item(row, product_id, price):
             return False
+        self.wait_after_ui_action()
         if not self.submit_for_review():
             return False
-        time.sleep(2)
+        self.wait_after_ui_action()
         if self.driver.doesWebElementExist(
             '//div[contains(@class,"goods-formily-item-error-help")]'
         ):
@@ -318,19 +337,22 @@ class KuaishouSaleSelenium:
         return True
 
     def fill_required_attributes(self):
-        if not self.try_click(
-            '//label[text()="贮藏"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//div[contains(@class,"kwaishop-goods-nexus-pc-select-selector")]'
-        ):
-            return self.set_error("上传失败,无法选择贮藏")
-        if not self.wait_for_element(
-            '//div[contains(@class,"kwaishop-goods-nexus-pc-select-item-option") and @title="常温"]',
-            10,
-        ):
-            return self.set_error("上传失败,未找到常温选项")
-        if not self.try_click(
-            '//div[contains(@class,"kwaishop-goods-nexus-pc-select-item-option") and @title="常温"]'
-        ):
-            return self.set_error("上传失败,无法选择常温")
+        storage_value = self.get_select_value_by_label("贮藏")
+        if not storage_value:
+            if not self.try_click(
+                '//label[text()="贮藏"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//div[contains(@class,"kwaishop-goods-nexus-pc-select-selector")]'
+            ):
+                return self.set_error("上传失败,无法选择贮藏")
+            self.wait_after_ui_action()
+            if not self.wait_for_element(
+                '//div[contains(@class,"kwaishop-goods-nexus-pc-select-item-option") and @title="常温"]',
+                10,
+            ):
+                return self.set_error("上传失败,未找到常温选项")
+            if not self.try_click(
+                '//div[contains(@class,"kwaishop-goods-nexus-pc-select-item-option") and @title="常温"]'
+            ):
+                return self.set_error("上传失败,无法选择常温")
         if not self.try_click(
             '//label[text()="剩余有效期"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//div[contains(@class,"kwaishop-goods-nexus-pc-pro-checkableTag") and @title="超过6个月"]'
         ):
@@ -353,7 +375,7 @@ class KuaishouSaleSelenium:
             modal_input_xpath = '//div[contains(@class,"kwaishop-goods-nexus-pc-popover-inner-content")]//div[@id="measureDynamicForm"]//input[contains(@class,"kwaishop-goods-nexus-pc-input")][1]'
             if not self.driver.wait_for_clickable(modal_input_xpath, 10):
                 return self.set_error("上传失败,未找到套餐类型数量输入框")
-            self.driver.safe_type(
+            self.safe_type(
                 modal_input_xpath,
                 self._extract_package_quantity(package_type),
             )
@@ -371,9 +393,9 @@ class KuaishouSaleSelenium:
     def _fill_sku_row(self, package_label, stock, price, merchant_sku):
         row_xpath = f'//div[@id="skuTable"]//tbody/tr[td[1][normalize-space()="{package_label}"]]'
         if stock not in (None, "", "nan"):
-            self.driver.safe_type(f"{row_xpath}//td[2]//input", str(stock))
-        self.driver.safe_type(f"{row_xpath}//td[3]//input", str(price))
-        self.driver.safe_type(f"{row_xpath}//td[4]//input", str(merchant_sku))
+            self.safe_type(f"{row_xpath}//td[2]//input", str(stock))
+        self.safe_type(f"{row_xpath}//td[3]//input", str(price))
+        self.safe_type(f"{row_xpath}//td[4]//input", str(merchant_sku))
 
     def submit_for_review(self):
         submit_xpath = '//div[contains(@class,"buttonGroup")]/button[contains(@class,"kwaishop-goods-nexus-pc-btn-primary") and .//span[text()="提交审核"]]'

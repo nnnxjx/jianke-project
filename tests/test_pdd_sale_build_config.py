@@ -1,10 +1,14 @@
 import ast
 import re
 from pathlib import Path
+from datetime import datetime
 
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN_FILE = ROOT / "src" / "pdd_sale" / "main.py"
+BASE_FLOW_FILE = ROOT / "src" / "pdd_sale" / "base_flow.py"
+CHROME_FILE = ROOT / "src" / "pdd_sale" / "main_chrome.py"
+EDGE_FILE = ROOT / "src" / "pdd_sale" / "main_edge.py"
 SPEC_FILE = ROOT / "pdd_sale.spec"
 BUILD_MANIFEST_FILE = ROOT / "requirements-pdd-sale-build.txt"
 BUILD_SCRIPT_FILE = ROOT / "build_pdd_sale.ps1"
@@ -12,6 +16,25 @@ BUILD_SCRIPT_FILE = ROOT / "build_pdd_sale.ps1"
 
 def read_main_text() -> str:
     return MAIN_FILE.read_text(encoding="utf-8")
+
+
+def read_base_flow_text() -> str:
+    return BASE_FLOW_FILE.read_text(encoding="utf-8")
+
+
+def load_parse_simple_date() -> object:
+    tree = ast.parse(read_base_flow_text(), filename=str(BASE_FLOW_FILE))
+
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name == "_parse_simple_date":
+            module = ast.Module(body=[node], type_ignores=[])
+            namespace = {"datetime": datetime}
+            exec(compile(module, filename=str(BASE_FLOW_FILE), mode="exec"), namespace)
+            return namespace[node.name]
+
+    raise AssertionError(
+        "Could not locate _parse_simple_date() in pdd_sale main module"
+    )
 
 
 def read_spec_text() -> str:
@@ -95,6 +118,12 @@ def test_pdd_sale_main_excludes_packaging_hostile_imports() -> None:
     assert "numpy.matrixlib.defmatrix" not in imports
 
 
+def test_parse_simple_date_accepts_datetime_suffix() -> None:
+    parse_simple_date = load_parse_simple_date()
+
+    assert parse_simple_date("2026-04-21 00:00:00") == datetime(2026, 4, 21)
+
+
 def test_pdd_sale_spec_disables_debug_builds() -> None:
     debug_value = keyword_value(spec_exe_call(), "debug")
 
@@ -160,3 +189,200 @@ def test_build_script_exists_and_uses_uv() -> None:
     assert ".venv-pdd-sale-build" in script
     assert "requirements-pdd-sale-build.txt" in script
     assert "pdd_sale.spec" in script
+
+
+def test_pdd_sale_base_flow_exists() -> None:
+    assert BASE_FLOW_FILE.exists()
+
+
+def test_pdd_sale_base_flow_defines_category_page_mode_helpers() -> None:
+    tree = ast.parse(read_base_flow_text(), filename=str(BASE_FLOW_FILE))
+    method_names = {
+        node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
+    }
+
+    assert "detect_category_page_mode" in method_names
+    assert "initialize_legacy_category_page" in method_names
+    assert "prepare_ab_category_page" in method_names
+    assert "wait_for_ab_standard_properties_ready" in method_names
+
+
+def test_pdd_sale_base_flow_defines_ab_category_handlers() -> None:
+    tree = ast.parse(read_base_flow_text(), filename=str(BASE_FLOW_FILE))
+    method_names = {
+        node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
+    }
+
+    assert "handle_ab_otc_category" in method_names
+    assert "handle_ab_rx_category" in method_names
+
+
+def test_pdd_sale_base_flow_process_routes_by_detected_page_mode() -> None:
+    text = read_base_flow_text()
+
+    assert "page_mode = self.detect_category_page_mode()" in text
+    assert 'if page_mode == "legacy":' in text
+    assert 'elif page_mode == "ab":' in text
+    assert "当前商品分类页面布局不支持" in text
+
+
+def test_pdd_sale_base_flow_recognizes_ab_category_page_markers() -> None:
+    text = read_base_flow_text()
+
+    assert "goodsCarouselId" in text
+    assert "goodsNameId" in text
+    assert "selectedCateId" in text
+    assert "standardPropertyId" in text
+    assert "bottomSubmitBtnId" in text
+
+
+def test_pdd_sale_base_flow_waits_for_ab_standard_properties_before_next_step() -> None:
+    text = read_base_flow_text()
+
+    assert "properties.[0]" in text
+    assert "品牌" in text
+    assert "药品通用名" in text
+    assert "药品规格" in text
+    assert "批准文号" in text
+    assert "wait_for_ab_standard_properties_ready()" in text
+
+
+def test_pdd_sale_base_flow_keeps_ab_pre_and_post_property_waits() -> None:
+    text = read_base_flow_text()
+
+    assert "time.sleep(random.uniform(2, 3))" in text
+    assert "time.sleep(random.uniform(1, 2))" in text
+
+
+def test_pdd_sale_base_flow_rx_wait_order_is_stable() -> None:
+    text = read_base_flow_text()
+    start = text.index("def handle_ab_rx_category")
+    end = text.index("def handle_ab_otc_category")
+    block = text[start:end]
+
+    assert block.index("time.sleep(random.uniform(2, 3))") < block.index(
+        "if not self.wait_for_ab_standard_properties_ready():"
+    )
+    assert block.index(
+        "if not self.wait_for_ab_standard_properties_ready():"
+    ) < block.index("time.sleep(random.uniform(1, 2))")
+    assert block.index("time.sleep(random.uniform(1, 2))") < block.index(
+        "if not self.proceed_ab_category_to_goods_form():"
+    )
+
+
+def test_pdd_sale_base_flow_otc_wait_order_is_stable() -> None:
+    text = read_base_flow_text()
+    start = text.index("def handle_ab_otc_category")
+    end = text.index("def handle_rx_category")
+    block = text[start:end]
+
+    assert block.index("time.sleep(random.uniform(2, 3))") < block.index(
+        "if not self.wait_for_ab_standard_properties_ready():"
+    )
+    assert block.index(
+        "if not self.wait_for_ab_standard_properties_ready():"
+    ) < block.index("time.sleep(random.uniform(1, 2))")
+    assert block.index("time.sleep(random.uniform(1, 2))") < block.index(
+        "if not self.proceed_ab_category_to_goods_form():"
+    )
+
+
+def test_pdd_sale_base_flow_keeps_server_verify_disabled() -> None:
+    text = read_base_flow_text()
+
+    assert "# if not self.server_verify(df):" in text
+    assert "#     return False" in text
+
+
+def test_pdd_sale_base_flow_preserves_legacy_otc_locator_setup() -> None:
+    text = read_base_flow_text()
+
+    assert "beast-core-tab-top" in text
+    assert "cate_tree_tab" in text
+    assert "category-search-standard-{self.container_v}" in text
+
+
+def test_pdd_sale_base_flow_defines_canonical_class() -> None:
+    text = read_base_flow_text()
+
+    assert "class BasePDDSaleFlow:" in text
+    assert "def _create_browser(self):" in text
+
+
+def test_pdd_sale_base_flow_otc_drug_name_uses_excel_drug_name() -> None:
+    text = read_base_flow_text()
+
+    assert "def fill_otc_basic_info(" in text
+    assert "drug_name," in text
+    assert '("药品名称", drug_name, False)' in text
+    assert 'otc_drug_name = f"{brand} {tongyongming}"' not in text
+
+
+def test_pdd_sale_base_flow_otc_uses_label_based_property_locators() -> None:
+    text = read_base_flow_text()
+
+    assert "self.find_property_input_by_label(field_name)" in text
+    assert "goods-propertys" not in text
+
+
+def test_pdd_sale_base_flow_otc_remaining_shelf_life_uses_generic_label_locator() -> (
+    None
+):
+    text = read_base_flow_text()
+
+    assert 'label[contains(.,"剩余保质期")]' in text
+    assert "following-sibling::div//input" in text
+
+
+def test_pdd_sale_base_flow_uses_shared_property_input_helper() -> None:
+    text = read_base_flow_text()
+
+    assert "def find_property_input_by_label(" in text
+    assert "def fill_property_input_by_label(" in text
+    assert "self.find_property_input_by_label(field_name)" in text
+    assert "self.fill_property_input_by_label(field_name, field_value)" in text
+    assert 'self.find_property_input_by_label("剩余保质期")' in text
+    assert 'self.find_property_input_by_label("到期日期")' in text
+
+
+def test_entry_scripts_import_base_flow() -> None:
+    for file_path in (MAIN_FILE, CHROME_FILE, EDGE_FILE):
+        text = file_path.read_text(encoding="utf-8")
+
+        assert "base_flow" in text
+        assert "BasePDDSaleFlow" in text
+
+
+def test_entry_scripts_keep_public_pdd_sale_class() -> None:
+    for file_path in (MAIN_FILE, CHROME_FILE, EDGE_FILE):
+        tree = ast.parse(file_path.read_text(encoding="utf-8"), filename=str(file_path))
+        class_names = {
+            node.name for node in ast.walk(tree) if isinstance(node, ast.ClassDef)
+        }
+
+        assert "PDD_Sale" in class_names
+
+
+def test_main_py_is_thin_default_browser_wrapper() -> None:
+    text = read_main_text()
+
+    assert "class PDD_Sale(BasePDDSaleFlow):" in text
+    assert "def _create_browser(self):" in text
+    assert "undriver_detection()" in text
+    assert "def process_single_product" not in text
+
+
+def test_chrome_and_edge_are_thin_browser_wrappers() -> None:
+    browser_constructors = {
+        CHROME_FILE: "detection",
+        EDGE_FILE: "edge_detection",
+    }
+    for file_path, browser_ctor in browser_constructors.items():
+        text = file_path.read_text(encoding="utf-8")
+
+        assert "class PDD_Sale(BasePDDSaleFlow):" in text
+        assert "def _create_browser(self):" in text
+        assert browser_ctor in text
+        assert "def process_single_product" not in text
+        assert "def fill_otc_basic_info" not in text
