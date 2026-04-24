@@ -12,15 +12,16 @@ sys.path.append(rootPath)
 
 from common.service import service
 from common.utils import base
-from common.utils.driver import Driver, sincerely_detection
+from common.utils.driver import Driver, sincerely_detection, undriver_detection
 
 
 class KuaishouSaleSelenium:
     def __init__(self) -> None:
-        self.browser = sincerely_detection()
+        self.browser = undriver_detection()
         self.driver = Driver(self.browser)
         self.excel = os.path.join(os.getcwd(), "data", "kuaishou.xlsx")
         self.error_message = ""
+        self.current_item_summary = ""
 
     @staticmethod
     def _has_result(value):
@@ -54,8 +55,28 @@ class KuaishouSaleSelenium:
             text = f"{text}盒"
         return text
 
+    @staticmethod
+    def _format_item_summary(row):
+        return " | ".join(
+            [
+                f"商品ID={row.get('商品ID', '')}",
+                f"品牌={row.get('品牌', '')}",
+                f"规格={row.get('商品规格', '')}",
+                f"批准文号={row.get('批准文号', '')}",
+            ]
+        )
+
     def wait_for_element(self, xpath, timeout=10):
         return self.driver.wait_for_element(xpath, timeout)
+
+    def log_step(self, stage, detail=""):
+        message = f"[快手] {stage}"
+        item_summary = getattr(self, "current_item_summary", "")
+        if item_summary:
+            message = f"{message}: {item_summary}"
+        if detail:
+            message = f"{message} | {detail}"
+        print(message)
 
     def set_error(self, message):
         self.error_message = message
@@ -98,11 +119,20 @@ class KuaishouSaleSelenium:
         return True
 
     def get_select_value_by_label(self, label):
-        input_xpath = f'//label[text()="{label}"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//input[@type="text"]'
+        base_xpath = f'//label[text()="{label}"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]'
+        input_xpath = f'{base_xpath}//input[@type="text" or @type="search"]'
         element = self.wait_for_element(input_xpath, 3)
-        if not element:
+        if element:
+            value = (element.get_attribute("value") or "").strip()
+            if value:
+                return value
+        selected_item_xpath = f'{base_xpath}//span[contains(@class,"kwaishop-goods-nexus-pc-select-selection-item")]'
+        selected_item = self.wait_for_element(selected_item_xpath, 3)
+        if not selected_item:
             return ""
-        return (element.get_attribute("value") or "").strip()
+        return (selected_item.get_attribute("title") or "").strip() or (
+            selected_item.text or ""
+        ).strip()
 
     def switch_to_latest_window(self, current_handles=None, timeout=10):
         current_handles = current_handles or self.browser.window_handles
@@ -129,13 +159,16 @@ class KuaishouSaleSelenium:
                     continue
                 self.error_message = ""
                 time.sleep(2)
+                self.current_item_summary = self._format_item_summary(row)
                 brand = row["品牌"] if "品牌" in df.columns else ""
                 packing = row["商品规格"] if "商品规格" in df.columns else ""
                 approval_number = row["批准文号"] if "批准文号" in df.columns else ""
+                self.log_step("开始处理商品")
                 result = self.shelve(
                     row, row["商品ID"], row["价格"], brand, packing, approval_number
                 )
                 df.at[index, "结果"] = "上传成功" if result else self.error_message
+                self.log_step("处理结果", df.at[index, "结果"])
                 base.writeFiles(self.excel, df)
         finally:
             self.browser.quit()
@@ -147,6 +180,7 @@ class KuaishouSaleSelenium:
         if self.driver.doesWebElementExist(clear_xpath):
             self.try_click(clear_xpath)
             time.sleep(1)
+        self.log_step("查找标品", search_title)
         self.safe_type('//input[@id="standardName"]', search_title)
         if not self.try_click('//button[contains(.,"查")]'):
             return self.set_error("上传失败,标品查询失败")
@@ -177,6 +211,7 @@ class KuaishouSaleSelenium:
             '//tbody[@class="kwaishop-tianhe-standard-pc-table-tbody"]/tr[2]/td[4]//button[.="新建商品"]'
         ):
             return self.set_error("上传失败,无法打开新建商品页面")
+        self.log_step("打开新建商品页")
         self.switch_to_latest_window(handles, 10)
         result = self.detail(row, product_id, price)
         if result:
@@ -221,19 +256,24 @@ class KuaishouSaleSelenium:
         # )
         # self.driver.safe_type('//div[@id="itemRelease_title"]//input', title)
         self.wait_after_ui_action()
+        self.log_step("检查默认图片")
         result = self.upload_imgs()
         if not result:
             return result
         self.wait_after_ui_action()
+        self.log_step("进入商品信息页")
         if not self.continue_to_product_info():
             return False
         self.wait_after_ui_action()
+        self.log_step("填写必填属性")
         if not self.fill_required_attributes():
             return False
         self.wait_after_ui_action()
+        self.log_step("填写SKU和价格")
         if not self.price_item(row, product_id, price):
             return False
         self.wait_after_ui_action()
+        self.log_step("提交审核")
         if not self.submit_for_review():
             return False
         self.wait_after_ui_action()

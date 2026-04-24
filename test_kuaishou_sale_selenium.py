@@ -133,6 +133,56 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         write_files_mock.assert_called_once()
         ks.browser.quit.assert_called_once_with()
 
+    @patch("builtins.print")
+    @patch("src.kuaishou_sale.main_selenium.base.writeFiles")
+    @patch("src.kuaishou_sale.main_selenium.base.readFiles")
+    @patch("src.kuaishou_sale.main_selenium.time.sleep", return_value=None)
+    def test_start_prints_current_product_and_result(
+        self,
+        _sleep_mock,
+        read_files_mock,
+        write_files_mock,
+        print_mock,
+    ):
+        ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
+        ks.browser = MagicMock()
+        ks.driver = MagicMock()
+        ks.excel = "dummy.xlsx"
+        ks.error_message = ""
+        df = pd.DataFrame(
+            [
+                {
+                    "结果": "",
+                    "商品ID": "1001",
+                    "品牌": "品牌A",
+                    "商品规格": "1盒装",
+                    "批准文号": "国药准字A",
+                    "价格": "10",
+                }
+            ]
+        )
+        read_files_mock.return_value = df
+        ks.driver.wait_for_element.return_value = object()
+        ks.shelve = MagicMock(return_value=True)
+
+        ks.start()
+
+        printed_messages = [call.args[0] for call in print_mock.call_args_list]
+        self.assertTrue(
+            any(
+                "开始处理商品: 商品ID=1001 | 品牌=品牌A | 规格=1盒装 | 批准文号=国药准字A"
+                in message
+                for message in printed_messages
+            )
+        )
+        self.assertTrue(
+            any(
+                "处理结果" in message and "上传成功" in message
+                for message in printed_messages
+            )
+        )
+        write_files_mock.assert_called_once()
+
     @patch("src.kuaishou_sale.main_selenium.base.readFiles")
     @patch("src.kuaishou_sale.main_selenium.time.sleep", return_value=None)
     def test_start_closes_browser_when_login_not_ready(
@@ -200,6 +250,35 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
 
         self.assertTrue(result)
         ks.upload_one_image.assert_not_called()
+
+    def test_detail_logs_key_steps(self):
+        ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
+        ks.browser = MagicMock()
+        ks.driver = MagicMock()
+        ks.driver.doesWebElementExist.return_value = False
+        ks.wait_after_ui_action = MagicMock()
+        ks.close_modal = MagicMock()
+        ks.upload_imgs = MagicMock(return_value=True)
+        ks.continue_to_product_info = MagicMock(return_value=True)
+        ks.fill_required_attributes = MagicMock(return_value=True)
+        ks.price_item = MagicMock(return_value=True)
+        ks.submit_for_review = MagicMock(return_value=True)
+        ks.log_step = MagicMock()
+
+        with patch("src.kuaishou_sale.main_selenium.time.sleep", return_value=None):
+            result = ks.detail(pd.Series({}), "1001", "10")
+
+        self.assertTrue(result)
+        self.assertEqual(
+            [call.args[0] for call in ks.log_step.call_args_list],
+            [
+                "检查默认图片",
+                "进入商品信息页",
+                "填写必填属性",
+                "填写SKU和价格",
+                "提交审核",
+            ],
+        )
 
     @patch("src.kuaishou_sale.main_selenium.time.sleep", return_value=None)
     def test_shelve_uses_new_standard_name_clear_xpath(self, _sleep_mock):
@@ -367,6 +446,7 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
 
     def test_fill_required_attributes_selects_storage_and_shelf_life(self):
         ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
+        ks.get_select_value_by_label = MagicMock(return_value="")
         ks.try_click = MagicMock(return_value=True)
         ks.wait_for_element = MagicMock(return_value=object())
 
@@ -385,6 +465,7 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
 
     def test_fill_required_attributes_fails_when_storage_dropdown_missing(self):
         ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
+        ks.get_select_value_by_label = MagicMock(return_value="")
         ks.try_click = MagicMock(return_value=False)
         ks.wait_for_element = MagicMock()
 
@@ -392,6 +473,19 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
 
         self.assertFalse(result)
         ks.wait_for_element.assert_not_called()
+
+    def test_get_select_value_by_label_reads_selected_item_title_when_input_empty(self):
+        ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
+        input_element = MagicMock()
+        input_element.get_attribute.return_value = ""
+        selected_item = MagicMock()
+        selected_item.get_attribute.return_value = "常温"
+        selected_item.text = "常温"
+        ks.wait_for_element = MagicMock(side_effect=[input_element, selected_item])
+
+        value = ks.get_select_value_by_label("贮藏")
+
+        self.assertEqual(value, "常温")
 
     def test_collect_indexed_values_reads_all_spec_columns(self):
         row = pd.Series(
