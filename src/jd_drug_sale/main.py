@@ -307,6 +307,7 @@ class JDDrug:
         goods_type = df["商品类别"].strip()
         drug_type = df["药品分类"].strip()
         property_fields = [
+            ("使用剂量", "详见说明书", False),
             ("药品剂型", drug_dosage_form, True),
             ("国产/进口", country, True),
             ("剂型", dosage_form, True),
