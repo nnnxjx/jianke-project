@@ -173,6 +173,33 @@ class KuaishouSaleSelenium:
         finally:
             self.browser.quit()
 
+    def find_target_result_row(self, approval_number):
+        rows = self.browser.find_elements(
+            By.XPATH,
+            '//tbody[@class="kwaishop-tianhe-standard-pc-table-tbody"]/tr',
+        )
+        for row in rows:
+            try:
+                first_column_text = row.find_element(By.XPATH, "./td[1]").text
+            except Exception:
+                continue
+            if approval_number in first_column_text:
+                return row
+        return None
+
+    def detect_flow_type_from_result_row(self, target_row):
+        try:
+            category_text = target_row.find_element(By.XPATH, "./td[2]").text.strip()
+        except Exception:
+            self.set_error("上传失败,无法识别类目名称")
+            return None
+        if not category_text:
+            self.set_error("上传失败,无法识别类目名称")
+            return None
+        if "OTC(非处方药)" in category_text:
+            return "otc"
+        return "rx"
+
     def shelve(self, row, product_id, price, brand, packing, approval_number):
         self.wait_after_ui_action()
         search_title = f"{approval_number} {brand} {packing}".strip()
@@ -195,25 +222,32 @@ class KuaishouSaleSelenium:
         # title = packing
 
         time.sleep(4)
-        sputext = self.read_text(
-            '//tbody[@class="kwaishop-tianhe-standard-pc-table-tbody"]/tr[2]/td[1]',
-            10,
-        )
-        if approval_number not in sputext:
+        target_row = self.find_target_result_row(approval_number)
+        if not target_row:
             return self.set_error(
                 "商品信息匹配不上，抖音标品信息：{}， 健客信息：{}/{}/{}".format(
-                    sputext, brand, packing, approval_number
+                    "", brand, packing, approval_number
                 )
             )
 
+        flow_type = self.detect_flow_type_from_result_row(target_row)
+        if flow_type is None:
+            return False
+
         handles = list(self.browser.window_handles)
-        if not self.try_click(
-            '//tbody[@class="kwaishop-tianhe-standard-pc-table-tbody"]/tr[2]/td[4]//button[.="新建商品"]'
-        ):
+        try:
+            new_product_button = target_row.find_element(
+                By.XPATH, './td[4]//button[.="新建商品"]'
+            )
+            self.browser.execute_script("arguments[0].click();", new_product_button)
+        except Exception:
+            return self.set_error("上传失败,无法打开新建商品页面")
+        self.wait_after_ui_action()
+        if len(self.browser.window_handles) == len(handles):
             return self.set_error("上传失败,无法打开新建商品页面")
         self.log_step("打开新建商品页")
         self.switch_to_latest_window(handles, 10)
-        result = self.detail(row, product_id, price)
+        result = self.detail(row, product_id, price, flow_type)
         if result:
             wait_time = 0
             while True:
@@ -238,7 +272,7 @@ class KuaishouSaleSelenium:
                 self.driver.safe_click(xpath, 2)
         return True
 
-    def detail(self, row, product_id, price):
+    def detail(self, row, product_id, price, flow_type):
         time.sleep(2)
         self.browser.execute_script("window.onbeforeunload = null;")
         self.close_modal()
@@ -256,8 +290,12 @@ class KuaishouSaleSelenium:
         # )
         # self.driver.safe_type('//div[@id="itemRelease_title"]//input', title)
         self.wait_after_ui_action()
-        self.log_step("检查默认图片")
-        result = self.upload_imgs()
+        if flow_type == "otc":
+            self.log_step("处理OTC首屏")
+            result = self.handle_otc_first_page(row)
+        else:
+            self.log_step("检查默认图片")
+            result = self.upload_imgs()
         if not result:
             return result
         self.wait_after_ui_action()
@@ -266,7 +304,10 @@ class KuaishouSaleSelenium:
             return False
         self.wait_after_ui_action()
         self.log_step("填写必填属性")
-        if not self.fill_required_attributes():
+        if flow_type == "otc":
+            if not self.fill_otc_required_attributes(product_id):
+                return False
+        elif not self.fill_required_attributes():
             return False
         self.wait_after_ui_action()
         self.log_step("填写SKU和价格")
@@ -291,6 +332,80 @@ class KuaishouSaleSelenium:
             )
         )
 
+    def get_otc_main_image_state(self):
+        elements = self.browser.find_elements(
+            By.XPATH,
+            '//div[contains(@class,"formItem-pc-item")]//div[contains(@class,"goods-image-uploader")]//div[contains(@class,"replace") and .//span[contains(@class,"MainImage-tag")]]/ancestor::div[contains(@class,"goods-image-uploader")]//img',
+        )
+        state = []
+        for element in elements:
+            state_value = (element.get_attribute("src") or "").strip()
+            if not state_value:
+                state_value = (element.get_attribute("outerHTML") or "").strip()
+            if state_value:
+                state.append(state_value)
+        return tuple(state)
+
+    def click_otc_recommended_main_images(self):
+        pre_click_state = self.get_otc_main_image_state()
+        thumbnails = self.browser.find_elements(
+            By.XPATH,
+            '//div[.//*[contains(normalize-space(),"标品主图推荐")]]//img',
+        )
+        if not thumbnails:
+            return self.set_error("上传失败,未找到OTC标品主图推荐")
+        try:
+            for thumbnail in thumbnails:
+                self.browser.execute_script("arguments[0].click();", thumbnail)
+                self.wait_after_ui_action()
+        except Exception:
+            return self.set_error("上传失败,无法点击OTC标品主图推荐")
+        post_click_state = self.get_otc_main_image_state()
+        if not post_click_state:
+            return self.set_error("上传失败,OTC主图未更新")
+        if pre_click_state and post_click_state == pre_click_state:
+            return self.set_error("上传失败,OTC主图未更新")
+        return True
+
+    def fill_otc_title(self, row):
+        specification = str(row.get("商品规格", "")).strip()
+        if not specification or specification.lower() == "nan":
+            return self.set_error("上传失败,商品规格不能为空")
+        title_xpath = '//span[@class="formItem-label" and @data-id="Vj9nDvU8-itemTitle"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//input[@type="text"]'
+        if not self.clear_input(title_xpath):
+            return self.set_error("上传失败,无法清空OTC标题")
+        if not self.safe_type(title_xpath, specification):
+            return self.set_error("上传失败,无法填写OTC标题")
+        return True
+
+    def handle_otc_first_page(self, row):
+        if not self.click_otc_recommended_main_images():
+            return False
+        if not self.fill_otc_title(row):
+            return False
+        return True
+
+    def get_product_first_image(self, product_id):
+        product = service.getProduct(product_id)
+        images = product.get("images") if isinstance(product, dict) else None
+        if not images:
+            return self.set_error("上传失败,缺少商品图片数据")
+        item_images = base.getItemImages(images)
+        first_image = next(
+            (
+                str(image).strip()
+                for image in (item_images or [])
+                if image is not None and str(image).strip() not in ("", "nan")
+            ),
+            None,
+        )
+        if not self._has_result(first_image):
+            return self.set_error("上传失败,缺少商品首图链接")
+        downloaded_path = base.downloadImgByUrl(first_image, f"{product_id}_otc.jpg")
+        if not self._has_result(downloaded_path):
+            return self.set_error("上传失败,下载商品首图失败")
+        return downloaded_path
+
     def upload_imgs(self):
         default_image_count = 0
         for _ in range(5):
@@ -301,6 +416,105 @@ class KuaishouSaleSelenium:
         if default_image_count == 0:
             return self.set_error("上传失败,默认图片不存在")
         return True
+
+    def upload_single_image_field(self, label, image_path):
+        control_xpath = (
+            f'//label[normalize-space()="{label}"]'
+            f'/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]'
+            f'/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]'
+        )
+        if not self.wait_for_element(control_xpath, 10):
+            return self.set_error(f"上传失败,{label}上传区域不存在")
+
+        preview_xpath = f"{control_xpath}//img"
+        preview_before = self.browser.find_elements(By.XPATH, preview_xpath)
+        preview_before_count = len(preview_before)
+        preview_before_state = tuple(
+            (element.get_attribute("src") or "").strip() for element in preview_before
+        )
+
+        upload_input_xpath = f'{control_xpath}//input[@type="file" and not(@disabled)]'
+        upload_input = self.wait_for_element(upload_input_xpath, 3)
+        if not upload_input:
+            upload_trigger_xpath = (
+                f'{control_xpath}//span[contains(@class,"goods-upload")]'
+                f'|{control_xpath}//div[contains(@class,"goods-upload")]'
+                f'|{control_xpath}//button[contains(normalize-space(),"上传")]'
+            )
+            if not self.try_click(upload_trigger_xpath, 5):
+                return self.set_error(f"上传失败,{label}上传区域未就绪")
+            local_upload_xpath = f'{control_xpath}//div[contains(@class,"material-icon") and normalize-space()="本地上传"]'
+            if self.wait_for_element(local_upload_xpath, 2):
+                if not self.try_click(local_upload_xpath, 5):
+                    return self.set_error(f"上传失败,{label}上传区域未就绪")
+            upload_input = self.wait_for_element(upload_input_xpath, 5)
+        if not upload_input:
+            return self.set_error(f"上传失败,{label}上传区域未就绪")
+        try:
+            upload_input.send_keys(image_path)
+        except Exception:
+            return self.set_error(f"上传失败,{label}上传失败")
+
+        if not self.wait_for_element(preview_xpath, 15):
+            return self.set_error(f"上传失败,{label}未上传成功")
+        preview_after = self.browser.find_elements(By.XPATH, preview_xpath)
+        preview_after_state = tuple(
+            (element.get_attribute("src") or "").strip() for element in preview_after
+        )
+        if not preview_after_state:
+            return self.set_error(f"上传失败,{label}未上传成功")
+        if preview_before_count > 0 and preview_after_state == preview_before_state:
+            return self.set_error(f"上传失败,{label}未上传成功")
+        return True
+
+    def upload_otc_detail_image(self, image_path):
+        control_xpath = (
+            '//span[contains(@class,"formItem-label") and normalize-space()="商品详情图"]'
+            '/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]'
+            '/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]'
+        )
+        if not self.wait_for_element(control_xpath, 10):
+            return self.set_error("上传失败,商品详情图上传区域不存在")
+
+        preview_xpath = f"{control_xpath}//img"
+        preview_before = self.browser.find_elements(By.XPATH, preview_xpath)
+        preview_before_state = tuple(
+            (element.get_attribute("src") or "").strip() for element in preview_before
+        )
+
+        upload_input_xpath = f'{control_xpath}//input[@type="file" and not(@disabled)]'
+        upload_input = self.wait_for_element(upload_input_xpath, 5)
+        if not upload_input:
+            upload_trigger_xpath = (
+                f'{control_xpath}//span[contains(@class,"goods-upload")]'
+                f'|{control_xpath}//div[contains(@class,"goods-upload")]'
+                f'|{control_xpath}//button[contains(normalize-space(),"上传")]'
+            )
+            if not self.try_click(upload_trigger_xpath, 5):
+                return self.set_error("上传失败,商品详情图上传区域未就绪")
+            upload_input = self.wait_for_element(upload_input_xpath, 5)
+            if not upload_input:
+                return self.set_error("上传失败,商品详情图上传区域未就绪")
+
+        try:
+            upload_input.send_keys(image_path)
+        except Exception:
+            return self.set_error("上传失败,商品详情图上传失败")
+
+        timeout = 15
+        while timeout > 0:
+            preview_after = self.browser.find_elements(By.XPATH, preview_xpath)
+            preview_after_state = tuple(
+                (element.get_attribute("src") or "").strip()
+                for element in preview_after
+            )
+            if preview_after_state and (
+                not preview_before_state or preview_after_state != preview_before_state
+            ):
+                return True
+            time.sleep(1)
+            timeout -= 1
+        return self.set_error("上传失败,商品详情图未上传成功")
 
     def confirm_existing_draft(self):
         modal_xpath = '//div[@role="document" and .//span[text()="已有草稿"]]'
@@ -397,6 +611,47 @@ class KuaishouSaleSelenium:
             '//label[text()="剩余有效期"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//div[contains(@class,"kwaishop-goods-nexus-pc-pro-checkableTag") and @title="超过6个月"]'
         ):
             return self.set_error("上传失败,无法选择剩余有效期")
+        return True
+
+    def fill_otc_required_attributes(self, product_id):
+        storage_value = self.get_select_value_by_label("贮藏")
+        expected_storage_value = "常温(室温)保存（指0℃～30℃）"
+        if storage_value != expected_storage_value:
+            if not self.try_click(
+                '//label[text()="贮藏"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//div[contains(@class,"kwaishop-goods-nexus-pc-select-selector")]'
+            ):
+                return self.set_error("上传失败,无法选择贮藏")
+            self.wait_after_ui_action()
+            if not self.wait_for_element(
+                f'//div[contains(@class,"kwaishop-goods-nexus-pc-select-item-option") and @title="{expected_storage_value}"]',
+                10,
+            ):
+                return self.set_error("上传失败,未找到OTC贮藏选项")
+            if not self.try_click(
+                f'//div[contains(@class,"kwaishop-goods-nexus-pc-select-item-option") and @title="{expected_storage_value}"]'
+            ):
+                return self.set_error("上传失败,无法选择OTC贮藏选项")
+        if not self.try_click(
+            '//label[text()="剩余有效期"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//div[contains(@class,"kwaishop-goods-nexus-pc-pro-checkableTag") and @title="超过6个月"]'
+        ):
+            return self.set_error("上传失败,无法选择剩余有效期")
+        expiry_xpath = '//label[text()="有效期"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//input'
+        expiry_input = self.wait_for_element(expiry_xpath, 10)
+        if not expiry_input:
+            return self.set_error("上传失败,未找到有效期输入框")
+        expiry_value = (expiry_input.get_attribute("value") or "").strip()
+        if not expiry_value:
+            if not self.safe_type(expiry_xpath, "36"):
+                return self.set_error("上传失败,无法填写有效期")
+        image_path = self.get_product_first_image(product_id)
+        if not image_path:
+            return False
+        if not self.upload_single_image_field("产品说明书", image_path):
+            return False
+        if not self.upload_single_image_field("药品注册证书", image_path):
+            return False
+        if not self.upload_otc_detail_image(image_path):
+            return False
         return True
 
     def fill_package_types(self, row):
