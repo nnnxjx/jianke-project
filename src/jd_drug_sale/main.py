@@ -12,6 +12,7 @@ from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as ec
 from selenium.webdriver.support.ui import WebDriverWait
+from selenium.common.exceptions import InvalidSessionIdException, NoSuchWindowException, WebDriverException
 from common.utils import base
 from common.utils.driver import Driver
 from common.utils.driver import sincerely_detection, undriver_detection
@@ -46,6 +47,29 @@ class JDDrug:
     def log(self, stage, message):
         print(f"[jd_drug_sale][{stage}] {message}")
 
+    def is_browser_closed_exception(self, exc):
+        if isinstance(exc, (NoSuchWindowException, InvalidSessionIdException)):
+            return True
+        if isinstance(exc, WebDriverException):
+            message = str(exc).lower()
+            closed_markers = (
+                "no such window",
+                "target window already closed",
+                "invalid session id",
+                "chrome not reachable",
+                "web view not found",
+                "disconnected",
+            )
+            return any(marker in message for marker in closed_markers)
+        return False
+
+    def is_browser_alive(self):
+        try:
+            self.browser.current_window_handle
+            return True
+        except Exception as e:
+            return not self.is_browser_closed_exception(e)
+
     # 开始
     def start(self):
         self.log("start", "开始打开京东商家后台首页")
@@ -67,6 +91,9 @@ class JDDrug:
                     self.max_spec_num = max(self.max_spec_num, int(parts[1]))
         self.log("start", f"检测到最大规格列序号: {self.max_spec_num}")
         for index, df in dfs.iterrows():
+            if not self.is_browser_alive():
+                self.log("start", "检测到浏览器已关闭，结束任务")
+                break
             try:
                 # 跳过已上传的商品
                 if pd.notna(df["结果"]) and str(df["结果"]) not in ("", "nan"):
@@ -80,6 +107,9 @@ class JDDrug:
                     self.log("start", f"第{index + 1}条处理成功")
                     dfs.at[index, "结果"] = "上传成功"
                 else:
+                    if not self.is_browser_alive():
+                        self.log("start", "检测到浏览器已关闭，结束任务")
+                        break
                     message = "未知错误"
                     if self.error_message:
                         message = self.error_message
@@ -103,6 +133,9 @@ class JDDrug:
                     self.log("start", f"第{index + 1}条处理失败: {message}")
                     dfs.at[index, "结果"] = f"上传失败, {message}"
             except Exception as e:
+                if self.is_browser_closed_exception(e):
+                    self.log("start", f"检测到浏览器已关闭，结束任务: {e}")
+                    break
                 self.log("start", f"第{index + 1}条发生系统异常: {e}")
                 dfs.at[index, "结果"] = f"系统错误, {str(e)}"
                 print(e)
@@ -162,6 +195,9 @@ class JDDrug:
                 )
                 return False
         except Exception as e:
+            if self.is_browser_closed_exception(e):
+                self.log("single_process", f"检测到浏览器已关闭: {e}")
+                raise
             self.log("single_process", f"处理过程中发生异常: {e}")
             print(e)
             return False
