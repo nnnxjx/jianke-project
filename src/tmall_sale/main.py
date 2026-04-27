@@ -20,6 +20,7 @@ from common.utils import crypto
 from common.service.service import getProduct
 import pandas as pd
 import random
+import pyautogui
 
 
 class TmallShelve():
@@ -158,6 +159,143 @@ class TmallShelve():
     self.driver.element_blur()
     return True
 
+  def close_native_file_dialog(self):
+    self.trace("upload_images: 尝试关闭系统文件选择框")
+    try:
+      pyautogui.press('esc')
+      time.sleep(0.5)
+      pyautogui.press('esc')
+      time.sleep(0.5)
+    except Exception as e:
+      self.trace(f"upload_images: 关闭系统文件选择框失败={e}")
+
+  def select_box_count(self, count='1', unit_title='盒'):
+    self.close_guide_overlay()
+    self.trace(f"sale_info: 准备填写盒数，数量={count}，单位={unit_title}")
+    overlay_xpath = '//div[@id="struct-saleProp"]//div[contains(@class,"sell-measurement-sale-props-item")]//div[contains(@class,"overlay")]'
+    box_input_xpath = '//div[@id="struct-saleProp"]//input[@placeholder="盒数(必选)"]'
+    popup_xpath = '//div[contains(@class,"sell-info") and contains(@class,"overlay-info") and not(contains(@style,"display: none"))]'
+    popup_input_xpath = f'{popup_xpath}//input[not(@readonly)]'
+    unit_selector_xpath = f'{popup_xpath}//span[contains(@class,"next-select-single")]'
+    unit_option_xpath = f'//div[@class="sell-o-select-options"]//div[@class="options-item" and @title="{unit_title}"]'
+
+    overlay = self.driver.wait_for_element(overlay_xpath, 5)
+    if overlay:
+      self.trace("sale_info: 检测到盒数覆盖层，点击覆盖层打开填写面板")
+      try:
+        overlay.click()
+      except Exception:
+        self.browser.execute_script("arguments[0].click();", overlay)
+    else:
+      self.trace("sale_info: 未检测到覆盖层，直接点击盒数输入框")
+      input_ele = self.driver.wait_for_element(box_input_xpath, 5)
+      if input_ele:
+        try:
+          input_ele.click()
+        except Exception:
+          self.browser.execute_script("arguments[0].click();", input_ele)
+
+    time.sleep(1)
+    WebDriverWait(self.browser, 10).until(
+      EC.visibility_of_element_located((By.XPATH, popup_xpath))
+    )
+    self.trace("sale_info: 盒数填写面板已打开，准备填写数量")
+    count_input = WebDriverWait(self.browser, 10).until(
+      EC.element_to_be_clickable((By.XPATH, popup_input_xpath))
+    )
+    self.browser.execute_script("arguments[0].scrollIntoView({block: 'center', inline: 'center'});", count_input)
+    count_input.send_keys(Keys.CONTROL + 'a')
+    count_input.send_keys(str(count))
+    count_input.send_keys(Keys.TAB)
+    time.sleep(0.5)
+    self.trace(f"sale_info: 数量已填写，准备选择单位={unit_title}")
+    self.driver.safe_click(unit_selector_xpath)
+    time.sleep(0.5)
+    self.driver.safe_click(unit_option_xpath)
+    time.sleep(0.5)
+    self.driver.clickBlankArea()
+    time.sleep(0.5)
+    box_display_value = self.browser.find_element(By.XPATH, box_input_xpath).get_attribute('value')
+    self.trace(f"sale_info: 盒数显示值={box_display_value}")
+    return True
+
+  def open_include_product_drawer(self):
+    self.close_guide_overlay()
+    row_xpath = '//tr[contains(@class,"sku-table-row")]'
+    cell_xpath = '//td[contains(@id,"skuCombineContent")]'
+    trigger_xpath = f'{cell_xpath}//*[@aria-haspopup="true"]'
+    button_xpath = '//td[contains(@id,"skuCombineContent")]//button'
+    drawer_add_button_xpath = '//div[@class="next-drawer-body"]//button[contains(.,"添加")]'
+    self.trace("sale_info: 等待SKU行出现，准备触发包含产品按钮")
+    WebDriverWait(self.browser, 10).until(
+      EC.visibility_of_element_located((By.XPATH, row_xpath))
+    )
+    cell = WebDriverWait(self.browser, 10).until(
+      EC.presence_of_element_located((By.XPATH, cell_xpath))
+    )
+    self.browser.execute_script("arguments[0].scrollIntoView({block: 'center', inline: 'center'});", cell)
+    cell_text = cell.text.strip()
+    triggers = cell.find_elements(By.XPATH, './/*[@aria-haspopup="true"]')
+    buttons = cell.find_elements(By.XPATH, './/button')
+    self.trace(f"sale_info: 包含产品单元格文本={cell_text if cell_text else '空'}，触发器数量={len(triggers)}，按钮数量={len(buttons)}")
+
+    clicked = False
+    if triggers:
+      self.trace("sale_info: 优先点击 aria-haspopup 触发器")
+      try:
+        triggers[0].click()
+        clicked = True
+      except Exception as e:
+        self.trace(f"sale_info: 触发器普通点击失败，改用JS点击，异常={e}")
+        try:
+          self.browser.execute_script("arguments[0].click();", triggers[0])
+          clicked = True
+        except Exception as js_e:
+          self.trace(f"sale_info: 触发器JS点击失败={js_e}")
+
+    if not clicked and buttons:
+      self.trace("sale_info: 触发器不可用，退回点击包含产品按钮")
+      try:
+        buttons[0].click()
+        clicked = True
+      except Exception as e:
+        self.trace(f"sale_info: 按钮普通点击失败，改用JS点击，异常={e}")
+        try:
+          self.browser.execute_script("arguments[0].click();", buttons[0])
+          clicked = True
+        except Exception as js_e:
+          self.trace(f"sale_info: 按钮JS点击失败={js_e}")
+
+    if not clicked:
+      self.trace("sale_info: 未找到可用按钮，尝试点击包含产品单元格本身")
+      try:
+        cell.click()
+        clicked = True
+      except Exception as e:
+        self.trace(f"sale_info: 单元格普通点击失败，改用JS点击，异常={e}")
+        self.browser.execute_script("arguments[0].click();", cell)
+        clicked = True
+
+    WebDriverWait(self.browser, 10).until(
+      EC.visibility_of_element_located((By.XPATH, drawer_add_button_xpath))
+    )
+    self.trace("sale_info: 包含产品抽屉已成功打开")
+    return True
+
+  def has_include_product_value(self):
+    cell_xpath = '//td[contains(@id,"skuCombineContent")]'
+    text_xpath = f'{cell_xpath}//div[contains(@class,"products-title-text")]'
+    WebDriverWait(self.browser, 10).until(
+      EC.presence_of_element_located((By.XPATH, cell_xpath))
+    )
+    if self.driver.doesWebElementExist(text_xpath):
+      text = self.browser.find_element(By.XPATH, text_xpath).text.strip()
+      self.trace(f"sale_info: 当前包含产品文本={text}")
+      if text and text not in ('请选择', '去填写'):
+        return True
+    self.trace("sale_info: 当前包含产品单元格无 products-title-text")
+    return False
+
   def basic_info(self, df, productData):
     id= df['商品编码']
     title = df['商品名称']
@@ -199,11 +337,7 @@ class TmallShelve():
       # time.sleep(0.5)
       # self.driver.find_element('//div[@class="sell-o-select-options"]//div[@class="options-item" and @title="盒"]').click()
       # self.driver.clickBlankArea()
-      self.trace("sale_info: 准备点击盒数必选输入框")
-      self.driver.find_element('//input[@placeholder="盒数(必选)"]').click()
-      time.sleep(1)
-      self.trace("sale_info: 准备选择 1盒")
-      self.driver.safe_click('//div[@class="sell-o-select-options"]//div[@class="options-item" and @title="1盒"]')
+      self.select_box_count('1', '盒')
       self.trace("sale_info: 1盒已选择")
     else:
       self.trace("sale_info: 处方商品，跳过销售属性/盒数选择")
@@ -218,24 +352,27 @@ class TmallShelve():
     self.safe_input('//tr[contains(@class,"sku-table-row")]//td[contains(@id,"-skuOuterId")]//input', str(id))
     self.trace("sale_info: SKU 商家编码填写完成")
     if not '处方' in type:
-        self.trace("sale_info: 准备打开包含产品抽屉")
-        self.driver.find_element('//td[@id="0-skuCombineContent"]//button').click()
-        time.sleep(0.5)
-        self.trace("sale_info: 包含产品抽屉已打开，准备点击添加")
-        self.driver.find_element('//div[@class="next-drawer-body"]//button[contains(.,"添加")]').click()
-        time.sleep(0.5)
-        self.trace(f"sale_info: 准备输入包含产品条码={barcode}")
-        self.driver.find_element('//div[@class="next-drawer-body"]//input[@placeholder="请输入条形码或关键词"]').send_keys(barcode)
-        self.trace("sale_info: 条码已输入，等待包含产品搜索结果")
-        WebDriverWait(self.browser, 20).until(EC.visibility_of_element_located((By.XPATH, f'//div[@class="sell-component-o-sku-combine-table-select-popup"]//div[@class="item-block"][1]//div[@class="barcode" and contains(.,"{barcode}")]')))
-        time.sleep(1)
-        self.trace("sale_info: 包含产品搜索结果已出现，准备选择第一项")
-        self.driver.find_element('//div[@class="sell-component-o-sku-combine-table-select-popup"]//div[@class="item-block"][1]').click()
-        time.sleep(0.5)
-        self.trace("sale_info: 包含产品已选择，准备确定")
-        self.driver.find_element('//div[@class="next-drawer-body"]//button[contains(.,"确定")]').click()
-        time.sleep(0.5)
-        self.trace("sale_info: 包含产品确定完成")
+        if self.has_include_product_value():
+            self.trace("sale_info: 包含产品已有值，跳过打开包含产品模块")
+        else:
+            self.trace("sale_info: 包含产品为空，准备打开包含产品抽屉")
+            self.open_include_product_drawer()
+            time.sleep(0.5)
+            self.trace("sale_info: 包含产品抽屉已打开，准备点击添加")
+            self.driver.find_element('//div[@class="next-drawer-body"]//button[contains(.,"添加")]').click()
+            time.sleep(0.5)
+            self.trace(f"sale_info: 准备输入包含产品条码={barcode}")
+            self.driver.find_element('//div[@class="next-drawer-body"]//input[@placeholder="请输入条形码或关键词"]').send_keys(barcode)
+            self.trace("sale_info: 条码已输入，等待包含产品搜索结果")
+            WebDriverWait(self.browser, 20).until(EC.visibility_of_element_located((By.XPATH, f'//div[@class="sell-component-o-sku-combine-table-select-popup"]//div[@class="item-block"][1]//div[@class="barcode" and contains(.,"{barcode}")]')))
+            time.sleep(1)
+            self.trace("sale_info: 包含产品搜索结果已出现，准备选择第一项")
+            self.driver.find_element('//div[@class="sell-component-o-sku-combine-table-select-popup"]//div[@class="item-block"][1]').click()
+            time.sleep(0.5)
+            self.trace("sale_info: 包含产品已选择，准备确定")
+            self.driver.find_element('//div[@class="next-drawer-body"]//button[contains(.,"确定")]').click()
+            time.sleep(0.5)
+            self.trace("sale_info: 包含产品确定完成")
     self.trace("sale_info: 准备填写一口价")
     self.safe_input('//div[@id="struct-price"]//input', str(price))
     self.trace("sale_info: 一口价填写完成")
@@ -388,8 +525,14 @@ class TmallShelve():
     WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@id="images-v2-media-popup-content"]')))
     self.trace("upload_images: 主图素材弹窗已打开，准备切入 mainImagesGroup iframe")
     self.browser.switch_to.frame('mainImagesGroup')
+    self.trace("upload_images: 已切入主图上传 iframe，准备点击本地上传")
     self.driver.find_element('//div[@id="sucai-tu-selector"]//button[.="本地上传"]').click()
-    self.trace("upload_images: 已点击本地上传")
+    self.trace("upload_images: 已点击本地上传，等待 file input 就绪")
+    upload_input_xpath = '//form[@role="grid"]//input[@type="file"]'
+    WebDriverWait(self.browser, 30).until(
+      EC.presence_of_element_located((By.XPATH, upload_input_xpath))
+    )
+    self.trace("upload_images: file input 已就绪")
     time.sleep(0.5)
     itemImgs = itemImgs[:5]
     for index, image in  enumerate(itemImgs):
@@ -398,7 +541,9 @@ class TmallShelve():
         self.trace(f"upload_images: 开始下载并上传第 {index + 1} 张主图={image_url}")
         filePath = base.downloadImgByUrl(image, image_url)
         time.sleep(1)
-        self.browser.find_element(By.XPATH, '//form[@role="grid"]//input[@type="file"]').send_keys(filePath)
+        self.trace(f"upload_images: 准备写入文件路径到 file input={filePath}")
+        self.browser.find_element(By.XPATH, upload_input_xpath).send_keys(filePath)
+        self.close_native_file_dialog()
         time.sleep(1)
         self.image_list.append(image_url)
         self.trace(f"upload_images: 主图上传完成={image_url}")
