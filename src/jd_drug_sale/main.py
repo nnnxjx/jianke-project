@@ -43,28 +43,41 @@ class JDDrug:
     def wait_random_time(self, min_seconds=1, max_seconds=3):
         time.sleep(random.uniform(min_seconds, max_seconds))
 
+    def log(self, stage, message):
+        print(f"[jd_drug_sale][{stage}] {message}")
+
     # 开始
     def start(self):
+        self.log("start", "开始打开京东商家后台首页")
         self.browser.get("https://shop.jd.com/jdm/home/")
         if not self.driver.wait_for_element('//div[@id="app"]', 120):
             print("请先登录京东再操作rpa")
             return
 
+        self.log("start", f"开始读取Excel: {self.excel}")
         dfs = base.readFiles(self.excel)
         # 添加结果列
         if "结果" not in dfs.columns:
             dfs["结果"] = ""
+        self.log("start", f"Excel读取完成, 共{len(dfs)}条数据")
         for col in dfs.columns:
             if "." in col:
                 parts = col.split(".")
                 if len(parts) == 2 and parts[1].isdigit():
                     self.max_spec_num = max(self.max_spec_num, int(parts[1]))
+        self.log("start", f"检测到最大规格列序号: {self.max_spec_num}")
         for index, df in dfs.iterrows():
             try:
                 # 跳过已上传的商品
                 if pd.notna(df["结果"]) and str(df["结果"]) not in ("", "nan"):
+                    self.log("start", f"第{index + 1}条跳过, 已有结果: {df['结果']}")
                     continue
+                self.log(
+                    "start",
+                    f"开始处理第{index + 1}条: 商品ID={df.get('商品ID', '')}, 类目二={df.get('类目二', '')}",
+                )
                 if self.single_process(df):
+                    self.log("start", f"第{index + 1}条处理成功")
                     dfs.at[index, "结果"] = "上传成功"
                 else:
                     message = "未知错误"
@@ -87,10 +100,13 @@ class JDDrug:
                             '//div[@class="warning-box"]'
                         ).text
 
+                    self.log("start", f"第{index + 1}条处理失败: {message}")
                     dfs.at[index, "结果"] = f"上传失败, {message}"
             except Exception as e:
+                self.log("start", f"第{index + 1}条发生系统异常: {e}")
                 dfs.at[index, "结果"] = f"系统错误, {str(e)}"
                 print(e)
+            self.log("start", f"第{index + 1}条结果写回Excel")
             dfs.to_excel(self.excel, index=False)
 
     def single_process(self, df):
@@ -102,34 +118,54 @@ class JDDrug:
                 df["类目三"],
                 df["类目四"],
             )
+            self.log(
+                "single_process",
+                "开始单条处理: "
+                f"商品ID={df.get('商品ID', '')}, 一级={first_catalog}, 二级={second_catalog}, "
+                f"三级={third_catalog}, 四级={fourth_catalog}",
+            )
             if not self.catalog_choose(
                 first_catalog, second_catalog, third_catalog, fourth_catalog
             ):
+                self.log(
+                    "single_process",
+                    f"类目选择失败, error_message={self.error_message}",
+                )
                 return False
             success = False
-            if "非处方药" in second_catalog:
-                success = self.handle_otc_process(df)
+            if "医药" in first_catalog:
+                self.log("single_process", "医药流程")
+                success = self.handle_medical_process(df)
             else:
-                success = self.handle_rx_process(df)
-            # category_handlers = {
-            #     '非处方药': self.handle_otc_process,
-            #     '': self.handle_rx_process,
-            # }
-            # for category_type, handler in category_handlers.items():
-            #     if category_type in second_catalog:
-            #         success = handler(df)
-            #         break
+                self.log("single_process", "非药流程")
+                success = self.handle_non_medical_process(df)
             if not success:
+                self.log(
+                    "single_process",
+                    f"商品信息处理失败, error_message={self.error_message}",
+                )
                 return False
 
+            self.log("single_process", "开始处理运费模板")
             if not self.transport(df):
+                self.log(
+                    "single_process",
+                    f"运费模板处理失败, error_message={self.error_message}",
+                )
                 return False
 
+            self.log("single_process", "开始执行提交并上架")
             if not self.publish():
+                self.log(
+                    "single_process",
+                    f"提交并上架失败, error_message={self.error_message}",
+                )
                 return False
         except Exception as e:
+            self.log("single_process", f"处理过程中发生异常: {e}")
             print(e)
             return False
+        self.log("single_process", "单条处理完成")
         return True
 
     # 类目选择
@@ -179,6 +215,10 @@ class JDDrug:
             next_level_name=None,
         ):
             catalog_name = str(catalog_name).strip()
+            self.log(
+                "catalog_choose",
+                f"准备选择{level_name}类目: {catalog_name}, 列序号={column_index}",
+            )
             WebDriverWait(self.browser, 20).until(
                 ec.presence_of_element_located(
                     (By.XPATH, category_column_xpath(column_index))
@@ -191,8 +231,10 @@ class JDDrug:
                 category_item_xpath(column_index, catalog_name), 20
             ):
                 self.error_message = f"未找到{level_name}类目: {catalog_name}"
+                self.log("catalog_choose", self.error_message)
                 return False
             if next_column_index is None:
+                self.log("catalog_choose", f"{level_name}类目选择完成: {catalog_name}")
                 return True
             try:
                 WebDriverWait(self.browser, 20).until(
@@ -202,17 +244,24 @@ class JDDrug:
                         and snapshot != next_column_snapshot
                     )(read_column_snapshot(next_column_index))
                 )
+                self.log(
+                    "catalog_choose",
+                    f"{level_name}类目选择完成，并检测到{next_level_name}类目已加载",
+                )
                 return True
             except Exception:
                 self.error_message = (
                     f"{level_name}类目已点击，但{next_level_name}类目未加载"
                 )
+                self.log("catalog_choose", self.error_message)
                 return False
 
         # 打开商品发布页面
+        self.log("catalog_choose", "打开商品发布类目选择页面")
         self.browser.get("https://wares-jdm.jd.com/ware/categorySelectNew?source=1")
         # 判断页面是否有弹窗 如果有则点击确定来关闭弹窗
         if self.is_alert_present():
+            self.log("catalog_choose", "检测到alert弹窗，准备关闭")
             self.browser.switch_to.alert.accept()
         # 等待一个特定的元素在页面上可见。它会等待最多60秒，直到页面上出现xpath为"//div[@class="ware-components__wrap"]"的元素。(类目选择框)
         WebDriverWait(self.browser, 60).until(
@@ -220,6 +269,7 @@ class JDDrug:
                 (By.XPATH, '//div[@class="vc-category-select__content"]')
             )
         )
+        self.log("catalog_choose", "类目选择页面已加载")
         self.wait_random_time()
         if not select_category_level(1, first_catalog_name, "一级", 2, "二级"):
             return False
@@ -237,6 +287,7 @@ class JDDrug:
             if not select_category_level(3, third_catalog_name, "三级"):
                 return False
         self.wait_random_time()
+        self.log("catalog_choose", "类目选择完成，点击下一步")
         self.driver.find_element(
             '//button[@class="jd-button jd-button--primary" and contains(.,"下一步")]'
         ).click()
@@ -250,17 +301,24 @@ class JDDrug:
         except Exception:
             return False
 
-    def handle_otc_process(self, df):
+    # 非药流程
+    def handle_non_medical_process(self, df):
         product_spec = df["商品规格"].strip()
         product_id = df["商品ID"]
         approval_no = df["批准文号"].strip()
+        self.log(
+            "handle_non_medical_process",
+            f"开始处理非药流程: 商品ID={product_id}, 批准文号={approval_no}, 规格={product_spec}",
+        )
         WebDriverWait(self.browser, 60).until(
             ec.visibility_of_element_located((By.XPATH, '//div[@class="content-box"]'))
         )
+        self.log("handle_non_medical_process", "页面内容区域已加载，开始输入批准文号")
         self.driver.find_element(
             '//label[contains(.,"批准文号")]/./following-sibling::div//input'
         ).send_keys(approval_no)
         self.wait_random_time()
+        self.log("handle_non_medical_process", "点击规格信息下拉框")
         self.driver.find_element(
             '//label[contains(.,"规格信息")]/./following-sibling::div//div[contains( @class,"rcd-select")]'
         ).click()
@@ -268,31 +326,48 @@ class JDDrug:
         specter = self.driver.find_element(
             '//ul[contains(@class,"rcd-select-dropdown__list")]/li[1]'
         ).text.strip()
+        self.log("handle_non_medical_process", f"规格首项内容: {specter}")
         if specter == "无可选规格信息" or not self.driver.doesWebElementExist(
             '//ul[contains(@class,"rcd-select-dropdown__list")]/li[contains(.,"'
             + product_spec
             + '")]'
         ):
             self.error_message = "无可选规格信息"
+            self.log("handle_non_medical_process", self.error_message)
             return False
+        self.log("handle_non_medical_process", f"选择规格信息: {product_spec}")
         self.driver.find_element(
             '//ul[contains(@class,"rcd-select-dropdown__list")]/li[contains(.,"'
             + product_spec
             + '")]'
         ).click()
         self.wait_random_time()
+        self.log("handle_non_medical_process", "点击我知道了")
         self.driver.find_element('//button[.="我知道了"]').click()
         self.wait_random_time()
+        self.log("handle_non_medical_process", f"填写货号: {product_id}")
         self.driver.find_element('//div[@title="货号"]//input').send_keys(product_id)
         self.wait_random_time()
+        self.log("handle_non_medical_process", "开始填写基础属性")
         if not self.fill_basic_info(df):
+            self.log(
+                "handle_non_medical_process",
+                f"fill_basic_info 失败, error_message={self.error_message}",
+            )
             return False
         self.wait_random_time()
+        self.log("handle_non_medical_process", "开始处理非药规格")
         if not self.otc_goods_spec(df):
+            self.log(
+                "handle_non_medical_process",
+                f"otc_goods_spec 失败, error_message={self.error_message}",
+            )
             return False
+        self.log("handle_non_medical_process", "非药流程处理完成")
         return True
 
     def fill_basic_info(self, df):
+        self.log("fill_basic_info", "开始填写商品属性")
         element = self.browser.find_element(By.XPATH, '//div[@title="商品属性"]')
         self.browser.execute_script(
             "arguments[0].scrollIntoView({block: 'center',behavior: 'smooth' , inline: 'center'});",
@@ -320,6 +395,10 @@ class JDDrug:
         for field_name, field_value, is_dropdown in property_fields:
             xpath = f'//div[@title="商品属性"]//span[@title="{field_name}"]/parent::*/parent::*/div[@class="rcd-form-item__content"]'
             if self.driver.doesWebElementExist(xpath):
+                self.log(
+                    "fill_basic_info",
+                    f"检查属性字段: {field_name}, 目标值={field_value}, 类型={'下拉' if is_dropdown else '输入'}",
+                )
                 content_element = self.browser.find_element(By.XPATH, xpath)
                 if is_dropdown:
                     if self.driver.doesWebElementExist(
@@ -334,18 +413,25 @@ class JDDrug:
                     current_value = content_element.find_element(
                         By.XPATH, ".//input"
                     ).get_attribute("value")
+                self.log(
+                    "fill_basic_info",
+                    f"字段 {field_name} 当前值: {current_value if current_value else '空'}",
+                )
                 if not current_value:
                     if is_dropdown:
+                        self.log("fill_basic_info", f"点击下拉字段: {field_name}")
                         content_element.find_element(
                             By.XPATH, './/div[@class="adv-select"]'
                         ).click()
                         self.wait_random_time()
                     else:
+                        self.log("fill_basic_info", f"填写输入字段: {field_name}={field_value}")
                         content_element.find_element(By.XPATH, ".//input").send_keys(
                             field_value
                         )
                     self.wait_random_time()
                     if is_dropdown:
+                        self.log("fill_basic_info", f"选择下拉字段值: {field_name}={field_value}")
                         self.driver.safe_click(
                             f'//div[@aria-hidden="false"]//div[@class="rcd-select-dropdown"]//li[.="{field_value}"]'
                         )
@@ -359,6 +445,10 @@ class JDDrug:
                 '//div[@title="商品属性"]//span[@title="用法用量"]/parent::*/parent::*/div[@class="rcd-form-item__content"]//input'
             ).get_attribute("value")
             if len(useage_text) >= 25:
+                self.log(
+                    "fill_basic_info",
+                    f"检测到用法用量默认值过长({len(useage_text)}), 准备覆盖",
+                )
                 self.driver.find_element(
                     '//div[@title="商品属性"]//span[@title="用法用量"]/parent::*/parent::*/div[@class="rcd-form-item__content"]//input'
                 ).clear()
@@ -366,9 +456,11 @@ class JDDrug:
                 self.driver.find_element(
                     '//div[@title="商品属性"]//span[@title="用法用量"]/parent::*/parent::*/div[@class="rcd-form-item__content"]//input'
                 ).send_keys("详情请见说明书，具体情况遵医嘱。")
+        self.log("fill_basic_info", "商品属性填写完成")
         return True
 
     def get_spec_data(self, df):
+        self.log("get_spec_data", "开始解析规格数据")
         spec_fields = ["规格", "价格", "库存", "商家sku"]
         specs = []
         for spec_num in range(0, self.max_spec_num + 1):
@@ -389,10 +481,13 @@ class JDDrug:
                     has_data = True
             # 只有当规格有数据时才添加
             if has_data:
+                self.log("get_spec_data", f"识别到规格数据: {spec_data}")
                 specs.append(spec_data)
+        self.log("get_spec_data", f"规格解析完成, 共{len(specs)}条")
         return specs
 
     def fill_sku_detail(self, specs):
+        self.log("fill_sku_detail", f"开始填写SKU详情, 共{len(specs)}条规格")
         self.driver.safe_click('//div[@id="skuTable"]//button[contains(.,"其他信息")]')
         self.driver.wait_for_element(
             '//div[contains(@class,"rcd-popper")]//div[@class="column-item" and contains(.,"商家SKU")]'
@@ -401,6 +496,7 @@ class JDDrug:
         if not self.driver.doesWebElementExist(
             '//div[contains(@class,"rcd-popper")]//div[@class="column-item" and contains(.,"商家SKU")]//span[contains(@class,"is-checked")]'
         ):
+            self.log("fill_sku_detail", "商家SKU列未勾选，准备勾选")
             self.driver.safe_click(
                 '//div[contains(@class,"rcd-popper")]//div[@class="column-item" and contains(.,"商家SKU")]//span[contains(@class,"rcd-checkbox__input")]'
             )
@@ -411,6 +507,10 @@ class JDDrug:
             storage = spec["库存"]
             price = spec["价格"]
             skucode = spec["商家sku"]
+            self.log(
+                "fill_sku_detail",
+                f"填写第{index + 1}条SKU: 规格={guige}, 库存={storage}, 价格={price}, 商家sku={skucode}",
+            )
             self.wait_random_time()
             # 价格及库存
             price_fields = [
@@ -430,17 +530,21 @@ class JDDrug:
 
             for xpath, value in price_fields:
                 if self.driver.doesWebElementExist(xpath):
+                    self.log("fill_sku_detail", f"填写字段 XPath={xpath}, 值={value}")
                     input_element = self.browser.find_element(By.XPATH, xpath)
                     input_element.clear()
                     input_element.send_keys(value)
                     self.wait_random_time()
+        self.log("fill_sku_detail", "SKU详情填写完成")
         return True
 
     def otc_goods_spec(self, df):
+        self.log("otc_goods_spec", "开始处理OTC销售规格")
         specs = self.get_spec_data(df)
         for index, spec in enumerate(specs):
             guige = spec["规格"]
             index = index + 1
+            self.log("otc_goods_spec", f"填写第{index}条OTC规格: {guige}")
             self.driver.safe_type(
                 f'//div[@class="sale-attr-wrap"]//div[@class="head" and contains(.,"规格")]/parent::*//div[@class="components-list"]//div[@class="shop-form-item-tips"][{index}]//input',
                 guige,
@@ -452,24 +556,38 @@ class JDDrug:
                 f'//div[@class="sale-attr-wrap"]//div[@class="head" and contains(.,"规格")]/parent::*//div[@class="components-list"]//div[@class="shop-form-item-tips"][{index}]//button'
             )
             self.wait_random_time()
+        self.log("otc_goods_spec", "开始填写OTC SKU详情")
         if not self.fill_sku_detail(specs):
+            self.log(
+                "otc_goods_spec",
+                f"fill_sku_detail 失败, error_message={self.error_message}",
+            )
             return False
         self.wait_random_time()
+        self.log("otc_goods_spec", "OTC销售规格处理完成")
         return True
 
-    def handle_rx_process(self, df):
+    # 医药流程
+    def handle_medical_process(self, df):
         common_name = df["通用名"]
         brand = df["品牌"]
         product_id = df["商品ID"]
+        self.log(
+            "handle_medical_process",
+            f"开始处理医药流程: 通用名={common_name}, 品牌={brand}, 商品ID={product_id}",
+        )
+        self.log("handle_medical_process", "Step 1/10: 点击通用名输入框")
         self.driver.safe_click(
             '//form[@title="健康通用名"]//div[@class="shop-form-item-tips" and contains(.,"通用名")]//input'
         )
         self.wait_random_time()
+        self.log("handle_medical_process", f"Step 2/10: 输入通用名关键词: {common_name}")
         self.driver.safe_type(
             '//form[@title="健康通用名"]//div[@class="shop-form-item-tips" and contains(.,"通用名")]//input',
             common_name,
         )
         self.wait_random_time()
+        self.log("handle_medical_process", "Step 3/10: 等待通用名下拉结果或空结果")
         WebDriverWait(self.browser, 10).until(
             ec.any_of(
                 ec.visibility_of_element_located(
@@ -489,22 +607,27 @@ class JDDrug:
         if self.driver.doesWebElementExist(
             '//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//div[@class="vc-select-empty"]'
         ):
+            self.log("handle_medical_process", "Step 3/10: 通用名下拉为空，查询失败")
             self.error_message = "通用名查询失败"
             return False
         self.wait_random_time()
+        self.log("handle_medical_process", f"Step 4/10: 选择通用名: {common_name}")
         self.driver.safe_click(
             f'//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]/li[.="{common_name}"]'
         )
         self.wait_random_time()
+        self.log("handle_medical_process", "Step 5/10: 点击品牌输入框")
         self.driver.safe_click(
             '//form[@title="健康通用名"]//div[@class="shop-form-item-tips" and contains(.,"品牌")]//input'
         )
         self.wait_random_time()
+        self.log("handle_medical_process", f"Step 6/10: 输入品牌关键词: {brand}")
         self.driver.safe_type(
             '//form[@title="健康通用名"]//div[@class="shop-form-item-tips" and contains(.,"品牌")]//input',
             brand,
         )
         self.wait_random_time()
+        self.log("handle_medical_process", "Step 7/10: 等待品牌下拉结果或空结果")
         WebDriverWait(self.browser, 10).until(
             ec.any_of(
                 ec.visibility_of_element_located(
@@ -524,45 +647,71 @@ class JDDrug:
         if self.driver.doesWebElementExist(
             '//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//p[@class="rcd-select-dropdown__empty"]'
         ):
+            self.log("handle_medical_process", "Step 7/10: 品牌下拉为空，不存在当前品牌")
             self.error_message = "不存在当前品牌"
             return False
         if not self.driver.doesWebElementExist(
             f'//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]//li//font[contains(., "{brand}") and @style="color:#3768FA"]'
         ):
+            self.log(
+                "handle_medical_process",
+                "Step 7/10: 品牌候选存在，但未匹配到高亮品牌项",
+            )
             self.error_message = "不存在当前品牌"
             return False
         self.wait_random_time()
+        self.log("handle_medical_process", f"Step 8/10: 选择品牌: {brand}")
         self.driver.safe_click(
             f'//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]//li//font[contains(., "{brand}") and @style="color:#3768FA"]/ancestor::li'
         )
         self.wait_random_time()
+        self.log("handle_medical_process", "Step 9/10: 点击“我知道了”并填写货号")
         self.driver.find_element('//button[.="我知道了"]').click()
         self.wait_random_time()
         self.driver.find_element('//div[@title="货号"]//input').send_keys(product_id)
         self.wait_random_time()
+        self.log("handle_medical_process", "Step 10/10: 开始填写基础信息")
         if not self.fill_basic_info(df):
+            self.log(
+                "handle_medical_process",
+                f"Step 10/10: fill_basic_info 失败, error_message={self.error_message}",
+            )
             return False
+        self.log("handle_medical_process", "Step 10/10: 基础信息填写完成，开始处理规格")
         if not self.rx_goods_spec(df):
+            self.log(
+                "handle_medical_process",
+                f"Step 10/10: rx_goods_spec 失败, error_message={self.error_message}",
+            )
             return False
+        self.log("handle_medical_process", "医药流程处理完成")
         return True
 
     def rx_goods_spec(self, df):
+        self.log("rx_goods_spec", "开始处理处方药销售规格")
         specs = self.get_spec_data(df)
         approver_number = df["批准文号"]
+        self.log(
+            "rx_goods_spec",
+            f"批准文号={approver_number}, 商品规格={df['商品规格']}, 规格数量={len(specs)}",
+        )
 
         for index, spec in enumerate(specs):
             guige = spec["规格"]
+            self.log("rx_goods_spec", f"处理第{index + 1}条规格: {guige}")
             self.driver.safe_click(
                 f'//div[@title="健康销售属性"]//div[@class="rcd-row"]/div[{index + 1}]//input'
             )
             self.driver.wait_for_element(
                 '//div[@class="rcd-overlay" and not(contains(@style,"display: none"))]//div[@aria-label="选择标品" and @aria-modal="true"]'
             )
+            self.log("rx_goods_spec", "标品选择弹窗已打开")
             self.wait_random_time()
             eles = self.browser.find_elements(
                 By.XPATH,
                 '//div[@class="rcd-overlay" and not(contains(@style,"display: none"))]//div[@aria-label="选择标品" and @aria-modal="true"]//tbody/tr',
             )
+            self.log("rx_goods_spec", f"标品候选行数: {len(eles)}")
             for ele in eles:
                 common_name_text = ele.find_element(
                     By.XPATH, './td[2]//div[@class="line2"]'
@@ -570,44 +719,62 @@ class JDDrug:
                 brand_text = ele.find_element(By.XPATH, "./td[3]").text
                 approver_text = ele.find_element(By.XPATH, "./td[4]").text
                 spec_text = ele.find_element(By.XPATH, "./td[5]").text
+                self.log(
+                    "rx_goods_spec",
+                    f"检查标品候选: 通用名={common_name_text}, 品牌={brand_text}, 批准文号={approver_text}, 规格={spec_text}",
+                )
                 # if common_name_text == df['通用名'] and brand_text == df['品牌'] and
                 if approver_number == approver_text and base.getSpecTotal(
                     spec_text
                 ) == base.getSpecTotal(df["商品规格"]):
+                    self.log("rx_goods_spec", "匹配到目标标品，准备勾选")
                     ele.find_element(By.XPATH, "./td[1]//input").click()
                     break
             else:
                 self.error_message = "未匹配对应规格"
+                self.log("rx_goods_spec", self.error_message)
                 return False
             self.wait_random_time()
+            self.log("rx_goods_spec", "点击保存标品选择")
             self.driver.safe_click(
                 '//div[@class="rcd-overlay" and not(contains(@style,"display: none"))]//div[@aria-label="选择标品" and @aria-modal="true"]//button[.="保存"]'
             )
             self.wait_random_time()
+            self.log("rx_goods_spec", f"填写标品设置规格值: {guige}")
             self.driver.safe_type(
                 '//div[@class="rcd-overlay" and not(contains(@style,"display: none"))]//div[@aria-label="标品设置" and @aria-modal="true"]//table[@class="rcd-table__body"]//input[@class="rcd-input__inner"]',
                 str(guige),
             )
             self.wait_random_time()
+            self.log("rx_goods_spec", "确认标品设置")
             self.driver.safe_click(
                 '//div[@class="rcd-overlay" and not(contains(@style,"display: none"))]//div[@aria-label="标品设置" and @aria-modal="true"]//button[.="确定"]'
             )
             self.wait_random_time(2, 4)
 
         # sku详情
+        self.log("rx_goods_spec", "开始填写处方药SKU详情")
         if not self.fill_sku_detail(specs):
+            self.log(
+                "rx_goods_spec",
+                f"fill_sku_detail 失败, error_message={self.error_message}",
+            )
             return False
+        self.log("rx_goods_spec", "处方药销售规格处理完成")
         return True
 
     def transport(self, df):
+        self.log("transport", "开始处理运费模板")
         self.driver.safe_click(
             '//div[@field="transportId"]//span[@class="rcd-input__suffix"]'
         )
         self.wait_random_time()
+        self.log("transport", "运费模板处理完成")
         return True
 
     # 提交并上架
     def publish(self):
+        self.log("publish", "开始执行提交并上架")
         self.wait_random_time()
         self.driver.find_element(
             '//div[@class="btn-box"]//button[.="提交并上架"]'
@@ -618,13 +785,20 @@ class JDDrug:
         publishtime = 15
         while True:
             if "success" in self.browser.current_url:
+                self.log("publish", f"提交成功，当前URL={self.browser.current_url}")
                 self.wait_random_time()
                 break
             else:
+                self.log(
+                    "publish",
+                    f"等待发布结果，剩余轮询次数={publishtime}, 当前URL={self.browser.current_url}",
+                )
                 self.wait_random_time()
                 publishtime = publishtime - 1
                 if publishtime < 0:
+                    self.log("publish", "提交超时，未跳转到success页面")
                     return False
+        self.log("publish", "提交并上架流程完成")
         return True
 
 
