@@ -723,6 +723,79 @@ class JDDrug:
         self.log("handle_medical_process", "医药流程处理完成")
         return True
 
+    def find_matching_standard_product(self, approver_number, product_spec):
+        drawer_xpath = (
+            '//div[@class="rcd-overlay" and not(contains(@style,"display: none"))]'
+            '//div[@aria-label="选择标品" and @aria-modal="true"]'
+        )
+        eles = self.browser.find_elements(By.XPATH, drawer_xpath + "//tbody/tr")
+        self.log("rx_goods_spec", f"标品候选行数: {len(eles)}")
+        for ele in eles:
+            common_name_text = ele.find_element(
+                By.XPATH, './td[2]//div[@class="line2"]'
+            ).text
+            brand_text = ele.find_element(By.XPATH, "./td[3]").text
+            approver_text = ele.find_element(By.XPATH, "./td[4]").text
+            spec_text = ele.find_element(By.XPATH, "./td[5]").text
+            self.log(
+                "rx_goods_spec",
+                f"检查标品候选: 通用名={common_name_text}, 品牌={brand_text}, 批准文号={approver_text}, 规格={spec_text}",
+            )
+            # if common_name_text == df['通用名'] and brand_text == df['品牌'] and
+            if approver_number == approver_text and base.getSpecTotal(
+                spec_text
+            ) == base.getSpecTotal(product_spec):
+                return ele
+        return None
+
+    def has_standard_product_next_page(self):
+        drawer_xpath = (
+            '//div[@class="rcd-overlay" and not(contains(@style,"display: none"))]'
+            '//div[@aria-label="选择标品" and @aria-modal="true"]'
+        )
+        next_button_xpath = drawer_xpath + '//button[contains(@class,"btn-next")]'
+        if not self.driver.doesWebElementExist(next_button_xpath):
+            return False
+        next_button = self.browser.find_element(By.XPATH, next_button_xpath)
+        return (
+            next_button.get_attribute("disabled") is None
+            and next_button.get_attribute("aria-disabled") != "true"
+        )
+
+    def search_standard_product_by_spec(self, product_spec):
+        drawer_xpath = (
+            '//div[@class="rcd-overlay" and not(contains(@style,"display: none"))]'
+            '//div[@aria-label="选择标品" and @aria-modal="true"]'
+        )
+        spec_input_xpath = (
+            drawer_xpath
+            + '//label[normalize-space()="规格"]/following-sibling::div//input'
+        )
+        query_button_xpath = drawer_xpath + '//button[.//span[normalize-space()="查询"]]'
+
+        self.log("rx_goods_spec", f"第一页未匹配到标品，按规格查询: {product_spec}")
+        input_element = self.browser.find_element(By.XPATH, spec_input_xpath)
+        input_element.clear()
+        input_element.send_keys(str(product_spec))
+        self.wait_random_time()
+        before_text = self.browser.find_element(
+            By.XPATH, drawer_xpath + "//tbody"
+        ).text
+        self.driver.safe_click(query_button_xpath)
+        WebDriverWait(self.browser, 10).until(
+            lambda browser: (
+                self.driver.doesWebElementExist(drawer_xpath + "//tbody/tr")
+                and browser.find_element(By.XPATH, drawer_xpath + "//tbody").text
+                != before_text
+            )
+            or self.driver.doesWebElementExist(
+                drawer_xpath
+                + '//*[contains(.,"暂无数据") or contains(.,"暂无匹配") or contains(.,"无数据")]'
+            )
+        )
+        self.wait_random_time()
+        return self.driver.doesWebElementExist(drawer_xpath + "//tbody/tr")
+
     def rx_goods_spec(self, df):
         self.log("rx_goods_spec", "开始处理处方药销售规格")
         specs = self.get_spec_data(df)
@@ -743,33 +816,23 @@ class JDDrug:
             )
             self.log("rx_goods_spec", "标品选择弹窗已打开")
             self.wait_random_time()
-            eles = self.browser.find_elements(
-                By.XPATH,
-                '//div[@class="rcd-overlay" and not(contains(@style,"display: none"))]//div[@aria-label="选择标品" and @aria-modal="true"]//tbody/tr',
+            matched_ele = self.find_matching_standard_product(
+                approver_number, df["商品规格"]
             )
-            self.log("rx_goods_spec", f"标品候选行数: {len(eles)}")
-            for ele in eles:
-                common_name_text = ele.find_element(
-                    By.XPATH, './td[2]//div[@class="line2"]'
-                ).text
-                brand_text = ele.find_element(By.XPATH, "./td[3]").text
-                approver_text = ele.find_element(By.XPATH, "./td[4]").text
-                spec_text = ele.find_element(By.XPATH, "./td[5]").text
-                self.log(
-                    "rx_goods_spec",
-                    f"检查标品候选: 通用名={common_name_text}, 品牌={brand_text}, 批准文号={approver_text}, 规格={spec_text}",
-                )
-                # if common_name_text == df['通用名'] and brand_text == df['品牌'] and
-                if approver_number == approver_text and base.getSpecTotal(
-                    spec_text
-                ) == base.getSpecTotal(df["商品规格"]):
-                    self.log("rx_goods_spec", "匹配到目标标品，准备勾选")
-                    ele.find_element(By.XPATH, "./td[1]//input").click()
-                    break
-            else:
+            if matched_ele is None:
+                if self.has_standard_product_next_page():
+                    if self.search_standard_product_by_spec(df["商品规格"]):
+                        matched_ele = self.find_matching_standard_product(
+                            approver_number, df["商品规格"]
+                        )
+                else:
+                    self.log("rx_goods_spec", "无可用下一页，跳过规格查询")
+            if matched_ele is None:
                 self.error_message = "未匹配对应规格"
                 self.log("rx_goods_spec", self.error_message)
                 return False
+            self.log("rx_goods_spec", "匹配到目标标品，准备勾选")
+            matched_ele.find_element(By.XPATH, "./td[1]//input").click()
             self.wait_random_time()
             self.log("rx_goods_spec", "点击保存标品选择")
             self.driver.safe_click(
