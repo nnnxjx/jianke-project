@@ -305,7 +305,7 @@ class KuaishouSaleSelenium:
         self.wait_after_ui_action()
         self.log_step("填写必填属性")
         if flow_type == "otc":
-            if not self.fill_otc_required_attributes(product_id):
+            if not self.fill_otc_required_attributes(row, product_id):
                 return False
         elif not self.fill_required_attributes():
             return False
@@ -350,7 +350,7 @@ class KuaishouSaleSelenium:
         pre_click_state = self.get_otc_main_image_state()
         thumbnails = self.browser.find_elements(
             By.XPATH,
-            '//div[.//*[contains(normalize-space(),"标品主图推荐")]]//img',
+            '//div[@class="recommendBlock"]//img',
         )
         if not thumbnails:
             return self.set_error("上传失败,未找到OTC标品主图推荐")
@@ -371,7 +371,7 @@ class KuaishouSaleSelenium:
         specification = str(row.get("商品规格", "")).strip()
         if not specification or specification.lower() == "nan":
             return self.set_error("上传失败,商品规格不能为空")
-        title_xpath = '//span[@class="formItem-label" and @data-id="Vj9nDvU8-itemTitle"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//input[@type="text"]'
+        title_xpath = '//label[.="商品标题"]/../../../following-sibling::div//input'
         if not self.clear_input(title_xpath):
             return self.set_error("上传失败,无法清空OTC标题")
         if not self.safe_type(title_xpath, specification):
@@ -613,7 +613,7 @@ class KuaishouSaleSelenium:
             return self.set_error("上传失败,无法选择剩余有效期")
         return True
 
-    def fill_otc_required_attributes(self, product_id):
+    def fill_otc_required_attributes(self, row, product_id):
         storage_value = self.get_select_value_by_label("贮藏")
         expected_storage_value = "常温(室温)保存（指0℃～30℃）"
         if storage_value != expected_storage_value:
@@ -639,10 +639,29 @@ class KuaishouSaleSelenium:
         expiry_input = self.wait_for_element(expiry_xpath, 10)
         if not expiry_input:
             return self.set_error("上传失败,未找到有效期输入框")
-        expiry_value = (expiry_input.get_attribute("value") or "").strip()
-        if not expiry_value:
-            if not self.safe_type(expiry_xpath, "36"):
-                return self.set_error("上传失败,无法填写有效期")
+        expiry_value = str(row.get("有效期", "")).strip()
+        if not expiry_value or expiry_value.lower() == "nan":
+            return self.set_error("上传失败,有效期不能为空")
+        expiry_number = "".join(ch for ch in expiry_value if ch.isdigit())
+        expiry_unit = expiry_value[len(expiry_number) :].strip()
+        if not expiry_number or not expiry_unit:
+            return self.set_error("上传失败,有效期格式不正确")
+        if not self.clear_input(expiry_xpath):
+            return self.set_error("上传失败,无法清空有效期")
+        if not self.safe_type(expiry_xpath, expiry_number):
+            return self.set_error("上传失败,无法填写有效期")
+        unit_selector_xpath = '//label[text()="有效期"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//div[contains(@class,"dynamic-form-unit-selector")]'
+        if not self.try_click(unit_selector_xpath):
+            return self.set_error("上传失败,无法选择有效期单位")
+        if not self.wait_for_element(
+            f'//div[contains(@class,"kwaishop-goods-nexus-pc-select-item-option") and @title="{expiry_unit}"]',
+            10,
+        ):
+            return self.set_error("上传失败,未找到有效期单位")
+        if not self.try_click(
+            f'//div[contains(@class,"kwaishop-goods-nexus-pc-select-item-option") and @title="{expiry_unit}"]'
+        ):
+            return self.set_error("上传失败,无法选择有效期单位")
         image_path = self.get_product_first_image(product_id)
         if not image_path:
             return False

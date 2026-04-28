@@ -602,7 +602,7 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
 
     def test_detail_otc_uses_otc_first_page_before_shared_downstream_flow(self):
         ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
-        row = pd.Series({"商品规格": "1盒装"})
+        row = pd.Series({"商品规格": "1盒装", "有效期": "36个月"})
         ks.browser = MagicMock()
         ks.driver = MagicMock()
         ks.driver.doesWebElementExist.return_value = False
@@ -624,14 +624,14 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         ks.handle_otc_first_page.assert_called_once_with(row)
         ks.upload_imgs.assert_not_called()
         ks.continue_to_product_info.assert_called_once_with()
-        ks.fill_otc_required_attributes.assert_called_once_with("1001")
+        ks.fill_otc_required_attributes.assert_called_once_with(row, "1001")
         ks.fill_required_attributes.assert_not_called()
         ks.price_item.assert_called_once_with(row, "1001", "10")
         ks.submit_for_review.assert_called_once_with()
 
     def test_detail_rx_keeps_upload_imgs_flow_before_shared_downstream_flow(self):
         ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
-        row = pd.Series({"商品规格": "1盒装"})
+        row = pd.Series({"商品规格": "1盒装", "有效期": "36个月"})
         ks.browser = MagicMock()
         ks.driver = MagicMock()
         ks.driver.doesWebElementExist.return_value = False
@@ -704,7 +704,7 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         result = ks.fill_otc_title(row)
 
         self.assertTrue(result)
-        expected_xpath = '//span[@class="formItem-label" and @data-id="Vj9nDvU8-itemTitle"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//input[@type="text"]'
+        expected_xpath = '//label[.="商品标题"]/../../../following-sibling::div//input'
         ks.clear_input.assert_called_once_with(expected_xpath)
         ks.safe_type.assert_called_once_with(expected_xpath, "1盒装")
 
@@ -1101,17 +1101,18 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         self,
     ):
         ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
-        expiry_input = MagicMock()
-        expiry_input.get_attribute.return_value = ""
+        row = pd.Series({"有效期": "48个月"})
         ks.get_select_value_by_label = MagicMock(return_value="")
         ks.try_click = MagicMock(return_value=True)
-        ks.wait_for_element = MagicMock(side_effect=[object(), expiry_input])
+        expiry_input = MagicMock()
+        ks.wait_for_element = MagicMock(side_effect=[object(), expiry_input, object()])
+        ks.clear_input = MagicMock(return_value=True)
         ks.safe_type = MagicMock(return_value=True)
         ks.get_product_first_image = MagicMock(return_value=r"C:\images\otc.jpg")
         ks.upload_single_image_field = MagicMock(return_value=True)
         ks.upload_otc_detail_image = MagicMock(return_value=True)
 
-        result = ks.fill_otc_required_attributes("1001")
+        result = ks.fill_otc_required_attributes(row, "1001")
 
         self.assertTrue(result)
         ks.try_click.assert_any_call(
@@ -1123,26 +1124,36 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         ks.try_click.assert_any_call(
             '//label[text()="剩余有效期"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//div[contains(@class,"kwaishop-goods-nexus-pc-pro-checkableTag") and @title="超过6个月"]'
         )
+        ks.clear_input.assert_called_once_with(
+            '//label[text()="有效期"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//input',
+        )
         ks.safe_type.assert_called_once_with(
             '//label[text()="有效期"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//input',
-            "36",
+            "48",
+        )
+        ks.try_click.assert_any_call(
+            '//label[text()="有效期"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//div[contains(@class,"dynamic-form-unit-selector")]'
+        )
+        ks.try_click.assert_any_call(
+            '//div[contains(@class,"kwaishop-goods-nexus-pc-select-item-option") and @title="个月"]'
         )
 
     def test_fill_otc_required_attributes_replaces_non_otc_storage_and_keeps_prefilled_expiry(
         self,
     ):
         ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
-        expiry_input = MagicMock()
-        expiry_input.get_attribute.return_value = "24"
+        row = pd.Series({"有效期": "2年"})
         ks.get_select_value_by_label = MagicMock(return_value="常温")
         ks.try_click = MagicMock(return_value=True)
-        ks.wait_for_element = MagicMock(side_effect=[object(), expiry_input])
+        expiry_input = MagicMock()
+        ks.wait_for_element = MagicMock(side_effect=[object(), expiry_input, object()])
+        ks.clear_input = MagicMock(return_value=True)
         ks.safe_type = MagicMock(return_value=True)
         ks.get_product_first_image = MagicMock(return_value=r"C:\images\otc.jpg")
         ks.upload_single_image_field = MagicMock(return_value=True)
         ks.upload_otc_detail_image = MagicMock(return_value=True)
 
-        result = ks.fill_otc_required_attributes("1001")
+        result = ks.fill_otc_required_attributes(row, "1001")
 
         self.assertTrue(result)
         click_calls = [call.args[0] for call in ks.try_click.call_args_list]
@@ -1158,7 +1169,15 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
             '//label[text()="剩余有效期"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//div[contains(@class,"kwaishop-goods-nexus-pc-pro-checkableTag") and @title="超过6个月"]',
             click_calls,
         )
-        ks.safe_type.assert_not_called()
+        ks.clear_input.assert_called_once()
+        ks.safe_type.assert_called_once_with(
+            '//label[text()="有效期"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//input',
+            "2",
+        )
+        self.assertIn(
+            '//div[contains(@class,"kwaishop-goods-nexus-pc-select-item-option") and @title="年"]',
+            click_calls,
+        )
 
     def test_fill_otc_required_attributes_uploads_shared_product_image_in_order(self):
         ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
@@ -1169,13 +1188,16 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
             return_value="常温(室温)保存（指0℃～30℃）"
         )
         ks.try_click = MagicMock(return_value=True)
-        ks.wait_for_element = MagicMock(return_value=expiry_input)
+        ks.wait_for_element = MagicMock(side_effect=[expiry_input, object()])
+        ks.clear_input = MagicMock(return_value=True)
         ks.safe_type = MagicMock(return_value=True)
         ks.get_product_first_image = MagicMock(return_value=image_path)
         ks.upload_single_image_field = MagicMock(return_value=True)
         ks.upload_otc_detail_image = MagicMock(return_value=True)
 
-        result = ks.fill_otc_required_attributes("1001")
+        result = ks.fill_otc_required_attributes(
+            pd.Series({"有效期": "36个月"}), "1001"
+        )
 
         self.assertTrue(result)
         ks.get_product_first_image.assert_called_once_with("1001")
@@ -1198,7 +1220,8 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
             return_value="常温(室温)保存（指0℃～30℃）"
         )
         ks.try_click = MagicMock(return_value=True)
-        ks.wait_for_element = MagicMock(return_value=expiry_input)
+        ks.wait_for_element = MagicMock(side_effect=[expiry_input, object()])
+        ks.clear_input = MagicMock(return_value=True)
         ks.safe_type = MagicMock(return_value=True)
         ks.get_product_first_image = MagicMock(return_value=image_path)
         ks.upload_otc_detail_image = MagicMock(return_value=True)
@@ -1209,7 +1232,9 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
 
         ks.upload_single_image_field = MagicMock(side_effect=set_manual_error)
 
-        result = ks.fill_otc_required_attributes("1001")
+        result = ks.fill_otc_required_attributes(
+            pd.Series({"有效期": "36个月"}), "1001"
+        )
 
         self.assertFalse(result)
         self.assertEqual(ks.error_message, "上传失败,产品说明书未上传成功")
@@ -1228,13 +1253,16 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
             return_value="常温(室温)保存（指0℃～30℃）"
         )
         ks.try_click = MagicMock(return_value=True)
-        ks.wait_for_element = MagicMock(return_value=expiry_input)
+        ks.wait_for_element = MagicMock(side_effect=[expiry_input, object()])
+        ks.clear_input = MagicMock(return_value=True)
         ks.safe_type = MagicMock(return_value=True)
         ks.get_product_first_image = MagicMock(return_value=False)
         ks.upload_single_image_field = MagicMock(return_value=True)
         ks.upload_otc_detail_image = MagicMock(return_value=True)
 
-        result = ks.fill_otc_required_attributes("1001")
+        result = ks.fill_otc_required_attributes(
+            pd.Series({"有效期": "36个月"}), "1001"
+        )
 
         self.assertFalse(result)
         self.assertEqual(ks.error_message, "上传失败,下载商品首图失败")
@@ -1251,7 +1279,8 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
             return_value="常温(室温)保存（指0℃～30℃）"
         )
         ks.try_click = MagicMock(return_value=True)
-        ks.wait_for_element = MagicMock(return_value=expiry_input)
+        ks.wait_for_element = MagicMock(side_effect=[expiry_input, object()])
+        ks.clear_input = MagicMock(return_value=True)
         ks.safe_type = MagicMock(return_value=True)
         ks.get_product_first_image = MagicMock(return_value=image_path)
         ks.upload_otc_detail_image = MagicMock(return_value=True)
@@ -1264,7 +1293,9 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
 
         ks.upload_single_image_field = MagicMock(side_effect=upload_registration)
 
-        result = ks.fill_otc_required_attributes("1001")
+        result = ks.fill_otc_required_attributes(
+            pd.Series({"有效期": "36个月"}), "1001"
+        )
 
         self.assertFalse(result)
         self.assertEqual(ks.error_message, "上传失败,药品注册证书未上传成功")
@@ -1287,7 +1318,8 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
             return_value="常温(室温)保存（指0℃～30℃）"
         )
         ks.try_click = MagicMock(return_value=True)
-        ks.wait_for_element = MagicMock(return_value=expiry_input)
+        ks.wait_for_element = MagicMock(side_effect=[expiry_input, object()])
+        ks.clear_input = MagicMock(return_value=True)
         ks.safe_type = MagicMock(return_value=True)
         ks.get_product_first_image = MagicMock(return_value=image_path)
         ks.upload_single_image_field = MagicMock(return_value=True)
@@ -1298,7 +1330,9 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
 
         ks.upload_otc_detail_image = MagicMock(side_effect=fail_detail)
 
-        result = ks.fill_otc_required_attributes("1001")
+        result = ks.fill_otc_required_attributes(
+            pd.Series({"有效期": "36个月"}), "1001"
+        )
 
         self.assertFalse(result)
         self.assertEqual(ks.error_message, "上传失败,商品详情图未上传成功")
