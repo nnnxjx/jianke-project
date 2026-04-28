@@ -417,8 +417,26 @@ class JDDrug:
         dosage_form = df["剂型"].strip()
         goods_type = df["商品类别"].strip()
         drug_type = df["药品分类"].strip()
+        attr_fallback_text = "详情见说明书"
+
+        def ensure_input_property_value(field_name, fallback_text, should_replace):
+            xpath = f'//div[@title="商品属性"]//span[@title="{field_name}"]/parent::*/parent::*/div[@class="rcd-form-item__content"]'
+            if not self.driver.doesWebElementExist(xpath):
+                return
+            input_element = self.browser.find_element(By.XPATH, xpath + "//input")
+            current_value = input_element.get_attribute("value") or ""
+            if should_replace(current_value):
+                self.log(
+                    "fill_basic_info",
+                    f"字段 {field_name} 触发兜底填写, 当前长度={len(current_value.strip())}, 写入={fallback_text}",
+                )
+                input_element.clear()
+                self.wait_random_time()
+                input_element.send_keys(fallback_text)
+                self.wait_random_time()
+
         property_fields = [
-            ("使用剂量", "详见说明书", False),
+            ("使用剂量", attr_fallback_text, False),
             ("药品剂型", drug_dosage_form, True),
             ("国产/进口", country, True),
             ("剂型", dosage_form, True),
@@ -472,6 +490,16 @@ class JDDrug:
                             f'//div[@aria-hidden="false"]//div[@class="rcd-select-dropdown"]//li[.="{field_value}"]'
                         )
                         self.wait_random_time()
+
+        ensure_input_property_value(
+            "使用剂量", attr_fallback_text, lambda value: not value.strip()
+        )
+        ensure_input_property_value(
+            "储存条件", attr_fallback_text, lambda value: len(value.strip()) > 25
+        )
+        ensure_input_property_value(
+            "存储条件", attr_fallback_text, lambda value: len(value.strip()) > 25
+        )
 
         # 解决系统默认用法用量超长问题
         if self.driver.doesWebElementExist(
