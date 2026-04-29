@@ -1097,7 +1097,7 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         self.assertFalse(result)
         ks.wait_for_element.assert_not_called()
 
-    def test_fill_otc_required_attributes_sets_otc_storage_keeps_shared_shelf_life_and_fills_empty_expiry(
+    def test_fill_otc_required_attributes_sets_otc_storage_and_fills_expiry(
         self,
     ):
         ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
@@ -1121,9 +1121,6 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         ks.try_click.assert_any_call(
             '//div[contains(@class,"kwaishop-goods-nexus-pc-select-item-option") and @title="常温(室温)保存（指0℃～30℃）"]'
         )
-        ks.try_click.assert_any_call(
-            '//label[text()="剩余有效期"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//div[contains(@class,"kwaishop-goods-nexus-pc-pro-checkableTag") and @title="超过6个月"]'
-        )
         ks.clear_input.assert_called_once_with(
             '//label[text()="有效期"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//input',
         )
@@ -1138,7 +1135,7 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
             '//div[contains(@class,"kwaishop-goods-nexus-pc-select-item-option") and @title="个月"]'
         )
 
-    def test_fill_otc_required_attributes_replaces_non_otc_storage_and_keeps_prefilled_expiry(
+    def test_fill_otc_required_attributes_replaces_non_otc_storage_and_sets_expiry(
         self,
     ):
         ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
@@ -1163,10 +1160,6 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         )
         self.assertIn(
             '//div[contains(@class,"kwaishop-goods-nexus-pc-select-item-option") and @title="常温(室温)保存（指0℃～30℃）"]',
-            click_calls,
-        )
-        self.assertIn(
-            '//label[text()="剩余有效期"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//div[contains(@class,"kwaishop-goods-nexus-pc-pro-checkableTag") and @title="超过6个月"]',
             click_calls,
         )
         ks.clear_input.assert_called_once()
@@ -1379,7 +1372,18 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         ks.driver = MagicMock()
         ks.driver.wait_for_clickable = MagicMock(return_value=object())
         ks.try_click = MagicMock(return_value=True)
-        ks.wait_for_element = MagicMock(return_value=object())
+        custom_rule = MagicMock()
+        custom_rule.text = "自定义输入"
+        ks.wait_for_element = MagicMock(
+            side_effect=[
+                object(),
+                custom_rule,
+                object(),
+                object(),
+                custom_rule,
+                object(),
+            ]
+        )
         row = pd.Series({"规格": "1盒装", "规格.1": "2盒装"})
 
         result = ks.fill_package_types(row)
@@ -1405,11 +1409,11 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         expected_calls = [
             (
                 '//div[contains(@class,"kwaishop-goods-nexus-pc-popover-inner-content")]//div[@id="measureDynamicForm"]//input[contains(@class,"kwaishop-goods-nexus-pc-input")][1]',
-                "1",
+                "1盒装",
             ),
             (
                 '//div[contains(@class,"kwaishop-goods-nexus-pc-popover-inner-content")]//div[@id="measureDynamicForm"]//input[contains(@class,"kwaishop-goods-nexus-pc-input")][1]',
-                "2",
+                "2盒装",
             ),
         ]
         actual_calls = [call.args for call in ks.driver.safe_type.call_args_list]
@@ -1425,6 +1429,41 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
             2,
         )
         self.assertGreaterEqual(sleep_mock.call_count, 2)
+
+    @patch("src.kuaishou_sale.main_selenium.time.sleep", return_value=None)
+    def test_fill_package_types_switches_rule_to_custom_input_when_needed(
+        self, sleep_mock
+    ):
+        ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
+        ks.browser = MagicMock()
+        ks.driver = MagicMock()
+        ks.driver.wait_for_clickable = MagicMock(return_value=object())
+        ks.try_click = MagicMock(return_value=True)
+        rule_value = MagicMock()
+        rule_value.text = "三类组合"
+        ks.wait_for_element = MagicMock(
+            side_effect=[object(), rule_value, object(), object()]
+        )
+        row = pd.Series({"规格": "3盒"})
+
+        result = ks.fill_package_types(row)
+
+        self.assertTrue(result)
+        click_calls = [call.args[0] for call in ks.try_click.call_args_list]
+        self.assertIn(
+            '//div[contains(@class,"kwaishop-goods-nexus-pc-popover-inner-content")]//label[text()="选择规则"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-form-item")]//div[contains(@class,"kwaishop-goods-nexus-pc-select-selector")]',
+            click_calls,
+        )
+        self.assertIn(
+            '//div[contains(@class,"kwaishop-goods-nexus-pc-select-item-option") and @title="自定义输入"]',
+            click_calls,
+        )
+        ks.driver.safe_type.assert_called_once_with(
+            '//div[contains(@class,"kwaishop-goods-nexus-pc-popover-inner-content")]//div[@id="measureDynamicForm"]//input[contains(@class,"kwaishop-goods-nexus-pc-input")][1]',
+            "3盒",
+            timeout=10,
+        )
+        self.assertGreaterEqual(sleep_mock.call_count, 1)
 
     def test_price_item_fills_each_sku_row_by_package_type(self):
         ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
@@ -1569,6 +1608,7 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         ks.driver = MagicMock()
         ks.driver.wait_for_clickable = MagicMock(return_value=object())
         ks.try_click = MagicMock(return_value=True)
+        ks.wait_for_element = MagicMock(return_value=None)
 
         result = ks.submit_for_review()
 
@@ -1577,8 +1617,28 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
             '//div[contains(@class,"buttonGroup")]/button[contains(@class,"kwaishop-goods-nexus-pc-btn-primary") and .//span[text()="提交审核"]]',
             30,
         )
-        ks.try_click.assert_called_once_with(
-            '//div[contains(@class,"buttonGroup")]/button[contains(@class,"kwaishop-goods-nexus-pc-btn-primary") and .//span[text()="提交审核"]]'
+        self.assertEqual(
+            ks.try_click.call_args_list[0].args[0],
+            '//div[contains(@class,"buttonGroup")]/button[contains(@class,"kwaishop-goods-nexus-pc-btn-primary") and .//span[text()="提交审核"]]',
+        )
+
+    def test_submit_for_review_continues_when_diagnosis_modal_appears(self):
+        ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
+        ks.driver = MagicMock()
+        ks.driver.wait_for_clickable = MagicMock(return_value=object())
+        ks.try_click = MagicMock(return_value=True)
+        ks.wait_for_element = MagicMock(side_effect=[object(), object()])
+
+        with patch("src.kuaishou_sale.main_selenium.time.sleep", return_value=None):
+            result = ks.submit_for_review()
+
+        self.assertTrue(result)
+        self.assertEqual(
+            [call.args[0] for call in ks.try_click.call_args_list],
+            [
+                '//div[contains(@class,"buttonGroup")]/button[contains(@class,"kwaishop-goods-nexus-pc-btn-primary") and .//span[text()="提交审核"]]',
+                '//div[@role="document" and .//span[text()="诊断"]]//button[contains(@class,"kwaishop-goods-nexus-pc-btn-primary") and .//span[text()="继续提交"]]',
+            ],
         )
 
 

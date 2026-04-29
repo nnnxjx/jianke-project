@@ -433,6 +433,7 @@ class Driver:
                 "arguments[0].scrollIntoView({block: 'center',behavior: 'smooth' , inline: 'center'});",
                 element,
             )
+            time.sleep(1)  # 等待滚动动画完成
             try:
                 element.click()
                 return True

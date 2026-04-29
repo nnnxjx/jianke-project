@@ -631,10 +631,6 @@ class KuaishouSaleSelenium:
                 f'//div[contains(@class,"kwaishop-goods-nexus-pc-select-item-option") and @title="{expected_storage_value}"]'
             ):
                 return self.set_error("上传失败,无法选择OTC贮藏选项")
-        if not self.try_click(
-            '//label[text()="剩余有效期"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//div[contains(@class,"kwaishop-goods-nexus-pc-pro-checkableTag") and @title="超过6个月"]'
-        ):
-            return self.set_error("上传失败,无法选择剩余有效期")
         expiry_xpath = '//label[text()="有效期"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]//input'
         expiry_input = self.wait_for_element(expiry_xpath, 10)
         if not expiry_input:
@@ -686,12 +682,25 @@ class KuaishouSaleSelenium:
                 return self.set_error(f"上传失败,未找到第{index}个套餐类型输入框")
             if not self.try_click(input_xpath):
                 return self.set_error(f"上传失败,无法打开第{index}个套餐类型弹窗")
+            rule_value_xpath = '//div[contains(@class,"kwaishop-goods-nexus-pc-popover-inner-content")]//label[text()="选择规则"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-form-item")]//span[contains(@class,"kwaishop-goods-nexus-pc-select-selection-item")]'
+            rule_value = self.wait_for_element(rule_value_xpath, 5)
+            if not rule_value:
+                return self.set_error("上传失败,未找到选择规则")
+            if (rule_value.text or "").strip() != "自定义输入":
+                rule_selector_xpath = '//div[contains(@class,"kwaishop-goods-nexus-pc-popover-inner-content")]//label[text()="选择规则"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-form-item")]//div[contains(@class,"kwaishop-goods-nexus-pc-select-selector")]'
+                if not self.try_click(rule_selector_xpath):
+                    return self.set_error("上传失败,无法打开选择规则")
+                custom_rule_xpath = '//div[contains(@class,"kwaishop-goods-nexus-pc-select-item-option") and @title="自定义输入"]'
+                if not self.wait_for_element(custom_rule_xpath, 5):
+                    return self.set_error("上传失败,未找到自定义输入规则")
+                if not self.try_click(custom_rule_xpath):
+                    return self.set_error("上传失败,无法切换为自定义输入")
             modal_input_xpath = '//div[contains(@class,"kwaishop-goods-nexus-pc-popover-inner-content")]//div[@id="measureDynamicForm"]//input[contains(@class,"kwaishop-goods-nexus-pc-input")][1]'
             if not self.driver.wait_for_clickable(modal_input_xpath, 10):
                 return self.set_error("上传失败,未找到套餐类型数量输入框")
             self.safe_type(
                 modal_input_xpath,
-                self._extract_package_quantity(package_type),
+                package_type,
             )
             confirm_button_xpath = '//div[contains(@class,"kwaishop-goods-nexus-pc-popover-inner-content")]//button[contains(@class,"kwaishop-goods-nexus-pc-btn-primary") and .//span[text()="确 定"]]'
             if not self.try_click(confirm_button_xpath):
@@ -716,9 +725,14 @@ class KuaishouSaleSelenium:
         if not self.driver.wait_for_clickable(submit_xpath, 30):
             return self.set_error("上传失败,无法点击提交审核")
         time.sleep(1)
-        if self.try_click(submit_xpath):
-            return True
-        return self.set_error("上传失败,无法点击提交审核")
+        if not self.try_click(submit_xpath):
+            return self.set_error("上传失败,无法点击提交审核")
+        diagnosis_modal_xpath = '//div[@role="document" and .//span[text()="诊断"]]'
+        continue_submit_xpath = '//div[@role="document" and .//span[text()="诊断"]]//button[contains(@class,"kwaishop-goods-nexus-pc-btn-primary") and .//span[text()="继续提交"]]'
+        if self.wait_for_element(diagnosis_modal_xpath, 3):
+            if not self.try_click(continue_submit_xpath):
+                return self.set_error("上传失败,无法继续提交诊断弹窗")
+        return True
 
     def price_item(self, row, product_id, price):
         if not self.fill_package_types(row):
