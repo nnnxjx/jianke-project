@@ -395,17 +395,6 @@ def test_pdd_sale_base_flow_defines_ab_recommendation_decision_helpers() -> None
     assert "should_use_manual_ab_category_selection" in method_names
 
 
-def make_base_flow_for_helper_tests() -> object:
-    flow = object.__new__(
-        __import__(
-            "src.pdd_sale.base_flow", fromlist=["BasePDDSaleFlow"]
-        ).BasePDDSaleFlow
-    )
-    flow.driver = None
-    flow.browser = None
-    return flow
-
-
 def test_pdd_sale_base_flow_expected_ab_first_category_returns_rx() -> None:
     from src.pdd_sale.base_flow import BasePDDSaleFlow
 
@@ -420,6 +409,50 @@ def test_pdd_sale_base_flow_expected_ab_first_category_defaults_to_otc() -> None
     flow = object.__new__(BasePDDSaleFlow)
 
     assert flow.get_expected_ab_first_category("OTC甲类") == "OTC药品"
+
+
+def test_pdd_sale_base_flow_selected_ab_recommendation_returns_selected_text() -> None:
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+
+    class StubDriver:
+        def doesWebElementExist(self, xpath):
+            return True
+
+    class StubElement:
+        text = "OTC药品 > OTC药品 > 妇科用药"
+
+    class StubBrowser:
+        def find_element(self, by, xpath):
+            return StubElement()
+
+        def quit(self):
+            return None
+
+    flow = object.__new__(BasePDDSaleFlow)
+    flow.driver = StubDriver()
+    flow.browser = StubBrowser()
+
+    assert flow.get_selected_ab_recommendation_text() == "OTC药品 > OTC药品 > 妇科用药"
+
+
+def test_pdd_sale_base_flow_selected_ab_recommendation_returns_empty_without_selection() -> (
+    None
+):
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+
+    class StubDriver:
+        def doesWebElementExist(self, xpath):
+            return False
+
+    class StubBrowser:
+        def quit(self):
+            return None
+
+    flow = object.__new__(BasePDDSaleFlow)
+    flow.driver = StubDriver()
+    flow.browser = StubBrowser()
+
+    assert flow.get_selected_ab_recommendation_text() == ""
 
 
 def test_pdd_sale_base_flow_manual_ab_fallback_uses_no_selected_recommendation() -> (
