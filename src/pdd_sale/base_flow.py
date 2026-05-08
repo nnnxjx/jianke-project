@@ -354,6 +354,70 @@ class BasePDDSaleFlow:
             return True
         return False
 
+    def wait_for_ab_manual_category_modal_close(self, timeout=15):
+        modal_xpath = '//div[@data-testid="beast-core-modal"]'
+        for _ in range(timeout):
+            if not self.driver.doesWebElementExist(modal_xpath):
+                return True
+            time.sleep(1)
+
+        self.error_message = "AB分类页手动选择分类后弹窗未关闭"
+        return False
+
+    def select_ab_category_manually(self, first_catalog):
+        expected_first_category = self.get_expected_ab_first_category(first_catalog)
+        modal_xpath = '//div[@data-testid="beast-core-modal"]'
+
+        if not self.safe_click(
+            '//*[@id="selectedCateId"]//button[@data-tracking-viewid="choose_cate_new"]'
+        ):
+            if not self.safe_click(
+                '//*[@id="selectedCateId"]//button[@data-tracking-viewid="manually_select_product_category"]'
+            ):
+                self.error_message = "AB分类页手动选择分类入口不存在"
+                return False
+
+        if not self.wait_for_element(modal_xpath):
+            self.error_message = "AB分类页手动选择分类弹窗未出现"
+            return False
+
+        if expected_first_category == "处方药":
+            first_level_xpath = (
+                modal_xpath
+                + '//*[contains(@class,"item-group-container-v4")][position()=1]//*[contains(normalize-space(.),"处方药")]'
+            )
+        else:
+            first_level_xpath = (
+                modal_xpath
+                + '//*[contains(@class,"item-group-container-v4")][position()=1]//*[contains(normalize-space(.),"OTC药品")]'
+            )
+
+        if not self.safe_click(first_level_xpath):
+            self.error_message = "AB分类页手动选择一级分类失败"
+            return False
+
+        later_column_xpaths = [
+            modal_xpath
+            + '//*[contains(@class,"item-group-container-v4")][position()=2]//*[self::li or self::div][not(contains(@class,"disabled"))][1]',
+            modal_xpath
+            + '//*[contains(@class,"item-group-container-v4")][position()=3]//*[self::li or self::div][not(contains(@class,"disabled"))][1]',
+            modal_xpath
+            + '//*[contains(@class,"item-group-container-v4")][position()=4]//*[self::li or self::div][not(contains(@class,"disabled"))][1]',
+        ]
+        for option_xpath in later_column_xpaths:
+            if self.driver.doesWebElementExist(option_xpath):
+                if not self.safe_click(option_xpath):
+                    self.error_message = "AB分类页手动选择后续分类失败"
+                    return False
+
+        if not self.safe_click(
+            '//div[@data-testid="beast-core-modal"]//button[contains(.,"确认")]'
+        ):
+            self.error_message = "AB分类页手动选择分类确认失败"
+            return False
+
+        return self.wait_for_ab_manual_category_modal_close()
+
     def upload_ab_category_images(self, productData):
         self.firstimage = ""
         images = base.getItemImages(productData["images"])
@@ -387,7 +451,13 @@ class BasePDDSaleFlow:
             self.error_message = "AB分类页商品标题填写失败"
             return False
 
-        return self.wait_for_ab_category_ready()
+        if not self.wait_for_ab_category_ready():
+            return False
+
+        if self.should_use_manual_ab_category_selection(df["一级分类"]):
+            return self.select_ab_category_manually(df["一级分类"])
+
+        return True
 
     def wait_for_ab_standard_properties_ready(self, timeout=20):
         property_xpaths = [

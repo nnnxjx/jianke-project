@@ -484,6 +484,48 @@ def test_pdd_sale_base_flow_manual_ab_fallback_rejects_mismatched_first_level() 
     assert flow.should_use_manual_ab_category_selection("OTC甲类") is True
 
 
+def test_pdd_sale_base_flow_defines_manual_ab_category_helper() -> None:
+    tree = ast.parse(read_base_flow_text(), filename=str(BASE_FLOW_FILE))
+    method_names = {
+        node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
+    }
+
+    assert "select_ab_category_manually" in method_names
+
+
+def test_pdd_sale_base_flow_manual_ab_helper_supports_both_entry_buttons() -> None:
+    text = read_base_flow_text()
+
+    assert 'data-tracking-viewid="choose_cate_new"' in text
+    assert 'data-tracking-viewid="manually_select_product_category"' in text
+
+
+def test_pdd_sale_base_flow_manual_ab_helper_selects_expected_first_level_category() -> (
+    None
+):
+    text = read_base_flow_text()
+
+    assert 'contains(normalize-space(.),"处方药")' in text
+    assert 'contains(normalize-space(.),"OTC药品")' in text
+
+
+def test_pdd_sale_base_flow_manual_ab_helper_walks_later_category_columns() -> None:
+    text = read_base_flow_text()
+
+    assert "item-group-container-v4" in text
+    assert "position()=2" in text
+    assert "position()=3" in text
+    assert "position()=4" in text
+
+
+def test_pdd_sale_base_flow_manual_ab_helper_confirms_modal_selection() -> None:
+    text = read_base_flow_text()
+
+    assert 'data-testid="beast-core-modal"' in text
+    assert 'contains(.,"确认")' in text
+    assert "AB分类页手动选择分类确认失败" in text
+
+
 def test_entry_scripts_import_base_flow() -> None:
     for file_path in (MAIN_FILE, CHROME_FILE, EDGE_FILE):
         text = file_path.read_text(encoding="utf-8")
