@@ -386,3 +386,12 @@ def test_chrome_and_edge_are_thin_browser_wrappers() -> None:
         assert browser_ctor in text
         assert "def process_single_product" not in text
         assert "def fill_otc_basic_info" not in text
+
+
+def test_edge_detection_uses_dynamic_driver_resolution() -> None:
+    driver_file = ROOT / "src" / "common" / "utils" / "driver.py"
+    text = driver_file.read_text(encoding="utf-8")
+
+    assert "def _get_edgedriver_path(" in text
+    assert "Service(executable_path=_get_edgedriver_path(edge_path))" in text
+    assert "msedgedriver140.exe" not in text

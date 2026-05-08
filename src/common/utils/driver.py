@@ -1,5 +1,7 @@
 import os
 import sys
+import subprocess
+import tempfile
 
 curPath = os.path.abspath(os.path.dirname(__file__))
 rootPath = os.path.split(curPath)[0]
@@ -12,7 +14,8 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
-from selenium.webdriver.chrome.service import Service
+from selenium.webdriver.chrome.service import Service as ChromeService
+from selenium.webdriver.edge.service import Service as EdgeService
 from common.utils import base
 from webdriver_manager.chrome import ChromeDriverManager
 from webdriver_manager.core.os_manager import OperationSystemManager
@@ -48,6 +51,26 @@ def _get_browser_major_version(exe_path):
     if major:
         return major
     raise RuntimeError(f"无法获取浏览器版本: {exe_path}")
+
+
+def _get_browser_full_version(exe_path):
+    try:
+        output = subprocess.check_output(
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                f"(Get-Item '{exe_path}').VersionInfo.ProductVersion",
+            ],
+            stderr=subprocess.STDOUT,
+            text=True,
+            timeout=15,
+        ).strip()
+    except Exception as e:
+        raise RuntimeError(f"无法获取浏览器完整版本: {exe_path}") from e
+    if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", output):
+        return output
+    raise RuntimeError(f"无法获取浏览器完整版本: {exe_path}")
 
 
 def _get_drivers_dir():
@@ -112,6 +135,66 @@ def _pick_cft_download_url(versions, major, os_type):
     raise RuntimeError(f"未找到平台 {os_type} 的 chromedriver 下载地址")
 
 
+def _build_cft_direct_download_url(version, os_type):
+    return (
+        f"https://storage.googleapis.com/chrome-for-testing-public/{version}/"
+        f"{os_type}/chromedriver-{os_type}.zip"
+    )
+
+
+def _build_cft_npmmirror_download_url(version, os_type):
+    return (
+        "https://registry.npmmirror.com/-/binary/chrome-for-testing/"
+        f"{version}/{os_type}/chromedriver-{os_type}.zip"
+    )
+
+
+def _download_file_with_powershell(url, target_path):
+    os.makedirs(os.path.dirname(target_path), exist_ok=True)
+    command = (
+        "$ProgressPreference='SilentlyContinue'; "
+        f"Invoke-WebRequest -Uri '{url}' -OutFile '{target_path}' -UseBasicParsing"
+    )
+    subprocess.run(
+        ["powershell", "-NoProfile", "-Command", command],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    return target_path
+
+
+def _download_archive(url, target_path):
+    try:
+        resp = requests.get(url, timeout=120)
+        resp.raise_for_status()
+        os.makedirs(os.path.dirname(target_path), exist_ok=True)
+        with open(target_path, "wb") as f:
+            f.write(resp.content)
+        return target_path
+    except Exception:
+        return _download_file_with_powershell(url, target_path)
+
+
+def _extract_driver_from_zip(archive_path, executable_name, target_path):
+    with zipfile.ZipFile(archive_path) as zf:
+        member = next(
+            (
+                name
+                for name in zf.namelist()
+                if name.lower().endswith(executable_name.lower())
+            ),
+            None,
+        )
+        if not member:
+            raise RuntimeError(f"下载包中未找到 {executable_name}")
+        os.makedirs(os.path.dirname(target_path), exist_ok=True)
+        with zf.open(member) as src, open(target_path, "wb") as dst:
+            shutil.copyfileobj(src, dst)
+    return target_path
+
+
 def _download_chromedriver_from_cft(major, os_type, target_path):
     meta_resp = requests.get(
         "https://googlechromelabs.github.io/chrome-for-testing/known-good-versions-with-downloads.json",
@@ -120,24 +203,71 @@ def _download_chromedriver_from_cft(major, os_type, target_path):
     meta_resp.raise_for_status()
     versions = meta_resp.json().get("versions", [])
     download_url = _pick_cft_download_url(versions, major=major, os_type=os_type)
-
-    zip_resp = requests.get(download_url, timeout=120)
-    zip_resp.raise_for_status()
-    with zipfile.ZipFile(io.BytesIO(zip_resp.content)) as zf:
-        member = next(
-            (
-                name
-                for name in zf.namelist()
-                if name.lower().endswith("chromedriver.exe")
-            ),
-            None,
+    direct_version = None
+    candidates = [
+        v for v in versions if str(v.get("version", "")).startswith(f"{major}.")
+    ]
+    if candidates:
+        latest = max(
+            candidates, key=lambda item: _version_tuple(item.get("version", "0"))
         )
-        if not member:
-            raise RuntimeError("下载包中未找到 chromedriver.exe")
-        os.makedirs(os.path.dirname(target_path), exist_ok=True)
-        with zf.open(member) as src, open(target_path, "wb") as dst:
-            shutil.copyfileobj(src, dst)
-    return target_path
+        direct_version = str(latest.get("version", ""))
+    candidate_urls = [download_url]
+    if direct_version:
+        candidate_urls = [
+            _build_cft_npmmirror_download_url(direct_version, os_type),
+            _build_cft_direct_download_url(direct_version, os_type),
+            download_url,
+        ]
+
+    errors = []
+    archive_path = None
+    for candidate_url in candidate_urls:
+        archive_path = None
+        try:
+            with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tmp:
+                archive_path = tmp.name
+            _download_archive(candidate_url, archive_path)
+            return _extract_driver_from_zip(
+                archive_path, "chromedriver.exe", target_path
+            )
+        except Exception as e:
+            errors.append(f"{candidate_url}: {e}")
+        finally:
+            if archive_path and os.path.exists(archive_path):
+                try:
+                    os.remove(archive_path)
+                except OSError:
+                    pass
+    if errors:
+        raise RuntimeError("; ".join(errors))
+    raise RuntimeError("未找到可用的 chromedriver 下载源")
+
+
+def _download_edgedriver_from_official_source(version, arch, target_path):
+    archive_name = "edgedriver_win64.zip" if arch == "x64" else "edgedriver_win32.zip"
+    errors = []
+    for host in ("msedgedriver.microsoft.com", "msedgedriver.azureedge.net"):
+        download_url = f"https://{host}/{version}/{archive_name}"
+        archive_path = None
+        try:
+            with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tmp:
+                archive_path = tmp.name
+            _download_archive(download_url, archive_path)
+            return _extract_driver_from_zip(
+                archive_path, "msedgedriver.exe", target_path
+            )
+        except Exception as e:
+            errors.append(f"{host}: {e}")
+        finally:
+            if archive_path and os.path.exists(archive_path):
+                try:
+                    os.remove(archive_path)
+                except OSError:
+                    pass
+    if errors:
+        raise RuntimeError("; ".join(errors))
+    raise RuntimeError("未找到可用的 msedgedriver 下载源")
 
 
 def _get_chromedriver_path(browser_exe_path):
@@ -162,6 +292,17 @@ def _get_chromedriver_path(browser_exe_path):
                 os.remove(local_path)
             except OSError:
                 pass
+    if os_type:
+        try:
+            downloaded_path = _download_chromedriver_from_cft(
+                major=major, os_type=os_type, target_path=local_path
+            )
+            _assert_driver_arch(downloaded_path, expected_arch)
+            return downloaded_path
+        except Exception as cft_err:
+            cft_error = cft_err
+    else:
+        cft_error = None
     try:
         manager_kwargs = {"driver_version": major}
         if os_type:
@@ -174,18 +315,45 @@ def _get_chromedriver_path(browser_exe_path):
         shutil.copy2(downloaded, local_path)
         return local_path
     except Exception as e:
-        if os_type:
-            try:
-                downloaded_path = _download_chromedriver_from_cft(
-                    major=major, os_type=os_type, target_path=local_path
-                )
-                _assert_driver_arch(downloaded_path, expected_arch)
-                return downloaded_path
-            except Exception as fallback_err:
-                raise RuntimeError(
-                    f"chromedriver v{major} 下载失败: {e}; CfT回退失败: {fallback_err}"
-                )
+        if os_type and cft_error is not None:
+            raise RuntimeError(
+                f"chromedriver v{major} 下载失败: {e}; CfT回退失败: {cft_error}"
+            )
         raise RuntimeError(f"chromedriver v{major} 下载失败: {e}")
+
+
+def _get_edgedriver_path(browser_exe_path):
+    major = _get_browser_major_version(browser_exe_path)
+    driver_name = f"msedgedriver{major}.exe"
+    try:
+        return base.get_resource_path(f"./resources/{driver_name}")
+    except FileNotFoundError:
+        pass
+    drivers_dir = _get_drivers_dir()
+    local_path = os.path.join(drivers_dir, driver_name)
+    expected_arch = None
+    if sys.platform.startswith("win"):
+        _, expected_arch = _resolve_windows_os_type()
+    if os.path.exists(local_path):
+        try:
+            _assert_driver_arch(local_path, expected_arch)
+            return local_path
+        except RuntimeError:
+            try:
+                os.remove(local_path)
+            except OSError:
+                pass
+    try:
+        version = _get_browser_full_version(browser_exe_path)
+        downloaded_path = _download_edgedriver_from_official_source(
+            version=version,
+            arch=expected_arch or "x86",
+            target_path=local_path,
+        )
+        _assert_driver_arch(downloaded_path, expected_arch)
+        return downloaded_path
+    except Exception as e:
+        raise RuntimeError(f"msedgedriver v{major} 下载失败: {e}")
 
 
 def detection(userdatapath, download_dir=None):
@@ -219,7 +387,7 @@ def detection(userdatapath, download_dir=None):
             }
         )
     chrome_option.add_experimental_option("prefs", prefs)
-    service = Service(executable_path=_get_chromedriver_path(chrome_path))
+    service = ChromeService(executable_path=_get_chromedriver_path(chrome_path))
     browser = webdriver.Chrome(options=chrome_option, service=service)
     stealthpath = base.get_resource_path("./resources/stealth.min.js")
     with open(stealthpath, "r", encoding="utf-8") as f:
@@ -250,9 +418,7 @@ def edge_detection(userdatapath):
     )  # 禁用Blink相关的自动化标志
     edge_option.add_experimental_option("excludeSwitches", ["enable-automation"])
     edge_option.add_experimental_option("useAutomationExtension", False)
-    service = Service(
-        executable_path=base.get_resource_path("./resources/msedgedriver140.exe")
-    )
+    service = EdgeService(executable_path=_get_edgedriver_path(edge_path))
     browser = webdriver.Edge(options=edge_option, service=service)
     return browser
 
@@ -295,7 +461,7 @@ def sincerely_detection():
     if not os.path.exists(chromium_path):
         raise FileNotFoundError("未安装sincerely，请先安装sincerely")
     userdata_path = os.path.join(local_appdata, "Chromium", "User Data")
-    service = Service(executable_path=_get_chromedriver_path(chromium_path))
+    service = ChromeService(executable_path=_get_chromedriver_path(chromium_path))
     # 创建一个ChromeOptions对象，用于配置Chrome浏览器的设置
     options = webdriver.ChromeOptions()
     options.binary_location = chromium_path  # 指定Chrome浏览器的路径
