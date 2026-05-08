@@ -395,27 +395,60 @@ def test_pdd_sale_base_flow_defines_ab_recommendation_decision_helpers() -> None
     assert "should_use_manual_ab_category_selection" in method_names
 
 
-def test_pdd_sale_base_flow_expected_ab_first_category_logic_is_specific() -> None:
-    text = read_base_flow_text()
+def make_base_flow_for_helper_tests() -> object:
+    flow = object.__new__(
+        __import__(
+            "src.pdd_sale.base_flow", fromlist=["BasePDDSaleFlow"]
+        ).BasePDDSaleFlow
+    )
+    flow.driver = None
+    flow.browser = None
+    return flow
 
-    assert 'if "处方药" in str(first_catalog):' in text
-    assert 'return "处方药"' in text
-    assert 'return "OTC药品"' in text
+
+def test_pdd_sale_base_flow_expected_ab_first_category_returns_rx() -> None:
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+
+    flow = object.__new__(BasePDDSaleFlow)
+
+    assert flow.get_expected_ab_first_category("处方药/中成药") == "处方药"
 
 
-def test_pdd_sale_base_flow_manual_ab_fallback_uses_expected_and_selected_text() -> (
+def test_pdd_sale_base_flow_expected_ab_first_category_defaults_to_otc() -> None:
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+
+    flow = object.__new__(BasePDDSaleFlow)
+
+    assert flow.get_expected_ab_first_category("OTC甲类") == "OTC药品"
+
+
+def test_pdd_sale_base_flow_manual_ab_fallback_uses_no_selected_recommendation() -> (
     None
 ):
-    text = read_base_flow_text()
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
 
-    start = text.index("def should_use_manual_ab_category_selection")
-    end = text.index("def upload_ab_category_images")
-    block = text[start:end]
+    flow = object.__new__(BasePDDSaleFlow)
+    flow.get_selected_ab_recommendation_text = lambda: ""
 
-    assert "get_expected_ab_first_category" in block
-    assert "get_selected_ab_recommendation_text" in block
-    assert "not selected_recommendation_text" in block
-    assert "expected_first_category not in selected_recommendation_text" in block
+    assert flow.should_use_manual_ab_category_selection("OTC甲类") is True
+
+
+def test_pdd_sale_base_flow_manual_ab_fallback_accepts_matching_first_level() -> None:
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+
+    flow = object.__new__(BasePDDSaleFlow)
+    flow.get_selected_ab_recommendation_text = lambda: "OTC药品 > OTC药品 > 妇科用药"
+
+    assert flow.should_use_manual_ab_category_selection("OTC甲类") is False
+
+
+def test_pdd_sale_base_flow_manual_ab_fallback_rejects_mismatched_first_level() -> None:
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+
+    flow = object.__new__(BasePDDSaleFlow)
+    flow.get_selected_ab_recommendation_text = lambda: "处方药 > OTC药品 > 妇科用药"
+
+    assert flow.should_use_manual_ab_category_selection("OTC甲类") is True
 
 
 def test_entry_scripts_import_base_flow() -> None:

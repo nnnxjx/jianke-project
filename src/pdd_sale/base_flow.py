@@ -349,7 +349,8 @@ class BasePDDSaleFlow:
         selected_recommendation_text = self.get_selected_ab_recommendation_text()
         if not selected_recommendation_text:
             return True
-        if expected_first_category not in selected_recommendation_text:
+        selected_first_category = selected_recommendation_text.split(">", 1)[0].strip()
+        if expected_first_category != selected_first_category:
             return True
         return False
 
