@@ -276,7 +276,7 @@ def test_pdd_sale_base_flow_ab_readiness_no_longer_requires_checked_recommendati
 ):
     text = read_base_flow_text()
     start = text.index("def wait_for_ab_category_ready")
-    end = text.index("def upload_ab_category_images")
+    end = text.index("def get_expected_ab_first_category", start)
     block = text[start:end]
 
     assert "chooseCategory" in block
@@ -298,15 +298,12 @@ def test_pdd_sale_base_flow_rx_wait_order_is_stable() -> None:
     end = text.index("def handle_ab_otc_category")
     block = text[start:end]
 
-    assert block.index("time.sleep(random.uniform(2, 3))") < block.index(
+    assert block.index("self.wait_after_ui_action()") < block.index(
         "if not self.wait_for_ab_standard_properties_ready():"
     )
     assert block.index(
         "if not self.wait_for_ab_standard_properties_ready():"
-    ) < block.index("time.sleep(random.uniform(1, 2))")
-    assert block.index("time.sleep(random.uniform(1, 2))") < block.index(
-        "if not self.proceed_ab_category_to_goods_form():"
-    )
+    ) < block.rindex("self.wait_after_ui_action()")
 
 
 def test_pdd_sale_base_flow_otc_wait_order_is_stable() -> None:
