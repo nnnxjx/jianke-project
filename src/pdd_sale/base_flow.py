@@ -309,20 +309,21 @@ class BasePDDSaleFlow:
                 By.XPATH,
                 '//*[@id="selectedCateId"]//*[contains(@class,"chooseCategory")]',
             )
-            has_selected_item = self.driver.doesWebElementExist(
-                '//*[@id="selectedCateId"]//*[contains(@class,"checked")]'
+            has_manual_fallback = self.driver.doesWebElementExist(
+                '//*[@id="selectedCateId"]//*[contains(text(),"暂无推荐的分类，点击手动选择分类")]'
+            ) and self.driver.doesWebElementExist(
+                '//*[@id="selectedCateId"]//*[@data-tracking-viewid="choose_cate_new" and contains(text(),"选择分类")]'
             )
 
             if (
                 has_category_panel
                 and has_standard_panel
-                and recommendation_items
-                and has_selected_item
+                and (recommendation_items or has_manual_fallback)
             ):
                 return True
             time.sleep(1)
 
-        self.error_message = "AB分类页未完成推荐分类或标品区域加载"
+        self.error_message = "AB分类页未完成分类推荐/手动选择区域或标品区域加载"
         return False
 
     def upload_ab_category_images(self, productData):

@@ -204,6 +204,7 @@ def test_pdd_sale_base_flow_defines_category_page_mode_helpers() -> None:
     assert "detect_category_page_mode" in method_names
     assert "initialize_legacy_category_page" in method_names
     assert "prepare_ab_category_page" in method_names
+    assert "wait_for_ab_category_ready" in method_names
     assert "wait_for_ab_standard_properties_ready" in method_names
 
 
@@ -245,6 +246,39 @@ def test_pdd_sale_base_flow_waits_for_ab_standard_properties_before_next_step() 
     assert "药品规格" in text
     assert "批准文号" in text
     assert "wait_for_ab_standard_properties_ready()" in text
+
+
+def test_pdd_sale_base_flow_ab_readiness_keeps_category_and_property_panels() -> None:
+    text = read_base_flow_text()
+
+    assert '//*[@id="selectedCateId"]' in text
+    assert '//*[@id="standardPropertyId"]' in text
+
+
+def test_pdd_sale_base_flow_ab_readiness_recognizes_manual_category_fallback_ui() -> (
+    None
+):
+    text = read_base_flow_text()
+
+    assert (
+        "\u6682\u65e0\u63a8\u8350\u7684\u5206\u7c7b\uff0c\u70b9\u51fb\u624b\u52a8\u9009\u62e9\u5206\u7c7b"
+        in text
+    )
+    assert "\u9009\u62e9\u5206\u7c7b" in text
+    assert "choose_cate_new" in text
+
+
+def test_pdd_sale_base_flow_ab_readiness_no_longer_requires_checked_recommendation() -> (
+    None
+):
+    text = read_base_flow_text()
+    start = text.index("def wait_for_ab_category_ready")
+    end = text.index("def upload_ab_category_images")
+    block = text[start:end]
+
+    assert "chooseCategory" in block
+    assert 'contains(@class,"checked")' not in block
+    assert "has_selected_item" not in block
 
 
 def test_pdd_sale_base_flow_keeps_ab_pre_and_post_property_waits() -> None:
