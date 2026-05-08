@@ -384,6 +384,40 @@ def test_pdd_sale_base_flow_uses_shared_property_input_helper() -> None:
     assert 'self.find_property_input_by_label("到期日期")' in text
 
 
+def test_pdd_sale_base_flow_defines_ab_recommendation_decision_helpers() -> None:
+    tree = ast.parse(read_base_flow_text(), filename=str(BASE_FLOW_FILE))
+    method_names = {
+        node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
+    }
+
+    assert "get_expected_ab_first_category" in method_names
+    assert "get_selected_ab_recommendation_text" in method_names
+    assert "should_use_manual_ab_category_selection" in method_names
+
+
+def test_pdd_sale_base_flow_expected_ab_first_category_logic_is_specific() -> None:
+    text = read_base_flow_text()
+
+    assert 'if "处方药" in str(first_catalog):' in text
+    assert 'return "处方药"' in text
+    assert 'return "OTC药品"' in text
+
+
+def test_pdd_sale_base_flow_manual_ab_fallback_uses_expected_and_selected_text() -> (
+    None
+):
+    text = read_base_flow_text()
+
+    start = text.index("def should_use_manual_ab_category_selection")
+    end = text.index("def upload_ab_category_images")
+    block = text[start:end]
+
+    assert "get_expected_ab_first_category" in block
+    assert "get_selected_ab_recommendation_text" in block
+    assert "not selected_recommendation_text" in block
+    assert "expected_first_category not in selected_recommendation_text" in block
+
+
 def test_entry_scripts_import_base_flow() -> None:
     for file_path in (MAIN_FILE, CHROME_FILE, EDGE_FILE):
         text = file_path.read_text(encoding="utf-8")
