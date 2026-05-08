@@ -310,9 +310,7 @@ class BasePDDSaleFlow:
                 '//*[@id="selectedCateId"]//*[contains(@class,"chooseCategory")]',
             )
             has_manual_fallback = self.driver.doesWebElementExist(
-                '//*[@id="selectedCateId"]//*[contains(text(),"暂无推荐的分类，点击手动选择分类")]'
-            ) and self.driver.doesWebElementExist(
-                '//*[@id="selectedCateId"]//*[@data-tracking-viewid="choose_cate_new" and contains(text(),"选择分类")]'
+                '//*[@id="selectedCateId"]//*[contains(.,"暂无推荐的分类，点击手动选择分类") or @data-tracking-viewid="choose_cate_new"]'
             )
 
             if (

@@ -264,8 +264,11 @@ def test_pdd_sale_base_flow_ab_readiness_recognizes_manual_category_fallback_ui(
         "\u6682\u65e0\u63a8\u8350\u7684\u5206\u7c7b\uff0c\u70b9\u51fb\u624b\u52a8\u9009\u62e9\u5206\u7c7b"
         in text
     )
-    assert "\u9009\u62e9\u5206\u7c7b" in text
     assert "choose_cate_new" in text
+    assert (
+        'contains(.,"\u6682\u65e0\u63a8\u8350\u7684\u5206\u7c7b\uff0c\u70b9\u51fb\u624b\u52a8\u9009\u62e9\u5206\u7c7b")'
+        in text
+    )
 
 
 def test_pdd_sale_base_flow_ab_readiness_no_longer_requires_checked_recommendation() -> (
@@ -279,6 +282,7 @@ def test_pdd_sale_base_flow_ab_readiness_no_longer_requires_checked_recommendati
     assert "chooseCategory" in block
     assert 'contains(@class,"checked")' not in block
     assert "has_selected_item" not in block
+    assert '@data-tracking-viewid="choose_cate_new"' in block
 
 
 def test_pdd_sale_base_flow_keeps_ab_pre_and_post_property_waits() -> None:
