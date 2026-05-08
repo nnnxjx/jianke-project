@@ -356,12 +356,18 @@ class BasePDDSaleFlow:
 
     def wait_for_ab_manual_category_modal_close(self, timeout=15):
         modal_xpath = '//div[@data-testid="beast-core-modal"]'
+        category_panel_xpath = '//*[@id="selectedCateId"]'
+        standard_panel_xpath = '//*[@id="standardPropertyId"]'
         for _ in range(timeout):
-            if not self.driver.doesWebElementExist(modal_xpath):
+            if (
+                not self.driver.doesWebElementExist(modal_xpath)
+                and self.driver.doesWebElementExist(category_panel_xpath)
+                and self.driver.doesWebElementExist(standard_panel_xpath)
+            ):
                 return True
             time.sleep(1)
 
-        self.error_message = "AB分类页手动选择分类后弹窗未关闭"
+        self.error_message = "AB分类页手动选择分类后页面未恢复可用状态"
         return False
 
     def select_ab_category_manually(self, first_catalog):

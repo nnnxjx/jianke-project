@@ -526,6 +526,14 @@ def test_pdd_sale_base_flow_manual_ab_helper_confirms_modal_selection() -> None:
     assert "AB分类页手动选择分类确认失败" in text
 
 
+def test_pdd_sale_base_flow_manual_ab_helper_waits_for_category_panel_return() -> None:
+    text = read_base_flow_text()
+
+    assert '//*[@id="selectedCateId"]' in text
+    assert '//*[@id="standardPropertyId"]' in text
+    assert "AB分类页手动选择分类后页面未恢复可用状态" in text
+
+
 def test_entry_scripts_import_base_flow() -> None:
     for file_path in (MAIN_FILE, CHROME_FILE, EDGE_FILE):
         text = file_path.read_text(encoding="utf-8")
