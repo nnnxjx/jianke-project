@@ -325,6 +325,35 @@ class BasePDDSaleFlow:
         self.error_message = "AB分类页未完成推荐分类或标品区域加载"
         return False
 
+    def get_expected_ab_first_category(self, first_catalog):
+        if "处方药" in str(first_catalog):
+            return "处方药"
+        return "OTC药品"
+
+    def get_selected_ab_recommendation_text(self):
+        selected_xpath = (
+            '//*[@id="selectedCateId"]//*[contains(@class,"chooseCategory") '
+            'and contains(@class,"checked")]'
+        )
+        if not self.driver.doesWebElementExist(selected_xpath):
+            return ""
+
+        selected_recommendation_text = self.browser.find_element(
+            By.XPATH, selected_xpath
+        ).text.strip()
+        if selected_recommendation_text:
+            return selected_recommendation_text
+        return ""
+
+    def should_use_manual_ab_category_selection(self, first_catalog):
+        expected_first_category = self.get_expected_ab_first_category(first_catalog)
+        selected_recommendation_text = self.get_selected_ab_recommendation_text()
+        if not selected_recommendation_text:
+            return True
+        if expected_first_category not in selected_recommendation_text:
+            return True
+        return False
+
     def upload_ab_category_images(self, productData):
         self.firstimage = ""
         images = base.getItemImages(productData["images"])
