@@ -204,6 +204,7 @@ def test_pdd_sale_base_flow_defines_category_page_mode_helpers() -> None:
     assert "detect_category_page_mode" in method_names
     assert "initialize_legacy_category_page" in method_names
     assert "prepare_ab_category_page" in method_names
+    assert "wait_for_ab_category_ready" in method_names
     assert "wait_for_ab_standard_properties_ready" in method_names
 
 
@@ -247,6 +248,43 @@ def test_pdd_sale_base_flow_waits_for_ab_standard_properties_before_next_step() 
     assert "wait_for_ab_standard_properties_ready()" in text
 
 
+def test_pdd_sale_base_flow_ab_readiness_keeps_category_and_property_panels() -> None:
+    text = read_base_flow_text()
+
+    assert '//*[@id="selectedCateId"]' in text
+    assert '//*[@id="standardPropertyId"]' in text
+
+
+def test_pdd_sale_base_flow_ab_readiness_recognizes_manual_category_fallback_ui() -> (
+    None
+):
+    text = read_base_flow_text()
+
+    assert (
+        "\u6682\u65e0\u63a8\u8350\u7684\u5206\u7c7b\uff0c\u70b9\u51fb\u624b\u52a8\u9009\u62e9\u5206\u7c7b"
+        in text
+    )
+    assert "choose_cate_new" in text
+    assert (
+        'contains(.,"\u6682\u65e0\u63a8\u8350\u7684\u5206\u7c7b\uff0c\u70b9\u51fb\u624b\u52a8\u9009\u62e9\u5206\u7c7b")'
+        in text
+    )
+
+
+def test_pdd_sale_base_flow_ab_readiness_no_longer_requires_checked_recommendation() -> (
+    None
+):
+    text = read_base_flow_text()
+    start = text.index("def wait_for_ab_category_ready")
+    end = text.index("def get_expected_ab_first_category", start)
+    block = text[start:end]
+
+    assert "chooseCategory" in block
+    assert 'contains(@class,"checked")' not in block
+    assert "has_selected_item" not in block
+    assert '@data-tracking-viewid="choose_cate_new"' in block
+
+
 def test_pdd_sale_base_flow_keeps_ab_pre_and_post_property_waits() -> None:
     text = read_base_flow_text()
 
@@ -260,15 +298,12 @@ def test_pdd_sale_base_flow_rx_wait_order_is_stable() -> None:
     end = text.index("def handle_ab_otc_category")
     block = text[start:end]
 
-    assert block.index("time.sleep(random.uniform(2, 3))") < block.index(
+    assert block.index("self.wait_after_ui_action()") < block.index(
         "if not self.wait_for_ab_standard_properties_ready():"
     )
     assert block.index(
         "if not self.wait_for_ab_standard_properties_ready():"
-    ) < block.index("time.sleep(random.uniform(1, 2))")
-    assert block.index("time.sleep(random.uniform(1, 2))") < block.index(
-        "if not self.proceed_ab_category_to_goods_form():"
-    )
+    ) < block.rindex("self.wait_after_ui_action()")
 
 
 def test_pdd_sale_base_flow_otc_wait_order_is_stable() -> None:
@@ -357,27 +392,143 @@ def test_pdd_sale_base_flow_defines_ab_recommendation_decision_helpers() -> None
     assert "should_use_manual_ab_category_selection" in method_names
 
 
-def test_pdd_sale_base_flow_expected_ab_first_category_logic_is_specific() -> None:
+def test_pdd_sale_base_flow_expected_ab_first_category_returns_rx() -> None:
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+
+    flow = object.__new__(BasePDDSaleFlow)
+
+    assert flow.get_expected_ab_first_category("处方药/中成药") == "处方药"
+
+
+def test_pdd_sale_base_flow_expected_ab_first_category_defaults_to_otc() -> None:
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+
+    flow = object.__new__(BasePDDSaleFlow)
+
+    assert flow.get_expected_ab_first_category("OTC甲类") == "OTC药品"
+
+
+def test_pdd_sale_base_flow_selected_ab_recommendation_returns_selected_text() -> None:
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+
+    class StubDriver:
+        def doesWebElementExist(self, xpath):
+            return True
+
+    class StubElement:
+        text = "OTC药品 > OTC药品 > 妇科用药"
+
+    class StubBrowser:
+        def find_element(self, by, xpath):
+            return StubElement()
+
+        def quit(self):
+            return None
+
+    flow = object.__new__(BasePDDSaleFlow)
+    flow.driver = StubDriver()
+    flow.browser = StubBrowser()
+
+    assert flow.get_selected_ab_recommendation_text() == "OTC药品 > OTC药品 > 妇科用药"
+
+
+def test_pdd_sale_base_flow_selected_ab_recommendation_returns_empty_without_selection() -> (
+    None
+):
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+
+    class StubDriver:
+        def doesWebElementExist(self, xpath):
+            return False
+
+    class StubBrowser:
+        def quit(self):
+            return None
+
+    flow = object.__new__(BasePDDSaleFlow)
+    flow.driver = StubDriver()
+    flow.browser = StubBrowser()
+
+    assert flow.get_selected_ab_recommendation_text() == ""
+
+
+def test_pdd_sale_base_flow_manual_ab_fallback_uses_no_selected_recommendation() -> (
+    None
+):
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+
+    flow = object.__new__(BasePDDSaleFlow)
+    flow.get_selected_ab_recommendation_text = lambda: ""
+
+    assert flow.should_use_manual_ab_category_selection("OTC甲类") is True
+
+
+def test_pdd_sale_base_flow_manual_ab_fallback_accepts_matching_first_level() -> None:
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+
+    flow = object.__new__(BasePDDSaleFlow)
+    flow.get_selected_ab_recommendation_text = lambda: "OTC药品 > OTC药品 > 妇科用药"
+
+    assert flow.should_use_manual_ab_category_selection("OTC甲类") is False
+
+
+def test_pdd_sale_base_flow_manual_ab_fallback_rejects_mismatched_first_level() -> None:
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+
+    flow = object.__new__(BasePDDSaleFlow)
+    flow.get_selected_ab_recommendation_text = lambda: "处方药 > OTC药品 > 妇科用药"
+
+    assert flow.should_use_manual_ab_category_selection("OTC甲类") is True
+
+
+def test_pdd_sale_base_flow_defines_manual_ab_category_helper() -> None:
+    tree = ast.parse(read_base_flow_text(), filename=str(BASE_FLOW_FILE))
+    method_names = {
+        node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
+    }
+
+    assert "select_ab_category_manually" in method_names
+
+
+def test_pdd_sale_base_flow_manual_ab_helper_supports_both_entry_buttons() -> None:
     text = read_base_flow_text()
 
-    assert 'if "处方药" in str(first_catalog):' in text
-    assert 'return "处方药"' in text
-    assert 'return "OTC药品"' in text
+    assert 'data-tracking-viewid="choose_cate_new"' in text
+    assert 'data-tracking-viewid="manually_select_product_category"' in text
 
 
-def test_pdd_sale_base_flow_manual_ab_fallback_uses_expected_and_selected_text() -> (
+def test_pdd_sale_base_flow_manual_ab_helper_selects_expected_first_level_category() -> (
     None
 ):
     text = read_base_flow_text()
 
-    start = text.index("def should_use_manual_ab_category_selection")
-    end = text.index("def upload_ab_category_images")
-    block = text[start:end]
+    assert 'contains(normalize-space(.),"处方药")' in text
+    assert 'contains(normalize-space(.),"OTC药品")' in text
 
-    assert "get_expected_ab_first_category" in block
-    assert "get_selected_ab_recommendation_text" in block
-    assert "not selected_recommendation_text" in block
-    assert "expected_first_category not in selected_recommendation_text" in block
+
+def test_pdd_sale_base_flow_manual_ab_helper_walks_later_category_columns() -> None:
+    text = read_base_flow_text()
+
+    assert "item-group-container-v4" in text
+    assert "position()=2" in text
+    assert "position()=3" in text
+    assert "position()=4" in text
+
+
+def test_pdd_sale_base_flow_manual_ab_helper_confirms_modal_selection() -> None:
+    text = read_base_flow_text()
+
+    assert 'data-testid="beast-core-modal"' in text
+    assert 'contains(.,"确认")' in text
+    assert "AB分类页手动选择分类确认失败" in text
+
+
+def test_pdd_sale_base_flow_manual_ab_helper_waits_for_category_panel_return() -> None:
+    text = read_base_flow_text()
+
+    assert '//*[@id="selectedCateId"]' in text
+    assert '//*[@id="standardPropertyId"]' in text
+    assert "AB分类页手动选择分类后页面未恢复可用状态" in text
 
 
 def test_entry_scripts_import_base_flow() -> None:
