@@ -207,9 +207,6 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         ks.browser = MagicMock()
         ks.driver = MagicMock()
         ks.error_message = ""
-        ks.upload_one_image = MagicMock()
-        ks.upload_by_dialog = MagicMock()
-        ks.try_click = MagicMock()
         ks.driver.doesWebElementExist.return_value = False
         ks.browser.find_elements.return_value = []
 
@@ -217,7 +214,6 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
 
         self.assertFalse(result)
         self.assertEqual(ks.error_message, "上传失败,默认图片不存在")
-        ks.upload_one_image.assert_not_called()
 
     @patch("src.kuaishou_sale.main_selenium.time.sleep", return_value=None)
     def test_upload_imgs_waits_for_default_images_to_load(self, _sleep_mock):
@@ -237,9 +233,6 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         ks.browser = MagicMock()
         ks.driver = MagicMock()
         ks.error_message = ""
-        ks.upload_one_image = MagicMock(return_value=True)
-        ks.upload_by_dialog = MagicMock()
-        ks.try_click = MagicMock()
         ks.driver.doesWebElementExist.return_value = False
         ks.browser.find_elements.side_effect = [
             [MagicMock(), MagicMock()],
@@ -249,7 +242,6 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         result = ks.upload_imgs()
 
         self.assertTrue(result)
-        ks.upload_one_image.assert_not_called()
 
     def test_upload_single_image_field_reports_field_specific_failure_when_not_ready(
         self,
@@ -451,6 +443,62 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
     @patch("src.kuaishou_sale.main_selenium.base.downloadImgByUrl")
     @patch("src.kuaishou_sale.main_selenium.base.getItemImages")
     @patch("src.kuaishou_sale.main_selenium.service.getProduct")
+    def test_get_product_image_paths_downloads_all_usable_product_images(
+        self,
+        get_product_mock,
+        get_item_images_mock,
+        download_img_mock,
+    ):
+        ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
+        ks.error_message = ""
+        get_product_mock.return_value = {"images": [{"imageUrl": "/img-a.png"}]}
+        get_item_images_mock.return_value = [
+            "https://cdn.example.com/first.jpg",
+            "",
+            " https://cdn.example.com/second.jpg ",
+            None,
+        ]
+        download_img_mock.side_effect = [
+            r"images\1001_otc_0.jpg",
+            r"images\1001_otc_1.jpg",
+        ]
+
+        result = ks.get_product_image_paths("1001")
+
+        self.assertEqual(
+            result,
+            [r"images\1001_otc_0.jpg", r"images\1001_otc_1.jpg"],
+        )
+        download_img_mock.assert_has_calls(
+            [
+                call("https://cdn.example.com/first.jpg", "1001_otc_0.jpg"),
+                call("https://cdn.example.com/second.jpg", "1001_otc_1.jpg"),
+            ]
+        )
+
+    @patch("src.kuaishou_sale.main_selenium.base.downloadImgByUrl")
+    @patch("src.kuaishou_sale.main_selenium.base.getItemImages")
+    @patch("src.kuaishou_sale.main_selenium.service.getProduct")
+    def test_get_product_image_paths_fails_when_all_downloads_are_empty(
+        self,
+        get_product_mock,
+        get_item_images_mock,
+        download_img_mock,
+    ):
+        ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
+        ks.error_message = ""
+        get_product_mock.return_value = {"images": [{"imageUrl": "/img-a.png"}]}
+        get_item_images_mock.return_value = ["https://cdn.example.com/first.jpg"]
+        download_img_mock.return_value = ""
+
+        result = ks.get_product_image_paths("1001")
+
+        self.assertFalse(result)
+        self.assertEqual(ks.error_message, "上传失败,下载商品主图失败")
+
+    @patch("src.kuaishou_sale.main_selenium.base.downloadImgByUrl")
+    @patch("src.kuaishou_sale.main_selenium.base.getItemImages")
+    @patch("src.kuaishou_sale.main_selenium.service.getProduct")
     def test_get_product_first_image_downloads_product_scoped_first_image(
         self,
         get_product_mock,
@@ -621,7 +669,7 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
             result = ks.detail(row, "1001", "10", "otc")
 
         self.assertTrue(result)
-        ks.handle_otc_first_page.assert_called_once_with(row)
+        ks.handle_otc_first_page.assert_called_once_with(row, "1001")
         ks.upload_imgs.assert_not_called()
         ks.continue_to_product_info.assert_called_once_with()
         ks.fill_otc_required_attributes.assert_called_once_with(row, "1001")
@@ -658,39 +706,74 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         ks.price_item.assert_called_once_with(row, "1001", "10")
         ks.submit_for_review.assert_called_once_with()
 
-    def test_click_otc_recommended_main_images_clicks_each_thumbnail_and_waits(self):
+    def test_upload_otc_main_image_succeeds_when_preview_changes(self):
         ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
         ks.browser = MagicMock()
         ks.error_message = ""
-        thumbnail_one = MagicMock()
-        thumbnail_two = MagicMock()
-        ks.browser.find_elements.return_value = [thumbnail_one, thumbnail_two]
+        upload_input = MagicMock()
+        preview_before = MagicMock()
+        preview_after = MagicMock()
+        preview_before.get_attribute.return_value = "https://cdn.example.com/before.jpg"
+        preview_after.get_attribute.return_value = "https://cdn.example.com/after.jpg"
+        ks.wait_for_element = MagicMock(side_effect=[object(), upload_input])
+        ks.browser.find_elements.side_effect = [[preview_before], [preview_after]]
         ks.wait_after_ui_action = MagicMock()
-        ks.get_otc_main_image_state = MagicMock(side_effect=["before", "after"])
 
-        result = ks.click_otc_recommended_main_images()
+        result = ks.upload_otc_main_image(
+            [r"C:\images\otc-1.jpg", r"C:\images\otc-2.jpg"]
+        )
 
         self.assertTrue(result)
-        ks.browser.execute_script.assert_has_calls(
-            [
-                call("arguments[0].click();", thumbnail_one),
-                call("arguments[0].click();", thumbnail_two),
-            ]
+        ks.wait_for_element.assert_any_call(
+            '//div[contains(@class,"formItem-pc-item")]//div[contains(@class,"goods-image-uploader")]',
+            10,
         )
-        self.assertEqual(ks.wait_after_ui_action.call_count, 2)
+        upload_input.send_keys.assert_called_once_with(
+            r"C:\images\otc-1.jpg\nC:\images\otc-2.jpg".replace("\\n", "\n")
+        )
 
-    def test_click_otc_recommended_main_images_fails_when_state_unchanged(self):
+    def test_upload_otc_main_image_fails_when_preview_state_does_not_change(self):
         ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
         ks.browser = MagicMock()
         ks.error_message = ""
-        ks.browser.find_elements.return_value = [MagicMock()]
-        ks.wait_after_ui_action = MagicMock()
-        ks.get_otc_main_image_state = MagicMock(side_effect=["same", "same"])
+        upload_input = MagicMock()
+        preview = MagicMock()
+        preview.get_attribute.return_value = "https://cdn.example.com/same.jpg"
+        ks.wait_for_element = MagicMock(side_effect=[object(), upload_input])
+        ks.browser.find_elements.side_effect = [[preview]] * 20
 
-        result = ks.click_otc_recommended_main_images()
+        result = ks.upload_otc_main_image([r"C:\images\otc.jpg"])
 
         self.assertFalse(result)
         self.assertIn("OTC主图", ks.error_message)
+
+    def test_handle_otc_first_page_uploads_product_first_image_before_title(self):
+        ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
+        row = pd.Series({"商品规格": "1盒装"})
+        image_paths = [r"C:\images\otc-1.jpg", r"C:\images\otc-2.jpg"]
+        ks.get_product_image_paths = MagicMock(return_value=image_paths)
+        ks.upload_otc_main_image = MagicMock(return_value=True)
+        ks.fill_otc_title = MagicMock(return_value=True)
+
+        result = ks.handle_otc_first_page(row, "1001")
+
+        self.assertTrue(result)
+        ks.get_product_image_paths.assert_called_once_with("1001")
+        ks.upload_otc_main_image.assert_called_once_with(image_paths)
+        ks.fill_otc_title.assert_called_once_with(row)
+
+    def test_handle_otc_first_page_stops_when_product_first_image_fails(self):
+        ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
+        row = pd.Series({"商品规格": "1盒装"})
+        ks.get_product_image_paths = MagicMock(return_value=False)
+        ks.upload_otc_main_image = MagicMock(return_value=True)
+        ks.fill_otc_title = MagicMock(return_value=True)
+
+        result = ks.handle_otc_first_page(row, "1001")
+
+        self.assertFalse(result)
+        ks.upload_otc_main_image.assert_not_called()
+        ks.fill_otc_title.assert_not_called()
 
     def test_fill_otc_title_uses_only_product_specification(self):
         ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)

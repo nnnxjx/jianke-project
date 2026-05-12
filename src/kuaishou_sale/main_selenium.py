@@ -292,7 +292,7 @@ class KuaishouSaleSelenium:
         self.wait_after_ui_action()
         if flow_type == "otc":
             self.log_step("处理OTC首屏")
-            result = self.handle_otc_first_page(row)
+            result = self.handle_otc_first_page(row, product_id)
         else:
             self.log_step("检查默认图片")
             result = self.upload_imgs()
@@ -346,26 +346,52 @@ class KuaishouSaleSelenium:
                 state.append(state_value)
         return tuple(state)
 
-    def click_otc_recommended_main_images(self):
-        pre_click_state = self.get_otc_main_image_state()
-        thumbnails = self.browser.find_elements(
-            By.XPATH,
-            '//div[@class="recommendBlock"]//img',
+    def upload_otc_main_image(self, image_paths):
+        if not image_paths:
+            return self.set_error("上传失败,缺少商品主图")
+        control_xpath = '//div[contains(@class,"formItem-pc-item")]//div[contains(@class,"goods-image-uploader")]'
+        if not self.wait_for_element(control_xpath, 10):
+            return self.set_error("上传失败,OTC主图上传区域不存在")
+
+        preview_xpath = f"{control_xpath}//img"
+        preview_before = self.browser.find_elements(By.XPATH, preview_xpath)
+        preview_before_state = tuple(
+            (element.get_attribute("src") or "").strip() for element in preview_before
         )
-        if not thumbnails:
-            return self.set_error("上传失败,未找到OTC标品主图推荐")
+
+        upload_input_xpath = f'{control_xpath}//input[@type="file" and not(@disabled)]'
+        upload_input = self.wait_for_element(upload_input_xpath, 5)
+        if not upload_input:
+            upload_trigger_xpath = (
+                f'{control_xpath}//span[contains(@class,"goods-upload")]'
+                f'|{control_xpath}//div[contains(@class,"goods-upload")]'
+                f'|{control_xpath}//button[contains(normalize-space(),"上传")]'
+            )
+            if not self.try_click(upload_trigger_xpath, 5):
+                return self.set_error("上传失败,OTC主图上传区域未就绪")
+            upload_input = self.wait_for_element(upload_input_xpath, 5)
+            if not upload_input:
+                return self.set_error("上传失败,OTC主图上传区域未就绪")
+
         try:
-            for thumbnail in thumbnails:
-                self.browser.execute_script("arguments[0].click();", thumbnail)
-                self.wait_after_ui_action()
+            upload_input.send_keys("\n".join(image_paths))
         except Exception:
-            return self.set_error("上传失败,无法点击OTC标品主图推荐")
-        post_click_state = self.get_otc_main_image_state()
-        if not post_click_state:
-            return self.set_error("上传失败,OTC主图未更新")
-        if pre_click_state and post_click_state == pre_click_state:
-            return self.set_error("上传失败,OTC主图未更新")
-        return True
+            return self.set_error("上传失败,OTC主图上传失败")
+
+        timeout = 15
+        while timeout > 0:
+            preview_after = self.browser.find_elements(By.XPATH, preview_xpath)
+            preview_after_state = tuple(
+                (element.get_attribute("src") or "").strip()
+                for element in preview_after
+            )
+            if preview_after_state and (
+                not preview_before_state or preview_after_state != preview_before_state
+            ):
+                return True
+            time.sleep(1)
+            timeout -= 1
+        return self.set_error("上传失败,OTC主图未上传成功")
 
     def fill_otc_title(self, row):
         specification = str(row.get("商品规格", "")).strip()
@@ -378,12 +404,39 @@ class KuaishouSaleSelenium:
             return self.set_error("上传失败,无法填写OTC标题")
         return True
 
-    def handle_otc_first_page(self, row):
-        if not self.click_otc_recommended_main_images():
+    def handle_otc_first_page(self, row, product_id):
+        image_paths = self.get_product_image_paths(product_id)
+        if not image_paths:
+            return False
+        if not self.upload_otc_main_image(image_paths):
             return False
         if not self.fill_otc_title(row):
             return False
         return True
+
+    def get_product_image_paths(self, product_id):
+        product = service.getProduct(product_id)
+        images = product.get("images") if isinstance(product, dict) else None
+        if not images:
+            return self.set_error("上传失败,缺少商品图片数据")
+        item_images = base.getItemImages(images)
+        usable_images = [
+            str(image).strip()
+            for image in (item_images or [])
+            if image is not None and str(image).strip() not in ("", "nan")
+        ]
+        if not usable_images:
+            return self.set_error("上传失败,缺少商品首图链接")
+        downloaded_paths = []
+        for index, image_url in enumerate(usable_images):
+            downloaded_path = base.downloadImgByUrl(
+                image_url, f"{product_id}_otc_{index}.jpg"
+            )
+            if self._has_result(downloaded_path):
+                downloaded_paths.append(downloaded_path)
+        if not downloaded_paths:
+            return self.set_error("上传失败,下载商品主图失败")
+        return downloaded_paths
 
     def get_product_first_image(self, product_id):
         product = service.getProduct(product_id)
