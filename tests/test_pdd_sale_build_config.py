@@ -329,6 +329,33 @@ def test_pdd_sale_base_flow_otc_wait_order_is_stable() -> None:
     )
 
 
+def test_pdd_sale_base_flow_ab_otc_search_uses_approval_number_input() -> None:
+    text = read_base_flow_text()
+    start = text.index("def handle_ab_otc_category")
+    end = text.index("def handle_rx_category")
+    block = text[start:end]
+
+    assert 'find_property_input_by_label("批准文号")' in block
+    assert "scrollIntoView" in block
+    assert "search_placeholder" not in block
+    assert 'f"{brand} {tongyongming}"' not in block
+    assert '"当前品牌+通用名不存在标品"' not in block
+    assert '"当前批药准字不存在标品"' in block
+
+
+def test_pdd_sale_base_flow_legacy_otc_search_uses_approval_number_input() -> None:
+    text = read_base_flow_text()
+    start = text.index("def handle_otc_category")
+    end = text.index("def otc_select_category")
+    block = text[start:end]
+
+    assert "search_standard_product(" in block
+    assert 'find_property_input_by_label("批准文号")' in block
+    assert "search_placeholder" not in block
+    assert 'f"{brand} {tongyongming}"' not in block
+    assert '"当前批药准字不存在标品"' in block
+
+
 def test_pdd_sale_base_flow_keeps_server_verify_disabled() -> None:
     text = read_base_flow_text()
 
@@ -341,7 +368,7 @@ def test_pdd_sale_base_flow_preserves_legacy_otc_locator_setup() -> None:
 
     assert "beast-core-tab-top" in text
     assert "cate_tree_tab" in text
-    assert "category-search-standard-{self.container_v}" in text
+    assert 'find_property_input_by_label("批准文号")' in text
 
 
 def test_pdd_sale_base_flow_defines_canonical_class() -> None:
@@ -349,6 +376,44 @@ def test_pdd_sale_base_flow_defines_canonical_class() -> None:
 
     assert "class BasePDDSaleFlow:" in text
     assert "def _create_browser(self):" in text
+
+
+def test_pdd_sale_base_flow_otc_drug_name_uses_excel_drug_name() -> None:
+    text = read_base_flow_text()
+
+    assert "def fill_otc_basic_info(" in text
+    assert "drug_name," in text
+    assert '("药品名称", drug_name, False)' in text
+    assert 'otc_drug_name = f"{brand} {tongyongming}"' not in text
+
+
+def test_pdd_sale_base_flow_otc_uses_label_based_property_locators() -> None:
+    text = read_base_flow_text()
+
+    assert "self.find_property_input_by_label(field_name)" in text
+    assert "goods-propertys" not in text
+
+
+def test_pdd_sale_base_flow_otc_remaining_shelf_life_uses_generic_label_locator() -> (
+    None
+):
+    text = read_base_flow_text()
+
+    assert 'label[contains(.,"剩余保质期")]' in text
+    assert "following-sibling::div//input" in text
+
+
+def test_pdd_sale_base_flow_uses_shared_property_input_helper() -> None:
+    text = read_base_flow_text()
+
+    assert "def find_property_input_by_label(" in text
+    assert "def fill_property_input_by_label(" in text
+    assert "self.find_property_input_by_label(field_name)" in text
+    assert "self.fill_property_input_by_label(field_name, field_value)" in text
+    assert 'self.find_property_input_by_label("剩余保质期")' in text
+    assert 'self.find_property_input_by_label("到期日期")' in text
+    assert 'contains(@class,"property-item")' in text
+    assert 'contains(@class,"property-item-label")' in text
 
 
 def test_pdd_sale_base_flow_defines_otc_fallback_helpers() -> None:
@@ -403,40 +468,84 @@ def test_pdd_sale_base_flow_otc_mass_date_empty_returns_none() -> None:
     assert flow.get_otc_effective_period_value_and_unit("") is None
 
 
-def test_pdd_sale_base_flow_otc_drug_name_uses_excel_drug_name() -> None:
+def test_pdd_sale_base_flow_otc_basic_info_mentions_new_fields() -> None:
     text = read_base_flow_text()
 
-    assert "def fill_otc_basic_info(" in text
-    assert "drug_name," in text
-    assert '("药品名称", drug_name, False)' in text
-    assert 'otc_drug_name = f"{brand} {tongyongming}"' not in text
+    assert 'find_property_input_by_label("生产企业")' in text
+    assert 'find_property_input_by_label("有效期")' in text
+    assert 'find_property_input_by_label("使用剂量")' in text
+    assert 'find_property_input_by_label("药品分类")' in text
 
 
-def test_pdd_sale_base_flow_otc_uses_label_based_property_locators() -> None:
+def test_pdd_sale_base_flow_otc_basic_info_uses_product_fallback_fields() -> None:
     text = read_base_flow_text()
 
-    assert "self.find_property_input_by_label(field_name)" in text
-    assert "goods-propertys" not in text
+    assert 'productData["product"]["manufacturer"]' in text
+    assert 'productData["product"]["massDate"]' in text
+    assert 'productData["product"]["dosage"]' in text
+    assert 'df["批准文号"]' in text
 
 
-def test_pdd_sale_base_flow_otc_remaining_shelf_life_uses_generic_label_locator() -> (
+def test_pdd_sale_base_flow_search_standard_product_accepts_element_input() -> None:
+    text = read_base_flow_text()
+
+    assert "def search_standard_product(" in text
+    assert 'if hasattr(search_input, "click")' in text
+    assert "search_input_element = search_input" in text
+    assert "search_input_element.send_keys(biaopin)" in text
+
+
+def test_pdd_sale_base_flow_legacy_handlers_use_remote_standard_search() -> None:
+    text = read_base_flow_text()
+
+    rx_block = text[
+        text.index("def handle_rx_category") : text.index("def handle_otc_category")
+    ]
+    otc_block = text[
+        text.index("def handle_otc_category") : text.index("def otc_select_category")
+    ]
+
+    assert "search_standard_product(" in rx_block
+    assert "search_standard_product(" in otc_block
+
+
+def test_pdd_sale_base_flow_defines_drug_spec_match_multi_helper() -> None:
+    tree = ast.parse(read_base_flow_text(), filename=str(BASE_FLOW_FILE))
+    method_names = {
+        node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
+    }
+
+    assert "match_standard_product_with_remote_service" in method_names
+
+
+def test_pdd_sale_base_flow_drug_spec_match_multi_helper_uses_remote_service_first() -> (
     None
 ):
     text = read_base_flow_text()
 
-    assert 'label[contains(.,"剩余保质期")]' in text
-    assert "following-sibling::div//input" in text
+    assert "drugSpecMatchMulti" in text
+    assert "selected_index" in text
+    assert "source = (" in text
+    assert 'print(f"标品接口返回: {result}")' in text
+    assert 'print(f"标品接口最终选择: {eles[selected_index].text}")' in text
+    assert "return self.select_matching_standard_product" in text
 
 
-def test_pdd_sale_base_flow_uses_shared_property_input_helper() -> None:
+def test_pdd_sale_base_flow_remote_match_helper_treats_null_selected_as_no_match() -> (
+    None
+):
     text = read_base_flow_text()
 
-    assert "def find_property_input_by_label(" in text
-    assert "def fill_property_input_by_label(" in text
-    assert "self.find_property_input_by_label(field_name)" in text
-    assert "self.fill_property_input_by_label(field_name, field_value)" in text
-    assert 'self.find_property_input_by_label("剩余保质期")' in text
-    assert 'self.find_property_input_by_label("到期日期")' in text
+    assert "selected is None or selected_index is None or selected_index < 0" in text
+
+
+def test_pdd_sale_base_flow_remote_match_helper_persists_reason_to_error_message() -> (
+    None
+):
+    text = read_base_flow_text()
+
+    assert "reasoning" in text or "reason" in text
+    assert "self.error_message" in text
 
 
 def test_pdd_sale_base_flow_defines_ab_recommendation_decision_helpers() -> None:
@@ -572,6 +681,24 @@ def test_pdd_sale_base_flow_manual_ab_helper_walks_later_category_columns() -> N
     assert "position()=2" in text
     assert "position()=3" in text
     assert "position()=4" in text
+
+
+def test_pdd_sale_base_flow_manual_ab_helper_selects_otc_second_level_before_defaults() -> (
+    None
+):
+    text = read_base_flow_text()
+
+    assert 'contains(normalize-space(.),"OTC药品")' in text
+    assert 'expected_first_category == "OTC药品"' in text
+    assert "second_level_default_xpath" in text
+    assert "AB分类页手动选择二级分类失败" in text
+
+
+def test_pdd_sale_base_flow_manual_ab_helper_selects_rx_second_level() -> None:
+    text = read_base_flow_text()
+
+    assert 'expected_first_category == "处方药"' in text
+    assert "AB分类页手动选择处方药二级分类" not in text
 
 
 def test_pdd_sale_base_flow_manual_ab_helper_confirms_modal_selection() -> None:

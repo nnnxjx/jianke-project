@@ -20,6 +20,8 @@ from common.service.service import getProduct
 import base64
 import pyautogui
 import pyperclip
+import json
+import requests
 from datetime import datetime
 
 
@@ -399,9 +401,26 @@ class BasePDDSaleFlow:
             self.error_message = "AB分类页手动选择一级分类失败"
             return False
 
+        if expected_first_category == "OTC药品":
+            second_level_xpath = (
+                modal_xpath
+                + '//div[contains(@class,"item-group-container-v4")][2]//li[contains(@class,"content-cat")][.//div[contains(normalize-space(.),"OTC药品")]]'
+            )
+            if self.driver.doesWebElementExist(second_level_xpath):
+                if not self.safe_click(second_level_xpath):
+                    self.error_message = "AB分类页手动选择OTC二级分类失败"
+                    return False
+        else:
+            second_level_default_xpath = (
+                modal_xpath
+                + '//*[contains(@class,"item-group-container-v4")][position()=2]//*[self::li or self::div][not(contains(@class,"disabled"))][1]'
+            )
+            if self.driver.doesWebElementExist(second_level_default_xpath):
+                if not self.safe_click(second_level_default_xpath):
+                    self.error_message = "AB分类页手动选择二级分类失败"
+                    return False
+
         later_column_xpaths = [
-            modal_xpath
-            + '//*[contains(@class,"item-group-container-v4")][position()=2]//*[self::li or self::div][not(contains(@class,"disabled"))][1]',
             modal_xpath
             + '//*[contains(@class,"item-group-container-v4")][position()=3]//*[self::li or self::div][not(contains(@class,"disabled"))][1]',
             modal_xpath
@@ -519,19 +538,87 @@ class BasePDDSaleFlow:
         self.error_message = "未匹配对应分类，查看品牌和规格信息等"
         return False
 
+    def match_standard_product_with_remote_service(
+        self, eles, brand, tongyongming, drug_specs, empty_error_message
+    ):
+        if not eles:
+            self.error_message = empty_error_message
+            return False
+
+        candidate_texts = [ele.text for ele in eles if ele.text]
+        if not candidate_texts:
+            return self.select_matching_standard_product(
+                eles, brand, tongyongming, drug_specs, empty_error_message
+            )
+
+        source = (
+            f"标准品：{brand}\t{tongyongming}\t{drug_specs}\n"
+            f"候选列表：\n" + "\n".join(candidate_texts)
+        )
+        try:
+            resp = requests.post(
+                "http://mgmt-gateway.tst.jianke.com/connector/common/process/drugSpecMatchMulti",
+                data={"source": source},
+                timeout=30,
+            )
+            result = json.loads(resp.text)
+            print(f"标品接口返回: {result}")
+            if result.get("code") == "0":
+                data_text = result.get("data", "")
+                if data_text:
+                    data = json.loads(data_text)
+                    remote_reason = data.get("reasoning") or data.get("reason") or ""
+                    selected = data.get("selected")
+                    selected_index = data.get("selected_index")
+                    if selected is None or selected_index is None or selected_index < 0:
+                        if remote_reason:
+                            self.error_message = remote_reason
+                        return self.select_matching_standard_product(
+                            eles,
+                            brand,
+                            tongyongming,
+                            drug_specs,
+                            empty_error_message,
+                        )
+                    if isinstance(selected_index, int) and selected_index < len(eles):
+                        print(f"标品接口最终选择: {eles[selected_index].text}")
+                        self.browser.execute_script(
+                            "arguments[0].click();", eles[selected_index]
+                        )
+                        return True
+                    if remote_reason:
+                        self.error_message = remote_reason
+        except Exception:
+            pass
+
+        return self.select_matching_standard_product(
+            eles, brand, tongyongming, drug_specs, empty_error_message
+        )
+
     def search_standard_product(
         self,
-        search_input_xpath,
+        search_input,
         biaopin,
         brand,
         tongyongming,
         drug_specs,
         empty_error_message,
     ):
-        if not self.safe_click(search_input_xpath):
+        search_input_xpath = search_input
+        if hasattr(search_input, "click"):
+            search_input_element = search_input
+        else:
+            search_input_element = None
+
+        if search_input_element is not None:
+            search_input_element.click()
+        elif not self.safe_click(search_input_xpath):
             return False
 
-        if not self.safe_type(search_input_xpath, biaopin):
+        if search_input_element is not None:
+            search_input_element.clear()
+            search_input_element.send_keys(biaopin)
+        elif not self.safe_type(search_input_xpath, biaopin):
             return False
 
         WebDriverWait(self.browser, 10).until(
@@ -555,7 +642,7 @@ class BasePDDSaleFlow:
             By.XPATH,
             '//div[@data-testid="beast-core-input-autoComplete-dropdown"]//ul//li[contains(@class,"searchItem")]',
         )
-        return self.select_matching_standard_product(
+        return self.match_standard_product_with_remote_service(
             eles, brand, tongyongming, drug_specs, empty_error_message
         )
 
@@ -587,6 +674,7 @@ class BasePDDSaleFlow:
         xpaths = [
             f'//label[contains(.,"{label}")]/../../following-sibling::div//input',
             f'//label[contains(.,"{label}")]/ancestor::*[@data-testid="beast-core-form-item"][1]//input[@data-testid="beast-core-input-htmlInput"]',
+            f'//div[contains(@class,"property-item")][.//label[contains(@class,"property-item-label") and contains(.,"{label}")]]//input[@data-testid="beast-core-input-htmlInput"]',
         ]
         for xpath in xpaths:
             if self.driver.doesWebElementExist(xpath):
@@ -625,6 +713,17 @@ class BasePDDSaleFlow:
         )
         self.wait_after_ui_action()
         return True
+
+    def select_property_option_by_label(self, label, option_text):
+        input_element = self.find_property_input_by_label(label)
+        if not input_element:
+            return False
+
+        input_element.click()
+        self.wait_after_ui_action()
+        return self.safe_click(
+            f'//ul[@role="listbox"]//li[@role="option" and normalize-space(.)="{option_text}"]'
+        )
 
     def handle_ab_rx_category(self, df, productData):
         print("处理AB分类页处方药...")
@@ -675,6 +774,7 @@ class BasePDDSaleFlow:
         drug_specs = df["药品规格"]
         shelf_life = df["剩余保质期"]
         expiry_date = df["到期日期"]
+        manufacturer = productData["product"]["manufacturer"]
         mass_date = productData["product"]["massDate"]
         dosage = productData["product"]["dosage"]
         dose_mapping = {
@@ -692,22 +792,26 @@ class BasePDDSaleFlow:
         else:
             dosage = "口服"
 
-        search_input_xpath = self.get_ab_standard_search_input_xpath()
-        search_placeholder = self.browser.find_element(
-            By.XPATH, search_input_xpath
-        ).get_attribute("placeholder")
-        if "批准文号" in search_placeholder:
-            biaopin = pizhun_num
-        else:
-            biaopin = f"{brand} {tongyongming}"
+        pizhun_num = pizhun_num.split("/")[0].split("(")[0].split("（")[0].strip()
+        approval_input = self.find_property_input_by_label("批准文号")
+        if not approval_input:
+            return False
+
+        self.browser.execute_script(
+            "arguments[0].scrollIntoView({block: 'center',behavior: 'smooth' , inline: 'center'});",
+            approval_input,
+        )
+        self.wait_after_ui_action()
+
+        search_input_xpath = '//*[@id="standardPropertyId"]//*[@id="properties.[3]"]//input[@data-testid="beast-core-input-htmlInput"]'
 
         if not self.search_standard_product(
             search_input_xpath,
-            biaopin,
+            pizhun_num,
             brand,
             tongyongming,
             drug_specs,
-            "当前品牌+通用名不存在标品",
+            "当前批药准字不存在标品",
         ):
             return False
 
@@ -723,7 +827,14 @@ class BasePDDSaleFlow:
             return False
         time.sleep(random.uniform(2, 3))
         return self.fill_otc_basic_info(
-            title, drug_name, shelf_life, expiry_date, mass_date, dosage
+            title,
+            drug_name,
+            shelf_life,
+            expiry_date,
+            manufacturer,
+            mass_date,
+            dosage,
+            df["批准文号"],
         )
 
     def handle_rx_category(self, df, productData):
@@ -740,78 +851,15 @@ class BasePDDSaleFlow:
         )
         drug_specs = df["药品规格"]
         pizhun_num = pizhun_num.split("/")[0].split("(")[0].split("（")[0].strip()
-        biaopin = pizhun_num
-
-        if not self.safe_click(
-            '//div[@class="standard-title"]/./following-sibling::div//input'
+        if not self.search_standard_product(
+            '//div[@class="standard-title"]/./following-sibling::div//input',
+            pizhun_num,
+            brand,
+            tongyongming,
+            drug_specs,
+            "当前批药准字不存在标品",
         ):
             return False
-
-        time.sleep(1)
-
-        if not self.safe_type(
-            '//div[@class="standard-title"]/./following-sibling::div//input', biaopin
-        ):
-            return False
-
-        WebDriverWait(self.browser, 10).until(
-            EC.any_of(
-                EC.presence_of_element_located(
-                    (
-                        By.XPATH,
-                        f'//div[@data-testid="beast-core-input-autoComplete-dropdown"]//ul//li[1][contains(.,"{biaopin}")]',
-                    )
-                ),
-                EC.presence_of_element_located(
-                    (
-                        By.XPATH,
-                        f'//div[@data-testid="beast-core-input-autoComplete-dropdown"]//ul//li[1][contains(.,"暂无匹配标品")]',
-                    )
-                ),
-            )
-        )
-        time.sleep(1)
-        eles = self.browser.find_elements(
-            By.XPATH,
-            '//div[@data-testid="beast-core-input-autoComplete-dropdown"]//ul//li[contains(@class,"searchItem")]',
-        )
-        if not eles:
-            self.error_message = "当前批药准字不存在标品"
-            return False
-        else:
-            matchList = []
-            for ele in eles:
-                ele_text = ele.text
-                pizhun_pre_text = ele_text.split(" ")[2]
-                if (
-                    brand in ele_text
-                    and tongyongming in ele_text
-                    and base.isSpecMatch(pizhun_pre_text, drug_specs)
-                ):
-                    matchList.append(ele)
-            if len(matchList) == 1:
-                self.browser.execute_script("arguments[0].click();", matchList[0])
-            elif len(matchList) > 1:
-                match = False
-                for ele in matchList:
-                    ele_text = ele.text
-                    pizhun_pre_text = ele_text.split(" ")[2]
-                    if (
-                        brand in ele_text
-                        and tongyongming in ele_text
-                        and (
-                            drug_specs in pizhun_pre_text
-                            or pizhun_pre_text in drug_specs
-                        )
-                    ):
-                        match = True
-                        self.browser.execute_script("arguments[0].click();", ele)
-                        break
-                if not match:
-                    self.browser.execute_script("arguments[0].click();", matchList[0])
-            elif len(matchList) == 0:
-                self.error_message = "未匹配对应分类，查看品牌和规格信息等"
-                return False
 
         time.sleep(1.5)
 
@@ -892,6 +940,7 @@ class BasePDDSaleFlow:
         )
         drug_specs = df["药品规格"]
         shelf_life, expiry_date = df["剩余保质期"], df["到期日期"]
+        manufacturer = productData["product"]["manufacturer"]
         mass_date = productData["product"]["massDate"]
         dosage = productData["product"]["dosage"]
         DOSE_MAPPING = {
@@ -908,87 +957,27 @@ class BasePDDSaleFlow:
                 break
         else:
             dosage = "口服"
-        search_placeholder = self.browser.find_element(
-            By.XPATH,
-            f'//div[@class="category-search-standard-{self.container_v}"]//div[@data-testid="beast-core-input"]//input',
-        ).get_attribute("placeholder")
 
-        if not self.safe_click(
-            f'//div[@class="category-search-standard-{self.container_v}"]//div[@data-testid="beast-core-input"]//input'
+        pizhun_num = pizhun_num.split("/")[0].split("(")[0].split("（")[0].strip()
+        approval_input = self.find_property_input_by_label("批准文号")
+        if not approval_input:
+            return False
+
+        self.browser.execute_script(
+            "arguments[0].scrollIntoView({block: 'center',behavior: 'smooth' , inline: 'center'});",
+            approval_input,
+        )
+        self.wait_after_ui_action()
+
+        if not self.search_standard_product(
+            approval_input,
+            pizhun_num,
+            brand,
+            tongyongming,
+            drug_specs,
+            "当前批药准字不存在标品",
         ):
             return False
-
-        if "批准文号" in search_placeholder:
-            biaopin = pizhun_num
-        else:
-            biaopin = f"{brand} {tongyongming}"
-
-        if not self.safe_type(
-            f'//div[@class="category-search-standard-{self.container_v}"]//div[@data-testid="beast-core-input"]//input',
-            biaopin,
-        ):
-            return False
-
-        time.sleep(1)
-
-        WebDriverWait(self.browser, 10).until(
-            EC.any_of(
-                EC.presence_of_element_located(
-                    (
-                        By.XPATH,
-                        f'//div[@data-testid="beast-core-input-autoComplete-dropdown"]//ul//li[1][contains(.,"{biaopin}")]',
-                    )
-                ),
-                EC.presence_of_element_located(
-                    (
-                        By.XPATH,
-                        f'//div[@data-testid="beast-core-input-autoComplete-dropdown"]//ul//li[1][contains(.,"暂无匹配标品")]',
-                    )
-                ),
-            )
-        )
-        time.sleep(1)
-        eles = self.browser.find_elements(
-            By.XPATH,
-            '//div[@data-testid="beast-core-input-autoComplete-dropdown"]//ul//li[contains(@class,"searchItem")]',
-        )
-        if not eles:
-            self.error_message = "当前品牌+通用名不存在标品"
-            return False
-        else:
-            matchList = []
-            for ele in eles:
-                ele_text = ele.text
-                pizhun_pre_text = ele_text.split(" ")[2]
-                if (
-                    brand in ele_text
-                    and tongyongming in ele_text
-                    and base.isSpecMatch(pizhun_pre_text, drug_specs)
-                ):
-                    matchList.append(ele)
-            if len(matchList) == 1:
-                self.browser.execute_script("arguments[0].click();", matchList[0])
-            elif len(matchList) > 1:
-                match = False
-                for ele in matchList:
-                    ele_text = ele.text
-                    pizhun_pre_text = ele_text.split(" ")[2]
-                    if (
-                        brand in ele_text
-                        and tongyongming in ele_text
-                        and (
-                            drug_specs in pizhun_pre_text
-                            or pizhun_pre_text in drug_specs
-                        )
-                    ):
-                        match = True
-                        self.browser.execute_script("arguments[0].click();", ele)
-                        break
-                if not match:
-                    self.browser.execute_script("arguments[0].click();", matchList[0])
-            elif len(matchList) == 0:
-                self.error_message = "未匹配对应分类，查看品牌和规格信息等"
-                return False
         base.wait_random_time(2, 3)
         if not self.safe_click('//button[@data-e2e-id="e2e-publish-button"]'):
             return False
@@ -1015,7 +1004,14 @@ class BasePDDSaleFlow:
         )
         base.wait_random_time(1, 2)
         if not self.fill_otc_basic_info(
-            title, drug_name, shelf_life, expiry_date, mass_date, dosage
+            title,
+            drug_name,
+            shelf_life,
+            expiry_date,
+            manufacturer,
+            mass_date,
+            dosage,
+            df["批准文号"],
         ):
             return False
 
@@ -1044,7 +1040,15 @@ class BasePDDSaleFlow:
         return False
 
     def fill_otc_basic_info(
-        self, title, drug_name, shelf_life, expiry_date, mass_date, dosage
+        self,
+        title,
+        drug_name,
+        shelf_life,
+        expiry_date,
+        manufacturer,
+        mass_date,
+        dosage,
+        approval_no,
     ):
         print("填写OTC商品基本信息...")
 
@@ -1062,6 +1066,32 @@ class BasePDDSaleFlow:
             else:
                 self.fill_property_input_by_label(field_name, field_value)
             self.wait_after_ui_action()
+
+        manufacturer_input = self.find_property_input_by_label("生产企业")
+        if manufacturer_input and not manufacturer_input.get_attribute("value"):
+            manufacturer_value = str(manufacturer or "").strip()
+            if manufacturer_value:
+                self.fill_property_input_by_label("生产企业", manufacturer_value)
+
+        effective_period_input = self.find_property_input_by_label("有效期")
+        if effective_period_input and not effective_period_input.get_attribute("value"):
+            effective_period = self.get_otc_effective_period_value_and_unit(mass_date)
+            if effective_period:
+                effective_period_value, effective_period_unit = effective_period
+                self.fill_property_input_by_label("有效期", str(effective_period_value))
+                self.select_property_option_by_label("有效期", effective_period_unit)
+
+        usage_dosage_input = self.find_property_input_by_label("使用剂量")
+        if usage_dosage_input and not usage_dosage_input.get_attribute("value"):
+            usage_dosage_value = str(dosage or "").strip()
+            if usage_dosage_value:
+                self.fill_property_input_by_label("使用剂量", usage_dosage_value)
+
+        drug_category_input = self.find_property_input_by_label("药品分类")
+        if drug_category_input and not drug_category_input.get_attribute("value"):
+            drug_category = self.get_otc_drug_category_from_approval(approval_no)
+            self.select_property_option_by_label("药品分类", drug_category)
+
         dosage_input = self.find_property_input_by_label("用法")
         if dosage_input:
             if not dosage_input.get_attribute("value"):
@@ -1110,9 +1140,6 @@ class BasePDDSaleFlow:
         return "中药"
 
     def get_otc_effective_period_value_and_unit(self, mass_date):
-        if mass_date in (None, ""):
-            return None
-
         try:
             mass_date = int(float(str(mass_date).strip()))
         except (TypeError, ValueError):
@@ -1120,8 +1147,7 @@ class BasePDDSaleFlow:
 
         if mass_date <= 30:
             return mass_date, "天"
-
-        return round(mass_date / 30), "月"
+        return max(1, round(mass_date / 30)), "月"
 
     def select_simple_date(self, date_string):
         print("选择简单日期...")
