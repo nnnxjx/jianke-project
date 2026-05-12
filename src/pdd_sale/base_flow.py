@@ -714,6 +714,17 @@ class BasePDDSaleFlow:
         self.wait_after_ui_action()
         return True
 
+    def select_property_option_by_label(self, label, option_text):
+        input_element = self.find_property_input_by_label(label)
+        if not input_element:
+            return False
+
+        input_element.click()
+        self.wait_after_ui_action()
+        return self.safe_click(
+            f'//ul[@role="listbox"]//li[@role="option" and normalize-space(.)="{option_text}"]'
+        )
+
     def handle_ab_rx_category(self, df, productData):
         print("处理AB分类页处方药...")
         if not self.prepare_ab_category_page(df, productData):
@@ -763,6 +774,7 @@ class BasePDDSaleFlow:
         drug_specs = df["药品规格"]
         shelf_life = df["剩余保质期"]
         expiry_date = df["到期日期"]
+        manufacturer = productData["product"]["manufacturer"]
         mass_date = productData["product"]["massDate"]
         dosage = productData["product"]["dosage"]
         dose_mapping = {
@@ -815,7 +827,14 @@ class BasePDDSaleFlow:
             return False
         time.sleep(random.uniform(2, 3))
         return self.fill_otc_basic_info(
-            title, drug_name, shelf_life, expiry_date, mass_date, dosage
+            title,
+            drug_name,
+            shelf_life,
+            expiry_date,
+            manufacturer,
+            mass_date,
+            dosage,
+            df["批准文号"],
         )
 
     def handle_rx_category(self, df, productData):
@@ -921,6 +940,7 @@ class BasePDDSaleFlow:
         )
         drug_specs = df["药品规格"]
         shelf_life, expiry_date = df["剩余保质期"], df["到期日期"]
+        manufacturer = productData["product"]["manufacturer"]
         mass_date = productData["product"]["massDate"]
         dosage = productData["product"]["dosage"]
         DOSE_MAPPING = {
@@ -984,7 +1004,14 @@ class BasePDDSaleFlow:
         )
         base.wait_random_time(1, 2)
         if not self.fill_otc_basic_info(
-            title, drug_name, shelf_life, expiry_date, mass_date, dosage
+            title,
+            drug_name,
+            shelf_life,
+            expiry_date,
+            manufacturer,
+            mass_date,
+            dosage,
+            df["批准文号"],
         ):
             return False
 
@@ -1013,7 +1040,15 @@ class BasePDDSaleFlow:
         return False
 
     def fill_otc_basic_info(
-        self, title, drug_name, shelf_life, expiry_date, mass_date, dosage
+        self,
+        title,
+        drug_name,
+        shelf_life,
+        expiry_date,
+        manufacturer,
+        mass_date,
+        dosage,
+        approval_no,
     ):
         print("填写OTC商品基本信息...")
 
@@ -1031,6 +1066,32 @@ class BasePDDSaleFlow:
             else:
                 self.fill_property_input_by_label(field_name, field_value)
             self.wait_after_ui_action()
+
+        manufacturer_input = self.find_property_input_by_label("生产企业")
+        if manufacturer_input and not manufacturer_input.get_attribute("value"):
+            manufacturer_value = str(manufacturer or "").strip()
+            if manufacturer_value:
+                self.fill_property_input_by_label("生产企业", manufacturer_value)
+
+        effective_period_input = self.find_property_input_by_label("有效期")
+        if effective_period_input and not effective_period_input.get_attribute("value"):
+            effective_period = self.get_otc_effective_period_value_and_unit(mass_date)
+            if effective_period:
+                effective_period_value, effective_period_unit = effective_period
+                self.fill_property_input_by_label("有效期", str(effective_period_value))
+                self.select_property_option_by_label("有效期", effective_period_unit)
+
+        usage_dosage_input = self.find_property_input_by_label("使用剂量")
+        if usage_dosage_input and not usage_dosage_input.get_attribute("value"):
+            usage_dosage_value = str(dosage or "").strip()
+            if usage_dosage_value:
+                self.fill_property_input_by_label("使用剂量", usage_dosage_value)
+
+        drug_category_input = self.find_property_input_by_label("药品分类")
+        if drug_category_input and not drug_category_input.get_attribute("value"):
+            drug_category = self.get_otc_drug_category_from_approval(approval_no)
+            self.select_property_option_by_label("药品分类", drug_category)
+
         dosage_input = self.find_property_input_by_label("用法")
         if dosage_input:
             if not dosage_input.get_attribute("value"):
@@ -1067,6 +1128,26 @@ class BasePDDSaleFlow:
                 self.select_simple_date(expiry_date)
                 self.wait_after_ui_action()
         return True
+
+    def get_otc_drug_category_from_approval(self, approval_no):
+        approval_no = str(approval_no).upper().strip()
+        if "Z" in approval_no:
+            return "中药"
+        if "H" in approval_no:
+            return "化药"
+        if "S" in approval_no:
+            return "生物制品"
+        return "中药"
+
+    def get_otc_effective_period_value_and_unit(self, mass_date):
+        try:
+            mass_date = int(float(str(mass_date).strip()))
+        except (TypeError, ValueError):
+            return None
+
+        if mass_date <= 30:
+            return mass_date, "天"
+        return max(1, round(mass_date / 30)), "月"
 
     def select_simple_date(self, date_string):
         print("选择简单日期...")

@@ -416,6 +416,76 @@ def test_pdd_sale_base_flow_uses_shared_property_input_helper() -> None:
     assert 'contains(@class,"property-item-label")' in text
 
 
+def test_pdd_sale_base_flow_defines_otc_fallback_helpers() -> None:
+    tree = ast.parse(read_base_flow_text(), filename=str(BASE_FLOW_FILE))
+    method_names = {
+        node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
+    }
+
+    assert "get_otc_effective_period_value_and_unit" in method_names
+    assert "get_otc_drug_category_from_approval" in method_names
+
+
+def test_pdd_sale_base_flow_otc_category_defaults_to_middle_herb_when_unknown() -> None:
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+
+    flow = object.__new__(BasePDDSaleFlow)
+
+    assert flow.get_otc_drug_category_from_approval("国药准字A123") == "中药"
+
+
+def test_pdd_sale_base_flow_otc_category_maps_z_h_s() -> None:
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+
+    flow = object.__new__(BasePDDSaleFlow)
+
+    assert flow.get_otc_drug_category_from_approval("国药准字Z37021269") == "中药"
+    assert flow.get_otc_drug_category_from_approval("国药准字H2010XXXX") == "化药"
+    assert flow.get_otc_drug_category_from_approval("国药准字S2010XXXX") == "生物制品"
+
+
+def test_pdd_sale_base_flow_otc_mass_date_under_30_uses_days() -> None:
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+
+    flow = object.__new__(BasePDDSaleFlow)
+
+    assert flow.get_otc_effective_period_value_and_unit(30) == (30, "天")
+
+
+def test_pdd_sale_base_flow_otc_mass_date_over_30_uses_rounded_months() -> None:
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+
+    flow = object.__new__(BasePDDSaleFlow)
+
+    assert flow.get_otc_effective_period_value_and_unit(45) == (2, "月")
+
+
+def test_pdd_sale_base_flow_otc_mass_date_empty_returns_none() -> None:
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+
+    flow = object.__new__(BasePDDSaleFlow)
+
+    assert flow.get_otc_effective_period_value_and_unit("") is None
+
+
+def test_pdd_sale_base_flow_otc_basic_info_mentions_new_fields() -> None:
+    text = read_base_flow_text()
+
+    assert 'find_property_input_by_label("生产企业")' in text
+    assert 'find_property_input_by_label("有效期")' in text
+    assert 'find_property_input_by_label("使用剂量")' in text
+    assert 'find_property_input_by_label("药品分类")' in text
+
+
+def test_pdd_sale_base_flow_otc_basic_info_uses_product_fallback_fields() -> None:
+    text = read_base_flow_text()
+
+    assert 'productData["product"]["manufacturer"]' in text
+    assert 'productData["product"]["massDate"]' in text
+    assert 'productData["product"]["dosage"]' in text
+    assert 'df["批准文号"]' in text
+
+
 def test_pdd_sale_base_flow_search_standard_product_accepts_element_input() -> None:
     text = read_base_flow_text()
 
