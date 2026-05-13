@@ -155,21 +155,30 @@ class KuaishouSaleSelenium:
                 return
 
             for index, row in df.iterrows():
-                if self._has_result(row["结果"]):
-                    continue
-                self.error_message = ""
-                time.sleep(2)
-                self.current_item_summary = self._format_item_summary(row)
-                brand = row["品牌"] if "品牌" in df.columns else ""
-                packing = row["商品规格"] if "商品规格" in df.columns else ""
-                approval_number = row["批准文号"] if "批准文号" in df.columns else ""
-                self.log_step("开始处理商品")
-                result = self.shelve(
-                    row, row["商品ID"], row["价格"], brand, packing, approval_number
-                )
-                df.at[index, "结果"] = "上传成功" if result else self.error_message
-                self.log_step("处理结果", df.at[index, "结果"])
-                base.writeFiles(self.excel, df)
+                try:
+                    if self._has_result(row["结果"]):
+                        continue
+                    self.error_message = ""
+                    time.sleep(2)
+                    self.current_item_summary = self._format_item_summary(row)
+                    brand = row["品牌"] if "品牌" in df.columns else ""
+                    packing = row["商品规格"] if "商品规格" in df.columns else ""
+                    approval_number = (
+                        row["批准文号"] if "批准文号" in df.columns else ""
+                    )
+                    self.log_step("开始处理商品")
+                    result = self.shelve(
+                        row, row["商品ID"], row["价格"], brand, packing, approval_number
+                    )
+                    df.at[index, "结果"] = "上传成功" if result else self.error_message
+                    self.log_step("处理结果", df.at[index, "结果"])
+                    base.writeFiles(self.excel, df)
+                except Exception as e:
+                    error_message = f"上传失败,系统错误: {str(e)}"
+                    self.error_message = error_message
+                    df.at[index, "结果"] = error_message
+                    self.log_step("处理结果", error_message)
+                    base.writeFiles(self.excel, df)
         finally:
             self.browser.quit()
 

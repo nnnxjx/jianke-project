@@ -133,6 +133,53 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         write_files_mock.assert_called_once()
         ks.browser.quit.assert_called_once_with()
 
+    @patch("src.kuaishou_sale.main_selenium.base.writeFiles")
+    @patch("src.kuaishou_sale.main_selenium.base.readFiles")
+    @patch("src.kuaishou_sale.main_selenium.time.sleep", return_value=None)
+    def test_start_records_row_exception_and_continues_next_item(
+        self, _sleep_mock, read_files_mock, write_files_mock
+    ):
+        ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
+        ks.browser = MagicMock()
+        ks.driver = MagicMock()
+        ks.excel = "dummy.xlsx"
+        ks.error_message = ""
+        df = pd.DataFrame(
+            [
+                {
+                    "结果": "",
+                    "商品ID": "1",
+                    "品牌": "品牌A",
+                    "商品规格": "1盒装",
+                    "批准文号": "A",
+                    "价格": "10",
+                },
+                {
+                    "结果": "",
+                    "商品ID": "2",
+                    "品牌": "品牌B",
+                    "商品规格": "2盒装",
+                    "批准文号": "B",
+                    "价格": "20",
+                },
+            ]
+        )
+        read_files_mock.return_value = df
+        ks.driver.wait_for_element.return_value = object()
+
+        def shelve_side_effect(*args, **kwargs):
+            if args[1] == "1":
+                raise RuntimeError("后续确认弹窗超时")
+            return True
+
+        ks.shelve = MagicMock(side_effect=shelve_side_effect)
+
+        ks.start()
+
+        self.assertEqual(df.at[0, "结果"], "上传失败,系统错误: 后续确认弹窗超时")
+        self.assertEqual(df.at[1, "结果"], "上传成功")
+        self.assertEqual(write_files_mock.call_count, 2)
+
     @patch("builtins.print")
     @patch("src.kuaishou_sale.main_selenium.base.writeFiles")
     @patch("src.kuaishou_sale.main_selenium.base.readFiles")

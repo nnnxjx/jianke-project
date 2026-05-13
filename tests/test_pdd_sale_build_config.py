@@ -383,7 +383,7 @@ def test_pdd_sale_base_flow_otc_drug_name_uses_excel_drug_name() -> None:
 
     assert "def fill_otc_basic_info(" in text
     assert "drug_name," in text
-    assert '("药品名称", drug_name, False)' in text
+    assert '("药品名称", drug_name, "input")' in text
     assert 'otc_drug_name = f"{brand} {tongyongming}"' not in text
 
 
@@ -410,7 +410,7 @@ def test_pdd_sale_base_flow_uses_shared_property_input_helper() -> None:
     assert "def fill_property_input_by_label(" in text
     assert "self.find_property_input_by_label(field_name)" in text
     assert "self.fill_property_input_by_label(field_name, field_value)" in text
-    assert 'self.find_property_input_by_label("剩余保质期")' in text
+    assert '("剩余保质期", shelf_life, "dropdown")' in text
     assert 'self.find_property_input_by_label("到期日期")' in text
     assert 'contains(@class,"property-item")' in text
     assert 'contains(@class,"property-item-label")' in text
@@ -471,10 +471,25 @@ def test_pdd_sale_base_flow_otc_mass_date_empty_returns_none() -> None:
 def test_pdd_sale_base_flow_otc_basic_info_mentions_new_fields() -> None:
     text = read_base_flow_text()
 
-    assert 'find_property_input_by_label("生产企业")' in text
+    assert '("生产企业", str(manufacturer or "").strip(), "input")' in text
     assert 'find_property_input_by_label("有效期")' in text
-    assert 'find_property_input_by_label("使用剂量")' in text
-    assert 'find_property_input_by_label("药品分类")' in text
+    assert '("使用剂量", str(dosage or "").strip(), "input")' in text
+    assert "self.get_otc_drug_category_from_approval(approval_no)" in text
+    assert '("用法", dosage, "dropdown")' in text
+    assert '("剩余保质期", shelf_life, "dropdown")' in text
+
+
+def test_pdd_sale_base_flow_otc_effective_period_uses_select_header() -> None:
+    text = read_base_flow_text()
+
+    assert (
+        'effective_period_input = self.find_property_input_by_label("有效期")' in text
+    )
+    assert "use_select_header=False" in text
+    assert (
+        'select_xpath = f\'//label[contains(.,"{label}")]/ancestor::*[@data-testid="beast-core-form-item"][1]//div[@data-testid="beast-core-select-header"]\''
+        in text
+    )
 
 
 def test_pdd_sale_base_flow_otc_basic_info_uses_product_fallback_fields() -> None:

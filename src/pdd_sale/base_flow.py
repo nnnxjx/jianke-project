@@ -714,12 +714,20 @@ class BasePDDSaleFlow:
         self.wait_after_ui_action()
         return True
 
-    def select_property_option_by_label(self, label, option_text):
-        input_element = self.find_property_input_by_label(label)
-        if not input_element:
-            return False
+    def select_property_option_by_label(
+        self, label, option_text, use_select_header=False
+    ):
+        if use_select_header:
+            select_xpath = f'//label[contains(.,"{label}")]/ancestor::*[@data-testid="beast-core-form-item"][1]//div[@data-testid="beast-core-select-header"]'
+            if not self.driver.doesWebElementExist(select_xpath):
+                return False
+            target_element = self.browser.find_element(By.XPATH, select_xpath)
+        else:
+            target_element = self.find_property_input_by_label(label)
+            if not target_element:
+                return False
 
-        input_element.click()
+        target_element.click()
         self.wait_after_ui_action()
         return self.safe_click(
             f'//ul[@role="listbox"]//li[@role="option" and normalize-space(.)="{option_text}"]'
@@ -1053,25 +1061,33 @@ class BasePDDSaleFlow:
         print("填写OTC商品基本信息...")
 
         property_fields = [
-            ("药品名称", drug_name, False),
+            ("药品名称", drug_name, "input"),
+            ("生产企业", str(manufacturer or "").strip(), "input"),
+            ("使用剂量", str(dosage or "").strip(), "input"),
+            (
+                "药品分类",
+                self.get_otc_drug_category_from_approval(approval_no),
+                "dropdown",
+            ),
+            ("用法", dosage, "dropdown"),
+            ("剩余保质期", shelf_life, "dropdown"),
         ]
 
-        for field_name, field_value, is_dropdown in property_fields:
-            if is_dropdown:
+        for field_name, field_value, field_type in property_fields:
+            if not field_value:
+                continue
+
+            if field_type == "dropdown":
                 input_element = self.find_property_input_by_label(field_name)
                 if input_element and not input_element.get_attribute("value"):
                     input_element.click()
                     self.wait_after_ui_action()
-                    self.safe_click('//ul[@role="listbox"]//li[@role="option"][1]')
+                    self.safe_click(
+                        f'//ul[@role="listbox"]//li[@role="option" and normalize-space(.)="{field_value}"]'
+                    )
             else:
                 self.fill_property_input_by_label(field_name, field_value)
             self.wait_after_ui_action()
-
-        manufacturer_input = self.find_property_input_by_label("生产企业")
-        if manufacturer_input and not manufacturer_input.get_attribute("value"):
-            manufacturer_value = str(manufacturer or "").strip()
-            if manufacturer_value:
-                self.fill_property_input_by_label("生产企业", manufacturer_value)
 
         effective_period_input = self.find_property_input_by_label("有效期")
         if effective_period_input and not effective_period_input.get_attribute("value"):
@@ -1079,41 +1095,8 @@ class BasePDDSaleFlow:
             if effective_period:
                 effective_period_value, effective_period_unit = effective_period
                 self.fill_property_input_by_label("有效期", str(effective_period_value))
-                self.select_property_option_by_label("有效期", effective_period_unit)
-
-        usage_dosage_input = self.find_property_input_by_label("使用剂量")
-        if usage_dosage_input and not usage_dosage_input.get_attribute("value"):
-            usage_dosage_value = str(dosage or "").strip()
-            if usage_dosage_value:
-                self.fill_property_input_by_label("使用剂量", usage_dosage_value)
-
-        drug_category_input = self.find_property_input_by_label("药品分类")
-        if drug_category_input and not drug_category_input.get_attribute("value"):
-            drug_category = self.get_otc_drug_category_from_approval(approval_no)
-            self.select_property_option_by_label("药品分类", drug_category)
-
-        dosage_input = self.find_property_input_by_label("用法")
-        if dosage_input:
-            if not dosage_input.get_attribute("value"):
-                dosage_input.click()
-                self.wait_after_ui_action()
-                self.safe_click(
-                    f'//ul[@role="listbox"]//li[@role="option" and .="{dosage}"]'
-                )
-
-        shelf_life_input = self.find_property_input_by_label("剩余保质期")
-        if shelf_life_input:
-            if not shelf_life_input.get_attribute("value"):
-                self.browser.execute_script(
-                    "arguments[0].scrollIntoView({block: 'center',behavior: 'smooth' , inline: 'center'});",
-                    shelf_life_input,
-                )
-                shelf_life_input.click()
-                self.wait_after_ui_action()
-                self.safe_click(
-                    '//ul[@role="listbox"]//li[@role="option" and .="{}"]'.format(
-                        shelf_life
-                    )
+                self.select_property_option_by_label(
+                    "有效期", effective_period_unit, True
                 )
 
         expiry_date_input = self.find_property_input_by_label("到期日期")
