@@ -543,7 +543,7 @@ def test_pdd_sale_base_flow_drug_spec_match_multi_helper_uses_remote_service_fir
     assert "source = (" in text
     assert 'print(f"标品接口返回: {result}")' in text
     assert 'print(f"标品接口最终选择: {eles[selected_index].text}")' in text
-    assert "return self.select_matching_standard_product" in text
+    assert "return self.select_matching_standard_product" not in text
 
 
 def test_pdd_sale_base_flow_remote_match_helper_treats_null_selected_as_no_match() -> (

@@ -206,8 +206,9 @@ def test_click_otc_recommended_main_images_fails_when_state_unchanged(self):
     assert "主图" in ks.error_message
 
 
-def test_fill_otc_title_uses_goods_spec_only(self):
+def test_fill_otc_title_uses_goods_spec_only_when_prefix_exists(self):
     ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
+    ks.wait_for_element = MagicMock(return_value=object())
     ks.clear_input = MagicMock(return_value=True)
     ks.safe_type = MagicMock(return_value=True)
 
@@ -216,6 +217,20 @@ def test_fill_otc_title_uses_goods_spec_only(self):
     assert result is True
     ks.safe_type.assert_called_once()
     assert ks.safe_type.call_args[0][1] == "8g*12袋/盒"
+
+
+def test_fill_otc_title_uses_brand_common_name_and_specification_without_prefix(self):
+    ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
+    ks.wait_for_element = MagicMock(return_value=None)
+    ks.clear_input = MagicMock(return_value=True)
+    ks.safe_type = MagicMock(return_value=True)
+
+    result = ks.fill_otc_title(
+        pd.Series({"品牌": "品牌A", "通用名": "通用名A", "商品规格": "8g*12袋/盒"})
+    )
+
+    assert result is True
+    assert ks.safe_type.call_args[0][1] == "品牌A 通用名A 8g*12袋/盒"
 ```
 
 - [ ] **Step 2: Run tests to verify they fail**
@@ -231,8 +246,10 @@ Implementation notes:
 - click all `标品主图推荐` thumbnails in order
 - call `wait_after_ui_action()` after each click
 - confirm the resulting main-image area is non-empty and changed from the pre-click state when a pre-click state existed
-- clear the OTC title suffix field and type `str(row["商品规格"]).strip()`
-- fail if the title value is empty or `nan`
+- detect whether the `商品标题` control contains a fixed standard prefix block before building the title text
+- when the fixed prefix exists, clear the OTC title suffix field and type `str(row["商品规格"]).strip()`
+- when the fixed prefix does not exist, type `品牌 + 通用名 + 商品规格` from Excel fields
+- fail if `商品规格` is empty or `nan`, or if `品牌` / `通用名` is missing in the no-prefix layout
 
 - [ ] **Step 4: Run the focused tests**
 

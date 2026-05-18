@@ -34,7 +34,7 @@ def getShopAccount(token, headers):
 
 def getProduct(productId):
     try:
-        data = requests.get('http://app-gateway-v3.internal.jianke.com/details/api/app/mainData/'+str(productId))
+        data = requests.get('https://acgi.jianke.com/details/api/app/mainData/'+str(productId))
         content = data.content.decode('utf-8')
         jsonData = json.loads(content)
         return jsonData

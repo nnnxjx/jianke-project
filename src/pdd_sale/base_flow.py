@@ -180,7 +180,7 @@ class BasePDDSaleFlow:
                     dfs.at[index, "结果"] = "上传成功"
                     print(f"商品 {df['药品通用名']} 上传成功")
                 else:
-                    message = "商品信息不匹配"
+                    message = "系统错误"
                     if self.error_message:
                         message = self.error_message
                     elif self.driver.doesWebElementExist(
@@ -547,9 +547,8 @@ class BasePDDSaleFlow:
 
         candidate_texts = [ele.text for ele in eles if ele.text]
         if not candidate_texts:
-            return self.select_matching_standard_product(
-                eles, brand, tongyongming, drug_specs, empty_error_message
-            )
+            self.error_message = empty_error_message
+            return False
 
         source = (
             f"标准品：{brand}\t{tongyongming}\t{drug_specs}\n"
@@ -573,13 +572,7 @@ class BasePDDSaleFlow:
                     if selected is None or selected_index is None or selected_index < 0:
                         if remote_reason:
                             self.error_message = remote_reason
-                        return self.select_matching_standard_product(
-                            eles,
-                            brand,
-                            tongyongming,
-                            drug_specs,
-                            empty_error_message,
-                        )
+                        return False
                     if isinstance(selected_index, int) and selected_index < len(eles):
                         print(f"标品接口最终选择: {eles[selected_index].text}")
                         self.browser.execute_script(
@@ -588,12 +581,11 @@ class BasePDDSaleFlow:
                         return True
                     if remote_reason:
                         self.error_message = remote_reason
+                    return False
         except Exception:
-            pass
+            return False
 
-        return self.select_matching_standard_product(
-            eles, brand, tongyongming, drug_specs, empty_error_message
-        )
+        return False
 
     def search_standard_product(
         self,

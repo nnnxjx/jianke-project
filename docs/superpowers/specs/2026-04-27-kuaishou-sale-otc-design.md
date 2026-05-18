@@ -120,7 +120,7 @@ On the first page after `新建商品`:
 3. Click each recommended thumbnail in order.
 4. After each click, call the existing `wait_after_ui_action()` to keep the current randomized pacing.
 5. Record the main image state before the loop and verify the post-click state is valid: the main image area must contain at least one uploaded image after the loop, and the resulting image state should differ from the pre-click state when a pre-click state was present.
-6. Fill `商品标题` using only the row's `商品规格` value.
+6. Fill `商品标题` according to whether the page renders a fixed title prefix.
 7. Click `下一步，完善商品信息`.
 8. Reuse the current modal flow unchanged:
    - `已有草稿`
@@ -129,10 +129,13 @@ On the first page after `新建商品`:
 
 Title rules:
 
-- use `str(row["商品规格"]).strip()` as the title text source
-- if the value is empty or equals `nan`, fail with a dedicated OTC title error
-- clear any editable existing suffix text before entering the OTC title text
-- do not append brand, common name, or any additional words
+- locate the `商品标题` control first, then detect whether it contains a fixed prefix block like `ItemTitle-prefixItem`
+- if a fixed prefix exists, treat that prefix as immutable standard information and enter only `str(row["商品规格"]).strip()` into the editable input
+- if no fixed prefix exists, build the title from Excel fields in this order: `品牌 + 通用名 + 商品规格`
+- trim each source value and treat empty strings or `nan` as missing
+- when no fixed prefix exists, fail with a dedicated OTC title error if `品牌` or `通用名` is missing
+- fail with a dedicated OTC title error if `商品规格` is missing in either case
+- clear any editable existing text before entering the OTC title text
 
 Failure conditions:
 
