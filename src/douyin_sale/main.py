@@ -1,27 +1,29 @@
 """
 DyShelves_selenium.py
-功能：读取本地 Excel，登录抖店后台，依次完成「平台标品→发布商品」流程。
+功能：读取本地 Excel，登录抖店后台，依次完成「平台标品->发布商品」流程。
 """
-import json
+
 import os
 import sys
+import time
+
+import pandas as pd
+from selenium.common.exceptions import NoSuchElementException, TimeoutException
+from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
+from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.support.ui import WebDriverWait
+
 curPath = os.path.abspath(os.path.dirname(__file__))
 rootPath = os.path.split(curPath)[0]
 sys.path.append(rootPath)
-import time
-import pandas as pd
-from selenium.webdriver.common.by import By
-from selenium.webdriver.common.keys import Keys
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
-from selenium.common.exceptions import TimeoutException, NoSuchElementException
 
-# 以下三个包需要你自己实现，保持与原项目一致
-from common.utils import base
 from common.service import service
-from common.utils.driver import sincerely_detection, Driver
-# from common.utils import crypto
-# 为了 demo，这里 mock 掉
+from common.utils import base
+from common.utils.driver import Driver, sincerely_detection
+
+
+WRITE_BATCH_SIZE = 10
 
 
 class DyShelvesSelenium:
@@ -30,242 +32,483 @@ class DyShelvesSelenium:
         self.driver = Driver(self.browser)
         self.wait = WebDriverWait(self.browser, 10)
         self.error_message = ""
+        self.current_item_summary = ""
         self.excel_file = os.path.join(os.getcwd(), "data", "douyin.xlsx")
 
-    # region 通用等待/点击封装
+    @staticmethod
+    def _has_result(value):
+        return value is not None and str(value) not in ("", "nan")
+
+    @staticmethod
+    def _clean_text(value):
+        if value is None:
+            return ""
+        text = str(value).strip()
+        return "" if text.lower() == "nan" else text
+
+    @classmethod
+    def _format_item_summary(cls, row):
+        return " | ".join(
+            [
+                f"产品ID={cls._clean_text(row.get('产品ID', ''))}",
+                f"SPU={cls._clean_text(row.get('SPU', ''))}",
+                f"规格={cls._clean_text(row.get('规格', ''))}",
+            ]
+        )
+
     def wait_for_ele(self, locator: tuple, timeout=10):
         try:
-            return self.wait.until(EC.presence_of_element_located(locator))
+            return WebDriverWait(self.browser, timeout).until(
+                EC.presence_of_element_located(locator)
+            )
         except TimeoutException:
             return None
 
-    def safe_click(self, locator: tuple, max_retry=3):
-        """点击直到成功或达到重试次数"""
-        for _ in range(max_retry):
-            try:
-                ele = self.wait.until(EC.element_to_be_clickable(locator))
-                ele.click()
+    def wait_for_xpath(self, xpath, timeout=10):
+        return self.driver.wait_for_element(xpath, timeout)
+
+    def log_step(self, stage, detail=""):
+        message = f"[抖音] {stage}"
+        if self.current_item_summary:
+            message = f"{message}: {self.current_item_summary}"
+        if detail:
+            message = f"{message} | {detail}"
+        print(message)
+
+    def set_error(self, message):
+        self.error_message = message
+        return False
+
+    def wait_after_ui_action(self):
+        base.wait_random_time(2, 3)
+
+    def try_click(self, xpath, timeout=10):
+        try_count = 0
+        while try_count <= 3:
+            if self.driver.safe_click(xpath, timeout):
+                self.wait_after_ui_action()
                 return True
-            except Exception as e:
-                time.sleep(1)
-                self.close_modal()
-            raise e
+            self.close_modal()
+            time.sleep(1)
+            try_count += 1
+        return False
+
+    def _get_input_element(self, xpath, label, timeout=10):
+        element = self.driver.find_element(xpath)
+        if element:
+            return element
+        element = self.wait_for_xpath(xpath, timeout)
+        if element:
+            return element
+        self.set_error(f"商品提交失败,{label}不存在")
+        return None
+
+    def clear_and_type(self, xpath, value, label, timeout=10):
+        element = self._get_input_element(xpath, label, timeout)
+        if not element:
+            return False
+        try:
+            self.browser.execute_script(
+                "arguments[0].scrollIntoView({block: 'center', behavior: 'smooth', inline: 'center'});",
+                element,
+            )
+            try:
+                element.clear()
+            except Exception:
+                pass
+            self.browser.execute_script("arguments[0].value = '';", element)
+            element.send_keys(Keys.CONTROL, "a")
+            element.send_keys(Keys.DELETE)
+            element.send_keys(str(value))
+            self.wait_after_ui_action()
+            return True
+        except Exception as e:
+            return self.set_error(f"商品提交失败,{label}填写失败: {e}")
+
+    def read_required_text(self, xpath, label, timeout=10):
+        element = self.wait_for_xpath(xpath, timeout)
+        if not element:
+            self.set_error(f"商品提交失败,{label}不存在")
+            return None
+        text = self._clean_text(element.text)
+        if not text:
+            self.set_error(f"商品提交失败,{label}为空")
+            return None
+        return text
+
+    def read_required_value(self, xpath, label, timeout=10):
+        element = self.wait_for_xpath(xpath, timeout)
+        if not element:
+            self.set_error(f"商品提交失败,{label}不存在")
+            return None
+        value = self._clean_text(element.get_attribute("value"))
+        if not value:
+            self.set_error(f"商品提交失败,{label}为空")
+            return None
+        return value
 
     def close_modal(self):
-        """统一关闭常见弹窗/引导层"""
         for xpath in [
             '//div[@class="auxo-modal-content"]//button[@class="auxo-modal-close"]',
             '//div[@class="ecom-guide-normal-actions"]//button',
-            '//div[contains(@class,"index_bg")]//div[contains(@class,"index_union")]'
+            '//div[contains(@class,"index_bg")]//div[contains(@class,"index_union")]',
         ]:
             try:
                 self.browser.find_element(By.XPATH, xpath).click()
             except NoSuchElementException:
                 continue
-    # endregion
+            except Exception:
+                continue
 
-    # region 主流程
     def start(self):
-        dfs = base.readFiles(self.excel_file)
-        if "结果" not in dfs.columns:
-            dfs["结果"] = ""
-        self.browser.get('https://fxg.jinritemai.com/ffa/mshop/homepage/index')
-        if not self.driver.wait_for_element('//div[@id="homepage-sub-app-provider"]',120):
-            print("请先登录抖音后台")
-            return
-        # 进入平台标品页面  
+        try:
+            dfs = base.readFiles(self.excel_file)
+            if "结果" not in dfs.columns:
+                dfs["结果"] = ""
+            pending_write_count = 0
+
+            self.browser.get("https://fxg.jinritemai.com/ffa/mshop/homepage/index")
+            if not self.driver.wait_for_element(
+                '//div[@id="homepage-sub-app-provider"]', 120
+            ):
+                print("请先登录抖音后台")
+                return
+
+            if not self.prepare_platform_page():
+                print(self.error_message or "抖音标品页初始化失败")
+                return
+
+            for idx, row in dfs.iterrows():
+                try:
+                    if self._has_result(row["结果"]):
+                        continue
+
+                    self.error_message = ""
+                    self.current_item_summary = self._format_item_summary(row)
+                    packing = (
+                        self._clean_text(row["规格"]) if "规格" in dfs.columns else ""
+                    )
+                    self.log_step("开始处理商品")
+
+                    if self.process_single_product(
+                        self._clean_text(row["SPU"]),
+                        self._clean_text(row["产品ID"]),
+                        self._clean_text(row["价格"]),
+                        packing,
+                    ):
+                        dfs.at[idx, "结果"] = "商品提交成功"
+                    else:
+                        dfs.at[idx, "结果"] = (
+                            self.error_message or "商品提交失败,未知错误"
+                        )
+
+                    self.log_step("处理结果", dfs.at[idx, "结果"])
+                    pending_write_count += 1
+                except Exception as e:
+                    error_message = f"商品提交失败,系统错误: {e}"
+                    self.error_message = error_message
+                    dfs.at[idx, "结果"] = error_message
+                    self.log_step("处理结果", error_message)
+                    pending_write_count += 1
+                finally:
+                    if len(self.browser.window_handles) > 1:
+                        self.browser.close()
+                        self.browser.switch_to.window(self.browser.window_handles[0])
+                if pending_write_count >= WRITE_BATCH_SIZE:
+                    base.writeFiles(self.excel_file, dfs)
+                    pending_write_count = 0
+
+            if pending_write_count > 0:
+                base.writeFiles(self.excel_file, dfs)
+        finally:
+            self.browser.quit()
+
+    def prepare_platform_page(self):
         self.browser.get(
             "https://fxg.jinritemai.com/ffa/g/spu-record?type=create&btm_ppre=a0.b0.c0.d0&btm_pre=a0.b0.c0.d0"
         )
-        wait_time = 30  # 等待时间，单位秒
-        while '4000' not in self.browser.find_element(By.XPATH, '//body').get_attribute('style'):
-            time.sleep(1)
-            wait_time -= 1
-            if wait_time <= 0:
-                break
-        self.browser.execute_script('document.querySelector("body").style= ""')
-        self.driver.wait_for_element('//div[@id="rc-tabs-0-tab-platform"]')
-        time.sleep(1)
-        self.driver.safe_click('//div[@id="rc-tabs-0-tab-platform"]')
-        time.sleep(1)
-        self.driver.safe_click('//div[@data-btm="c74711" and @style="display: block;"]//div[.="处理状态"]/parent::*//div[@class="ecom-g-select-selector"]')
-        time.sleep(1)
-        self.driver.safe_click('//div[@class="rc-virtual-list"]//div[@label="已上线"]')
-        time.sleep(0.5)
-        for idx, df in dfs.iterrows():
-            if pd.notna(df['结果']) and str(df['结果']) not in ('', 'nan'):
-                continue
-
-            packing = str(df["规格"]) if "规格" in dfs.columns and pd.notna(df["规格"]) else ""
-            
-            if self.process_single_product(str(df["SPU"]), str(df["产品ID"]), str(df["价格"]), packing):
-                dfs.at[idx, "结果"] = "商品提交成功"
-                print(f"商品 {df['产品ID']} 上传成功")
-                
-            else:
-                message = '未知错误'
-                if self.error_message:
-                    message = self.error_message
-                else:
-                    try:
-                        message = self.browser.find_element(By.XPATH, '//div[contains(@class,"style_errorInfo")]').text
-                    except NoSuchElementException:
-                        pass
-                dfs.at[idx, "结果"] = f"商品提交失败,{message}"
-            if len(self.browser.window_handles) > 1:
-                self.browser.close()
-                self.browser.switch_to.window(self.browser.window_handles[0])
-            base.writeFiles(self.excel_file, dfs)
-
+        if not self.wait_for_xpath('//div[@id="rc-tabs-0-tab-platform"]', 30):
+            return self.set_error("商品提交失败,平台标品页未打开")
+        self.log_step("进入平台标品页")
+        if not self.try_click('//div[@id="rc-tabs-0-tab-platform"]'):
+            return self.set_error("商品提交失败,无法切换到平台标品页签")
+        self.log_step("筛选处理状态", "已上线")
+        if not self.try_click(
+            '//div[@data-btm="c74711" and @style="display: block;"]//div[.="处理状态"]/parent::*//div[@class="ecom-g-select-selector"]'
+        ):
+            return self.set_error("商品提交失败,无法打开处理状态筛选")
+        if not self.wait_for_xpath(
+            '//div[@class="rc-virtual-list"]//div[@label="已上线"]', 10
+        ):
+            return self.set_error("商品提交失败,未找到已上线状态选项")
+        if not self.try_click('//div[@class="rc-virtual-list"]//div[@label="已上线"]'):
+            return self.set_error("商品提交失败,无法选择已上线状态")
+        return True
 
     def process_single_product(self, spu, product_id, price, packing):
         try:
-            self.error_message=""
-            # self.browser.refresh()  # 防止页面残留状态
-            self.driver.wait_for_element('//div[@data-btm="c74711" and @style="display: block;"]//span[@class="ecom-g-sp-input"]/input')
-            time.sleep(0.5)
-            self.driver.find_element('//div[@data-btm="c74711" and @style="display: block;"]//span[@class="ecom-g-sp-input"]/input').send_keys(Keys.CONTROL + 'a')  # 全选输入框内容
-            time.sleep(0.5)
-            self.driver.find_element('//div[@data-btm="c74711" and @style="display: block;"]//span[@class="ecom-g-sp-input"]/input').send_keys(spu)
-            time.sleep(0.5)
-            self.driver.safe_click('//div[@data-btm="c74711" and @style="display: block;"]//button[.="查询"]')
+            self.error_message = ""
+            search_input_xpath = (
+                '//div[@data-btm="c74711" and @style="display: block;"]'
+                '//span[@class="ecom-g-sp-input"]/input'
+            )
+            if not self.wait_for_xpath(search_input_xpath, 10):
+                return self.set_error("商品提交失败,标品搜索框不存在")
+            self.log_step("查找标品", spu)
+            if not self.clear_and_type(search_input_xpath, spu, "标品搜索框"):
+                return False
+            if not self.try_click(
+                '//div[@data-btm="c74711" and @style="display: block;"]//button[.="查询"]'
+            ):
+                return self.set_error("商品提交失败,标品查询失败")
 
+            self.log_step("读取商品资料", product_id)
             product = service.getProduct(product_id)
-            images = product["images"]
-            handbook = product["product"]
+            if not isinstance(product, dict):
+                return self.set_error("商品提交失败,未获取到商品资料")
+            images = product.get("images")
+            handbook = product.get("product") or {}
+            if not images or not handbook:
+                return self.set_error("商品提交失败,商品资料不完整")
 
-            common_title = handbook["commonTitle"]
-            brand_name = handbook["brandName"]
-            packing = packing if packing else handbook["packing"]
-            approval_number = handbook["approvalNumber"].split("(")[0]
-            title = brand_name + common_title + packing
-            if not self.driver.wait_for_element(f'//div[@data-btm="c74711" and @style="display: block;"]//tbody[@class="ecom-g-table-tbody"]//td[contains(.,"{spu}")]', 10):
-                self.error_message = "未找到上线标品"
-                return False
+            packing_value = packing or self._clean_text(handbook.get("packing"))
+            row_xpath = (
+                '//div[@data-btm="c74711" and @style="display: block;"]'
+                f'//tbody[@class="ecom-g-table-tbody"]//td[contains(.,"{spu}")]'
+            )
+            if not self.wait_for_xpath(row_xpath, 10):
+                return self.set_error("商品提交失败,未找到上线标品")
 
+            eles = self.browser.find_elements(By.XPATH, row_xpath)
+            if len(eles) > 1:
+                return self.set_error("商品提交失败,条码对应多个标品")
 
-            # time.sleep(4)
-            # # 等待表格加载
-            # WebDriverWait(self.browser, 10).until(EC.any_of(
-            #     EC.visibility_of_element_located((By.XPATH, f'//div[@data-btm="c74711" and @style="display: block;"]//tbody[@class="ecom-g-table-tbody"]//td[contains(.,"{spu}")]')),
-            #     EC.visibility_of_element_located((By.XPATH, f'//div[@data-btm="c74711" and @style="display: block;"]//tbody[@class="ecom-g-table-tbody"]//td[contains(.,"暂无数据")]')),
-            # ))
-            # time.sleep(2)
-            # # 检查是否有数据
-            # if self.driver.doesWebElementExist('//div[@data-btm="c74711" and @style="display: block;"]//tbody[@class="ecom-g-table-tbody"]//td[contains(.,"暂无数据")]'):
-            #     self.error_message = "未找到上线标品"
-            #     return False
-            
-            eles = self.browser.find_elements(By.XPATH, f'//div[@data-btm="c74711" and @style="display: block;"]//tbody[@class="ecom-g-table-tbody"]//td[contains(.,"{spu}")]')
-            if len(eles)>1:
-                self.error_message = "条码对应多个标品"
-                return False
-            # 发布商品
-            self.driver.safe_click(('//div[@data-btm="c74711" and @style="display: block;"]//tbody[@class="ecom-g-table-tbody"]/tr[1]//span[.="发布商品"]/a'))
+            self.log_step("校验标品", f"SPU={spu} | 规格={packing_value}")
+            publish_xpath = (
+                '//div[@data-btm="c74711" and @style="display: block;"]'
+                '//tbody[@class="ecom-g-table-tbody"]/tr[1]//span[.="发布商品"]/a'
+            )
+            handles = list(self.browser.window_handles)
+            if not self.try_click(publish_xpath):
+                return self.set_error("商品提交失败,无法打开发布商品页")
 
-            # 切换到新窗口
-            self.wait.until(lambda d: len(d.window_handles) > 1)
+            self.log_step("打开发布商品页")
+            self.wait.until(lambda d: len(d.window_handles) > len(handles))
             self.browser.switch_to.window(self.browser.window_handles[-1])
-            self.driver.wait_for_element("//body")
+            if not self.wait_for_xpath("//body", 10):
+                return self.set_error("商品提交失败,商品详情页未打开")
             item_images = base.getItemImages(images)
-            if not self.detail(product_id, item_images, price):
-                return False
-
-            # 等待成功提示
-            # if result == "":
-            #     try:
-            #         WebDriverWait(self.driver, 10).until(
-            #             EC.presence_of_element_located((By.XPATH, '//div[contains(.,"商品提交成功")]'))
-            #         )
-            #     except TimeoutException:
-            #         result = "上传失败,其余情况"
-            return True
+            return self.detail(product_id, item_images, price)
         except Exception as e:
-            self.error_message = str(e)
-            print("处理商品时出错：", e)
-            return False
-    # endregion
+            self.log_step("异常", str(e))
+            return self.set_error(f"商品提交失败,系统错误: {e}")
 
-    # region 商品详情页填写
     def detail(self, product_id, item_imgs, price):
-        # if len(item_imgs) < 3:
-        #     self.error_message = "图片数量不足3个"
-        #     return False
         self.browser.execute_script("window.onbeforeunload = null;")
+        self.close_modal()
+        self.wait_after_ui_action()
 
-        # 商品标题
-        brand = self.driver.find_element('//div[@attr-field-id="类目属性"]//div[@attr-field-id="品牌"]//span[@class="ecom-g-select-selection-item"]').text
-        common_title = self.driver.find_element('//div[@attr-field-id="类目属性"]//div[@attr-field-id="药品通用名"]//input').get_attribute('value')
-        packing = self.driver.find_element('//div[@attr-field-id="类目属性"]//div[@attr-field-id="规格"]//input').get_attribute('value')
-        title = brand + common_title + packing
-        self.driver.wait_for_element('//div[@attr-field-id="商品标题"]//input').send_keys(title)
-        time.sleep(1)
-        # 主图
+        brand = self.read_required_text(
+            '//div[@attr-field-id="类目属性"]//div[@attr-field-id="品牌"]//span[@class="ecom-g-select-selection-item"]',
+            "品牌",
+        )
+        if brand is None:
+            return False
+        common_title = self.read_required_value(
+            '//div[@attr-field-id="类目属性"]//div[@attr-field-id="药品通用名"]//input',
+            "药品通用名",
+        )
+        if common_title is None:
+            return False
+        packing = self.read_required_value(
+            '//div[@attr-field-id="类目属性"]//div[@attr-field-id="规格"]//input',
+            "规格",
+        )
+        if packing is None:
+            return False
+
+        title = f"{brand}{common_title}{packing}"
+        self.log_step("填写商品标题", title)
+        if not self.clear_and_type(
+            '//div[@attr-field-id="商品标题"]//input', title, "商品标题"
+        ):
+            return False
+
+        self.log_step("上传商品主图")
         if not self.upload_imgs(product_id, item_imgs):
             return False
-        time.sleep(1)
+
+        self.log_step("填写价格库存")
         if not self.price_item(product_id, price, 0):
             return False
-        time.sleep(1)
+
+        self.log_step("选择运费和售后")
         if not self.delivery():
             return False
-        time.sleep(1)
-        self.driver.safe_click('//div[contains(@class,"styles_footerBtn")]//button[.="发布商品"]')
-        time.sleep(2)
-        if not self.driver.wait_for_element('//div[contains(@class,"style_title") and contains(.,"商品提交成功")]', 30):
-            return False
-        # if self.browser.find_elements(By.XPATH, '//div[contains(@class,"index_publishErrorTextBottom")]'):
-        #     self.error_message = "上传失败,标品部分必填属性缺失"
-        #     return False
-        return True
+
+        self.log_step("提交商品")
+        return self.submit_product()
 
     def upload_imgs(self, product_id, item_imgs):
-        eles = self.browser.find_elements(By.XPATH, '//div[@attr-field-id="主图"]//ul/div[@role="button"]')
+        if not item_imgs:
+            return self.set_error("商品提交失败,缺少商品主图")
+
+        picture_xpath = '//div[@attr-field-id="主图"]//picture'
+        eles = self.browser.find_elements(By.XPATH, picture_xpath)
         if len(eles) < 3:
-        # 上传新主图，最多 5 张
             for idx, img_url in enumerate(item_imgs[:5], 1):
-                location_image = base.downloadImgByUrl(img_url,f'{product_id}_{idx}.jpg')
-                upload_input = self.browser.find_element(By.XPATH, '//div[@attr-field-id="主图"]//div[contains(@class,"material-upload-button")][1]//input')
-
-                upload_input.send_keys(location_image)
-                time.sleep(1)
-
-                WebDriverWait(self.browser, 10).until(
-                    lambda d: len(d.find_elements(By.XPATH, '//div[@attr-field-id="主图"]//picture')) == idx
+                location_image = base.downloadImgByUrl(
+                    img_url, f"{product_id}_{idx}.jpg"
                 )
-            time.sleep(1)
-        # 商品详情图
-        self.driver.safe_click('//div[@attr-field-id="商品详情"]//a[.="从主图填入"]')
+                if not self._has_result(location_image):
+                    return self.set_error("商品提交失败,下载主图失败")
+
+                upload_input = self.wait_for_xpath(
+                    '//div[@attr-field-id="主图"]//div[contains(@class,"material-upload-button")][1]//input',
+                    5,
+                )
+                if not upload_input:
+                    return self.set_error("商品提交失败,主图上传输入框不存在")
+
+                self.log_step("上传商品主图", f"第{idx}张")
+                picture_count_before = len(
+                    self.browser.find_elements(By.XPATH, picture_xpath)
+                )
+                try:
+                    upload_input.send_keys(location_image)
+                except Exception as e:
+                    return self.set_error(f"商品提交失败,主图上传失败: {e}")
+
+                wait_time = 0
+                while wait_time <= 15:
+                    picture_count_after = len(
+                        self.browser.find_elements(By.XPATH, picture_xpath)
+                    )
+                    if picture_count_after > picture_count_before:
+                        break
+                    if self.wait_for_xpath(
+                        '//div[@class="ecom-g-message" and contains(.,"请勿重复上传")]',
+                        1,
+                    ):
+                        break
+                    time.sleep(1)
+                    wait_time += 1
+                else:
+                    return self.set_error("商品提交失败,主图上传未生效")
+
+                eles = self.browser.find_elements(By.XPATH, picture_xpath)
+                if len(eles) >= 3:
+                    break
+
+        if len(eles) < 3:
+            return self.set_error("商品提交失败,主图数量不足3张")
+        self.wait_after_ui_action()
+        if not self.try_click(
+            '//div[@attr-field-id="商品详情"]//button[.="从主图填入"]'
+        ):
+            return self.set_error("商品提交失败,无法从主图填入详情图")
         return True
 
     def price_item(self, product_id, price, stock):
-        move_ele = self.browser.find_element(By.XPATH, '//div[@id="goodsEditScrollContainer-价格库存"]')
-        self.browser.execute_script('arguments[0].scrollIntoView({block: "center", behavior: "smooth", inline: "center"});',move_ele)
-        self.driver.find_element('//div[@attr-field-id="价格与库存"]//td[contains(@class,"attr-column-field_price")]//input').send_keys(price)
-        self.driver.find_element('//div[@attr-field-id="价格与库存"]//td[contains(@class,"attr-column-field_code")]//input').send_keys(product_id)
-        self.driver.find_element('//div[@attr-field-id="价格与库存"]//td[contains(@class,"attr-column-field_stock_info")]//input').send_keys(stock)
+        try:
+            move_ele = self.browser.find_element(
+                By.XPATH, '//div[@id="goodsEditScrollContainer-价格库存"]'
+            )
+            self.browser.execute_script(
+                'arguments[0].scrollIntoView({block: "center", behavior: "smooth", inline: "center"});',
+                move_ele,
+            )
+        except Exception:
+            return self.set_error("商品提交失败,价格库存区域不存在")
 
+        if not self.clear_and_type(
+            '//div[@attr-field-id="价格与库存"]//td[contains(@class,"attr-column-field_price")]//input',
+            price,
+            "价格输入框",
+        ):
+            return False
+        if not self.clear_and_type(
+            '//div[@attr-field-id="价格与库存"]//td[contains(@class,"attr-column-field_code")]//input',
+            product_id,
+            "商家编码输入框",
+        ):
+            return False
+        if not self.clear_and_type(
+            '//div[@attr-field-id="价格与库存"]//td[contains(@class,"attr-column-field_stock_info")]//input',
+            stock,
+            "库存输入框",
+        ):
+            return False
         return True
+
     def delivery(self):
-        # self.browser.execute_script('window.scrollBy(0,300);')
-        move_ele = self.browser.find_element(By.XPATH, '//div[@attr-field-id="商品状态"]')
-        self.browser.execute_script('arguments[0].scrollIntoView({block: "center", behavior: "smooth", inline: "center"});',move_ele)
-        time.sleep(0.5)
-        self.driver.safe_click( '//div[@attr-field-id="运费模板"]//div[@class="ecom-g-select-selector"]')
-        self.driver.safe_click('//div[@title="满19元包邮"]')
-        
-        delivery_policy = self.browser.find_element(By.XPATH, '//div[@attr-field-id="售后政策"]//div[@class="ecom-g-select-selector"]').text
-        if delivery_policy != "不支持7天无理由退货":
-            self.driver.safe_click('//div[@attr-field-id="售后政策"]//div[@class="ecom-g-select-selector"]')
-            time.sleep(1)  # 等待下拉框出现，否则会找不到
-            self.driver.safe_click('//div[@title="不支持7天无理由退货"]')
-        # 商品状态
-        # move_ele = self.browser.find_element(By.XPATH, '//div[@id="goodsEditScrollContainer-其他信息"]')
-        # self.browser.execute_script('arguments[0].scrollIntoView({block: "center", behavior: "smooth", inline: "center"});',move_ele)
-        # self.driver.safe_click( '//div[@attr-field-id="商品状态"]//input[@value=1]/parent::*')
-        return True
-    # endregion
+        try:
+            move_ele = self.browser.find_element(
+                By.XPATH, '//div[@attr-field-id="商品状态"]'
+            )
+            self.browser.execute_script(
+                'arguments[0].scrollIntoView({block: "center", behavior: "smooth", inline: "center"});',
+                move_ele,
+            )
+        except Exception:
+            return self.set_error("商品提交失败,商品状态区域不存在")
 
+        if not self.try_click(
+            '//div[@attr-field-id="运费模板"]//div[@class="ecom-g-select-selector"]'
+        ):
+            return self.set_error("商品提交失败,无法打开运费模板")
+        if not self.try_click('//div[@title="满19元包邮"]'):
+            return self.set_error("商品提交失败,无法选择运费模板")
+
+        policy_selector_xpath = (
+            '//div[@attr-field-id="售后政策"]//div[@class="ecom-g-select-selector"]'
+        )
+        policy_selector = self.wait_for_xpath(policy_selector_xpath, 10)
+        if not policy_selector:
+            return self.set_error("商品提交失败,售后政策不存在")
+        delivery_policy = self._clean_text(policy_selector.text)
+        if delivery_policy != "不支持7天无理由退货":
+            if not self.try_click(policy_selector_xpath):
+                return self.set_error("商品提交失败,无法打开售后政策")
+            if not self.wait_for_xpath('//div[@title="不支持7天无理由退货"]', 10):
+                return self.set_error("商品提交失败,未找到售后政策选项")
+            if not self.try_click('//div[@title="不支持7天无理由退货"]'):
+                return self.set_error("商品提交失败,无法选择售后政策")
+        return True
+
+    def submit_product(self):
+        submit_xpath = (
+            '//div[contains(@class,"styles_footerBtn")]//button[.="发布商品"]'
+        )
+        if not self.try_click(submit_xpath):
+            return self.set_error("商品提交失败,无法点击发布商品")
+
+        success_xpath = (
+            '//div[contains(@class,"style_title") and contains(.,"商品提交成功")]'
+        )
+        publish_error_xpath = '//div[contains(@class,"index_publishErrorTextBottom")]'
+        form_error_xpath = '//div[contains(@class,"style_errorInfo")]'
+        wait_time = 0
+        while wait_time <= 30:
+            if self.wait_for_xpath(success_xpath, 1):
+                return True
+
+            publish_error = self.wait_for_xpath(publish_error_xpath, 1)
+            if publish_error:
+                error_text = self._clean_text(publish_error.text)
+                if error_text:
+                    return self.set_error(f"商品提交失败,{error_text}")
+                return self.set_error("商品提交失败,标品部分必填属性缺失")
+
+            form_error = self.wait_for_xpath(form_error_xpath, 1)
+            if form_error:
+                error_text = self._clean_text(form_error.text)
+                if error_text:
+                    return self.set_error(f"商品提交失败,{error_text}")
+
+            time.sleep(1)
+            wait_time += 1
+        return self.set_error("商品提交失败,未收到提交通知")
 
 
 if __name__ == "__main__":
@@ -273,12 +516,4 @@ if __name__ == "__main__":
     bot = DyShelvesSelenium()
     bot.start()
     bot.browser.quit()
-    # try:
-    #     bot = DyShelvesSelenium()
-    #     bot.start()
-    # except Exception as e:
-    #     print(f"发生错误: {e}")
-    # finally:
-    #     print("关闭浏览器")
-    #     bot.browser.quit()
     print("执行完毕")

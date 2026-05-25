@@ -228,6 +228,25 @@ def test_writeFiles_uses_fresh_temp_path_after_temp_write_failure(
     assert seen_paths[0] != seen_paths[1]
 
 
+def test_writeFiles_cleans_temp_file_when_interrupted_during_write(tmp_path):
+    excel = tmp_path / "interrupt.xlsx"
+    df = pd.DataFrame([{"结果": "上传成功"}])
+
+    def interrupted_write(temp_path, _df):
+        temp_path.touch()
+        raise KeyboardInterrupt
+
+    with patch(
+        "src.common.utils.base._write_dataframe_to_temp_file",
+        side_effect=interrupted_write,
+    ):
+        with pytest.raises(KeyboardInterrupt):
+            base.writeFiles(str(excel), df)
+
+    leftover_temp_files = list(tmp_path.glob(".interrupt.*.xlsx"))
+    assert leftover_temp_files == []
+
+
 def test_writeFiles_last_snapshot_wins_for_serial_writes(tmp_path):
     excel = tmp_path / "snapshot.xlsx"
     base_df = pd.DataFrame([{"商品ID": "1001", "结果": ""}])

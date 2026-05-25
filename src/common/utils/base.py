@@ -217,8 +217,10 @@ def writeFiles(excel, dfs: pd.DataFrame):
                         ):
                             raise
                         _sleep_before_retry(WRITE_RETRY_INTERVAL_SECONDS)
-            except Exception as error:
+            except BaseException as error:
                 _cleanup_temp_file(temp_path)
+                if not isinstance(error, Exception):
+                    raise
                 if attempt >= WRITE_RETRY_ATTEMPTS or not _is_retryable_write_error(
                     error
                 ):

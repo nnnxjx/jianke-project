@@ -37,6 +37,25 @@ def _parse_simple_date(date_string):
         return datetime.strptime(normalized.split()[0], "%Y-%m-%d")
 
 
+def _strip_json_code_fence(text):
+    if not isinstance(text, str):
+        return text
+
+    normalized = text.strip()
+    if not normalized.startswith("```"):
+        return normalized
+
+    lines = normalized.splitlines()
+    if not lines:
+        return normalized
+
+    if lines[0].startswith("```"):
+        lines = lines[1:]
+    if lines and lines[-1].strip() == "```":
+        lines = lines[:-1]
+    return "\n".join(lines).strip()
+
+
 class BasePDDSaleFlow:
     def __init__(self):
         self.browser = self._create_browser()
@@ -556,20 +575,28 @@ class BasePDDSaleFlow:
         )
         try:
             resp = requests.post(
-                "http://mgmt-gateway.tst.jianke.com/connector/common/process/drugSpecMatchMulti",
-                data={"source": source},
-                timeout=30,
+                "http://mgmt-gateway.internal.jianke.com/connector/common/process/drugSpecMatchMulti",
+                files={"source": (None, source)},
+                timeout=60,
             )
             result = json.loads(resp.text)
             print(f"标品接口返回: {result}")
             if result.get("code") == "0":
                 data_text = result.get("data", "")
                 if data_text:
-                    data = json.loads(data_text)
+                    data = json.loads(_strip_json_code_fence(data_text))
                     remote_reason = data.get("reasoning") or data.get("reason") or ""
                     selected = data.get("selected")
                     selected_index = data.get("selected_index")
                     if selected is None or selected_index is None or selected_index < 0:
+                        if self.select_matching_standard_product(
+                            eles,
+                            brand,
+                            tongyongming,
+                            drug_specs,
+                            empty_error_message,
+                        ):
+                            return True
                         if remote_reason:
                             self.error_message = remote_reason
                         return False
@@ -582,7 +609,8 @@ class BasePDDSaleFlow:
                     if remote_reason:
                         self.error_message = remote_reason
                     return False
-        except Exception:
+        except Exception as e:
+            print(f"标品接口调用异常: {e}")
             return False
 
         return False

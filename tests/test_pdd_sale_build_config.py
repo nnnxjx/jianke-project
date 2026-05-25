@@ -2,6 +2,7 @@ import ast
 import re
 from pathlib import Path
 from datetime import datetime
+import requests
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -561,6 +562,176 @@ def test_pdd_sale_base_flow_remote_match_helper_persists_reason_to_error_message
 
     assert "reasoning" in text or "reason" in text
     assert "self.error_message" in text
+
+
+def test_pdd_sale_base_flow_remote_match_helper_posts_multipart_source() -> None:
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+
+    class StubElement:
+        def __init__(self, text):
+            self.text = text
+
+    class StubBrowser:
+        def __init__(self):
+            self.clicked = []
+
+        def execute_script(self, script, element):
+            self.clicked.append((script, element.text))
+
+        def quit(self):
+            return None
+
+    class StubResponse:
+        text = '{"code": "0", "data": "{\\"selected\\": \\"命中\\", \\"selected_index\\": 0}"}'
+
+    flow = object.__new__(BasePDDSaleFlow)
+    flow.browser = StubBrowser()
+    flow.error_message = ""
+
+    payloads = []
+
+    def fake_post(url, data=None, files=None, json=None, timeout=None, **kwargs):
+        payloads.append(
+            {
+                "url": url,
+                "data": data,
+                "files": files,
+                "json": json,
+                "timeout": timeout,
+            }
+        )
+        return StubResponse()
+
+    original_post = requests.post
+    requests.post = fake_post
+    try:
+        matched = flow.match_standard_product_with_remote_service(
+            [StubElement("候选A")],
+            "品牌",
+            "通用名100%",
+            "10%*12片",
+            "无候选",
+        )
+    finally:
+        requests.post = original_post
+
+    assert matched is True
+    assert payloads == [
+        {
+            "url": "http://mgmt-gateway.tst.jianke.com/connector/common/process/drugSpecMatchMulti",
+            "data": None,
+            "files": {
+                "source": (
+                    None,
+                    "标准品：品牌\t通用名100%\t10%*12片\n候选列表：\n候选A",
+                )
+            },
+            "json": None,
+            "timeout": 30,
+        }
+    ]
+    assert flow.browser.clicked == [("arguments[0].click();", "候选A")]
+
+
+def test_pdd_sale_base_flow_remote_match_helper_accepts_fenced_json_data() -> None:
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+
+    class StubElement:
+        def __init__(self, text):
+            self.text = text
+
+    class StubBrowser:
+        def __init__(self):
+            self.clicked = []
+
+        def execute_script(self, script, element):
+            self.clicked.append((script, element.text))
+
+        def quit(self):
+            return None
+
+    class StubResponse:
+        text = (
+            '{"code": "0", "message": "成功", "data": '
+            '"```json\\n{\\n  \\"selected\\": \\"候选B\\",\\n'
+            '  \\"selected_index\\": 1,\\n  \\"reasoning\\": \\"命中原因\\"\\n}\\n```"}'
+        )
+
+    flow = object.__new__(BasePDDSaleFlow)
+    flow.browser = StubBrowser()
+    flow.error_message = ""
+
+    original_post = requests.post
+    requests.post = lambda *args, **kwargs: StubResponse()
+    try:
+        matched = flow.match_standard_product_with_remote_service(
+            [StubElement("候选A"), StubElement("候选B")],
+            "品牌",
+            "通用名",
+            "规格",
+            "无候选",
+        )
+    finally:
+        requests.post = original_post
+
+    assert matched is True
+    assert flow.browser.clicked == [("arguments[0].click();", "候选B")]
+
+
+def test_pdd_sale_base_flow_remote_match_helper_falls_back_when_remote_result_is_contradictory() -> (
+    None
+):
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+
+    class StubElement:
+        def __init__(self, text):
+            self.text = text
+
+    class StubBrowser:
+        def __init__(self):
+            self.clicked = []
+
+        def execute_script(self, script, element):
+            self.clicked.append((script, element.text))
+
+        def quit(self):
+            return None
+
+    class StubResponse:
+        text = (
+            '{"code": "0", "message": "成功", "data": '
+            '"```json\\n{\\n  \\"selected\\": null,\\n'
+            '  \\"selected_index\\": -1,\\n  \\"reasoning\\": \\"候选品6应被选中。\\"\\n}\\n```"}'
+        )
+
+    flow = object.__new__(BasePDDSaleFlow)
+    flow.browser = StubBrowser()
+    flow.error_message = ""
+
+    original_post = requests.post
+    requests.post = lambda *args, **kwargs: StubResponse()
+    try:
+        matched = flow.match_standard_product_with_remote_service(
+            [
+                StubElement("兰奇妥 甲硝唑氯己定洗剂 300ml/瓶"),
+                StubElement("鑫烨 甲硝唑氯己定洗剂 50ml*5瓶/盒"),
+                StubElement("佑效 甲硝唑氯己定洗剂 300ml/盒"),
+                StubElement("恩威 甲硝唑氯己定洗剂 50ml*3瓶/盒"),
+                StubElement("天龙 甲硝唑氯己定洗剂 50ml*6瓶/盒"),
+                StubElement("天龙 甲硝唑氯己定洗剂 200ml*1瓶/盒"),
+            ],
+            "天龙",
+            "甲硝唑氯己定洗剂",
+            "200ml",
+            "无候选",
+        )
+    finally:
+        requests.post = original_post
+
+    assert matched is True
+    assert flow.browser.clicked == [
+        ("arguments[0].click();", "天龙 甲硝唑氯己定洗剂 200ml*1瓶/盒")
+    ]
 
 
 def test_pdd_sale_base_flow_defines_ab_recommendation_decision_helpers() -> None:
