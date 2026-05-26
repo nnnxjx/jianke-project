@@ -967,8 +967,41 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         ks.continue_to_product_info.assert_called_once_with()
         ks.fill_otc_required_attributes.assert_called_once_with(row, "1001")
         ks.fill_required_attributes.assert_not_called()
-        ks.price_item.assert_called_once_with(row, "1001", "10")
+        ks.price_item.assert_called_once_with(row, "1001", "10", "otc")
         ks.submit_for_review.assert_called_once_with()
+
+    def test_detail_fills_deferred_otc_title_before_required_attributes(self):
+        ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
+        row = pd.Series({"商品规格": "1盒装", "有效期": "36个月"})
+        call_order = []
+        ks.browser = MagicMock()
+        ks.driver = MagicMock()
+        ks.driver.doesWebElementExist.return_value = False
+        ks.wait_after_ui_action = MagicMock()
+        ks.close_modal = MagicMock()
+        ks.handle_otc_first_page = MagicMock(return_value=True)
+        ks.upload_imgs = MagicMock(return_value=True)
+        ks.continue_to_product_info = MagicMock(return_value=True)
+        ks.has_otc_title_control = MagicMock(return_value=True)
+        ks.fill_otc_title = MagicMock(
+            side_effect=lambda _row: call_order.append("title") or True
+        )
+        ks.fill_otc_required_attributes = MagicMock(
+            side_effect=lambda _row, _product_id: call_order.append("attributes")
+            or True
+        )
+        ks.fill_required_attributes = MagicMock(return_value=True)
+        ks.price_item = MagicMock(return_value=True)
+        ks.ensure_refund_rule_selected = MagicMock(return_value=True)
+        ks.submit_for_review = MagicMock(return_value=True)
+        ks.log_step = MagicMock()
+
+        with patch("src.kuaishou_sale.main_selenium.time.sleep", return_value=None):
+            result = ks.detail(row, "1001", "10", "otc")
+
+        self.assertTrue(result)
+        self.assertEqual(call_order, ["title", "attributes"])
+        ks.fill_otc_title.assert_called_once_with(row)
 
     def test_detail_rx_keeps_upload_imgs_flow_before_shared_downstream_flow(self):
         ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
@@ -996,7 +1029,7 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         ks.continue_to_product_info.assert_called_once_with()
         ks.fill_required_attributes.assert_called_once_with()
         ks.fill_otc_required_attributes.assert_not_called()
-        ks.price_item.assert_called_once_with(row, "1001", "10")
+        ks.price_item.assert_called_once_with(row, "1001", "10", "rx")
         ks.submit_for_review.assert_called_once_with()
 
     def test_detail_selects_refund_rule_before_submit_when_missing(self):
@@ -1021,7 +1054,7 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         self.assertTrue(result)
         self.assertEqual(ks.price_item.call_count, 1)
         self.assertIs(ks.price_item.call_args.args[0], row)
-        self.assertEqual(ks.price_item.call_args.args[1:], ("1001", "10"))
+        self.assertEqual(ks.price_item.call_args.args[1:], ("1001", "10", "rx"))
         ks.ensure_refund_rule_selected.assert_called_once_with()
         ks.submit_for_review.assert_called_once_with()
 
@@ -1107,6 +1140,7 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         image_paths = [r"C:\images\otc-1.jpg", r"C:\images\otc-2.jpg"]
         ks.get_product_image_paths = MagicMock(return_value=image_paths)
         ks.upload_otc_main_image = MagicMock(return_value=True)
+        ks.has_otc_title_control = MagicMock(return_value=True)
         ks.fill_otc_title = MagicMock(return_value=True)
 
         result = ks.handle_otc_first_page(row, "1001")
@@ -1127,6 +1161,22 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
 
         self.assertFalse(result)
         ks.upload_otc_main_image.assert_not_called()
+        ks.fill_otc_title.assert_not_called()
+
+    def test_handle_otc_first_page_skips_title_when_title_control_is_absent(self):
+        ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
+        row = pd.Series({"商品规格": "1盒装"})
+        image_paths = [r"C:\images\otc.jpg"]
+        ks.get_product_image_paths = MagicMock(return_value=image_paths)
+        ks.upload_otc_main_image = MagicMock(return_value=True)
+        ks.has_otc_title_control = MagicMock(return_value=False)
+        ks.fill_otc_title = MagicMock(return_value=True)
+        ks.log_step = MagicMock()
+
+        result = ks.handle_otc_first_page(row, "1001")
+
+        self.assertTrue(result)
+        ks.upload_otc_main_image.assert_called_once_with(image_paths)
         ks.fill_otc_title.assert_not_called()
 
     def test_fill_otc_title_uses_only_product_specification_when_prefix_exists(self):
@@ -1985,7 +2035,7 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         self.assertGreaterEqual(sleep_mock.call_count, 2)
 
     @patch("src.kuaishou_sale.main_selenium.time.sleep", return_value=None)
-    def test_fill_package_types_switches_rule_to_custom_input_when_needed(
+    def test_fill_package_types_switches_rule_to_custom_input_for_otc_when_needed(
         self, sleep_mock
     ):
         ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
@@ -2000,7 +2050,7 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         )
         row = pd.Series({"规格": "3盒"})
 
-        result = ks.fill_package_types(row)
+        result = ks.fill_package_types(row, "otc")
 
         self.assertTrue(result)
         click_calls = [call.args[0] for call in ks.try_click.call_args_list]
@@ -2009,6 +2059,37 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
             click_calls,
         )
         self.assertIn(
+            '//div[contains(@class,"kwaishop-goods-nexus-pc-select-item-option") and @title="自定义输入"]',
+            click_calls,
+        )
+        ks.driver.safe_type.assert_called_once_with(
+            '//div[contains(@class,"kwaishop-goods-nexus-pc-popover-inner-content")]//div[@id="measureDynamicForm"]//input[contains(@class,"kwaishop-goods-nexus-pc-input")][1]',
+            "3盒",
+            timeout=10,
+        )
+        self.assertGreaterEqual(sleep_mock.call_count, 1)
+
+    @patch("src.kuaishou_sale.main_selenium.time.sleep", return_value=None)
+    def test_fill_package_types_does_not_switch_rule_for_rx(self, sleep_mock):
+        ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
+        ks.browser = MagicMock()
+        ks.driver = MagicMock()
+        ks.driver.wait_for_clickable = MagicMock(return_value=object())
+        ks.try_click = MagicMock(return_value=True)
+        rule_value = MagicMock()
+        rule_value.text = "三类组合"
+        ks.wait_for_element = MagicMock(side_effect=[object(), rule_value])
+        row = pd.Series({"规格": "3盒"})
+
+        result = ks.fill_package_types(row, "rx")
+
+        self.assertTrue(result)
+        click_calls = [call.args[0] for call in ks.try_click.call_args_list]
+        self.assertNotIn(
+            '//div[contains(@class,"kwaishop-goods-nexus-pc-popover-inner-content")]//label[text()="选择规则"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-form-item")]//div[contains(@class,"kwaishop-goods-nexus-pc-select-selector")]',
+            click_calls,
+        )
+        self.assertNotIn(
             '//div[contains(@class,"kwaishop-goods-nexus-pc-select-item-option") and @title="自定义输入"]',
             click_calls,
         )

@@ -322,13 +322,16 @@ class KuaishouSaleSelenium:
         self.wait_after_ui_action()
         self.log_step("填写必填属性")
         if flow_type == "otc":
+            if self.has_otc_title_control():
+                if not self.fill_otc_title(row):
+                    return False
             if not self.fill_otc_required_attributes(row, product_id):
                 return False
         elif not self.fill_required_attributes():
             return False
         self.wait_after_ui_action()
         self.log_step("填写SKU和价格")
-        if not self.price_item(row, product_id, price):
+        if not self.price_item(row, product_id, price, flow_type):
             return False
         self.wait_after_ui_action()
         if not self.ensure_refund_rule_selected():
@@ -439,15 +442,21 @@ class KuaishouSaleSelenium:
             return self.set_error("上传失败,无法选择退货规则")
         return True
 
-    def fill_otc_title(self, row):
-        specification = self._clean_text_value(row.get("商品规格", ""))
-        if not specification:
-            return self.set_error("上传失败,商品规格不能为空")
-        title_control_xpath = (
+    def get_otc_title_control_xpath(self):
+        return (
             '//label[normalize-space()="商品标题"]'
             '/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-label")]'
             '/following-sibling::div[contains(@class,"kwaishop-goods-nexus-pc-formily-item-control")]'
         )
+
+    def has_otc_title_control(self):
+        return bool(self.wait_for_element(self.get_otc_title_control_xpath(), 1))
+
+    def fill_otc_title(self, row):
+        specification = self._clean_text_value(row.get("商品规格", ""))
+        if not specification:
+            return self.set_error("上传失败,商品规格不能为空")
+        title_control_xpath = self.get_otc_title_control_xpath()
         prefix_xpath = (
             f'{title_control_xpath}//span[contains(@class,"kwaishop-goods-nexus-pc-input-group-addon")]'
             '//div[contains(@class,"ItemTitle-prefixItem")]'
@@ -479,7 +488,7 @@ class KuaishouSaleSelenium:
             return False
         if not self.upload_otc_main_image(image_paths):
             return False
-        if not self.fill_otc_title(row):
+        if self.has_otc_title_control() and not self.fill_otc_title(row):
             return False
         return True
 
@@ -865,7 +874,7 @@ class KuaishouSaleSelenium:
             return False
         return True
 
-    def fill_package_types(self, row):
+    def fill_package_types(self, row, flow_type="otc"):
         package_types = self._collect_indexed_values(row, "规格")
         if not package_types:
             return self.set_error("上传失败,未配置套餐类型")
@@ -882,7 +891,7 @@ class KuaishouSaleSelenium:
             rule_value = self.wait_for_element(rule_value_xpath, 5)
             if not rule_value:
                 return self.set_error("上传失败,未找到选择规则")
-            if (rule_value.text or "").strip() != "自定义输入":
+            if flow_type == "otc" and (rule_value.text or "").strip() != "自定义输入":
                 rule_selector_xpath = '//div[contains(@class,"kwaishop-goods-nexus-pc-popover-inner-content")]//label[text()="选择规则"]/ancestor::div[contains(@class,"kwaishop-goods-nexus-pc-form-item")]//div[contains(@class,"kwaishop-goods-nexus-pc-select-selector")]'
                 if not self.try_click(rule_selector_xpath):
                     return self.set_error("上传失败,无法打开选择规则")
@@ -930,8 +939,8 @@ class KuaishouSaleSelenium:
                 return self.set_error("上传失败,无法继续提交诊断弹窗")
         return True
 
-    def price_item(self, row, product_id, price):
-        if not self.fill_package_types(row):
+    def price_item(self, row, product_id, price, flow_type="otc"):
+        if not self.fill_package_types(row, flow_type):
             return False
         package_types = self._collect_indexed_values(row, "规格")
         stocks = self._collect_indexed_values(row, "库存")
