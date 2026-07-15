@@ -22,6 +22,11 @@ import pandas as pd
 import random
 import pyautogui
 
+try:
+  from . import normalized_search
+except ImportError:
+  import normalized_search
+
 
 SEARCH_INPUT_XPATH = '//span[contains(@class,"header-search")]//input'
 SEARCH_BUTTON_XPATH = '//span[contains(@class,"next-input-group-addon")]//button'
@@ -643,8 +648,111 @@ class TmallShelve():
         button.click()
 
   def _fallback_search(self, df):
-        self.error_message = '条码未匹配到可选择的标品，备用搜索尚未实现'
-        return False
+        query = normalized_search.build_fallback_query(
+          df.get('商品名称'),
+          df.get('规格'),
+        )
+        if not query:
+          self.error_message = '备用搜索条件为空：商品名称和规格均为空'
+          self.trace('fallback_search: 商品名称和规格均为空，停止备用搜索')
+          return False
+
+        try:
+          self._submit_category_search(query)
+        except (TimeoutException, WebDriverException) as exc:
+          self.error_message = '备用搜索失败：未获得新的稳定搜索结果'
+          self.trace(f'fallback_search: 搜索提交失败: {exc}')
+          return False
+
+        try:
+          cards = self.browser.find_elements(By.XPATH, PRODUCT_CARD_XPATH)
+        except WebDriverException as exc:
+          self.error_message = '备用搜索失败：无法读取标品卡片'
+          self.trace(f'fallback_search: 标品卡片读取失败: {exc}')
+          return False
+
+        titled_cards = []
+        for card in cards:
+          try:
+            title_elements = card.find_elements(
+              By.XPATH,
+              './/div[contains(@class,"card-title")]',
+            )
+            title = (title_elements[0].text or '').strip() if title_elements else ''
+          except (StaleElementReferenceException, WebDriverException):
+            continue
+          if title:
+            titled_cards.append((card, title))
+
+        if not titled_cards:
+          self.error_message = '备用搜索未找到带标题的标品卡片'
+          self.trace('fallback_search: 搜索结果中没有带标题的标品卡片')
+          return False
+
+        try:
+          source_product = normalized_search.normalize_title(query)
+        except Exception as exc:
+          self.error_message = '备用搜索源商品标准化失败'
+          self.trace(f'fallback_search: 源商品标准化失败: {exc}')
+          return False
+
+        matched_card = None
+        matched_title = ''
+        for card, title in titled_cards:
+          try:
+            candidate_product = normalized_search.normalize_title(title)
+          except Exception as exc:
+            self.error_message = f'备用搜索候选商品标准化失败：{title}'
+            self.trace(f'fallback_search: 候选商品标准化失败 title={title}: {exc}')
+            return False
+          if normalized_search.is_strict_match(source_product, candidate_product):
+            matched_card = card
+            matched_title = title
+            break
+
+        if matched_card is None:
+          self.error_message = '备用搜索未找到品牌、通用名和规格完全一致的标品'
+          self.trace('fallback_search: 没有严格匹配的标品')
+          return False
+
+        try:
+          labels = matched_card.find_elements(
+            By.XPATH,
+            './/label[contains(@class,"next-checkbox-wrapper")]',
+          )
+          if not labels:
+            self.error_message = '备用搜索标品选择失败'
+            self.trace(f'fallback_search: 严格匹配卡片缺少选择控件 title={matched_title}')
+            return False
+          label = labels[0]
+          self.browser.execute_script(
+            "arguments[0].scrollIntoView({block: 'center', inline: 'center'});",
+            label,
+          )
+          self.browser.execute_script('arguments[0].click();', label)
+        except Exception as exc:
+          self.error_message = '备用搜索标品选择失败'
+          self.trace(f'fallback_search: 严格匹配卡片选择失败 title={matched_title}: {exc}')
+          return False
+
+        try:
+          next_button = self._wait_next_enabled(timeout=5)
+        except WebDriverException as exc:
+          self.error_message = '备用搜索确认失败：下一步按钮未启用'
+          self.trace(f'fallback_search: 等待下一步按钮失败: {exc}')
+          return False
+        if next_button is None:
+          self.error_message = '备用搜索确认失败：下一步按钮未启用'
+          self.trace('fallback_search: 选择标品后下一步按钮未启用')
+          return False
+
+        try:
+          self._click_next(next_button)
+        except Exception as exc:
+          self.error_message = '备用搜索确认失败：无法点击下一步'
+          self.trace(f'fallback_search: 点击下一步失败: {exc}')
+          return False
+        return True
 
   def search(self, df):
         self.browser.get('https://sell.publish.tmall.com/tmall/ai/category.htm')

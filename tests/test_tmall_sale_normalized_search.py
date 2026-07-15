@@ -5,6 +5,7 @@ import pytest
 from selenium.common.exceptions import NoSuchElementException, TimeoutException
 
 from src.tmall_sale import main as tmall_main
+from src.tmall_sale import normalized_search as normalized_search_module
 from src.tmall_sale.main import TmallShelve
 from src.tmall_sale.normalized_search import (
     NORMALIZE_API_URL,
@@ -53,6 +54,79 @@ class FakeSpu:
     def get_attribute(self, name):
         assert name == "class"
         return self.class_name
+
+
+class FakeCardElement:
+    def __init__(self, text=""):
+        self.text = text
+        self.click_calls = 0
+        self.click_error = None
+
+    def click(self):
+        self.click_calls += 1
+        if self.click_error:
+            raise self.click_error
+
+
+class FakeProductCard:
+    TITLE_XPATH = './/div[contains(@class,"card-title")]'
+    SELECT_XPATH = './/label[contains(@class,"next-checkbox-wrapper")]'
+
+    def __init__(self, title=None, *, selectable=True, click_error=None):
+        self.title = None if title is None else FakeCardElement(title)
+        self.label = FakeCardElement() if selectable else None
+        if self.label:
+            self.label.click_error = click_error
+
+    def find_elements(self, _by, xpath):
+        if xpath == self.TITLE_XPATH:
+            return [self.title] if self.title is not None else []
+        if xpath == self.SELECT_XPATH:
+            return [self.label] if self.label is not None else []
+        raise AssertionError(f"unexpected card xpath: {xpath}")
+
+
+class FakeFallbackBrowser:
+    def __init__(self, cards=()):
+        self.cards = list(cards)
+        self.scripts = []
+
+    def find_elements(self, _by, xpath):
+        assert xpath == tmall_main.PRODUCT_CARD_XPATH
+        return self.cards
+
+    def execute_script(self, script, element):
+        self.scripts.append((script, element))
+        if ".click()" in script:
+            element.click()
+
+
+def make_fallback_subject(monkeypatch, cards=(), *, next_button=object()):
+    subject = TmallShelve.__new__(TmallShelve)
+    subject.browser = FakeFallbackBrowser(cards)
+    subject.error_message = ""
+    traces = []
+    submitted = []
+    confirmed = []
+    waits = []
+    subject.trace = traces.append
+    subject._submit_category_search = submitted.append
+    subject._wait_next_enabled = lambda timeout=5: waits.append(timeout) or next_button
+    subject._click_next = confirmed.append
+    normalized = []
+
+    def fake_normalize(text):
+        normalized.append(text)
+        return NormalizedProduct("益民", "谷维素片", "10mg*100片")
+
+    monkeypatch.setattr(normalized_search_module, "normalize_title", fake_normalize)
+    return subject, {
+        "submitted": submitted,
+        "confirmed": confirmed,
+        "waits": waits,
+        "normalized": normalized,
+        "traces": traces,
+    }
 
 
 class FakeBoundaryElement:
@@ -282,6 +356,210 @@ def test_search_falls_back_once_when_next_button_stays_disabled(monkeypatch):
     assert len(calls["fallback"]) == 1
     assert calls["waited"] == [5]
     assert calls["clicked"] == []
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        {"商品名称": "", "规格": "   "},
+        {"商品名称": math.nan, "规格": None},
+    ],
+)
+def test_fallback_rejects_blank_query_before_search_or_normalization(monkeypatch, row):
+    subject, calls = make_fallback_subject(monkeypatch)
+
+    result = subject._fallback_search(row)
+
+    assert result is False
+    assert subject.error_message == "备用搜索条件为空：商品名称和规格均为空"
+    assert calls["submitted"] == []
+    assert calls["normalized"] == []
+    assert calls["confirmed"] == []
+
+
+def test_fallback_submits_clean_name_and_spec_once_and_normalizes_source_once(monkeypatch):
+    card = FakeProductCard("展示标题")
+    next_button = object()
+    subject, calls = make_fallback_subject(monkeypatch, [card], next_button=next_button)
+
+    result = subject._fallback_search({"商品名称": "  谷维素片（益民） ", "规格": " 10mg*100片 "})
+
+    assert result is True
+    assert calls["submitted"] == ["谷维素片（益民） 10mg*100片"]
+    assert calls["normalized"] == ["谷维素片（益民） 10mg*100片", "展示标题"]
+    assert calls["confirmed"] == [next_button]
+
+
+def test_fallback_ignores_untitled_cards_and_checks_titled_cards_in_display_order(monkeypatch):
+    untitled = FakeProductCard(None)
+    blank = FakeProductCard("   ")
+    first = FakeProductCard("first candidate")
+    match = FakeProductCard("exact candidate")
+    later = FakeProductCard("later candidate")
+    subject, calls = make_fallback_subject(monkeypatch, [untitled, blank, first, match, later])
+    products = {
+        "source product spec": NormalizedProduct("益民", "谷维素片", "10mg*100片"),
+        "first candidate": NormalizedProduct("益民", "谷维素片", "20mg*100片"),
+        "exact candidate": NormalizedProduct("益民", "谷维素片", "10mg*100片"),
+        "later candidate": NormalizedProduct("益民", "谷维素片", "10mg*100片"),
+    }
+
+    def fake_normalize(text):
+        calls["normalized"].append(text)
+        return products[text]
+
+    monkeypatch.setattr(normalized_search_module, "normalize_title", fake_normalize)
+
+    result = subject._fallback_search({"商品名称": "source product", "规格": "spec"})
+
+    assert result is True
+    assert calls["normalized"] == ["source product spec", "first candidate", "exact candidate"]
+    assert first.label.click_calls == 0
+    assert match.label.click_calls == 1
+    assert later.label.click_calls == 0
+    assert calls["waits"] == [5]
+
+
+def test_fallback_returns_no_match_without_clicking_any_card(monkeypatch):
+    cards = [FakeProductCard("partial candidate"), FakeProductCard("wrong candidate")]
+    subject, calls = make_fallback_subject(monkeypatch, cards)
+    products = {
+        "source spec": NormalizedProduct("益民", "谷维素片", "10mg*100片"),
+        "partial candidate": NormalizedProduct("益民", "谷维素片", "10mg*100片大包装"),
+        "wrong candidate": NormalizedProduct("其他", "谷维素片", "10mg*100片"),
+    }
+    monkeypatch.setattr(
+        normalized_search_module,
+        "normalize_title",
+        lambda text: calls["normalized"].append(text) or products[text],
+    )
+
+    result = subject._fallback_search({"商品名称": "source", "规格": "spec"})
+
+    assert result is False
+    assert subject.error_message == "备用搜索未找到品牌、通用名和规格完全一致的标品"
+    assert [card.label.click_calls for card in cards] == [0, 0]
+    assert calls["confirmed"] == []
+
+
+@pytest.mark.parametrize("cards", [[], [FakeProductCard(None), FakeProductCard("   ")]])
+def test_fallback_rejects_results_without_titled_product_cards(monkeypatch, cards):
+    subject, calls = make_fallback_subject(monkeypatch, cards)
+
+    result = subject._fallback_search({"商品名称": "谷维素片", "规格": "10mg*100片"})
+
+    assert result is False
+    assert subject.error_message == "备用搜索未找到带标题的标品卡片"
+    assert calls["normalized"] == []
+    assert calls["confirmed"] == []
+
+
+def test_fallback_search_timeout_fails_without_inspecting_stale_cards(monkeypatch):
+    card = FakeProductCard("stale candidate")
+    subject, calls = make_fallback_subject(monkeypatch, [card])
+
+    def fail_search(_query):
+        raise TimeoutException("results did not settle")
+
+    subject._submit_category_search = fail_search
+
+    result = subject._fallback_search({"商品名称": "谷维素片", "规格": "10mg*100片"})
+
+    assert result is False
+    assert subject.error_message == "备用搜索失败：未获得新的稳定搜索结果"
+    assert calls["normalized"] == []
+    assert card.label.click_calls == 0
+    assert calls["confirmed"] == []
+
+
+def test_fallback_source_normalization_failure_selects_nothing(monkeypatch):
+    card = FakeProductCard("candidate")
+    subject, calls = make_fallback_subject(monkeypatch, [card])
+
+    def fail_normalize(text):
+        calls["normalized"].append(text)
+        raise NormalizationError("service unavailable")
+
+    monkeypatch.setattr(normalized_search_module, "normalize_title", fail_normalize)
+
+    result = subject._fallback_search({"商品名称": "source", "规格": "spec"})
+
+    assert result is False
+    assert subject.error_message == "备用搜索源商品标准化失败"
+    assert calls["normalized"] == ["source spec"]
+    assert card.label.click_calls == 0
+    assert calls["confirmed"] == []
+
+
+def test_fallback_candidate_normalization_failure_stops_immediately(monkeypatch):
+    failed = FakeProductCard("bad candidate")
+    later = FakeProductCard("later candidate")
+    subject, calls = make_fallback_subject(monkeypatch, [failed, later])
+
+    def normalize(text):
+        calls["normalized"].append(text)
+        if text == "bad candidate":
+            raise NormalizationError("invalid candidate payload")
+        return NormalizedProduct("益民", "谷维素片", "10mg*100片")
+
+    monkeypatch.setattr(normalized_search_module, "normalize_title", normalize)
+
+    result = subject._fallback_search({"商品名称": "source", "规格": "spec"})
+
+    assert result is False
+    assert subject.error_message == "备用搜索候选商品标准化失败：bad candidate"
+    assert calls["normalized"] == ["source spec", "bad candidate"]
+    assert failed.label.click_calls == 0
+    assert later.label.click_calls == 0
+    assert calls["confirmed"] == []
+
+
+@pytest.mark.parametrize(
+    "card",
+    [
+        FakeProductCard("exact candidate", selectable=False),
+        FakeProductCard("exact candidate", click_error=RuntimeError("intercepted")),
+    ],
+)
+def test_fallback_matched_card_selection_failure_never_confirms(monkeypatch, card):
+    subject, calls = make_fallback_subject(monkeypatch, [card])
+
+    result = subject._fallback_search({"商品名称": "source", "规格": "spec"})
+
+    assert result is False
+    assert subject.error_message == "备用搜索标品选择失败"
+    assert calls["waits"] == []
+    assert calls["confirmed"] == []
+
+
+def test_fallback_selected_card_requires_enabled_footer_before_confirmation(monkeypatch):
+    card = FakeProductCard("exact candidate")
+    subject, calls = make_fallback_subject(monkeypatch, [card], next_button=None)
+
+    result = subject._fallback_search({"商品名称": "source", "规格": "spec"})
+
+    assert result is False
+    assert card.label.click_calls == 1
+    assert calls["waits"] == [5]
+    assert calls["confirmed"] == []
+    assert subject.error_message == "备用搜索确认失败：下一步按钮未启用"
+
+
+def test_fallback_next_click_failure_returns_confirmation_error(monkeypatch):
+    card = FakeProductCard("exact candidate")
+    subject, calls = make_fallback_subject(monkeypatch, [card])
+
+    def fail_confirm(_button):
+        raise RuntimeError("button intercepted")
+
+    subject._click_next = fail_confirm
+
+    result = subject._fallback_search({"商品名称": "source", "规格": "spec"})
+
+    assert result is False
+    assert card.label.click_calls == 1
+    assert subject.error_message == "备用搜索确认失败：无法点击下一步"
+    assert calls["confirmed"] == []
 
 
 def test_submit_category_search_rejects_unchanged_visible_result(monkeypatch):
