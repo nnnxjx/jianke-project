@@ -12,7 +12,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.common.by import By
 from selenium.webdriver import ActionChains
-from selenium.common.exceptions import InvalidSessionIdException, NoSuchWindowException, TimeoutException, WebDriverException
+from selenium.common.exceptions import InvalidSessionIdException, NoSuchWindowException, StaleElementReferenceException, TimeoutException, WebDriverException
 from common.utils import base
 from common.utils.driver import Driver
 from common.utils.driver import undriver_detection
@@ -29,6 +29,8 @@ RESULT_CONTAINER_XPATH = '//div[contains(@class,"sell-component-general-category
 SPU_RESULT_XPATH = RESULT_CONTAINER_XPATH + '//div[contains(@class,"sell-component-general-category-result-spu")]'
 NEXT_BUTTON_XPATH = '//div[contains(@class,"sell-component-general-category-footer")]//div[contains(@class,"right-bar")]//button'
 PRODUCT_CARD_XPATH = RESULT_CONTAINER_XPATH + '//div[contains(@class,"sell-component-general-category-product-card")]'
+RESULT_LOADING_XPATH = RESULT_CONTAINER_XPATH + '//*[contains(@class,"loading")]'
+CATEGORY_SEARCH_TIMEOUT = 15
 
 
 class TmallShelve():
@@ -498,14 +500,71 @@ class TmallShelve():
     return False
 
   def _submit_category_search(self, text):
+        previous_result = self._find_result_container()
+        previous_signature = self._category_result_signature(previous_result)
         search_input = self.browser.find_element(By.XPATH, SEARCH_INPUT_XPATH)
         search_input.clear()
         search_input.send_keys(text)
         self.browser.find_element(By.XPATH, SEARCH_BUTTON_XPATH).click()
-        WebDriverWait(self.browser, 60).until(
-          EC.visibility_of_element_located((By.XPATH, RESULT_CONTAINER_XPATH))
-        )
-        time.sleep(2)
+        transition_observed = False
+        stable_signature = None
+        stable_polls = 0
+
+        def fresh_terminal_result(_driver):
+          nonlocal transition_observed, stable_signature, stable_polls
+          result = self._find_result_container()
+          signature = self._category_result_signature(result)
+          if signature is None:
+            if previous_signature is not None:
+              transition_observed = True
+            stable_signature = None
+            stable_polls = 0
+            return False
+          if signature != previous_signature:
+            transition_observed = True
+          if self._category_result_is_loading(result):
+            transition_observed = True
+            stable_signature = None
+            stable_polls = 0
+            return False
+          if not transition_observed:
+            return False
+          if signature == stable_signature:
+            stable_polls += 1
+          else:
+            stable_signature = signature
+            stable_polls = 1
+          return result if stable_polls >= 2 else False
+
+        WebDriverWait(self.browser, CATEGORY_SEARCH_TIMEOUT).until(fresh_terminal_result)
+
+  def _find_result_container(self):
+        results = self.browser.find_elements(By.XPATH, RESULT_CONTAINER_XPATH)
+        return results[0] if results else None
+
+  def _category_result_signature(self, result):
+        if result is None:
+          return None
+        try:
+          return (
+            getattr(result, 'id', None),
+            result.get_attribute('class') or '',
+            result.get_attribute('innerHTML') or '',
+            result.text or '',
+          )
+        except StaleElementReferenceException:
+          return None
+
+  def _category_result_is_loading(self, result):
+        try:
+          if (result.get_attribute('aria-busy') or '').lower() == 'true':
+            return True
+          class_tokens = (result.get_attribute('class') or '').lower().split()
+          if any('loading' in token for token in class_tokens):
+            return True
+          return bool(self.browser.find_elements(By.XPATH, RESULT_LOADING_XPATH))
+        except StaleElementReferenceException:
+          return True
 
   def _find_spu_result(self):
         results = self.browser.find_elements(By.XPATH, SPU_RESULT_XPATH)

@@ -2,6 +2,7 @@ import math
 from dataclasses import FrozenInstanceError
 
 import pytest
+from selenium.common.exceptions import NoSuchElementException, TimeoutException
 
 from src.tmall_sale import main as tmall_main
 from src.tmall_sale.main import TmallShelve
@@ -54,6 +55,115 @@ class FakeSpu:
         return self.class_name
 
 
+class FakeBoundaryElement:
+    def __init__(self, *, element_id=None, text="", class_name="", loading=False, enabled=True):
+        self.id = element_id
+        self.text = text
+        self.class_name = class_name
+        self.loading = loading
+        self.enabled = enabled
+        self.clear_calls = 0
+        self.sent_keys = []
+        self.click_calls = 0
+        self.on_click = None
+
+    def clear(self):
+        self.clear_calls += 1
+
+    def send_keys(self, value):
+        self.sent_keys.append(value)
+
+    def click(self):
+        self.click_calls += 1
+        if self.on_click:
+            self.on_click()
+
+    def get_attribute(self, name):
+        return {
+            "aria-busy": "true" if self.loading else "false",
+            "class": self.class_name,
+            "innerHTML": self.text,
+        }.get(name)
+
+    def is_displayed(self):
+        return True
+
+    def is_enabled(self):
+        return self.enabled
+
+
+class FakeBoundaryBrowser:
+    SEARCH_INPUT = '//span[contains(@class,"header-search")]//input'
+    SEARCH_BUTTON = '//span[contains(@class,"next-input-group-addon")]//button'
+    RESULT_CONTAINER = '//div[contains(@class,"sell-component-general-category-search-result")]'
+    NEXT_BUTTON = '//div[contains(@class,"sell-component-general-category-footer")]//div[contains(@class,"right-bar")]//button'
+
+    def __init__(self, *, initial_result=None, submitted_results=(), next_button=None, max_polls=10):
+        self.search_input = FakeBoundaryElement()
+        self.search_button = FakeBoundaryElement()
+        self.search_button.on_click = self._mark_submitted
+        self.initial_result = initial_result
+        self.submitted_results = list(submitted_results)
+        self.next_button = next_button
+        self.max_polls = max_polls
+        self.submitted = False
+        self.result_reads_after_click = 0
+        self.last_result = initial_result
+        self.wait_timeouts = []
+        self.next_button_lookups = 0
+
+    def _mark_submitted(self):
+        self.submitted = True
+
+    def _current_result(self):
+        if not self.submitted:
+            result = self.initial_result
+        elif self.submitted_results:
+            index = min(self.result_reads_after_click, len(self.submitted_results) - 1)
+            result = self.submitted_results[index]
+            self.result_reads_after_click += 1
+        else:
+            result = None
+        self.last_result = result
+        return result
+
+    def find_element(self, _by, xpath):
+        if xpath == self.SEARCH_INPUT:
+            return self.search_input
+        if xpath == self.SEARCH_BUTTON:
+            return self.search_button
+        if xpath == self.RESULT_CONTAINER:
+            result = self._current_result()
+            if result is not None:
+                return result
+        if xpath == self.NEXT_BUTTON:
+            self.next_button_lookups += 1
+            if self.next_button is not None:
+                return self.next_button
+        raise NoSuchElementException(xpath)
+
+    def find_elements(self, _by, xpath):
+        if xpath == self.RESULT_CONTAINER:
+            result = self._current_result()
+            return [result] if result is not None else []
+        if "loading" in xpath:
+            return [FakeBoundaryElement()] if self.last_result and self.last_result.loading else []
+        return []
+
+
+class PollingWait:
+    def __init__(self, driver, timeout):
+        self.driver = driver
+        driver.wait_timeouts.append(timeout)
+
+    def until(self, condition):
+        for _ in range(self.driver.max_polls):
+            value = condition(self.driver)
+            if value:
+                return value
+        raise TimeoutException("fake wait exhausted")
+
+
 def make_search_subject(monkeypatch, *, spu, next_button):
     monkeypatch.setattr(tmall_main, "WebDriverWait", ImmediateWait)
     monkeypatch.setattr(tmall_main.time, "sleep", lambda _seconds: None)
@@ -101,8 +211,6 @@ def test_search_falls_back_once_when_barcode_has_no_spu(monkeypatch):
 
     assert result is False
     assert calls["fallback"] == [row]
-    fallback_row = calls["fallback"][0]
-    assert f'{fallback_row["商品名称"]} {fallback_row["规格"]}' == "维生素片 10mg*100片"
     assert calls["clicked"] == []
 
 
@@ -134,6 +242,90 @@ def test_search_falls_back_once_when_next_button_stays_disabled(monkeypatch):
     assert len(calls["fallback"]) == 1
     assert calls["waited"] == [5]
     assert calls["clicked"] == []
+
+
+def test_submit_category_search_rejects_unchanged_visible_result(monkeypatch):
+    old_result = FakeBoundaryElement(element_id="old", text="old barcode result")
+    browser = FakeBoundaryBrowser(
+        initial_result=old_result,
+        submitted_results=[old_result, old_result, old_result],
+        max_polls=3,
+    )
+    subject = TmallShelve.__new__(TmallShelve)
+    subject.browser = browser
+    monkeypatch.setattr(tmall_main, "WebDriverWait", PollingWait)
+    monkeypatch.setattr(tmall_main.time, "sleep", lambda _seconds: None)
+
+    with pytest.raises(TimeoutException, match="fake wait exhausted"):
+        subject._submit_category_search("new product")
+
+    assert browser.search_input.clear_calls == 1
+    assert browser.search_input.sent_keys == ["new product"]
+    assert browser.search_button.click_calls == 1
+    assert browser.result_reads_after_click == 3
+
+
+def test_submit_category_search_waits_for_stable_non_loading_terminal_result(monkeypatch):
+    old_result = FakeBoundaryElement(element_id="old", text="old barcode result")
+    loading_result = FakeBoundaryElement(
+        element_id="new",
+        text="暂无内容",
+        class_name="next-loading",
+        loading=True,
+    )
+    terminal_result = FakeBoundaryElement(element_id="new", text="暂无内容")
+    browser = FakeBoundaryBrowser(
+        initial_result=old_result,
+        submitted_results=[
+            old_result,
+            loading_result,
+            loading_result,
+            terminal_result,
+            terminal_result,
+        ],
+        max_polls=5,
+    )
+    subject = TmallShelve.__new__(TmallShelve)
+    subject.browser = browser
+    monkeypatch.setattr(tmall_main, "WebDriverWait", PollingWait)
+    monkeypatch.setattr(tmall_main.time, "sleep", lambda _seconds: None)
+
+    subject._submit_category_search("new product")
+
+    assert browser.result_reads_after_click == 5
+    assert browser.wait_timeouts == [15]
+
+
+def test_wait_next_enabled_returns_clickable_button_and_converts_timeout(monkeypatch):
+    monkeypatch.setattr(tmall_main, "WebDriverWait", PollingWait)
+    clickable = FakeBoundaryElement(enabled=True)
+    clickable_browser = FakeBoundaryBrowser(next_button=clickable, max_polls=1)
+    subject = TmallShelve.__new__(TmallShelve)
+    subject.browser = clickable_browser
+
+    assert subject._wait_next_enabled(timeout=5) is clickable
+
+    disabled = FakeBoundaryElement(enabled=False)
+    disabled_browser = FakeBoundaryBrowser(next_button=disabled, max_polls=2)
+    subject.browser = disabled_browser
+
+    assert subject._wait_next_enabled(timeout=5) is None
+    assert disabled_browser.wait_timeouts == [5]
+
+
+def test_click_next_clicks_exactly_supplied_or_found_button():
+    supplied = FakeBoundaryElement()
+    found = FakeBoundaryElement()
+    browser = FakeBoundaryBrowser(next_button=found)
+    subject = TmallShelve.__new__(TmallShelve)
+    subject.browser = browser
+
+    subject._click_next(supplied)
+    subject._click_next()
+
+    assert supplied.click_calls == 1
+    assert found.click_calls == 1
+    assert browser.next_button_lookups == 1
 
 
 def test_build_fallback_query_joins_clean_values():
