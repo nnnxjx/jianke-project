@@ -29,8 +29,56 @@ RESULT_CONTAINER_XPATH = '//div[contains(@class,"sell-component-general-category
 SPU_RESULT_XPATH = RESULT_CONTAINER_XPATH + '//div[contains(@class,"sell-component-general-category-result-spu")]'
 NEXT_BUTTON_XPATH = '//div[contains(@class,"sell-component-general-category-footer")]//div[contains(@class,"right-bar")]//button'
 PRODUCT_CARD_XPATH = RESULT_CONTAINER_XPATH + '//div[contains(@class,"sell-component-general-category-product-card")]'
-RESULT_LOADING_XPATH = RESULT_CONTAINER_XPATH + '//*[contains(@class,"loading")]'
-CATEGORY_SEARCH_TIMEOUT = 15
+EMPTY_VIEW_XPATH = RESULT_CONTAINER_XPATH + '//*[normalize-space(.)="暂无内容"]'
+ACTIVE_LOADING_XPATH = RESULT_CONTAINER_XPATH + '//*[@aria-busy="true" or contains(concat(" ",normalize-space(@class)," ")," next-loading-show ")]'
+CATEGORY_SEARCH_TIMEOUT = 60
+INSTALL_CATEGORY_SEARCH_OBSERVER_SCRIPT = """
+const stateKey = '__tmallCategorySearchState';
+const previousState = window[stateKey];
+if (previousState && previousState.observer) {
+  previousState.observer.disconnect();
+}
+const result = arguments[0];
+const resultSelector = '.sell-component-general-category-search-result';
+const categoryRoot = document.querySelector('.sell-component-general-category');
+const root = result && result.parentElement ? result.parentElement : categoryRoot;
+if (!root) {
+  window[stateKey] = {version: -1, observer: null};
+  return false;
+}
+const touchesResult = (mutation) => {
+  const target = mutation.target.nodeType === Node.ELEMENT_NODE
+    ? mutation.target
+    : mutation.target.parentElement;
+  if (target && target.closest(resultSelector)) {
+    return true;
+  }
+  return [...mutation.addedNodes, ...mutation.removedNodes].some((node) =>
+    node.nodeType === Node.ELEMENT_NODE &&
+    (node.matches(resultSelector) || node.querySelector(resultSelector))
+  );
+};
+const state = {version: 0, observer: null};
+const observer = new MutationObserver((mutations) => {
+  if (mutations.some(touchesResult)) {
+    state.version += 1;
+  }
+});
+observer.observe(root, {
+  attributes: true,
+  characterData: true,
+  childList: true,
+  subtree: true,
+});
+state.observer = observer;
+window[stateKey] = state;
+return true;
+"""
+CATEGORY_SEARCH_MUTATION_VERSION_SCRIPT = """
+return window.__tmallCategorySearchState
+  ? window.__tmallCategorySearchState.version
+  : -1;
+"""
 
 
 class TmallShelve():
@@ -501,33 +549,32 @@ class TmallShelve():
 
   def _submit_category_search(self, text):
         previous_result = self._find_result_container()
-        previous_signature = self._category_result_signature(previous_result)
         search_input = self.browser.find_element(By.XPATH, SEARCH_INPUT_XPATH)
         search_input.clear()
         search_input.send_keys(text)
+        self.browser.execute_script(INSTALL_CATEGORY_SEARCH_OBSERVER_SCRIPT, previous_result)
         self.browser.find_element(By.XPATH, SEARCH_BUTTON_XPATH).click()
-        transition_observed = False
+        lifecycle_observed = False
         stable_signature = None
         stable_polls = 0
 
         def fresh_terminal_result(_driver):
-          nonlocal transition_observed, stable_signature, stable_polls
+          nonlocal lifecycle_observed, stable_signature, stable_polls
           result = self._find_result_container()
+          if self._category_result_mutation_version() > 0:
+            lifecycle_observed = True
           signature = self._category_result_signature(result)
           if signature is None:
-            if previous_signature is not None:
-              transition_observed = True
             stable_signature = None
             stable_polls = 0
             return False
-          if signature != previous_signature:
-            transition_observed = True
           if self._category_result_is_loading(result):
-            transition_observed = True
             stable_signature = None
             stable_polls = 0
             return False
-          if not transition_observed:
+          if not lifecycle_observed or not self._category_result_is_terminal():
+            stable_signature = None
+            stable_polls = 0
             return False
           if signature == stable_signature:
             stable_polls += 1
@@ -537,6 +584,10 @@ class TmallShelve():
           return result if stable_polls >= 2 else False
 
         WebDriverWait(self.browser, CATEGORY_SEARCH_TIMEOUT).until(fresh_terminal_result)
+
+  def _category_result_mutation_version(self):
+        version = self.browser.execute_script(CATEGORY_SEARCH_MUTATION_VERSION_SCRIPT)
+        return version if isinstance(version, int) else -1
 
   def _find_result_container(self):
         results = self.browser.find_elements(By.XPATH, RESULT_CONTAINER_XPATH)
@@ -560,11 +611,19 @@ class TmallShelve():
           if (result.get_attribute('aria-busy') or '').lower() == 'true':
             return True
           class_tokens = (result.get_attribute('class') or '').lower().split()
-          if any('loading' in token for token in class_tokens):
+          if 'next-loading-show' in class_tokens:
             return True
-          return bool(self.browser.find_elements(By.XPATH, RESULT_LOADING_XPATH))
+          active_elements = self.browser.find_elements(By.XPATH, ACTIVE_LOADING_XPATH)
+          return any(element.is_displayed() for element in active_elements)
         except StaleElementReferenceException:
           return True
+
+  def _category_result_is_terminal(self):
+        return any(self.browser.find_elements(By.XPATH, xpath) for xpath in (
+          SPU_RESULT_XPATH,
+          PRODUCT_CARD_XPATH,
+          EMPTY_VIEW_XPATH,
+        ))
 
   def _find_spu_result(self):
         results = self.browser.find_elements(By.XPATH, SPU_RESULT_XPATH)

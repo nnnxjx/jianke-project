@@ -56,12 +56,22 @@ class FakeSpu:
 
 
 class FakeBoundaryElement:
-    def __init__(self, *, element_id=None, text="", class_name="", loading=False, enabled=True):
+    def __init__(
+        self,
+        *,
+        element_id=None,
+        text="",
+        class_name="",
+        loading=False,
+        enabled=True,
+        terminal=None,
+    ):
         self.id = element_id
         self.text = text
         self.class_name = class_name
         self.loading = loading
         self.enabled = enabled
+        self.terminal = terminal
         self.clear_calls = 0
         self.sent_keys = []
         self.click_calls = 0
@@ -96,14 +106,26 @@ class FakeBoundaryBrowser:
     SEARCH_INPUT = '//span[contains(@class,"header-search")]//input'
     SEARCH_BUTTON = '//span[contains(@class,"next-input-group-addon")]//button'
     RESULT_CONTAINER = '//div[contains(@class,"sell-component-general-category-search-result")]'
+    SPU_RESULT = RESULT_CONTAINER + '//div[contains(@class,"sell-component-general-category-result-spu")]'
+    PRODUCT_CARD = RESULT_CONTAINER + '//div[contains(@class,"sell-component-general-category-product-card")]'
+    EMPTY_VIEW = RESULT_CONTAINER + '//*[normalize-space(.)="暂无内容"]'
     NEXT_BUTTON = '//div[contains(@class,"sell-component-general-category-footer")]//div[contains(@class,"right-bar")]//button'
 
-    def __init__(self, *, initial_result=None, submitted_results=(), next_button=None, max_polls=10):
+    def __init__(
+        self,
+        *,
+        initial_result=None,
+        submitted_results=(),
+        mutation_versions=(),
+        next_button=None,
+        max_polls=10,
+    ):
         self.search_input = FakeBoundaryElement()
         self.search_button = FakeBoundaryElement()
         self.search_button.on_click = self._mark_submitted
         self.initial_result = initial_result
         self.submitted_results = list(submitted_results)
+        self.mutation_versions = list(mutation_versions)
         self.next_button = next_button
         self.max_polls = max_polls
         self.submitted = False
@@ -111,6 +133,8 @@ class FakeBoundaryBrowser:
         self.last_result = initial_result
         self.wait_timeouts = []
         self.next_button_lookups = 0
+        self.observer_installs = 0
+        self.mutation_version_reads = 0
 
     def _mark_submitted(self):
         self.submitted = True
@@ -146,9 +170,25 @@ class FakeBoundaryBrowser:
         if xpath == self.RESULT_CONTAINER:
             result = self._current_result()
             return [result] if result is not None else []
+        if xpath == self.SPU_RESULT:
+            return [FakeBoundaryElement()] if self.last_result and self.last_result.terminal == "spu" else []
+        if xpath == self.PRODUCT_CARD:
+            return [FakeBoundaryElement()] if self.last_result and self.last_result.terminal == "card" else []
+        if xpath == self.EMPTY_VIEW:
+            return [FakeBoundaryElement()] if self.last_result and self.last_result.terminal == "empty" else []
         if "loading" in xpath:
             return [FakeBoundaryElement()] if self.last_result and self.last_result.loading else []
         return []
+
+    def execute_script(self, script, *_args):
+        if "new MutationObserver" in script:
+            self.observer_installs += 1
+            return True
+        if "__tmallCategorySearchState.version" in script:
+            index = min(self.mutation_version_reads, len(self.mutation_versions) - 1)
+            self.mutation_version_reads += 1
+            return self.mutation_versions[index] if self.mutation_versions else 0
+        raise AssertionError("unexpected category boundary script")
 
 
 class PollingWait:
@@ -245,10 +285,11 @@ def test_search_falls_back_once_when_next_button_stays_disabled(monkeypatch):
 
 
 def test_submit_category_search_rejects_unchanged_visible_result(monkeypatch):
-    old_result = FakeBoundaryElement(element_id="old", text="old barcode result")
+    old_result = FakeBoundaryElement(element_id="old", text="old barcode result", terminal="spu")
     browser = FakeBoundaryBrowser(
         initial_result=old_result,
         submitted_results=[old_result, old_result, old_result],
+        mutation_versions=[0, 0, 0],
         max_polls=3,
     )
     subject = TmallShelve.__new__(TmallShelve)
@@ -266,14 +307,14 @@ def test_submit_category_search_rejects_unchanged_visible_result(monkeypatch):
 
 
 def test_submit_category_search_waits_for_stable_non_loading_terminal_result(monkeypatch):
-    old_result = FakeBoundaryElement(element_id="old", text="old barcode result")
+    old_result = FakeBoundaryElement(element_id="old", text="old barcode result", terminal="spu")
     loading_result = FakeBoundaryElement(
         element_id="new",
         text="暂无内容",
-        class_name="next-loading",
+        class_name="next-loading next-loading-show",
         loading=True,
     )
-    terminal_result = FakeBoundaryElement(element_id="new", text="暂无内容")
+    terminal_result = FakeBoundaryElement(element_id="new", text="暂无内容", terminal="empty")
     browser = FakeBoundaryBrowser(
         initial_result=old_result,
         submitted_results=[
@@ -283,6 +324,7 @@ def test_submit_category_search_waits_for_stable_non_loading_terminal_result(mon
             terminal_result,
             terminal_result,
         ],
+        mutation_versions=[0, 1, 1, 2, 2],
         max_polls=5,
     )
     subject = TmallShelve.__new__(TmallShelve)
@@ -293,7 +335,87 @@ def test_submit_category_search_waits_for_stable_non_loading_terminal_result(mon
     subject._submit_category_search("new product")
 
     assert browser.result_reads_after_click == 5
-    assert browser.wait_timeouts == [15]
+    assert browser.wait_timeouts == [60]
+
+
+def test_settled_inline_loading_wrapper_is_not_active():
+    settled_result = FakeBoundaryElement(
+        element_id="settled",
+        text="暂无内容",
+        class_name="next-loading next-loading-inline",
+        terminal="empty",
+    )
+    browser = FakeBoundaryBrowser(initial_result=settled_result)
+    subject = TmallShelve.__new__(TmallShelve)
+    subject.browser = browser
+
+    assert subject._category_result_is_loading(settled_result) is False
+
+
+def test_submit_category_search_accepts_identical_empty_result_after_mutation(monkeypatch):
+    identical_empty = FakeBoundaryElement(
+        element_id="same",
+        text="暂无内容",
+        class_name="next-loading next-loading-inline",
+        terminal="empty",
+    )
+    browser = FakeBoundaryBrowser(
+        initial_result=identical_empty,
+        submitted_results=[identical_empty, identical_empty],
+        mutation_versions=[1, 1],
+        max_polls=2,
+    )
+    subject = TmallShelve.__new__(TmallShelve)
+    subject.browser = browser
+    monkeypatch.setattr(tmall_main, "WebDriverWait", PollingWait)
+
+    subject._submit_category_search("another missing product")
+
+    assert browser.observer_installs == 1
+    assert browser.result_reads_after_click == 2
+
+
+def test_submit_category_search_uses_transient_mutations_missed_between_polls(monkeypatch):
+    identical_empty = FakeBoundaryElement(
+        element_id="same",
+        text="暂无内容",
+        class_name="next-loading next-loading-inline",
+        terminal="empty",
+    )
+    browser = FakeBoundaryBrowser(
+        initial_result=identical_empty,
+        submitted_results=[identical_empty, identical_empty],
+        mutation_versions=[2, 2],
+        max_polls=2,
+    )
+    subject = TmallShelve.__new__(TmallShelve)
+    subject.browser = browser
+    monkeypatch.setattr(tmall_main, "WebDriverWait", PollingWait)
+
+    subject._submit_category_search("missing after transient loader")
+
+    assert browser.mutation_version_reads == 2
+    assert browser.result_reads_after_click == 2
+
+
+def test_submit_category_search_rejects_intermediate_empty_container(monkeypatch):
+    old_result = FakeBoundaryElement(element_id="old", text="old", terminal="spu")
+    intermediate = FakeBoundaryElement(element_id="new", text="")
+    terminal = FakeBoundaryElement(element_id="new", text="暂无内容", terminal="empty")
+    browser = FakeBoundaryBrowser(
+        initial_result=old_result,
+        submitted_results=[intermediate, intermediate, terminal, terminal],
+        mutation_versions=[1, 1, 2, 2],
+        max_polls=4,
+    )
+    subject = TmallShelve.__new__(TmallShelve)
+    subject.browser = browser
+    monkeypatch.setattr(tmall_main, "WebDriverWait", PollingWait)
+
+    subject._submit_category_search("terminal arrives later")
+
+    assert browser.result_reads_after_click == 4
+    assert browser.wait_timeouts == [60]
 
 
 def test_wait_next_enabled_returns_clickable_button_and_converts_timeout(monkeypatch):
