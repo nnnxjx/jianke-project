@@ -12,7 +12,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.common.by import By
 from selenium.webdriver import ActionChains
-from selenium.common.exceptions import InvalidSessionIdException, NoSuchWindowException, WebDriverException
+from selenium.common.exceptions import InvalidSessionIdException, NoSuchWindowException, TimeoutException, WebDriverException
 from common.utils import base
 from common.utils.driver import Driver
 from common.utils.driver import undriver_detection
@@ -21,6 +21,14 @@ from common.service.service import getProduct
 import pandas as pd
 import random
 import pyautogui
+
+
+SEARCH_INPUT_XPATH = '//span[contains(@class,"header-search")]//input'
+SEARCH_BUTTON_XPATH = '//span[contains(@class,"next-input-group-addon")]//button'
+RESULT_CONTAINER_XPATH = '//div[contains(@class,"sell-component-general-category-search-result")]'
+SPU_RESULT_XPATH = RESULT_CONTAINER_XPATH + '//div[contains(@class,"sell-component-general-category-result-spu")]'
+NEXT_BUTTON_XPATH = '//div[contains(@class,"sell-component-general-category-footer")]//div[contains(@class,"right-bar")]//button'
+PRODUCT_CARD_XPATH = RESULT_CONTAINER_XPATH + '//div[contains(@class,"sell-component-general-category-product-card")]'
 
 
 class TmallShelve():
@@ -489,28 +497,60 @@ class TmallShelve():
     time.sleep(10)
     return False
 
+  def _submit_category_search(self, text):
+        search_input = self.browser.find_element(By.XPATH, SEARCH_INPUT_XPATH)
+        search_input.clear()
+        search_input.send_keys(text)
+        self.browser.find_element(By.XPATH, SEARCH_BUTTON_XPATH).click()
+        WebDriverWait(self.browser, 60).until(
+          EC.visibility_of_element_located((By.XPATH, RESULT_CONTAINER_XPATH))
+        )
+        time.sleep(2)
+
+  def _find_spu_result(self):
+        results = self.browser.find_elements(By.XPATH, SPU_RESULT_XPATH)
+        return results[0] if results else None
+
+  def _wait_next_enabled(self, timeout=60):
+        try:
+          return WebDriverWait(self.browser, timeout).until(
+            EC.element_to_be_clickable((By.XPATH, NEXT_BUTTON_XPATH))
+          )
+        except TimeoutException:
+          return None
+
+  def _click_next(self, button=None):
+        if button is None:
+          button = self.browser.find_element(By.XPATH, NEXT_BUTTON_XPATH)
+        button.click()
+
+  def _fallback_search(self, df):
+        self.error_message = '条码未匹配到可选择的标品，备用搜索尚未实现'
+        return False
+
   def search(self, df):
         self.browser.get('https://sell.publish.tmall.com/tmall/ai/category.htm')
         if self.driver.isAlertPersent():
           self.browser.switch_to.alert.accept()
         self.browser.execute_script('window.onbeforeunload = function() {};')
-        WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//span[contains(@class,"header-search")]//input')))
+        WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, SEARCH_INPUT_XPATH)))
         barcode = df['条码']
 
         time.sleep(1)
         if(self.driver.doesWebElementExist('//*[@id="driver-popover-item"]')): 
           self.browser.find_element(By.XPATH, '//button[@class="driver-close-btn"]').click()
         time.sleep(1)
-        self.browser.find_element(By.XPATH, '//span[contains(@class,"header-search")]//input').send_keys(barcode)
-        time.sleep(1)
-        self.browser.find_element(By.XPATH, '//span[contains(@class,"next-input-group-addon")]//button').click()
-        WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@class="sell-component-general-category-search-result"]')))
-        time.sleep(2)
-        if not self.driver.doesWebElementExist('//div[@class="sell-component-general-category-search-result"]//div[contains(@class,"sell-component-general-category-result-spu")]'):
-          self.error_message = '此条码没有对应的标品'
-          return False
-        # self.browser.find_element(By.XPATH, '//div[contains(@class,"next-overlay-wrapper")]//div[@class="item-title-content"]/span[@class="item-title"]').click()
-        self.browser.find_element(By.XPATH, '//div[@class="sell-component-general-category-footer"]//div[@class="right-bar"]//button').click()
+        self._submit_category_search(barcode)
+        spu_result = self._find_spu_result()
+        if spu_result is None:
+          return self._fallback_search(df)
+        class_tokens = (spu_result.get_attribute('class') or '').split()
+        if 'readonly' in class_tokens:
+          return self._fallback_search(df)
+        next_button = self._wait_next_enabled(timeout=5)
+        if next_button is None:
+          return self._fallback_search(df)
+        self._click_next(next_button)
         return True
 
   def upload_images(self, productData):

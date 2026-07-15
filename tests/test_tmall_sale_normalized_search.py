@@ -3,6 +3,8 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
+from src.tmall_sale import main as tmall_main
+from src.tmall_sale.main import TmallShelve
 from src.tmall_sale.normalized_search import (
     NORMALIZE_API_URL,
     NormalizationError,
@@ -13,6 +15,125 @@ from src.tmall_sale.normalized_search import (
     normalize_title,
     parse_normalized_product,
 )
+
+
+class ImmediateWait:
+    def __init__(self, *_args, **_kwargs):
+        pass
+
+    def until(self, _condition):
+        return object()
+
+
+class FakeCategoryBrowser:
+    def __init__(self):
+        self.urls = []
+        self.scripts = []
+
+    def get(self, url):
+        self.urls.append(url)
+
+    def execute_script(self, script):
+        self.scripts.append(script)
+
+
+class FakeCategoryDriver:
+    def isAlertPersent(self):
+        return False
+
+    def doesWebElementExist(self, _xpath):
+        return False
+
+
+class FakeSpu:
+    def __init__(self, class_name):
+        self.class_name = class_name
+
+    def get_attribute(self, name):
+        assert name == "class"
+        return self.class_name
+
+
+def make_search_subject(monkeypatch, *, spu, next_button):
+    monkeypatch.setattr(tmall_main, "WebDriverWait", ImmediateWait)
+    monkeypatch.setattr(tmall_main.time, "sleep", lambda _seconds: None)
+    subject = TmallShelve.__new__(TmallShelve)
+    subject.browser = FakeCategoryBrowser()
+    subject.driver = FakeCategoryDriver()
+    calls = {"submitted": [], "fallback": [], "waited": [], "clicked": [], "normalized": []}
+    subject._submit_category_search = lambda text: calls["submitted"].append(text)
+    subject._find_spu_result = lambda: spu
+    subject._wait_next_enabled = lambda timeout=5: calls["waited"].append(timeout) or next_button
+    subject._click_next = lambda button=None: calls["clicked"].append(button)
+    subject._fallback_search = lambda row: calls["fallback"].append(row) or False
+    monkeypatch.setattr(
+        "src.tmall_sale.normalized_search.normalize_title",
+        lambda text: calls["normalized"].append(text),
+    )
+    return subject, calls
+
+
+def test_search_uses_usable_barcode_result_without_fallback_or_normalization(monkeypatch):
+    next_button = object()
+    subject, calls = make_search_subject(
+        monkeypatch,
+        spu=FakeSpu("sell-component-general-category-result-spu result-item"),
+        next_button=next_button,
+    )
+
+    result = subject.search({"条码": "6901234567890", "商品名称": "维生素片", "规格": "10mg*100片"})
+
+    assert result is True
+    assert calls == {
+        "submitted": ["6901234567890"],
+        "fallback": [],
+        "waited": [5],
+        "clicked": [next_button],
+        "normalized": [],
+    }
+
+
+def test_search_falls_back_once_when_barcode_has_no_spu(monkeypatch):
+    subject, calls = make_search_subject(monkeypatch, spu=None, next_button=object())
+    row = {"条码": "6901234567890", "商品名称": "维生素片", "规格": "10mg*100片"}
+
+    result = subject.search(row)
+
+    assert result is False
+    assert calls["fallback"] == [row]
+    fallback_row = calls["fallback"][0]
+    assert f'{fallback_row["商品名称"]} {fallback_row["规格"]}' == "维生素片 10mg*100片"
+    assert calls["clicked"] == []
+
+
+def test_search_falls_back_once_when_barcode_spu_is_readonly(monkeypatch):
+    subject, calls = make_search_subject(
+        monkeypatch,
+        spu=FakeSpu("sell-component-general-category-result-spu result-item readonly"),
+        next_button=object(),
+    )
+
+    result = subject.search({"条码": "6901234567890", "商品名称": "维生素片", "规格": "10mg*100片"})
+
+    assert result is False
+    assert len(calls["fallback"]) == 1
+    assert calls["waited"] == []
+    assert calls["clicked"] == []
+
+
+def test_search_falls_back_once_when_next_button_stays_disabled(monkeypatch):
+    subject, calls = make_search_subject(
+        monkeypatch,
+        spu=FakeSpu("sell-component-general-category-result-spu result-item"),
+        next_button=None,
+    )
+
+    result = subject.search({"条码": "6901234567890", "商品名称": "维生素片", "规格": "10mg*100片"})
+
+    assert result is False
+    assert len(calls["fallback"]) == 1
+    assert calls["waited"] == [5]
+    assert calls["clicked"] == []
 
 
 def test_build_fallback_query_joins_clean_values():
