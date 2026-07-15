@@ -46,6 +46,10 @@ def parse_normalized_product(payload):
         raise NormalizationError("normalization response must contain a data object")
 
     data = payload["data"]
+    fields = (data.get("trade_name"), data.get("common_name"), data.get("spec"))
+    if not all(isinstance(value, str) for value in fields):
+        raise NormalizationError("normalization product fields must be strings")
+
     product = NormalizedProduct(
         brand=extract_brand(data.get("trade_name")),
         common_name=_clean_value(data.get("common_name")),

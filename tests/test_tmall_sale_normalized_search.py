@@ -90,6 +90,20 @@ def test_parse_normalized_product_requires_complete_fields(field, value):
         parse_normalized_product({"data": data})
 
 
+@pytest.mark.parametrize("field", ["trade_name", "common_name", "spec"])
+@pytest.mark.parametrize("value", [123, True, [], {}])
+def test_parse_normalized_product_requires_string_fields(field, value):
+    data = {
+        "trade_name": "谷维素片（益民）",
+        "common_name": "谷维素片",
+        "spec": "10mg*100片",
+    }
+    data[field] = value
+
+    with pytest.raises(NormalizationError, match="must be strings"):
+        parse_normalized_product({"data": data})
+
+
 def test_is_strict_match_accepts_exact_complete_products():
     source = NormalizedProduct("益民", "谷维素片", "10mg*100片")
     candidate = NormalizedProduct("益民", "谷维素片", "10mg*100片")
@@ -172,6 +186,28 @@ def test_normalize_title_posts_json_and_parses_response():
     assert response.raise_for_status_called
     assert response.json_called
     assert result == NormalizedProduct("益民", "谷维素片", "10mg*100片")
+
+
+def test_normalize_title_uses_positive_finite_default_timeout():
+    response = FakeResponse(
+        {
+            "data": {
+                "trade_name": "谷维素片（益民）",
+                "common_name": "谷维素片",
+                "spec": "10mg*100片",
+            }
+        }
+    )
+    posted = {}
+
+    def fake_post(*args, **kwargs):
+        posted.update(kwargs)
+        return response
+
+    normalize_title("谷维素片（益民） 10mg*100片", post=fake_post)
+
+    assert posted["timeout"] > 0
+    assert math.isfinite(posted["timeout"])
 
 
 def test_normalize_title_converts_request_failure():
