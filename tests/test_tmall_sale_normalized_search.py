@@ -3,6 +3,7 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 from selenium.common.exceptions import NoSuchElementException, TimeoutException
+from selenium.webdriver.common.keys import Keys
 
 from src.tmall_sale import main as tmall_main
 from src.tmall_sale import normalized_search as normalized_search_module
@@ -176,6 +177,31 @@ class FakeBoundaryElement:
         return self.enabled
 
 
+class FakeControlledSearchInput:
+    def __init__(self, value):
+        self.value = value
+        self.events = []
+        self.clear_calls = 0
+        self.selection_active = False
+
+    def clear(self):
+        self.events.append(("clear",))
+        self.clear_calls += 1
+
+    def click(self):
+        self.events.append(("click",))
+
+    def send_keys(self, value):
+        self.events.append(("send_keys", value))
+        if value == Keys.CONTROL + "a":
+            self.selection_active = True
+        elif self.selection_active:
+            self.value = value
+            self.selection_active = False
+        else:
+            self.value += value
+
+
 class FakeBoundaryBrowser:
     SEARCH_INPUT = '//span[contains(@class,"header-search")]//input'
     SEARCH_BUTTON = '//span[contains(@class,"next-input-group-addon")]//button'
@@ -193,8 +219,9 @@ class FakeBoundaryBrowser:
         mutation_versions=(),
         next_button=None,
         max_polls=10,
+        search_input=None,
     ):
-        self.search_input = FakeBoundaryElement()
+        self.search_input = search_input if search_input is not None else FakeBoundaryElement()
         self.search_button = FakeBoundaryElement()
         self.search_button.on_click = self._mark_submitted
         self.initial_result = initial_result
@@ -578,10 +605,39 @@ def test_submit_category_search_rejects_unchanged_visible_result(monkeypatch):
     with pytest.raises(TimeoutException, match="fake wait exhausted"):
         subject._submit_category_search("new product")
 
-    assert browser.search_input.clear_calls == 1
-    assert browser.search_input.sent_keys == ["new product"]
+    assert browser.search_input.clear_calls == 0
+    assert browser.search_input.sent_keys == [Keys.CONTROL + "a", "new product"]
+    assert browser.search_input.click_calls == 1
     assert browser.search_button.click_calls == 1
     assert browser.result_reads_after_click == 3
+
+
+def test_submit_category_search_replaces_existing_value_with_ctrl_a(monkeypatch):
+    query = "vitamin tablets 10mg 100 count"
+    search_input = FakeControlledSearchInput("6901234567890")
+    old_result = FakeBoundaryElement(element_id="old", text="old barcode result", terminal="spu")
+    terminal_result = FakeBoundaryElement(element_id="new", text="new fallback result", terminal="card")
+    browser = FakeBoundaryBrowser(
+        initial_result=old_result,
+        submitted_results=[terminal_result, terminal_result],
+        mutation_versions=[1, 1],
+        max_polls=2,
+        search_input=search_input,
+    )
+    subject = TmallShelve.__new__(TmallShelve)
+    subject.browser = browser
+    monkeypatch.setattr(tmall_main, "WebDriverWait", PollingWait)
+
+    subject._submit_category_search(query)
+
+    assert search_input.value == query
+    assert search_input.clear_calls == 0
+    assert search_input.events == [
+        ("click",),
+        ("send_keys", Keys.CONTROL + "a"),
+        ("send_keys", query),
+    ]
+    assert ("send_keys", Keys.DELETE) not in search_input.events
 
 
 def test_submit_category_search_waits_for_stable_non_loading_terminal_result(monkeypatch):

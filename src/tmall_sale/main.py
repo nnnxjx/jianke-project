@@ -555,7 +555,8 @@ class TmallShelve():
   def _submit_category_search(self, text):
         previous_result = self._find_result_container()
         search_input = self.browser.find_element(By.XPATH, SEARCH_INPUT_XPATH)
-        search_input.clear()
+        search_input.click()
+        search_input.send_keys(Keys.CONTROL + 'a')
         search_input.send_keys(text)
         self.browser.execute_script(INSTALL_CATEGORY_SEARCH_OBSERVER_SCRIPT, previous_result)
         self.browser.find_element(By.XPATH, SEARCH_BUTTON_XPATH).click()
