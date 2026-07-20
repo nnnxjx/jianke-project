@@ -87,6 +87,19 @@ class FakeProductCard:
         raise AssertionError(f"unexpected card xpath: {xpath}")
 
 
+class FakeRadioProductCard(FakeProductCard):
+    RADIO_SELECT_XPATH = './/label[contains(@class,"next-radio-wrapper")]'
+
+    def find_elements(self, _by, xpath):
+        if xpath == self.TITLE_XPATH:
+            return [self.title] if self.title is not None else []
+        if xpath == self.SELECT_XPATH:
+            return []
+        if xpath == self.RADIO_SELECT_XPATH:
+            return [self.label] if self.label is not None else []
+        raise AssertionError(f"unexpected card xpath: {xpath}")
+
+
 class FakeFallbackBrowser:
     def __init__(self, cards=()):
         self.cards = list(cards)
@@ -557,6 +570,21 @@ def test_fallback_matched_card_selection_failure_never_confirms(monkeypatch, car
     assert subject.error_message == "备用搜索标品选择失败"
     assert calls["waits"] == []
     assert calls["confirmed"] == []
+
+
+def test_fallback_selects_matching_radio_card(monkeypatch):
+    card = FakeRadioProductCard("白云湖 20mg*42粒*1瓶/盒 奥美拉唑肠溶胶囊")
+    next_button = object()
+    subject, calls = make_fallback_subject(monkeypatch, [card], next_button=next_button)
+
+    result = subject._fallback_search(
+        {"商品名称": "白云湖 奥美拉唑肠溶胶囊 20mg*42粒", "规格": "20mg*42粒"}
+    )
+
+    assert result is True
+    assert card.label.click_calls == 1
+    assert calls["waits"] == [5]
+    assert calls["confirmed"] == [next_button]
 
 
 def test_fallback_selected_card_requires_enabled_footer_before_confirmation(monkeypatch):

@@ -722,6 +722,11 @@ class TmallShelve():
             './/label[contains(@class,"next-checkbox-wrapper")]',
           )
           if not labels:
+            labels = matched_card.find_elements(
+              By.XPATH,
+              './/label[contains(@class,"next-radio-wrapper")]',
+            )
+          if not labels:
             self.error_message = '备用搜索标品选择失败'
             self.trace(f'fallback_search: 严格匹配卡片缺少选择控件 title={matched_title}')
             return False
