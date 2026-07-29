@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 
-_version = '1.1.4'
+_version = '1.1.5.3'
 a = Analysis(
     ['src\\douyin_sale\\main.py'],
     pathex=['./src'],

@@ -1,26 +1,50 @@
 {
-    "watch_folder": "C:/Users/taohe/Downloads",
+    "watch_folder": "C:/Users/Administrator/Downloads",
     "accounts": [
-    {
-        "shopName": "方舟健客大药房旗舰店",
-        "username": "开发测试拼多多2",
-        "password": "2024@ces"
-    },
-    {
-        "shopName": "方舟云康大药房旗舰店",
-        "username": "开发测试拼多多1",
-        "password": "2024@ces"
-    },
-    {
-        "shopName": "健客大药房旗舰店",
-        "username": "开发测试拼多多3",
-        "password": "2024@ces"
-    },
-    {
-        "shopName": "健客方舟大药房旗舰店",
-        "username": "开发测试拼多多",
-        "password": "2024@ces"
-    }
-]
-
+        {
+            "shopName": "方舟健客大药房旗舰店",
+            "username": "开发测试拼多多2",
+            "password": "2024@ces"
+        },
+        {
+            "shopName": "方舟云康大药房旗舰店",
+            "username": "开发测试拼多多1",
+            "password": "2024@ces"
+        },
+        {
+            "shopName": "健客大药房旗舰店",
+            "username": "开发测试拼多多3",
+            "password": "2024@ces"
+        },
+        {
+            "shopName": "健客方舟大药房旗舰店",
+            "username": "开发测试拼多多",
+            "password": "2024@ces"
+        },
+        {
+            "shopName": "健客网大药房旗舰店",
+            "username": "开发测试号03",
+            "password": "2025@kaif"
+        },
+        {
+            "shopName": "启石大药房旗舰店",
+            "username": "开发测试号04",
+            "password": "2025@kaif"
+        },
+        {
+            "shopName": "瑞石大药房旗舰店",
+            "username": "开发测试号05",
+            "password": "2025@kaif"
+        },
+        {
+            "shopName":"启石云医大药房旗舰店",
+            "username":"开发测试号09",
+            "password":"2025@kfcs"
+        },
+        {
+            "shopName":"辉石大药房旗舰店",
+            "username":"开发测试号08",
+            "password":"2025@kfcs"
+        }
+    ]
 }

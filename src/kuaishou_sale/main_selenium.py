@@ -15,6 +15,9 @@ from common.utils import base
 from common.utils.driver import Driver, sincerely_detection, undriver_detection
 
 
+MAX_IMAGE_UPLOAD_COUNT = 9
+
+
 class KuaishouSaleSelenium:
     def __init__(self) -> None:
         self.browser = undriver_detection()
@@ -255,7 +258,10 @@ class KuaishouSaleSelenium:
             new_product_button = target_row.find_element(
                 By.XPATH, './td[4]//button[.="新建商品"]'
             )
-            self.browser.execute_script("arguments[0].click();", new_product_button)
+            try:
+                new_product_button.click()
+            except Exception:
+                self.browser.execute_script("arguments[0].click();", new_product_button)
         except Exception:
             return self.set_error("上传失败,无法打开新建商品页面")
         self.wait_after_ui_action()
@@ -372,6 +378,7 @@ class KuaishouSaleSelenium:
     def upload_otc_main_image(self, image_paths):
         if not image_paths:
             return self.set_error("上传失败,缺少商品主图")
+        image_paths = list(image_paths)[:MAX_IMAGE_UPLOAD_COUNT]
         control_xpath = '//div[contains(@class,"formItem-pc-item")]//div[contains(@class,"goods-image-uploader")]'
         if not self.wait_for_element(control_xpath, 10):
             return self.set_error("上传失败,OTC主图上传区域不存在")
@@ -512,6 +519,8 @@ class KuaishouSaleSelenium:
             )
             if self._has_result(downloaded_path):
                 downloaded_paths.append(downloaded_path)
+                if len(downloaded_paths) == MAX_IMAGE_UPLOAD_COUNT:
+                    break
         if not downloaded_paths:
             return self.set_error("上传失败,下载商品主图失败")
         return downloaded_paths
@@ -881,6 +890,7 @@ class KuaishouSaleSelenium:
         self.browser.execute_script(
             "document.getElementById('SkuAndPrice').scrollIntoView({block: 'center', behavior: 'smooth'});"
         )
+        self.clear_prefilled_package_types()
         for index, package_type in enumerate(package_types, start=1):
             input_xpath = f'(//div[@id="kpro-goods-spec-pc"]//div[contains(@id,"new-value-item")]//input[@placeholder="填写并新增规格值"])'
             if not self.wait_for_element(input_xpath, 10):
@@ -918,12 +928,69 @@ class KuaishouSaleSelenium:
                     )
         return True
 
+    def clear_prefilled_package_types(self):
+        input_xpath = (
+            '//div[@id="kpro-goods-spec-pc"]//input[@placeholder="填写并新增规格值"]'
+        )
+        checked_checkbox_xpath = (
+            './ancestor::*[contains(@class,"kwaishop-goods-nexus-pc-formily-array-items-item-inner") '
+            'or starts-with(@id,"new-value-item")][1]'
+            '//label[contains(@class,"kwaishop-goods-nexus-pc-checkbox-wrapper") '
+            'and contains(@class,"checked") and not(contains(@class,"disabled"))]'
+        )
+        for spec_input in self.browser.find_elements(By.XPATH, input_xpath):
+            value = (spec_input.get_attribute("value") or "").strip()
+            if not value:
+                continue
+            try:
+                checkbox = spec_input.find_element(By.XPATH, checked_checkbox_xpath)
+            except Exception:
+                continue
+            try:
+                checkbox.click()
+            except Exception:
+                self.browser.execute_script("arguments[0].click();", checkbox)
+            self.wait_after_ui_action()
+        return True
+
+    def safe_type_first_existing(self, xpaths, value):
+        for xpath in xpaths:
+            if self.driver.doesWebElementExist(xpath):
+                return self.safe_type(xpath, str(value))
+        for xpath in xpaths:
+            if self.safe_type(xpath, str(value), timeout=2):
+                return True
+        return False
+
     def _fill_sku_row(self, package_label, stock, price, merchant_sku):
-        row_xpath = f'//div[@id="skuTable"]//tbody/tr[td[1][normalize-space()="{package_label}"]]'
+        cell_xpath = 'div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")]'
+        virtual_row_xpath = (
+            '//div[@id="skuTable"]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-row ")]'
+            f'[./{cell_xpath}[1][normalize-space()="{package_label}"]]'
+        )
+        legacy_row_xpath = f'//div[@id="skuTable"]//tbody/tr[td[1][normalize-space()="{package_label}"]]'
         if stock not in (None, "", "nan"):
-            self.safe_type(f"{row_xpath}//td[2]//input", str(stock))
-        self.safe_type(f"{row_xpath}//td[3]//input", str(price))
-        self.safe_type(f"{row_xpath}//td[4]//input", str(merchant_sku))
+            self.safe_type_first_existing(
+                [
+                    f"{virtual_row_xpath}//{cell_xpath}[2]//input",
+                    f"{legacy_row_xpath}//td[2]//input",
+                ],
+                stock,
+            )
+        self.safe_type_first_existing(
+            [
+                f"{virtual_row_xpath}//{cell_xpath}[3]//input",
+                f"{legacy_row_xpath}//td[3]//input",
+            ],
+            price,
+        )
+        self.safe_type_first_existing(
+            [
+                f"{virtual_row_xpath}//{cell_xpath}[4]//input",
+                f"{legacy_row_xpath}//td[4]//input",
+            ],
+            merchant_sku,
+        )
 
     def submit_for_review(self):
         submit_xpath = '//div[contains(@class,"buttonGroup")]/button[contains(@class,"kwaishop-goods-nexus-pc-btn-primary") and .//span[text()="提交审核"]]'

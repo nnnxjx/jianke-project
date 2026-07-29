@@ -37,6 +37,8 @@ PRODUCT_CARD_XPATH = RESULT_CONTAINER_XPATH + '//div[contains(@class,"sell-compo
 EMPTY_VIEW_XPATH = RESULT_CONTAINER_XPATH + '//*[normalize-space(.)="暂无内容"]'
 ACTIVE_LOADING_XPATH = RESULT_CONTAINER_XPATH + '//*[@aria-busy="true" or contains(concat(" ",normalize-space(@class)," ")," next-loading-show ")]'
 CATEGORY_SEARCH_TIMEOUT = 60
+MAIN_IMAGE_UPLOAD_INPUT_XPATH = '//form[@role="grid"]//input[@type="file"]'
+MAIN_IMAGE_UPLOAD_DONE_XPATH = '//form[@role="grid"]//button[.="完成"]'
 INSTALL_CATEGORY_SEARCH_OBSERVER_SCRIPT = """
 const stateKey = '__tmallCategorySearchState';
 const previousState = window[stateKey];
@@ -160,19 +162,19 @@ class TmallShelve():
     self.error_message = ''
     if not self.search(df):
       return False
-    time.sleep(1)
+    time.sleep(random.randint(1,3))
     WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@id="base-card"]')))
-    time.sleep(1)
+    time.sleep(random.randint(1,3))
     self.browser.execute_script('window.onbeforeunload = function() {};')
     id = df['商品编码']
     type = df['类型']
     productData = getProduct(id)
     if not self.basic_info(df, productData):
       return False
-    time.sleep(1)
+    time.sleep(random.randint(1,3))
     if not self.sale_info(df):
       return False
-    time.sleep(1)
+    time.sleep(random.randint(1,3))
     if not self.transfer_info(df):
       return False
     time.sleep(1)
@@ -193,7 +195,7 @@ class TmallShelve():
       try:
         ele = self.browser.find_element(By.XPATH, xpath)
         self.browser.execute_script("arguments[0].click();", ele)
-        time.sleep(0.3)
+        time.sleep(random.randint(1,3))
       except Exception:
         pass
     self.browser.execute_script("""
@@ -225,12 +227,29 @@ class TmallShelve():
   def close_native_file_dialog(self):
     self.trace("upload_images: 尝试关闭系统文件选择框")
     try:
+      time.sleep(random.randint(1,3))
       pyautogui.press('esc')
-      time.sleep(0.5)
-      pyautogui.press('esc')
-      time.sleep(0.5)
+      time.sleep(random.randint(1,3))
     except Exception as e:
       self.trace(f"upload_images: 关闭系统文件选择框失败={e}")
+
+  def _wait_for_upload_input(self, timeout=30):
+    return WebDriverWait(self.browser, timeout).until(
+      EC.presence_of_element_located((By.XPATH, MAIN_IMAGE_UPLOAD_INPUT_XPATH))
+    )
+
+  def _wait_for_reusable_upload_input(self, _previous_input, timeout=60):
+    def reusable_input(_driver):
+      for upload_input in self.browser.find_elements(By.XPATH, MAIN_IMAGE_UPLOAD_INPUT_XPATH):
+        try:
+          value = (upload_input.get_attribute('value') or '').strip()
+          if upload_input.is_enabled() and not value:
+            return upload_input
+        except StaleElementReferenceException:
+          continue
+      return False
+
+    return WebDriverWait(self.browser, timeout).until(reusable_input)
 
   def select_box_count(self, count='1', unit_title='盒'):
     self.close_guide_overlay()
@@ -241,6 +260,11 @@ class TmallShelve():
     popup_input_xpath = f'{popup_xpath}//input[not(@readonly)]'
     unit_selector_xpath = f'{popup_xpath}//span[contains(@class,"next-select-single")]'
     unit_option_xpath = f'//div[@class="sell-o-select-options"]//div[@class="options-item" and @title="{unit_title}"]'
+    combined_value = f'{count}{unit_title}'
+    combined_option_xpath = (
+      '//div[contains(concat(" ",normalize-space(@class)," ")," sell-o-select-options ")]'
+      f'//div[contains(concat(" ",normalize-space(@class)," ")," options-item ") and @title="{combined_value}"]'
+    )
 
     overlay = self.driver.wait_for_element(overlay_xpath, 5)
     if overlay:
@@ -258,26 +282,51 @@ class TmallShelve():
         except Exception:
           self.browser.execute_script("arguments[0].click();", input_ele)
 
-    time.sleep(1)
-    WebDriverWait(self.browser, 10).until(
-      EC.visibility_of_element_located((By.XPATH, popup_xpath))
-    )
+    time.sleep(random.randint(1,3))
+
+    def available_box_count_ui(_driver):
+      for option in self.browser.find_elements(By.XPATH, combined_option_xpath):
+        try:
+          if option.is_displayed() and option.is_enabled():
+            return 'combined', option
+        except StaleElementReferenceException:
+          continue
+      for count_input in self.browser.find_elements(By.XPATH, popup_input_xpath):
+        try:
+          if count_input.is_displayed() and count_input.is_enabled():
+            return 'legacy', count_input
+        except StaleElementReferenceException:
+          continue
+      return False
+
+    ui_mode, ui_element = WebDriverWait(self.browser, 10).until(available_box_count_ui)
+    if ui_mode == 'combined':
+      self.trace(f"sale_info: 检测到盒数直接选项，准备选择={combined_value}")
+      try:
+        ui_element.click()
+      except Exception:
+        self.browser.execute_script("arguments[0].click();", ui_element)
+      time.sleep(random.randint(1,3))
+      self.driver.clickBlankArea()
+      time.sleep(random.randint(1,3))
+      box_display_value = self.browser.find_element(By.XPATH, box_input_xpath).get_attribute('value')
+      self.trace(f"sale_info: 盒数显示值={box_display_value}")
+      return True
+
     self.trace("sale_info: 盒数填写面板已打开，准备填写数量")
-    count_input = WebDriverWait(self.browser, 10).until(
-      EC.element_to_be_clickable((By.XPATH, popup_input_xpath))
-    )
+    count_input = ui_element
     self.browser.execute_script("arguments[0].scrollIntoView({block: 'center', inline: 'center'});", count_input)
     count_input.send_keys(Keys.CONTROL + 'a')
     count_input.send_keys(str(count))
     count_input.send_keys(Keys.TAB)
-    time.sleep(0.5)
+    time.sleep(random.randint(1,3))
     self.trace(f"sale_info: 数量已填写，准备选择单位={unit_title}")
     self.driver.safe_click(unit_selector_xpath)
-    time.sleep(0.5)
+    time.sleep(random.randint(1,3))
     self.driver.safe_click(unit_option_xpath)
-    time.sleep(0.5)
+    time.sleep(random.randint(1,3))
     self.driver.clickBlankArea()
-    time.sleep(0.5)
+    time.sleep(random.randint(1,3))
     box_display_value = self.browser.find_element(By.XPATH, box_input_xpath).get_attribute('value')
     self.trace(f"sale_info: 盒数显示值={box_display_value}")
     return True
@@ -386,7 +435,7 @@ class TmallShelve():
     if not '处方' in type:
       self.trace("sale_info: 非处方商品，准备选择销售属性")
       # self.driver.find_element('//div[@id="struct-saleProp"]//span[@class="next-select-trigger-search"]//input').click()
-      # time.sleep(0.5)
+      # time.sleep(random.randint(1,3))
       # self.driver.find_element('//div[@class="sell-o-select-options"]//div[@class="options-item"][1]').click()
       self.driver.find_element('//div[@id="sale-card"]//div[@id="struct-saleProp"]//span[contains(@class,"next-select-single")]').click()
       time.sleep(1)
@@ -397,7 +446,7 @@ class TmallShelve():
       # time.sleep(1)
       # self.driver.find_element('//div[@class="sell-info overlay-info"]//input').send_keys('1')
       # self.driver.find_element('//div[@class="sell-info overlay-info"]//span[contains(@class,"next-select-single")]').click()
-      # time.sleep(0.5)
+      # time.sleep(random.randint(1,3))
       # self.driver.find_element('//div[@class="sell-o-select-options"]//div[@class="options-item" and @title="盒"]').click()
       # self.driver.clickBlankArea()
       self.select_box_count('1', '盒')
@@ -407,12 +456,15 @@ class TmallShelve():
     time.sleep(1)
     self.trace("sale_info: 准备填写销售属性备注")
     self.safe_input('//div[@id="struct-saleProp"]//input[@placeholder="备注(可选)"]', '【正品保障】')
+    time.sleep(random.randint(1,3))
     self.trace("sale_info: 销售属性备注填写完成")
     self.trace("sale_info: 准备填写 SKU 价格")
     self.safe_input('//tr[contains(@class,"sku-table-row")]//td[contains(@id,"-skuPrice")]//input', str(price))
+    time.sleep(random.randint(1,3))
     self.trace("sale_info: SKU 价格填写完成")
     self.trace("sale_info: 准备填写 SKU 商家编码")
     self.safe_input('//tr[contains(@class,"sku-table-row")]//td[contains(@id,"-skuOuterId")]//input', str(id))
+    time.sleep(random.randint(1,3))
     self.trace("sale_info: SKU 商家编码填写完成")
     if not '处方' in type:
         if self.has_include_product_value():
@@ -420,10 +472,10 @@ class TmallShelve():
         else:
             self.trace("sale_info: 包含产品为空，准备打开包含产品抽屉")
             self.open_include_product_drawer()
-            time.sleep(0.5)
+            time.sleep(random.randint(1,3))
             self.trace("sale_info: 包含产品抽屉已打开，准备点击添加")
             self.driver.find_element('//div[@class="next-drawer-body"]//button[contains(.,"添加")]').click()
-            time.sleep(0.5)
+            time.sleep(random.randint(1,3))
             self.trace(f"sale_info: 准备输入包含产品条码={barcode}")
             self.driver.find_element('//div[@class="next-drawer-body"]//input[@placeholder="请输入条形码或关键词"]').send_keys(barcode)
             self.trace("sale_info: 条码已输入，等待包含产品搜索结果")
@@ -431,20 +483,23 @@ class TmallShelve():
             time.sleep(1)
             self.trace("sale_info: 包含产品搜索结果已出现，准备选择第一项")
             self.driver.find_element('//div[@class="sell-component-o-sku-combine-table-select-popup"]//div[@class="item-block"][1]').click()
-            time.sleep(0.5)
+            time.sleep(random.randint(1,3))
             self.trace("sale_info: 包含产品已选择，准备确定")
             self.driver.find_element('//div[@class="next-drawer-body"]//button[contains(.,"确定")]').click()
-            time.sleep(0.5)
+            time.sleep(random.randint(1,3))
             self.trace("sale_info: 包含产品确定完成")
     self.trace("sale_info: 准备填写一口价")
     self.safe_input('//div[@id="struct-price"]//input', str(price))
+    time.sleep(random.randint(1,3))
     self.trace("sale_info: 一口价填写完成")
     self.trace("sale_info: 准备填写商品级商家编码")
     self.safe_input('//div[@id="struct-outerId"]//input', str(id))
+    time.sleep(random.randint(1,3))
     self.trace("sale_info: 商品级商家编码填写完成")
     self.trace("sale_info: 准备选择拍下减库存")
     kucunEle =self.browser.find_element(By.XPATH,'//div[@id="struct-tmallSubStock"]//span[.="拍下减库存" and @class="radio-item"]//input')
     self.browser.execute_script("arguments[0].click();", kucunEle)
+    time.sleep(random.randint(1,3))
     self.trace("sale_info: 销售信息填写完成")
     return True
 
@@ -456,9 +511,9 @@ class TmallShelve():
       self.browser.execute_script("arguments[0].click();", youjiEle)
     time.sleep(1)
     self.browser.execute_script('document.evaluate(\'//div[@id="struct-tmExtractWay"]//span[.="买家承担运费"]/parent::*//input\',document).iterateNext().click()')
-    time.sleep(0.5)
+    time.sleep(random.randint(1,3))
     self.browser.execute_script('document.evaluate(\'//div[@id="struct-tmExtractWay"]//span[.="使用运费模板"]/parent::*//input\',document).iterateNext().click()')
-    time.sleep(0.5)
+    time.sleep(random.randint(1,3))
     kuaidiElement = self.browser.find_element(By.XPATH,'//div[@id="struct-tmExtractWay"]//span[@class="next-select-trigger-search"]//input[@role="combobox"]')
     self.browser.execute_script('arguments[0].click()', kuaidiElement)
     self.driver.find_element('//ul[@role="listbox"]//li[@title="快递"]').click()
@@ -466,7 +521,7 @@ class TmallShelve():
     if self.driver.doesWebElementExist('//div[@id="deliver-card"]//span[@class="action-btns" and .="展开"]'):
       expend_ele = self.browser.find_element(By.XPATH, '//div[@id="deliver-card"]//span[@class="action-btns" and .="展开"]')
       self.browser.execute_script("arguments[0].click();", expend_ele)
-    time.sleep(0.5)
+    time.sleep(random.randint(1,3))
     self.driver.find_element('//div[@id="struct-itemVolume"]//input').send_keys('0.01')
     self.driver.find_element('//div[@id="struct-itemWeight"]//input').send_keys('0.01')
     return True
@@ -552,14 +607,27 @@ class TmallShelve():
     time.sleep(10)
     return False
 
-  def _submit_category_search(self, text):
+  def _random_page_wait(self):
+        time.sleep(random.randint(1, 3))
+
+  def _submit_category_search(self, text, *, random_wait=False):
         previous_result = self._find_result_container()
         search_input = self.browser.find_element(By.XPATH, SEARCH_INPUT_XPATH)
         search_input.click()
+        if random_wait:
+          self._random_page_wait()
         search_input.send_keys(Keys.CONTROL + 'a')
+        if random_wait:
+          self._random_page_wait()
         search_input.send_keys(text)
+        if random_wait:
+          self._random_page_wait()
         self.browser.execute_script(INSTALL_CATEGORY_SEARCH_OBSERVER_SCRIPT, previous_result)
+        if random_wait:
+          self._random_page_wait()
         self.browser.find_element(By.XPATH, SEARCH_BUTTON_XPATH).click()
+        if random_wait:
+          self._random_page_wait()
         lifecycle_observed = False
         stable_signature = None
         stable_polls = 0
@@ -590,6 +658,8 @@ class TmallShelve():
           return result if stable_polls >= 2 else False
 
         WebDriverWait(self.browser, CATEGORY_SEARCH_TIMEOUT).until(fresh_terminal_result)
+        if random_wait:
+          self._random_page_wait()
 
   def _category_result_mutation_version(self):
         version = self.browser.execute_script(CATEGORY_SEARCH_MUTATION_VERSION_SCRIPT)
@@ -659,7 +729,7 @@ class TmallShelve():
           return False
 
         try:
-          self._submit_category_search(query)
+          self._submit_category_search(query, random_wait=True)
         except (TimeoutException, WebDriverException) as exc:
           self.error_message = '备用搜索失败：未获得新的稳定搜索结果'
           self.trace(f'fallback_search: 搜索提交失败: {exc}')
@@ -727,15 +797,17 @@ class TmallShelve():
               './/label[contains(@class,"next-radio-wrapper")]',
             )
           if not labels:
-            self.error_message = '备用搜索标品选择失败'
-            self.trace(f'fallback_search: 严格匹配卡片缺少选择控件 title={matched_title}')
+            self.error_message = '备用搜索标品不存在'
+            self.trace(f'fallback_search: 备用搜索标品不存在 title={matched_title}')
             return False
           label = labels[0]
           self.browser.execute_script(
             "arguments[0].scrollIntoView({block: 'center', inline: 'center'});",
             label,
           )
+          self._random_page_wait()
           self.browser.execute_script('arguments[0].click();', label)
+          self._random_page_wait()
         except Exception as exc:
           self.error_message = '备用搜索标品选择失败'
           self.trace(f'fallback_search: 严格匹配卡片选择失败 title={matched_title}: {exc}')
@@ -751,9 +823,11 @@ class TmallShelve():
           self.error_message = '备用搜索确认失败：下一步按钮未启用'
           self.trace('fallback_search: 选择标品后下一步按钮未启用')
           return False
+        self._random_page_wait()
 
         try:
           self._click_next(next_button)
+          self._random_page_wait()
         except Exception as exc:
           self.error_message = '备用搜索确认失败：无法点击下一步'
           self.trace(f'fallback_search: 点击下一步失败: {exc}')
@@ -799,32 +873,34 @@ class TmallShelve():
     self.browser.switch_to.frame('mainImagesGroup')
     self.trace("upload_images: 已切入主图上传 iframe，准备点击本地上传")
     self.driver.find_element('//div[@id="sucai-tu-selector"]//button[.="本地上传"]').click()
-    self.trace("upload_images: 已点击本地上传，等待 file input 就绪")
-    upload_input_xpath = '//form[@role="grid"]//input[@type="file"]'
-    WebDriverWait(self.browser, 30).until(
-      EC.presence_of_element_located((By.XPATH, upload_input_xpath))
-    )
-    self.trace("upload_images: file input 已就绪")
-    time.sleep(0.5)
+    self.trace("upload_images: 已点击本地上传，准备关闭系统文件选择框")
+    self.close_native_file_dialog()
+    self.trace("upload_images: 系统文件选择框已处理，准备逐张上传")
     itemImgs = itemImgs[:5]
     for index, image in  enumerate(itemImgs):
       try:
         image_url = f'{productCode}-{index+1}.jpg'
         self.trace(f"upload_images: 开始下载并上传第 {index + 1} 张主图={image_url}")
         filePath = base.downloadImgByUrl(image, image_url)
-        time.sleep(1)
+        upload_input = self._wait_for_upload_input(timeout=30)
+        self.trace(f"upload_images: 第 {index + 1} 张主图 file input 已就绪")
+        time.sleep(random.randint(1,3))
         self.trace(f"upload_images: 准备写入文件路径到 file input={filePath}")
-        self.browser.find_element(By.XPATH, upload_input_xpath).send_keys(filePath)
-        self.close_native_file_dialog()
-        time.sleep(1)
+        upload_input.send_keys(filePath)
+        self.trace(f"upload_images: 文件路径已提交，等待上传控件恢复={image_url}")
+        time.sleep(random.randint(1,3))
+        self._wait_for_reusable_upload_input(upload_input, timeout=60)
+        time.sleep(random.randint(1,3))
         self.image_list.append(image_url)
         self.trace(f"upload_images: 主图上传完成={image_url}")
       except Exception as e:
         self.trace(f"upload_images: 主图上传失败={e}")
         return False
     self.trace("upload_images: 等待本地上传完成按钮")
-    WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//form[@role="grid"]//button[.="完成"]')))
-    self.browser.find_element(By.XPATH, '//form[@role="grid"]//button[.="完成"]').click()
+    complete_button = WebDriverWait(self.browser, 60).until(
+      EC.element_to_be_clickable((By.XPATH, MAIN_IMAGE_UPLOAD_DONE_XPATH))
+    )
+    complete_button.click()
     self.trace("upload_images: 本地上传完成，准备搜索并勾选素材")
     WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@id="sucai_tu_selector_scrollWrap"]')))
     for image in self.image_list:

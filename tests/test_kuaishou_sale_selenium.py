@@ -3,10 +3,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN_SELENIUM_FILE = ROOT / "src" / "kuaishou_sale" / "main_selenium.py"
+DRIVER_FILE = ROOT / "src" / "common" / "utils" / "driver.py"
 
 
 def read_main_selenium_text() -> str:
     return MAIN_SELENIUM_FILE.read_text(encoding="utf-8")
+
+
+def read_driver_text() -> str:
+    return DRIVER_FILE.read_text(encoding="utf-8")
 
 
 def test_kuaishou_selenium_has_common_post_action_wait() -> None:
@@ -22,8 +27,19 @@ def test_kuaishou_selenium_uses_safe_type_wrapper() -> None:
 
     assert "def safe_type(" in text
     assert "self.safe_type('//input[@id=\"standardName\"]', search_title)" in text
-    assert 'self.safe_type(f"{row_xpath}//td[3]//input", str(price))' in text
-    assert 'self.safe_type(f"{row_xpath}//td[4]//input", str(merchant_sku))' in text
+    assert '" ant-table-row "' in text
+    assert '" ant-table-cell "' in text
+    assert "def safe_type_first_existing(" in text
+    assert '//tbody/tr[td[1][normalize-space()="{package_label}"]]' in text
+    assert 'f"{virtual_row_xpath}//{cell_xpath}[3]//input"' in text
+    assert 'f"{legacy_row_xpath}//td[3]//input"' in text
+
+
+def test_undriver_detection_allows_new_product_popup() -> None:
+    text = read_driver_text()
+
+    assert 'chrome_option.add_argument("--disable-popup-blocking")' in text
+    assert '"profile.default_content_setting_values.popups": 1' in text
 
 
 def test_kuaishou_selenium_skips_storage_when_value_exists() -> None:

@@ -1,0 +1,1368 @@
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync 重定向 d:\Program Files\Typora\resources\app\atom.compiled.dist.jsc --> d:\Program Files\Typora\resources\app.bak\atom.compiled.dist.jsc
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.openSync d:\Program Files\Typora\resources\app.bak\atom.compiled.dist.jsc
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\hjson\lib\hjson.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\util\assign.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\fs\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\node_modules\universalify\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\graceful-fs\graceful-fs.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\graceful-fs\polyfills.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\graceful-fs\legacy-streams.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\graceful-fs\clone.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy\copy.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy\ncp.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\util\utimes.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\mkdirs\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\mkdirs\mkdirs.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\mkdirs\win32.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\mkdirs\mkdirs-sync.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\path-exists\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy-sync\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy-sync\copy-sync.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy-sync\copy-file-sync.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\util\buffer.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\remove\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\remove\rimraf.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\json\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\json\jsonfile.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\node_modules\jsonfile\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\json\output-json-sync.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\json\output-json.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\move\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\move-sync\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\empty\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\file.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\link.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\symlink.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\symlink-paths.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\symlink-type.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\output\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\electron-fetch\lib\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\electron-fetch\node_modules\encoding\lib\encoding.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\iconv-lite\lib\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\iconv-lite\node_modules\safer-buffer\safer.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\iconv-lite\lib\bom-handling.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\iconv-lite\lib\streams.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync C:\Users\taohe\AppData\Roaming\Typora/conf/conf.user.json
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\lib\fs-plus.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\underscore-plus\lib\underscore-plus.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\underscore\underscore-node.cjs
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\underscore\underscore-node-f.cjs
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\async\lib\async.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\mkdirp\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\rimraf\rimraf.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\glob\glob.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\fs.realpath\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\fs.realpath\old.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\minimatch\minimatch.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\brace-expansion\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\concat-map\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\balanced-match\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\inherits\inherits.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\path-is-absolute\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\glob\sync.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\glob\common.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\inflight\inflight.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\wrappy\wrappy.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\once\once.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.statSync d:\program files\typora\typora.exe
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.statSync D:\PROGRAM FILES\TYPORA\TYPORA.EXE
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.open C:\Users\taohe\AppData\Roaming\Typora/typora.log
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\lib\main.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\node_modules\lodash\lodash.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\node_modules\is-promise\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\adapters\FileSync.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\adapters\Base.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\adapters\_stringify.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync C:\Users\taohe\AppData\Roaming\Typora\profile.data
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync C:\Users\taohe\AppData\Roaming\Typora\history.data
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\native-reg\lib\index.js
+------------------
+[2026/6/23 15:32:00] [Log] -------------------------------------------
+------------------
+[2026/6/23 15:32:00] [Log] 【&#128064; 监控】 crypto.publicDecrypt 被调用
+------------------
+[2026/6/23 15:32:00] [Log] Key: -----BEGIN PUBLIC KEY-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7nVoGCHqIMJyqgALEUrc
+5JJhap0+HtJqzPE04pz4y+nrOmY7/12f3HvZyyoRsxKdXTZbO0wEHFIh0cRqsuaJ
+PyaOOPbA0BsalofIAY3mRhQQ3vSf+rn3g+w0S+udWmKV9DnmJlpWqizFajU4T/E4
+5ZgMNcXt3E1ips32rdbTR0Nnen9PVITvrbJ3l6CI2BFBImZQZ2P8N+LsqfJsqyVV
+wDkt3mHAVxV7FZbfYWG+8FDSuKQHaCmvgAtChx9hwl3J6RekkqDVa6GIV13D23LS
+qdk0Jb521wFJi/V6QAK6SLBiby5gYN6zQQ5RQpjXtR53MwzTdiAzGEuKdOtrY2Me
+DwIDAQAB
+-----END PUBLIC KEY-----
+
+
+------------------
+[2026/6/23 15:32:00] [Log] Buffer (Hex): 447265616d4e7961
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.statSync D:\workspace\mis\py-rpa\test_results\归一化API测试分析报告.md
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFile d:\Program Files\Typora\resources\locales\zh-Hans.lproj\Menu.json
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\electron-progressbar\source\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\electron-progressbar\node_modules\extend\index.js
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFile d:\Program Files\Typora\resources\locales\zh-Hans.lproj\Menu.json
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFile C:\Users\taohe\AppData\Roaming\Typora\typora-dictionaries/user-dict.json
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.stat C:\Users\taohe\AppData\Local\Temp\Typora
+------------------
+[2026/6/23 15:32:00] [Log] 【&#128064; 监控】检测到 BrowserWindow 实例化！
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.stat C:\Users\taohe\AppData\Roaming\Typora\backups
+------------------
+[2026/6/23 15:32:00] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.open C:\Users\taohe\AppData\Roaming\Typora/backups/sum
+------------------
+[2026/6/23 15:32:01] [Log] [&#128737;&#65039; fsHook/Promises] 程序试图 fs.promises.readFile 重定向 d:\Program Files\Typora\resources\app/package.json --> d:\Program Files\Typora\resources\app.bak\package.json
+------------------
+[2026/6/23 15:32:01] [Log] [&#128737;&#65039; fsHook/Promises] 程序试图 fs.promises.readFile 重定向 d:\Program Files\Typora\resources\app/launch.dist.js --> d:\Program Files\Typora\resources\app.bak\launch.dist.js
+------------------
+[2026/6/23 15:32:01] [Log] [&#128737;&#65039; fsHook/Promises] 程序试图 fs.promises.readFile 重定向 d:\Program Files\Typora\resources\app/../page-dist/license.html --> d:\Program Files\Typora\resources\app.bak\../page-dist/license.html
+------------------
+[2026/6/23 15:32:01] [Log] [&#128737;&#65039; fsHook/Promises] 程序试图 fs.promises.readFile 重定向 d:\Program Files\Typora\resources\app/../page-dist/static/js/LicenseIndex.180dd4c7.5b58fa97.js --> d:\Program Files\Typora\resources\app.bak\../page-dist/static/js/LicenseIndex.180dd4c7.5b58fa97.js
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("document.loadData") 参数: []
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("document.loadData") 返回结果: "{\"snap\":null,\"filePath\":\"D:\\\\workspace\\\\mis\\\\py-rpa\\\\test_results\\\\归一化API测试分析报告.md\",\"backups\":null,\"shouldReadFromDisk\":false,\"windowCounts\":1}"
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.getRecentFiles") 参数: []
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("setting.getRecentFiles") 返回结果: {"files":[{"name":"归一化API测试分析报告.md","path":"D:\\workspace\\mis\\py-rpa\\test_results\\归一化API测试分析报告.md","date":1782199920485},{"name":"审批回调URL模块分析.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-06\\审批回调URL模块分析.md","date":1782184174732},{"name":"Install and Use Pandoc.md","path":"D:\\Program Files\\Typora\\resources\\Docs\\Install and Use Pandoc.md","date":1781573826028},{"name":"19ec8e8c4b2_9e3.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-06\\19ec8e8c4b2_9e3.md","date":1781488987155},{"name":"周报内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-06\\周报内容.md","date":1781487211047},{"name":"PMS系统设计文档_混合Scope与QLExpress规则模型.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-06\\PMS系统设计文档_混合Scope与QLExpress规则模型.md","date":1780969782259},{"name":"三方平台RPA操作审方相关接口.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-06\\三方平台RPA操作审方相关接口.md","date":1780309060260},{"name":"问答详情.md","path":"C:\\Users\\taohe\\Desktop\\问答详情.md","date":1779847805689},{"name":"会议记录.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-05\\会议记录.md","date":1779776734894},{"name":"前端频繁搜索、结果错乱（后发先返）终极解决方案(1).md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-05\\前端频繁搜索、结果错乱（后发先返）终极解决方案(1).md","date":1779696746575},{"name":"2026-05-20-profile-based-browser-routing-design.md","path":"D:\\workspace\\mis\\claw\\docs\\superpowers\\specs\\2026-05-20-profile-based-browser-routing-design.md","date":1779353770441},{"name":"novel-characters.md","path":"D:\\workspace\\mine\\story\\travel\\novel-characters.md","date":1778753165361},{"name":"novel-story.md","path":"D:\\workspace\\mine\\story\\travel\\novel-story.md","date":1778752647376},{"name":"novel-background.md","path":"D:\\workspace\\mine\\story\\travel\\novel-background.md","date":1778752629307},{"name":"novel-framework.md","path":"D:\\workspace\\mine\\story\\travel\\novel-framework.md","date":1778747576357},{"name":"角色权限功能清单.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-04\\角色权限功能清单.md","date":1776751511795},{"name":"2026-03-31-train-design.md","path":"D:\\workspace\\mis-ui\\docs\\superpowers\\specs\\2026-03-31-train-design.md","date":1774941691680},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分问答及TDK_0304\\药品成分问答及TDK_0304\\阿巴美替（外用）_阿伐普替尼_相互作用\\内容.md","date":1774936226206},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\GEO_新疾病百科页面及TDK_0304\\GEO_新疾病百科页面及TDK_0304\\白血病\\内容.md","date":1774597658116},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分百科及TDK_0306\\药品成分百科及TDK_0306\\高岭土_雷莫芦单抗_相互作用\\内容.md","date":1774593315154},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分百科及TDK_0306\\药品成分百科及TDK_0306\\高岭土_奥雄龙_相互作用\\内容.md","date":1774593000596},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分百科及TDK_0306\\药品成分百科及TDK_0306\\高岭土_erenumab_相互作用\\内容.md","date":1774592964701},{"name":"最佳活动组合对认知功能下降的影响.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-02\\GEO_泛问答社区_FAQ_0203\\GEO_FAQ页面_0203\\最佳活动组合对认知功能下降的影响.md","date":1774592851785},{"name":"‘5+3’医学人才培养体系对口腔医师专业能力的影响.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-02\\GEO_泛问答社区_FAQ_0203\\GEO_FAQ页面_0203\\‘5+3’医学人才培养体系对口腔医师专业能力的影响.md","date":1774592830317},{"name":"APP_AICoding_项目技术文档.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\APP_AICoding_项目技术文档.md","date":1774333131310},{"name":"AI Coding项目讨论.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\AI Coding项目讨论.md","date":1774321278029},{"name":"claude.md","path":"C:\\Users\\taohe\\.claude\\claude.md","date":1774258600434},{"name":"TDK.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\GEO_新疾病百科页面及TDK_0304\\GEO_新疾病百科页面及TDK_0304\\白血病\\TDK.md","date":1774253642633},{"name":"国药准字H20093525_1.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\GEO_FAQ_TDK_药品商品_0320\\GEO_FAQ_TDK_药品商品_0319\\国药准字H20093525\\国药准字H20093525_1.md","date":1774237138016},{"name":"国药准字B20020562_1.md","path":"C:\\Users\\taohe\\AppData\\Local\\Temp\\973aa149-363f-4208-bb6a-68b23ff530e9_1773901033899-GEO_FAQ_TDK_药品商品_0126.zip.0e9\\GEO_FAQ_TDK_药品商品_0126\\国药准字B20020562\\国药准字B20020562_1.md","date":1773902280861},{"name":"H20150620（国药准字J20160021）_1.md","path":"C:\\Users\\taohe\\AppData\\Local\\Temp\\3c3d8355-f236-4d11-9e8f-90e42070ce50_1773901033899-GEO_FAQ_TDK_药品商品_0126.zip.e50\\GEO_FAQ_TDK_药品商品_0126\\H20150620（国药准字J20160021）\\H20150620（国药准字J20160021）_1.md","date":1773901822262},{"name":"1.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-01\\GEO_FAQ_TDK_疾病_0123\\GEO_FAQ_TDK_疾病_0123\\下尿路症候群\\1.md","date":1773822042784},{"name":"0.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-01\\GEO_FAQ_TDK_疾病_0123\\GEO_FAQ_TDK_疾病_0123\\下尿路症候群\\0.md","date":1773822035511},{"name":"白血病_1.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-01\\GEO_FAQ_疾病_0114\\GEO_FAQ_疾病_0114\\白血病\\白血病_1.md","date":1773821868521},{"name":"TDK.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分问答及TDK_0305_part1\\药品成分问答及TDK_0305_part1\\Brexucabtagene autoleucel_嗜酸乳杆菌_相互作用\\TDK.md","date":1773821809968},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分问答及TDK_0305_part1\\药品成分问答及TDK_0305_part1\\Brexucabtagene autoleucel_嗜酸乳杆菌_相互作用\\内容.md","date":1773821803812},{"name":"1型糖尿病.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-01\\GEO_百科_疾病_0116\\GEO_百科_疾病_0116\\1型糖尿病.md","date":1772775704774},{"name":"国药准字B20020364_1.md","path":"C:\\Users\\taohe\\AppData\\Local\\Temp\\144b10e8-d4c9-41d9-85a9-c3f0c80fef02_GEO_FAQ_TDK_药品商品_0126.zip.f02\\GEO_FAQ_TDK_药品商品_0126\\国药准字B20020364\\国药准字B20020364_1.md","date":1770371309659},{"name":"keyword_21.md","path":"C:\\Users\\taohe\\AppData\\Local\\Temp\\ce8d2deb-8782-4509-89c9-7df4e03fc7f8_GEO_FAQ_TDK_药品商品_0126.zip.7f8\\GEO_FAQ_TDK_药品商品_0126\\keyword\\keyword_21.md","date":1770371294726},{"name":"keyword_12.md","path":"C:\\Users\\taohe\\AppData\\Local\\Temp\\5c41d63f-e671-4185-b434-4d68667e4178_GEO_FAQ_TDK_药品商品_0126.zip.178\\GEO_FAQ_TDK_药品商品_0126\\keyword\\keyword_12.md","date":1770371181085}],"folders":[]}
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("window.setTitle") 参数: [null,false]
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("window.setTitle") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("document.hasDuplicateName") 参数: ["归一化API测试分析报告.md"]
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("document.hasDuplicateName") 返回结果: false
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("document.setLastSync") 参数: ["2026-06-23T07:32:01.523Z"]
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("document.setLastSync") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.stat C:\Users\taohe\AppData\Roaming\Typora\backups
+------------------
+[2026/6/23 15:32:01] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.open C:\Users\taohe\AppData\Roaming\Typora/backups/sum
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("window.setTitle") 参数: ["归一化API测试分析报告.md - Typora"]
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("window.setTitle") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("window.setTitle") 参数: [null,false]
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("window.setTitle") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("theme.setThemeSource") 参数: ["system"]
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("theme.setThemeSource") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.put") 参数: ["backgroundColor","#FFFFFF"]
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("setting.put") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.put") 参数: ["isDarkMode",false]
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("setting.put") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("window.checkAsFocus") 参数: []
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("window.checkAsFocus") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("window.checkAsFocus") 参数: []
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("window.checkAsFocus") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("document.getSnapWithValidation") 参数: [null]
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("document.getSnapWithValidation") 返回结果: "{\"snap\":null,\"shouldReadFromDisk\":false}"
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("window.checkAsFocus") 参数: []
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("window.checkAsFocus") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("window.setTitle") 参数: [null,false]
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("window.setTitle") 返回结果: 
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.getDownloadingDicts") 参数: []
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("setting.getDownloadingDicts") 返回结果: "[]"
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.getUserDictionaryPath") 参数: []
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("setting.getUserDictionaryPath") 返回结果: "C:\\Users\\taohe\\AppData\\Roaming\\Typora\\typora-dictionaries"
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.getUserDict") 参数: []
+------------------
+[2026/6/23 15:32:01] [Log] [&#128064;IPC 响应] .handle("setting.getUserDict") 返回结果: "{}"
+------------------
+[2026/6/23 15:32:02] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.getKeyBinding") 参数: []
+------------------
+[2026/6/23 15:32:02] [Log] [&#128064;IPC 响应] .handle("setting.getKeyBinding") 返回结果: {"_useLowerCase":true}
+------------------
+[2026/6/23 15:32:03] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFile d:\Program Files\Typora\resources\locales\zh-Hans.lproj\Panel.json
+------------------
+[2026/6/23 15:32:30] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.stat C:\Users\taohe\AppData\Roaming\Typora\draftsRecover
+------------------
+[2026/6/23 15:36:40] [Log] [&#128064;IPC 请求] 收到 .invoke("window.setTitle") 参数: [null,true]
+------------------
+[2026/6/23 15:36:40] [Log] [&#128064;IPC 响应] .handle("window.setTitle") 返回结果: 
+------------------
+[2026/6/23 15:36:40] [Log] [&#128064;IPC 请求] 收到 .invoke("window.setTitle") 参数: [null,false]
+------------------
+[2026/6/23 15:36:40] [Log] [&#128064;IPC 响应] .handle("window.setTitle") 返回结果: 
+------------------
+[2026/6/23 15:36:41] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.stat C:\Users\taohe\AppData\Roaming\Typora\backups
+------------------
+[2026/6/23 15:36:41] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.open C:\Users\taohe\AppData\Roaming\Typora/backups/sum
+------------------
+[2026/6/23 15:40:51] [Log] -------------------------------------------
+------------------
+[2026/6/23 15:40:51] [Log] 【&#128064; 监控】 crypto.publicDecrypt 被调用
+------------------
+[2026/6/23 15:40:51] [Log] Key: -----BEGIN PUBLIC KEY-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7nVoGCHqIMJyqgALEUrc
+5JJhap0+HtJqzPE04pz4y+nrOmY7/12f3HvZyyoRsxKdXTZbO0wEHFIh0cRqsuaJ
+PyaOOPbA0BsalofIAY3mRhQQ3vSf+rn3g+w0S+udWmKV9DnmJlpWqizFajU4T/E4
+5ZgMNcXt3E1ips32rdbTR0Nnen9PVITvrbJ3l6CI2BFBImZQZ2P8N+LsqfJsqyVV
+wDkt3mHAVxV7FZbfYWG+8FDSuKQHaCmvgAtChx9hwl3J6RekkqDVa6GIV13D23LS
+qdk0Jb521wFJi/V6QAK6SLBiby5gYN6zQQ5RQpjXtR53MwzTdiAzGEuKdOtrY2Me
+DwIDAQAB
+-----END PUBLIC KEY-----
+
+
+------------------
+[2026/6/23 15:40:51] [Log] Buffer (Hex): a8a390dd7bfedb8567725fa39c541a115d0116eefe20e60b47b9883e8a9f3a51ba46d39bf504a8611f7b05db4f42ea93c2e3e4fcd8ab321fb049225360bf9b987d9a09efda3ea3f85f05de7d493e1f490b94a4df52751d04c0c1289a95b4595c0cbc48dff04b7ddc54fafa3471d241ab63b3e93bbc9231d509bafe801c3581bc4ed438a8328de7eeca672ce572129e4ccf342babc905120a948ef52c908c7c525f35e5b71eaee531abb7b618acde4adfb0755d68abef446220fdd8b499098faf50f0c089293702fe53e391753a7ac54a1bf40ac10dc053a54672554b78c14273aea774e8f47495a9243d34ea867e302365f496a43a3d8053ff58ef7efe501fdb
+------------------
+[2026/6/23 15:41:26] [Log] [&#128064;IPC 请求] 收到 .invoke("app.onCloseWin") 参数: [null]
+------------------
+[2026/6/23 15:41:26] [Log] [&#128064;IPC 响应] .handle("app.onCloseWin") 返回结果: 
+------------------
+[2026/6/23 15:41:26] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.statSync C:\Users\taohe\AppData\Roaming\Typora\backups
+------------------
+[2026/6/23 15:41:26] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.statSync C:\Users\taohe\AppData\Roaming\Typora/typora.log
+------------------
+[2026/6/23 15:41:33] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync 重定向 d:\Program Files\Typora\resources\app\atom.compiled.dist.jsc --> d:\Program Files\Typora\resources\app.bak\atom.compiled.dist.jsc
+------------------
+[2026/6/23 15:41:33] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.openSync d:\Program Files\Typora\resources\app.bak\atom.compiled.dist.jsc
+------------------
+[2026/6/23 15:41:33] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\hjson\lib\hjson.js
+------------------
+[2026/6/23 15:41:33] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\index.js
+------------------
+[2026/6/23 15:41:33] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\util\assign.js
+------------------
+[2026/6/23 15:41:33] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\fs\index.js
+------------------
+[2026/6/23 15:41:33] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\node_modules\universalify\index.js
+------------------
+[2026/6/23 15:41:33] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\graceful-fs\graceful-fs.js
+------------------
+[2026/6/23 15:41:33] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\graceful-fs\polyfills.js
+------------------
+[2026/6/23 15:41:33] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\graceful-fs\legacy-streams.js
+------------------
+[2026/6/23 15:41:33] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\graceful-fs\clone.js
+------------------
+[2026/6/23 15:41:33] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy\index.js
+------------------
+[2026/6/23 15:41:33] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy\copy.js
+------------------
+[2026/6/23 15:41:33] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy\ncp.js
+------------------
+[2026/6/23 15:41:33] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\util\utimes.js
+------------------
+[2026/6/23 15:41:33] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\mkdirs\index.js
+------------------
+[2026/6/23 15:41:33] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\mkdirs\mkdirs.js
+------------------
+[2026/6/23 15:41:33] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\mkdirs\win32.js
+------------------
+[2026/6/23 15:41:33] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\mkdirs\mkdirs-sync.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\path-exists\index.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy-sync\index.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy-sync\copy-sync.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy-sync\copy-file-sync.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\util\buffer.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\remove\index.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\remove\rimraf.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\json\index.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\json\jsonfile.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\node_modules\jsonfile\index.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\json\output-json-sync.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\json\output-json.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\move\index.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\move-sync\index.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\empty\index.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\index.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\file.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\link.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\symlink.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\symlink-paths.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\symlink-type.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\output\index.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\electron-fetch\lib\index.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\electron-fetch\node_modules\encoding\lib\encoding.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\iconv-lite\lib\index.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\iconv-lite\node_modules\safer-buffer\safer.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\iconv-lite\lib\bom-handling.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\iconv-lite\lib\streams.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync C:\Users\taohe\AppData\Roaming\Typora/conf/conf.user.json
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\lib\fs-plus.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\underscore-plus\lib\underscore-plus.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\underscore\underscore-node.cjs
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\underscore\underscore-node-f.cjs
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\async\lib\async.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\mkdirp\index.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\rimraf\rimraf.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\glob\glob.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\fs.realpath\index.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\fs.realpath\old.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\minimatch\minimatch.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\brace-expansion\index.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\concat-map\index.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\balanced-match\index.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\inherits\inherits.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\path-is-absolute\index.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\glob\sync.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\glob\common.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\inflight\inflight.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\wrappy\wrappy.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\once\once.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.statSync d:\program files\typora\typora.exe
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.statSync D:\PROGRAM FILES\TYPORA\TYPORA.EXE
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.open C:\Users\taohe\AppData\Roaming\Typora/typora.log
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\lib\main.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\node_modules\lodash\lodash.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\node_modules\is-promise\index.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\adapters\FileSync.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\adapters\Base.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\adapters\_stringify.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync C:\Users\taohe\AppData\Roaming\Typora\profile.data
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync C:\Users\taohe\AppData\Roaming\Typora\history.data
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\native-reg\lib\index.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFile d:\Program Files\Typora\resources\locales\zh-Hans.lproj\Panel.json
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFile d:\Program Files\Typora\resources\locales\zh-Hans.lproj\Panel.json
+------------------
+[2026/6/23 15:41:34] [Log] 【&#128064; 监控】检测到 BrowserWindow 实例化！
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.statSync D:\workspace\mis\py-rpa\test_results\归一化API测试分析报告_详细版.md
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFile d:\Program Files\Typora\resources\locales\zh-Hans.lproj\Menu.json
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\electron-progressbar\source\index.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\electron-progressbar\node_modules\extend\index.js
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFile d:\Program Files\Typora\resources\locales\zh-Hans.lproj\Menu.json
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFile C:\Users\taohe\AppData\Roaming\Typora\typora-dictionaries/user-dict.json
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.stat C:\Users\taohe\AppData\Local\Temp\Typora
+------------------
+[2026/6/23 15:41:34] [Log] 【&#128064; 监控】检测到 BrowserWindow 实例化！
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.stat C:\Users\taohe\AppData\Roaming\Typora\backups
+------------------
+[2026/6/23 15:41:34] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.open C:\Users\taohe\AppData\Roaming\Typora/backups/sum
+------------------
+[2026/6/23 15:41:35] [Log] [&#128737;&#65039; fsHook/Promises] 程序试图 fs.promises.readFile 重定向 d:\Program Files\Typora\resources\app/package.json --> d:\Program Files\Typora\resources\app.bak\package.json
+------------------
+[2026/6/23 15:41:35] [Log] [&#128737;&#65039; fsHook/Promises] 程序试图 fs.promises.readFile 重定向 d:\Program Files\Typora\resources\app/launch.dist.js --> d:\Program Files\Typora\resources\app.bak\launch.dist.js
+------------------
+[2026/6/23 15:41:35] [Log] [&#128737;&#65039; fsHook/Promises] 程序试图 fs.promises.readFile 重定向 d:\Program Files\Typora\resources\app/../page-dist/license.html --> d:\Program Files\Typora\resources\app.bak\../page-dist/license.html
+------------------
+[2026/6/23 15:41:35] [Log] [&#128737;&#65039; fsHook/Promises] 程序试图 fs.promises.readFile 重定向 d:\Program Files\Typora\resources\app/../page-dist/static/js/LicenseIndex.180dd4c7.5b58fa97.js --> d:\Program Files\Typora\resources\app.bak\../page-dist/static/js/LicenseIndex.180dd4c7.5b58fa97.js
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("document.loadData") 参数: []
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("document.loadData") 返回结果: "{\"snap\":null,\"filePath\":\"D:\\\\workspace\\\\mis\\\\py-rpa\\\\test_results\\\\归一化API测试分析报告_详细版.md\",\"backups\":null,\"shouldReadFromDisk\":false,\"windowCounts\":1}"
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.getRecentFiles") 参数: []
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("setting.getRecentFiles") 返回结果: {"files":[{"name":"归一化API测试分析报告_详细版.md","path":"D:\\workspace\\mis\\py-rpa\\test_results\\归一化API测试分析报告_详细版.md","date":1782200494244},{"name":"归一化API测试分析报告.md","path":"D:\\workspace\\mis\\py-rpa\\test_results\\归一化API测试分析报告.md","date":1782199920485},{"name":"审批回调URL模块分析.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-06\\审批回调URL模块分析.md","date":1782184174732},{"name":"Install and Use Pandoc.md","path":"D:\\Program Files\\Typora\\resources\\Docs\\Install and Use Pandoc.md","date":1781573826028},{"name":"19ec8e8c4b2_9e3.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-06\\19ec8e8c4b2_9e3.md","date":1781488987155},{"name":"周报内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-06\\周报内容.md","date":1781487211047},{"name":"PMS系统设计文档_混合Scope与QLExpress规则模型.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-06\\PMS系统设计文档_混合Scope与QLExpress规则模型.md","date":1780969782259},{"name":"三方平台RPA操作审方相关接口.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-06\\三方平台RPA操作审方相关接口.md","date":1780309060260},{"name":"问答详情.md","path":"C:\\Users\\taohe\\Desktop\\问答详情.md","date":1779847805689},{"name":"会议记录.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-05\\会议记录.md","date":1779776734894},{"name":"前端频繁搜索、结果错乱（后发先返）终极解决方案(1).md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-05\\前端频繁搜索、结果错乱（后发先返）终极解决方案(1).md","date":1779696746575},{"name":"2026-05-20-profile-based-browser-routing-design.md","path":"D:\\workspace\\mis\\claw\\docs\\superpowers\\specs\\2026-05-20-profile-based-browser-routing-design.md","date":1779353770441},{"name":"novel-characters.md","path":"D:\\workspace\\mine\\story\\travel\\novel-characters.md","date":1778753165361},{"name":"novel-story.md","path":"D:\\workspace\\mine\\story\\travel\\novel-story.md","date":1778752647376},{"name":"novel-background.md","path":"D:\\workspace\\mine\\story\\travel\\novel-background.md","date":1778752629307},{"name":"novel-framework.md","path":"D:\\workspace\\mine\\story\\travel\\novel-framework.md","date":1778747576357},{"name":"角色权限功能清单.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-04\\角色权限功能清单.md","date":1776751511795},{"name":"2026-03-31-train-design.md","path":"D:\\workspace\\mis-ui\\docs\\superpowers\\specs\\2026-03-31-train-design.md","date":1774941691680},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分问答及TDK_0304\\药品成分问答及TDK_0304\\阿巴美替（外用）_阿伐普替尼_相互作用\\内容.md","date":1774936226206},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\GEO_新疾病百科页面及TDK_0304\\GEO_新疾病百科页面及TDK_0304\\白血病\\内容.md","date":1774597658116},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分百科及TDK_0306\\药品成分百科及TDK_0306\\高岭土_雷莫芦单抗_相互作用\\内容.md","date":1774593315154},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分百科及TDK_0306\\药品成分百科及TDK_0306\\高岭土_奥雄龙_相互作用\\内容.md","date":1774593000596},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分百科及TDK_0306\\药品成分百科及TDK_0306\\高岭土_erenumab_相互作用\\内容.md","date":1774592964701},{"name":"最佳活动组合对认知功能下降的影响.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-02\\GEO_泛问答社区_FAQ_0203\\GEO_FAQ页面_0203\\最佳活动组合对认知功能下降的影响.md","date":1774592851785},{"name":"‘5+3’医学人才培养体系对口腔医师专业能力的影响.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-02\\GEO_泛问答社区_FAQ_0203\\GEO_FAQ页面_0203\\‘5+3’医学人才培养体系对口腔医师专业能力的影响.md","date":1774592830317},{"name":"APP_AICoding_项目技术文档.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\APP_AICoding_项目技术文档.md","date":1774333131310},{"name":"AI Coding项目讨论.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\AI Coding项目讨论.md","date":1774321278029},{"name":"claude.md","path":"C:\\Users\\taohe\\.claude\\claude.md","date":1774258600434},{"name":"TDK.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\GEO_新疾病百科页面及TDK_0304\\GEO_新疾病百科页面及TDK_0304\\白血病\\TDK.md","date":1774253642633},{"name":"国药准字H20093525_1.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\GEO_FAQ_TDK_药品商品_0320\\GEO_FAQ_TDK_药品商品_0319\\国药准字H20093525\\国药准字H20093525_1.md","date":1774237138016},{"name":"国药准字B20020562_1.md","path":"C:\\Users\\taohe\\AppData\\Local\\Temp\\973aa149-363f-4208-bb6a-68b23ff530e9_1773901033899-GEO_FAQ_TDK_药品商品_0126.zip.0e9\\GEO_FAQ_TDK_药品商品_0126\\国药准字B20020562\\国药准字B20020562_1.md","date":1773902280861},{"name":"H20150620（国药准字J20160021）_1.md","path":"C:\\Users\\taohe\\AppData\\Local\\Temp\\3c3d8355-f236-4d11-9e8f-90e42070ce50_1773901033899-GEO_FAQ_TDK_药品商品_0126.zip.e50\\GEO_FAQ_TDK_药品商品_0126\\H20150620（国药准字J20160021）\\H20150620（国药准字J20160021）_1.md","date":1773901822262},{"name":"1.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-01\\GEO_FAQ_TDK_疾病_0123\\GEO_FAQ_TDK_疾病_0123\\下尿路症候群\\1.md","date":1773822042784},{"name":"0.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-01\\GEO_FAQ_TDK_疾病_0123\\GEO_FAQ_TDK_疾病_0123\\下尿路症候群\\0.md","date":1773822035511},{"name":"白血病_1.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-01\\GEO_FAQ_疾病_0114\\GEO_FAQ_疾病_0114\\白血病\\白血病_1.md","date":1773821868521},{"name":"TDK.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分问答及TDK_0305_part1\\药品成分问答及TDK_0305_part1\\Brexucabtagene autoleucel_嗜酸乳杆菌_相互作用\\TDK.md","date":1773821809968},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分问答及TDK_0305_part1\\药品成分问答及TDK_0305_part1\\Brexucabtagene autoleucel_嗜酸乳杆菌_相互作用\\内容.md","date":1773821803812},{"name":"1型糖尿病.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-01\\GEO_百科_疾病_0116\\GEO_百科_疾病_0116\\1型糖尿病.md","date":1772775704774},{"name":"国药准字B20020364_1.md","path":"C:\\Users\\taohe\\AppData\\Local\\Temp\\144b10e8-d4c9-41d9-85a9-c3f0c80fef02_GEO_FAQ_TDK_药品商品_0126.zip.f02\\GEO_FAQ_TDK_药品商品_0126\\国药准字B20020364\\国药准字B20020364_1.md","date":1770371309659},{"name":"keyword_21.md","path":"C:\\Users\\taohe\\AppData\\Local\\Temp\\ce8d2deb-8782-4509-89c9-7df4e03fc7f8_GEO_FAQ_TDK_药品商品_0126.zip.7f8\\GEO_FAQ_TDK_药品商品_0126\\keyword\\keyword_21.md","date":1770371294726}],"folders":[]}
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("window.setTitle") 参数: [null,false]
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("window.setTitle") 返回结果: 
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("window.checkAsFocus") 参数: []
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("window.checkAsFocus") 返回结果: 
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("document.getSnapWithValidation") 参数: [null]
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("document.getSnapWithValidation") 返回结果: "{\"snap\":null,\"shouldReadFromDisk\":false}"
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("window.checkAsFocus") 参数: []
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("window.checkAsFocus") 返回结果: 
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.getDownloadingDicts") 参数: []
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("setting.getDownloadingDicts") 返回结果: "[]"
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.getUserDictionaryPath") 参数: []
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("setting.getUserDictionaryPath") 返回结果: "C:\\Users\\taohe\\AppData\\Roaming\\Typora\\typora-dictionaries"
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("document.hasDuplicateName") 参数: ["归一化API测试分析报告_详细版.md"]
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("document.hasDuplicateName") 返回结果: false
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("document.setLastSync") 参数: ["2026-06-23T07:41:35.667Z"]
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("document.setLastSync") 返回结果: 
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:41:35] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.stat C:\Users\taohe\AppData\Roaming\Typora\backups
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.getUserDict") 参数: []
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("setting.getUserDict") 返回结果: "{}"
+------------------
+[2026/6/23 15:41:35] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.open C:\Users\taohe\AppData\Roaming\Typora/backups/sum
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("window.setTitle") 参数: ["归一化API测试分析报告_详细版.md - Typora"]
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("window.setTitle") 返回结果: 
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("window.setTitle") 参数: [null,false]
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("window.setTitle") 返回结果: 
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("theme.setThemeSource") 参数: ["system"]
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("theme.setThemeSource") 返回结果: 
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.put") 参数: ["backgroundColor","#FFFFFF"]
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("setting.put") 返回结果: 
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.put") 参数: ["isDarkMode",false]
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("setting.put") 返回结果: 
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 请求] 收到 .invoke("window.checkAsFocus") 参数: []
+------------------
+[2026/6/23 15:41:35] [Log] [&#128064;IPC 响应] .handle("window.checkAsFocus") 返回结果: 
+------------------
+[2026/6/23 15:41:36] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.getKeyBinding") 参数: []
+------------------
+[2026/6/23 15:41:36] [Log] [&#128064;IPC 响应] .handle("setting.getKeyBinding") 返回结果: {"_useLowerCase":true}
+------------------
+[2026/6/23 15:42:04] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.stat C:\Users\taohe\AppData\Roaming\Typora\draftsRecover
+------------------
+[2026/6/23 15:42:24] [Log] [&#128064;IPC 请求] 收到 .invoke("app.onCloseWin") 参数: [null]
+------------------
+[2026/6/23 15:42:24] [Log] [&#128064;IPC 响应] .handle("app.onCloseWin") 返回结果: 
+------------------
+[2026/6/23 15:42:24] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.statSync C:\Users\taohe\AppData\Roaming\Typora\backups
+------------------
+[2026/6/23 15:42:24] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.statSync C:\Users\taohe\AppData\Roaming\Typora/typora.log
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync 重定向 d:\Program Files\Typora\resources\app\atom.compiled.dist.jsc --> d:\Program Files\Typora\resources\app.bak\atom.compiled.dist.jsc
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.openSync d:\Program Files\Typora\resources\app.bak\atom.compiled.dist.jsc
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\hjson\lib\hjson.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\util\assign.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\fs\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\node_modules\universalify\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\graceful-fs\graceful-fs.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\graceful-fs\polyfills.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\graceful-fs\legacy-streams.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\graceful-fs\clone.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy\copy.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy\ncp.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\util\utimes.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\mkdirs\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\mkdirs\mkdirs.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\mkdirs\win32.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\mkdirs\mkdirs-sync.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\path-exists\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy-sync\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy-sync\copy-sync.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy-sync\copy-file-sync.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\util\buffer.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\remove\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\remove\rimraf.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\json\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\json\jsonfile.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\node_modules\jsonfile\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\json\output-json-sync.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\json\output-json.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\move\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\move-sync\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\empty\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\file.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\link.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\symlink.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\symlink-paths.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\symlink-type.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\output\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\electron-fetch\lib\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\electron-fetch\node_modules\encoding\lib\encoding.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\iconv-lite\lib\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\iconv-lite\node_modules\safer-buffer\safer.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\iconv-lite\lib\bom-handling.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\iconv-lite\lib\streams.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync C:\Users\taohe\AppData\Roaming\Typora/conf/conf.user.json
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\lib\fs-plus.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\underscore-plus\lib\underscore-plus.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\underscore\underscore-node.cjs
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\underscore\underscore-node-f.cjs
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\async\lib\async.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\mkdirp\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\rimraf\rimraf.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\glob\glob.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\fs.realpath\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\fs.realpath\old.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\minimatch\minimatch.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\brace-expansion\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\concat-map\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\balanced-match\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\inherits\inherits.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\path-is-absolute\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\glob\sync.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\glob\common.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\inflight\inflight.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\wrappy\wrappy.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\once\once.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.statSync d:\program files\typora\typora.exe
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.statSync D:\PROGRAM FILES\TYPORA\TYPORA.EXE
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.open C:\Users\taohe\AppData\Roaming\Typora/typora.log
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\lib\main.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\node_modules\lodash\lodash.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\node_modules\is-promise\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\adapters\FileSync.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\adapters\Base.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\adapters\_stringify.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync C:\Users\taohe\AppData\Roaming\Typora\profile.data
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync C:\Users\taohe\AppData\Roaming\Typora\history.data
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\native-reg\lib\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFile d:\Program Files\Typora\resources\locales\zh-Hans.lproj\Panel.json
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFile d:\Program Files\Typora\resources\locales\zh-Hans.lproj\Panel.json
+------------------
+[2026/6/23 15:43:53] [Log] 【&#128064; 监控】检测到 BrowserWindow 实例化！
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.statSync D:\workspace\mis\py-rpa\test_results\归一化API测试分析报告_详细版.md
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFile d:\Program Files\Typora\resources\locales\zh-Hans.lproj\Menu.json
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\electron-progressbar\source\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\electron-progressbar\node_modules\extend\index.js
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFile d:\Program Files\Typora\resources\locales\zh-Hans.lproj\Menu.json
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFile C:\Users\taohe\AppData\Roaming\Typora\typora-dictionaries/user-dict.json
+------------------
+[2026/6/23 15:43:53] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.stat C:\Users\taohe\AppData\Local\Temp\Typora
+------------------
+[2026/6/23 15:43:54] [Log] 【&#128064; 监控】检测到 BrowserWindow 实例化！
+------------------
+[2026/6/23 15:43:54] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.stat C:\Users\taohe\AppData\Roaming\Typora\backups
+------------------
+[2026/6/23 15:43:54] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.open C:\Users\taohe\AppData\Roaming\Typora/backups/sum
+------------------
+[2026/6/23 15:43:54] [Log] [&#128737;&#65039; fsHook/Promises] 程序试图 fs.promises.readFile 重定向 d:\Program Files\Typora\resources\app/package.json --> d:\Program Files\Typora\resources\app.bak\package.json
+------------------
+[2026/6/23 15:43:54] [Log] [&#128737;&#65039; fsHook/Promises] 程序试图 fs.promises.readFile 重定向 d:\Program Files\Typora\resources\app/launch.dist.js --> d:\Program Files\Typora\resources\app.bak\launch.dist.js
+------------------
+[2026/6/23 15:43:54] [Log] [&#128737;&#65039; fsHook/Promises] 程序试图 fs.promises.readFile 重定向 d:\Program Files\Typora\resources\app/../page-dist/license.html --> d:\Program Files\Typora\resources\app.bak\../page-dist/license.html
+------------------
+[2026/6/23 15:43:54] [Log] [&#128737;&#65039; fsHook/Promises] 程序试图 fs.promises.readFile 重定向 d:\Program Files\Typora\resources\app/../page-dist/static/js/LicenseIndex.180dd4c7.5b58fa97.js --> d:\Program Files\Typora\resources\app.bak\../page-dist/static/js/LicenseIndex.180dd4c7.5b58fa97.js
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 请求] 收到 .invoke("document.loadData") 参数: []
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 响应] .handle("document.loadData") 返回结果: "{\"snap\":null,\"filePath\":\"D:\\\\workspace\\\\mis\\\\py-rpa\\\\test_results\\\\归一化API测试分析报告_详细版.md\",\"backups\":null,\"shouldReadFromDisk\":false,\"windowCounts\":1}"
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.getRecentFiles") 参数: []
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 响应] .handle("setting.getRecentFiles") 返回结果: {"files":[{"name":"归一化API测试分析报告_详细版.md","path":"D:\\workspace\\mis\\py-rpa\\test_results\\归一化API测试分析报告_详细版.md","date":1782200633911},{"name":"归一化API测试分析报告.md","path":"D:\\workspace\\mis\\py-rpa\\test_results\\归一化API测试分析报告.md","date":1782199920485},{"name":"审批回调URL模块分析.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-06\\审批回调URL模块分析.md","date":1782184174732},{"name":"Install and Use Pandoc.md","path":"D:\\Program Files\\Typora\\resources\\Docs\\Install and Use Pandoc.md","date":1781573826028},{"name":"19ec8e8c4b2_9e3.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-06\\19ec8e8c4b2_9e3.md","date":1781488987155},{"name":"周报内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-06\\周报内容.md","date":1781487211047},{"name":"PMS系统设计文档_混合Scope与QLExpress规则模型.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-06\\PMS系统设计文档_混合Scope与QLExpress规则模型.md","date":1780969782259},{"name":"三方平台RPA操作审方相关接口.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-06\\三方平台RPA操作审方相关接口.md","date":1780309060260},{"name":"问答详情.md","path":"C:\\Users\\taohe\\Desktop\\问答详情.md","date":1779847805689},{"name":"会议记录.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-05\\会议记录.md","date":1779776734894},{"name":"前端频繁搜索、结果错乱（后发先返）终极解决方案(1).md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-05\\前端频繁搜索、结果错乱（后发先返）终极解决方案(1).md","date":1779696746575},{"name":"2026-05-20-profile-based-browser-routing-design.md","path":"D:\\workspace\\mis\\claw\\docs\\superpowers\\specs\\2026-05-20-profile-based-browser-routing-design.md","date":1779353770441},{"name":"novel-characters.md","path":"D:\\workspace\\mine\\story\\travel\\novel-characters.md","date":1778753165361},{"name":"novel-story.md","path":"D:\\workspace\\mine\\story\\travel\\novel-story.md","date":1778752647376},{"name":"novel-background.md","path":"D:\\workspace\\mine\\story\\travel\\novel-background.md","date":1778752629307},{"name":"novel-framework.md","path":"D:\\workspace\\mine\\story\\travel\\novel-framework.md","date":1778747576357},{"name":"角色权限功能清单.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-04\\角色权限功能清单.md","date":1776751511795},{"name":"2026-03-31-train-design.md","path":"D:\\workspace\\mis-ui\\docs\\superpowers\\specs\\2026-03-31-train-design.md","date":1774941691680},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分问答及TDK_0304\\药品成分问答及TDK_0304\\阿巴美替（外用）_阿伐普替尼_相互作用\\内容.md","date":1774936226206},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\GEO_新疾病百科页面及TDK_0304\\GEO_新疾病百科页面及TDK_0304\\白血病\\内容.md","date":1774597658116},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分百科及TDK_0306\\药品成分百科及TDK_0306\\高岭土_雷莫芦单抗_相互作用\\内容.md","date":1774593315154},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分百科及TDK_0306\\药品成分百科及TDK_0306\\高岭土_奥雄龙_相互作用\\内容.md","date":1774593000596},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分百科及TDK_0306\\药品成分百科及TDK_0306\\高岭土_erenumab_相互作用\\内容.md","date":1774592964701},{"name":"最佳活动组合对认知功能下降的影响.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-02\\GEO_泛问答社区_FAQ_0203\\GEO_FAQ页面_0203\\最佳活动组合对认知功能下降的影响.md","date":1774592851785},{"name":"‘5+3’医学人才培养体系对口腔医师专业能力的影响.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-02\\GEO_泛问答社区_FAQ_0203\\GEO_FAQ页面_0203\\‘5+3’医学人才培养体系对口腔医师专业能力的影响.md","date":1774592830317},{"name":"APP_AICoding_项目技术文档.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\APP_AICoding_项目技术文档.md","date":1774333131310},{"name":"AI Coding项目讨论.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\AI Coding项目讨论.md","date":1774321278029},{"name":"claude.md","path":"C:\\Users\\taohe\\.claude\\claude.md","date":1774258600434},{"name":"TDK.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\GEO_新疾病百科页面及TDK_0304\\GEO_新疾病百科页面及TDK_0304\\白血病\\TDK.md","date":1774253642633},{"name":"国药准字H20093525_1.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\GEO_FAQ_TDK_药品商品_0320\\GEO_FAQ_TDK_药品商品_0319\\国药准字H20093525\\国药准字H20093525_1.md","date":1774237138016},{"name":"国药准字B20020562_1.md","path":"C:\\Users\\taohe\\AppData\\Local\\Temp\\973aa149-363f-4208-bb6a-68b23ff530e9_1773901033899-GEO_FAQ_TDK_药品商品_0126.zip.0e9\\GEO_FAQ_TDK_药品商品_0126\\国药准字B20020562\\国药准字B20020562_1.md","date":1773902280861},{"name":"H20150620（国药准字J20160021）_1.md","path":"C:\\Users\\taohe\\AppData\\Local\\Temp\\3c3d8355-f236-4d11-9e8f-90e42070ce50_1773901033899-GEO_FAQ_TDK_药品商品_0126.zip.e50\\GEO_FAQ_TDK_药品商品_0126\\H20150620（国药准字J20160021）\\H20150620（国药准字J20160021）_1.md","date":1773901822262},{"name":"1.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-01\\GEO_FAQ_TDK_疾病_0123\\GEO_FAQ_TDK_疾病_0123\\下尿路症候群\\1.md","date":1773822042784},{"name":"0.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-01\\GEO_FAQ_TDK_疾病_0123\\GEO_FAQ_TDK_疾病_0123\\下尿路症候群\\0.md","date":1773822035511},{"name":"白血病_1.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-01\\GEO_FAQ_疾病_0114\\GEO_FAQ_疾病_0114\\白血病\\白血病_1.md","date":1773821868521},{"name":"TDK.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分问答及TDK_0305_part1\\药品成分问答及TDK_0305_part1\\Brexucabtagene autoleucel_嗜酸乳杆菌_相互作用\\TDK.md","date":1773821809968},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分问答及TDK_0305_part1\\药品成分问答及TDK_0305_part1\\Brexucabtagene autoleucel_嗜酸乳杆菌_相互作用\\内容.md","date":1773821803812},{"name":"1型糖尿病.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-01\\GEO_百科_疾病_0116\\GEO_百科_疾病_0116\\1型糖尿病.md","date":1772775704774},{"name":"国药准字B20020364_1.md","path":"C:\\Users\\taohe\\AppData\\Local\\Temp\\144b10e8-d4c9-41d9-85a9-c3f0c80fef02_GEO_FAQ_TDK_药品商品_0126.zip.f02\\GEO_FAQ_TDK_药品商品_0126\\国药准字B20020364\\国药准字B20020364_1.md","date":1770371309659},{"name":"keyword_21.md","path":"C:\\Users\\taohe\\AppData\\Local\\Temp\\ce8d2deb-8782-4509-89c9-7df4e03fc7f8_GEO_FAQ_TDK_药品商品_0126.zip.7f8\\GEO_FAQ_TDK_药品商品_0126\\keyword\\keyword_21.md","date":1770371294726}],"folders":[]}
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 请求] 收到 .invoke("window.setTitle") 参数: [null,false]
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 响应] .handle("window.setTitle") 返回结果: 
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 请求] 收到 .invoke("window.checkAsFocus") 参数: []
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 响应] .handle("window.checkAsFocus") 返回结果: 
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 请求] 收到 .invoke("document.getSnapWithValidation") 参数: [null]
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 响应] .handle("document.getSnapWithValidation") 返回结果: "{\"snap\":null,\"shouldReadFromDisk\":false}"
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 请求] 收到 .invoke("window.checkAsFocus") 参数: []
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 响应] .handle("window.checkAsFocus") 返回结果: 
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.getDownloadingDicts") 参数: []
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 响应] .handle("setting.getDownloadingDicts") 返回结果: "[]"
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.getUserDictionaryPath") 参数: []
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 响应] .handle("setting.getUserDictionaryPath") 返回结果: "C:\\Users\\taohe\\AppData\\Roaming\\Typora\\typora-dictionaries"
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.getUserDict") 参数: []
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 响应] .handle("setting.getUserDict") 返回结果: "{}"
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 请求] 收到 .invoke("document.hasDuplicateName") 参数: ["归一化API测试分析报告_详细版.md"]
+------------------
+[2026/6/23 15:43:54] [Log] [&#128064;IPC 响应] .handle("document.hasDuplicateName") 返回结果: false
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 请求] 收到 .invoke("document.setLastSync") 参数: ["2026-06-23T07:43:54.998Z"]
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 响应] .handle("document.setLastSync") 返回结果: 
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:43:55] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.stat C:\Users\taohe\AppData\Roaming\Typora\backups
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 请求] 收到 .invoke("window.setTitle") 参数: ["归一化API测试分析报告_详细版.md - Typora"]
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 响应] .handle("window.setTitle") 返回结果: 
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 请求] 收到 .invoke("window.setTitle") 参数: [null,false]
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 响应] .handle("window.setTitle") 返回结果: 
+------------------
+[2026/6/23 15:43:55] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.open C:\Users\taohe\AppData\Roaming\Typora/backups/sum
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 请求] 收到 .invoke("theme.setThemeSource") 参数: ["system"]
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 响应] .handle("theme.setThemeSource") 返回结果: 
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.put") 参数: ["backgroundColor","#FFFFFF"]
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 响应] .handle("setting.put") 返回结果: 
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.put") 参数: ["isDarkMode",false]
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 响应] .handle("setting.put") 返回结果: 
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 请求] 收到 .invoke("window.checkAsFocus") 参数: []
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 响应] .handle("window.checkAsFocus") 返回结果: 
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.getKeyBinding") 参数: []
+------------------
+[2026/6/23 15:43:55] [Log] [&#128064;IPC 响应] .handle("setting.getKeyBinding") 返回结果: {"_useLowerCase":true}
+------------------
+[2026/6/23 15:44:23] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.stat C:\Users\taohe\AppData\Roaming\Typora\draftsRecover
+------------------
+[2026/6/23 15:45:06] [Log] [&#128064;IPC 请求] 收到 .invoke("app.onCloseWin") 参数: [null]
+------------------
+[2026/6/23 15:45:06] [Log] [&#128064;IPC 响应] .handle("app.onCloseWin") 返回结果: 
+------------------
+[2026/6/23 15:45:07] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.statSync C:\Users\taohe\AppData\Roaming\Typora\backups
+------------------
+[2026/6/23 15:45:07] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.statSync C:\Users\taohe\AppData\Roaming\Typora/typora.log
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync 重定向 d:\Program Files\Typora\resources\app\atom.compiled.dist.jsc --> d:\Program Files\Typora\resources\app.bak\atom.compiled.dist.jsc
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.openSync d:\Program Files\Typora\resources\app.bak\atom.compiled.dist.jsc
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\hjson\lib\hjson.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\util\assign.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\fs\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\node_modules\universalify\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\graceful-fs\graceful-fs.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\graceful-fs\polyfills.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\graceful-fs\legacy-streams.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\graceful-fs\clone.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy\copy.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy\ncp.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\util\utimes.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\mkdirs\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\mkdirs\mkdirs.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\mkdirs\win32.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\mkdirs\mkdirs-sync.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\path-exists\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy-sync\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy-sync\copy-sync.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\copy-sync\copy-file-sync.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\util\buffer.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\remove\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\remove\rimraf.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\json\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\json\jsonfile.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\node_modules\jsonfile\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\json\output-json-sync.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\json\output-json.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\move\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\move-sync\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\empty\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\file.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\link.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\symlink.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\symlink-paths.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\ensure\symlink-type.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-extra\lib\output\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\electron-fetch\lib\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\electron-fetch\node_modules\encoding\lib\encoding.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\iconv-lite\lib\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\iconv-lite\node_modules\safer-buffer\safer.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\iconv-lite\lib\bom-handling.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\iconv-lite\lib\streams.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync C:\Users\taohe\AppData\Roaming\Typora/conf/conf.user.json
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\lib\fs-plus.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\underscore-plus\lib\underscore-plus.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\underscore\underscore-node.cjs
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\underscore\underscore-node-f.cjs
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\async\lib\async.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\mkdirp\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\rimraf\rimraf.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\glob\glob.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\fs.realpath\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\fs.realpath\old.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\minimatch\minimatch.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\brace-expansion\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\concat-map\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\balanced-match\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\inherits\inherits.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\path-is-absolute\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\glob\sync.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\glob\common.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\inflight\inflight.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\wrappy\wrappy.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\fs-plus\node_modules\once\once.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.statSync d:\program files\typora\typora.exe
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.statSync D:\PROGRAM FILES\TYPORA\TYPORA.EXE
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.open C:\Users\taohe\AppData\Roaming\Typora/typora.log
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\lib\main.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\node_modules\lodash\lodash.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\node_modules\is-promise\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\adapters\FileSync.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\adapters\Base.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\lowdb\adapters\_stringify.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync C:\Users\taohe\AppData\Roaming\Typora\profile.data
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync C:\Users\taohe\AppData\Roaming\Typora\history.data
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\native-reg\lib\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFile d:\Program Files\Typora\resources\locales\zh-Hans.lproj\Panel.json
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFile d:\Program Files\Typora\resources\locales\zh-Hans.lproj\Panel.json
+------------------
+[2026/6/23 15:46:10] [Log] 【&#128064; 监控】检测到 BrowserWindow 实例化！
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.statSync D:\workspace\mis\py-rpa\test_results\归一化API测试分析报告_详细版.md
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFile d:\Program Files\Typora\resources\locales\zh-Hans.lproj\Menu.json
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\electron-progressbar\source\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFileSync d:\Program Files\Typora\resources\node_modules.asar\electron-progressbar\node_modules\extend\index.js
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFile d:\Program Files\Typora\resources\locales\zh-Hans.lproj\Menu.json
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.readFile C:\Users\taohe\AppData\Roaming\Typora\typora-dictionaries/user-dict.json
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.stat C:\Users\taohe\AppData\Local\Temp\Typora
+------------------
+[2026/6/23 15:46:10] [Log] 【&#128064; 监控】检测到 BrowserWindow 实例化！
+------------------
+[2026/6/23 15:46:10] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.stat C:\Users\taohe\AppData\Roaming\Typora\backups
+------------------
+[2026/6/23 15:46:11] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.open C:\Users\taohe\AppData\Roaming\Typora/backups/sum
+------------------
+[2026/6/23 15:46:11] [Log] [&#128737;&#65039; fsHook/Promises] 程序试图 fs.promises.readFile 重定向 d:\Program Files\Typora\resources\app/package.json --> d:\Program Files\Typora\resources\app.bak\package.json
+------------------
+[2026/6/23 15:46:11] [Log] [&#128737;&#65039; fsHook/Promises] 程序试图 fs.promises.readFile 重定向 d:\Program Files\Typora\resources\app/launch.dist.js --> d:\Program Files\Typora\resources\app.bak\launch.dist.js
+------------------
+[2026/6/23 15:46:11] [Log] [&#128737;&#65039; fsHook/Promises] 程序试图 fs.promises.readFile 重定向 d:\Program Files\Typora\resources\app/../page-dist/license.html --> d:\Program Files\Typora\resources\app.bak\../page-dist/license.html
+------------------
+[2026/6/23 15:46:11] [Log] [&#128737;&#65039; fsHook/Promises] 程序试图 fs.promises.readFile 重定向 d:\Program Files\Typora\resources\app/../page-dist/static/js/LicenseIndex.180dd4c7.5b58fa97.js --> d:\Program Files\Typora\resources\app.bak\../page-dist/static/js/LicenseIndex.180dd4c7.5b58fa97.js
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 请求] 收到 .invoke("document.loadData") 参数: []
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 响应] .handle("document.loadData") 返回结果: "{\"snap\":null,\"filePath\":\"D:\\\\workspace\\\\mis\\\\py-rpa\\\\test_results\\\\归一化API测试分析报告_详细版.md\",\"backups\":null,\"shouldReadFromDisk\":false,\"windowCounts\":1}"
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.getRecentFiles") 参数: []
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 响应] .handle("setting.getRecentFiles") 返回结果: {"files":[{"name":"归一化API测试分析报告_详细版.md","path":"D:\\workspace\\mis\\py-rpa\\test_results\\归一化API测试分析报告_详细版.md","date":1782200770303},{"name":"归一化API测试分析报告.md","path":"D:\\workspace\\mis\\py-rpa\\test_results\\归一化API测试分析报告.md","date":1782199920485},{"name":"审批回调URL模块分析.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-06\\审批回调URL模块分析.md","date":1782184174732},{"name":"Install and Use Pandoc.md","path":"D:\\Program Files\\Typora\\resources\\Docs\\Install and Use Pandoc.md","date":1781573826028},{"name":"19ec8e8c4b2_9e3.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-06\\19ec8e8c4b2_9e3.md","date":1781488987155},{"name":"周报内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-06\\周报内容.md","date":1781487211047},{"name":"PMS系统设计文档_混合Scope与QLExpress规则模型.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-06\\PMS系统设计文档_混合Scope与QLExpress规则模型.md","date":1780969782259},{"name":"三方平台RPA操作审方相关接口.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-06\\三方平台RPA操作审方相关接口.md","date":1780309060260},{"name":"问答详情.md","path":"C:\\Users\\taohe\\Desktop\\问答详情.md","date":1779847805689},{"name":"会议记录.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-05\\会议记录.md","date":1779776734894},{"name":"前端频繁搜索、结果错乱（后发先返）终极解决方案(1).md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-05\\前端频繁搜索、结果错乱（后发先返）终极解决方案(1).md","date":1779696746575},{"name":"2026-05-20-profile-based-browser-routing-design.md","path":"D:\\workspace\\mis\\claw\\docs\\superpowers\\specs\\2026-05-20-profile-based-browser-routing-design.md","date":1779353770441},{"name":"novel-characters.md","path":"D:\\workspace\\mine\\story\\travel\\novel-characters.md","date":1778753165361},{"name":"novel-story.md","path":"D:\\workspace\\mine\\story\\travel\\novel-story.md","date":1778752647376},{"name":"novel-background.md","path":"D:\\workspace\\mine\\story\\travel\\novel-background.md","date":1778752629307},{"name":"novel-framework.md","path":"D:\\workspace\\mine\\story\\travel\\novel-framework.md","date":1778747576357},{"name":"角色权限功能清单.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-04\\角色权限功能清单.md","date":1776751511795},{"name":"2026-03-31-train-design.md","path":"D:\\workspace\\mis-ui\\docs\\superpowers\\specs\\2026-03-31-train-design.md","date":1774941691680},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分问答及TDK_0304\\药品成分问答及TDK_0304\\阿巴美替（外用）_阿伐普替尼_相互作用\\内容.md","date":1774936226206},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\GEO_新疾病百科页面及TDK_0304\\GEO_新疾病百科页面及TDK_0304\\白血病\\内容.md","date":1774597658116},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分百科及TDK_0306\\药品成分百科及TDK_0306\\高岭土_雷莫芦单抗_相互作用\\内容.md","date":1774593315154},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分百科及TDK_0306\\药品成分百科及TDK_0306\\高岭土_奥雄龙_相互作用\\内容.md","date":1774593000596},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分百科及TDK_0306\\药品成分百科及TDK_0306\\高岭土_erenumab_相互作用\\内容.md","date":1774592964701},{"name":"最佳活动组合对认知功能下降的影响.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-02\\GEO_泛问答社区_FAQ_0203\\GEO_FAQ页面_0203\\最佳活动组合对认知功能下降的影响.md","date":1774592851785},{"name":"‘5+3’医学人才培养体系对口腔医师专业能力的影响.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-02\\GEO_泛问答社区_FAQ_0203\\GEO_FAQ页面_0203\\‘5+3’医学人才培养体系对口腔医师专业能力的影响.md","date":1774592830317},{"name":"APP_AICoding_项目技术文档.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\APP_AICoding_项目技术文档.md","date":1774333131310},{"name":"AI Coding项目讨论.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\AI Coding项目讨论.md","date":1774321278029},{"name":"claude.md","path":"C:\\Users\\taohe\\.claude\\claude.md","date":1774258600434},{"name":"TDK.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\GEO_新疾病百科页面及TDK_0304\\GEO_新疾病百科页面及TDK_0304\\白血病\\TDK.md","date":1774253642633},{"name":"国药准字H20093525_1.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\GEO_FAQ_TDK_药品商品_0320\\GEO_FAQ_TDK_药品商品_0319\\国药准字H20093525\\国药准字H20093525_1.md","date":1774237138016},{"name":"国药准字B20020562_1.md","path":"C:\\Users\\taohe\\AppData\\Local\\Temp\\973aa149-363f-4208-bb6a-68b23ff530e9_1773901033899-GEO_FAQ_TDK_药品商品_0126.zip.0e9\\GEO_FAQ_TDK_药品商品_0126\\国药准字B20020562\\国药准字B20020562_1.md","date":1773902280861},{"name":"H20150620（国药准字J20160021）_1.md","path":"C:\\Users\\taohe\\AppData\\Local\\Temp\\3c3d8355-f236-4d11-9e8f-90e42070ce50_1773901033899-GEO_FAQ_TDK_药品商品_0126.zip.e50\\GEO_FAQ_TDK_药品商品_0126\\H20150620（国药准字J20160021）\\H20150620（国药准字J20160021）_1.md","date":1773901822262},{"name":"1.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-01\\GEO_FAQ_TDK_疾病_0123\\GEO_FAQ_TDK_疾病_0123\\下尿路症候群\\1.md","date":1773822042784},{"name":"0.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-01\\GEO_FAQ_TDK_疾病_0123\\GEO_FAQ_TDK_疾病_0123\\下尿路症候群\\0.md","date":1773822035511},{"name":"白血病_1.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-01\\GEO_FAQ_疾病_0114\\GEO_FAQ_疾病_0114\\白血病\\白血病_1.md","date":1773821868521},{"name":"TDK.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分问答及TDK_0305_part1\\药品成分问答及TDK_0305_part1\\Brexucabtagene autoleucel_嗜酸乳杆菌_相互作用\\TDK.md","date":1773821809968},{"name":"内容.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-03\\药品成分问答及TDK_0305_part1\\药品成分问答及TDK_0305_part1\\Brexucabtagene autoleucel_嗜酸乳杆菌_相互作用\\内容.md","date":1773821803812},{"name":"1型糖尿病.md","path":"D:\\ProgramData\\WXWork\\1688852699760416\\Cache\\File\\2026-01\\GEO_百科_疾病_0116\\GEO_百科_疾病_0116\\1型糖尿病.md","date":1772775704774},{"name":"国药准字B20020364_1.md","path":"C:\\Users\\taohe\\AppData\\Local\\Temp\\144b10e8-d4c9-41d9-85a9-c3f0c80fef02_GEO_FAQ_TDK_药品商品_0126.zip.f02\\GEO_FAQ_TDK_药品商品_0126\\国药准字B20020364\\国药准字B20020364_1.md","date":1770371309659},{"name":"keyword_21.md","path":"C:\\Users\\taohe\\AppData\\Local\\Temp\\ce8d2deb-8782-4509-89c9-7df4e03fc7f8_GEO_FAQ_TDK_药品商品_0126.zip.7f8\\GEO_FAQ_TDK_药品商品_0126\\keyword\\keyword_21.md","date":1770371294726}],"folders":[]}
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 请求] 收到 .invoke("window.setTitle") 参数: [null,false]
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 响应] .handle("window.setTitle") 返回结果: 
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 请求] 收到 .invoke("window.checkAsFocus") 参数: []
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 响应] .handle("window.checkAsFocus") 返回结果: 
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 请求] 收到 .invoke("document.getSnapWithValidation") 参数: [null]
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 响应] .handle("document.getSnapWithValidation") 返回结果: "{\"snap\":null,\"shouldReadFromDisk\":false}"
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 请求] 收到 .invoke("window.checkAsFocus") 参数: []
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 响应] .handle("window.checkAsFocus") 返回结果: 
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.getDownloadingDicts") 参数: []
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 响应] .handle("setting.getDownloadingDicts") 返回结果: "[]"
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.getUserDictionaryPath") 参数: []
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 响应] .handle("setting.getUserDictionaryPath") 返回结果: "C:\\Users\\taohe\\AppData\\Roaming\\Typora\\typora-dictionaries"
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.getUserDict") 参数: []
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 响应] .handle("setting.getUserDict") 返回结果: "{}"
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 请求] 收到 .invoke("document.hasDuplicateName") 参数: ["归一化API测试分析报告_详细版.md"]
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 响应] .handle("document.hasDuplicateName") 返回结果: false
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 请求] 收到 .invoke("document.setLastSync") 参数: ["2026-06-23T07:46:11.857Z"]
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 响应] .handle("document.setLastSync") 返回结果: 
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:46:11] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:46:11] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.stat C:\Users\taohe\AppData\Roaming\Typora\backups
+------------------
+[2026/6/23 15:46:11] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.open C:\Users\taohe\AppData\Roaming\Typora/backups/sum
+------------------
+[2026/6/23 15:46:12] [Log] [&#128064;IPC 请求] 收到 .invoke("window.setTitle") 参数: ["归一化API测试分析报告_详细版.md - Typora"]
+------------------
+[2026/6/23 15:46:12] [Log] [&#128064;IPC 响应] .handle("window.setTitle") 返回结果: 
+------------------
+[2026/6/23 15:46:12] [Log] [&#128064;IPC 请求] 收到 .invoke("window.setTitle") 参数: [null,false]
+------------------
+[2026/6/23 15:46:12] [Log] [&#128064;IPC 响应] .handle("window.setTitle") 返回结果: 
+------------------
+[2026/6/23 15:46:12] [Log] [&#128064;IPC 请求] 收到 .invoke("theme.setThemeSource") 参数: ["system"]
+------------------
+[2026/6/23 15:46:12] [Log] [&#128064;IPC 响应] .handle("theme.setThemeSource") 返回结果: 
+------------------
+[2026/6/23 15:46:12] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.put") 参数: ["backgroundColor","#FFFFFF"]
+------------------
+[2026/6/23 15:46:12] [Log] [&#128064;IPC 响应] .handle("setting.put") 返回结果: 
+------------------
+[2026/6/23 15:46:12] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.put") 参数: ["isDarkMode",false]
+------------------
+[2026/6/23 15:46:12] [Log] [&#128064;IPC 响应] .handle("setting.put") 返回结果: 
+------------------
+[2026/6/23 15:46:12] [Log] [&#128064;IPC 请求] 收到 .invoke("window.updateMenuForIsAlwaysOnTop") 参数: []
+------------------
+[2026/6/23 15:46:12] [Log] [&#128064;IPC 响应] .handle("window.updateMenuForIsAlwaysOnTop") 返回结果: 
+------------------
+[2026/6/23 15:46:12] [Log] [&#128064;IPC 请求] 收到 .invoke("menu.updateCustomZoom") 参数: []
+------------------
+[2026/6/23 15:46:12] [Log] [&#128064;IPC 响应] .handle("menu.updateCustomZoom") 返回结果: 
+------------------
+[2026/6/23 15:46:12] [Log] [&#128064;IPC 请求] 收到 .invoke("window.checkAsFocus") 参数: []
+------------------
+[2026/6/23 15:46:12] [Log] [&#128064;IPC 响应] .handle("window.checkAsFocus") 返回结果: 
+------------------
+[2026/6/23 15:46:12] [Log] [&#128064;IPC 请求] 收到 .invoke("setting.getKeyBinding") 参数: []
+------------------
+[2026/6/23 15:46:12] [Log] [&#128064;IPC 响应] .handle("setting.getKeyBinding") 返回结果: {"_useLowerCase":true}
+------------------
+[2026/6/23 15:46:40] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.stat C:\Users\taohe\AppData\Roaming\Typora\draftsRecover
+------------------
+[2026/6/23 15:46:42] [Log] [&#128064;IPC 请求] 收到 .invoke("app.onCloseWin") 参数: [null]
+------------------
+[2026/6/23 15:46:42] [Log] [&#128064;IPC 响应] .handle("app.onCloseWin") 返回结果: 
+------------------
+[2026/6/23 15:46:43] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.statSync C:\Users\taohe\AppData\Roaming\Typora\backups
+------------------
+[2026/6/23 15:46:43] [Log] [&#128737;&#65039; fsHook] 程序试图 fs.statSync C:\Users\taohe\AppData\Roaming\Typora/typora.log
+------------------

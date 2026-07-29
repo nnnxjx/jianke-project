@@ -16,7 +16,6 @@ from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service as ChromeService
 from selenium.webdriver.edge.service import Service as EdgeService
-from common.utils import base
 from webdriver_manager.chrome import ChromeDriverManager
 from webdriver_manager.core.os_manager import OperationSystemManager
 from selenium.common.exceptions import TimeoutException, NoSuchElementException
@@ -27,6 +26,25 @@ import requests
 import zipfile
 import io
 import struct
+
+
+def _get_resource_path(relative_path):
+    try:
+        base_path = sys._MEIPASS
+    except Exception:
+        base_path = os.getcwd()
+    full_path = os.path.join(base_path, *relative_path.split("/"))
+    if not os.path.exists(full_path):
+        raise FileNotFoundError(f"Resource not found: {full_path}")
+    return full_path
+
+
+class _BaseResourceProxy:
+    def get_resource_path(self, relative_path):
+        return _get_resource_path(relative_path)
+
+
+base = _BaseResourceProxy()
 
 
 def _guess_major_from_install_dir(exe_path):
@@ -442,6 +460,10 @@ def undriver_detection():
     chrome_option.binary_location = chromium_path  # 指定Chrome浏览器的路径
     chrome_option.add_argument("--user-data-dir=" + userdata_path)  # 指定用户数据目录
     chrome_option.add_argument("--profile-directory=Default")
+    chrome_option.add_argument("--disable-popup-blocking")
+    chrome_option.add_experimental_option(
+        "prefs", {"profile.default_content_setting_values.popups": 1}
+    )
     # chrome_option.add_argument("--disable-blink-features=AutomationControlled")  # 禁用Blink相关的自动化标志
     # chrome_option.add_experimental_option("excludeSwitches", ["enable-automation"])
     # chrome_option.add_experimental_option('useAutomationExtension', False)

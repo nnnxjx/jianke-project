@@ -736,6 +736,34 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
     @patch("src.kuaishou_sale.main_selenium.base.downloadImgByUrl")
     @patch("src.kuaishou_sale.main_selenium.base.getItemImages")
     @patch("src.kuaishou_sale.main_selenium.service.getProduct")
+    def test_get_product_image_paths_collects_at_most_nine_successful_images(
+        self,
+        get_product_mock,
+        get_item_images_mock,
+        download_img_mock,
+    ):
+        ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
+        ks.error_message = ""
+        get_product_mock.return_value = {"images": [{"imageUrl": "/img-a.png"}]}
+        get_item_images_mock.return_value = [
+            f"https://cdn.example.com/image-{index}.jpg" for index in range(12)
+        ]
+        download_img_mock.side_effect = [""] + [
+            rf"images\1001_otc_{index}.jpg" for index in range(1, 10)
+        ]
+
+        result = ks.get_product_image_paths("1001")
+
+        self.assertEqual(len(result), 9)
+        self.assertEqual(download_img_mock.call_count, 10)
+        self.assertNotIn(
+            call("https://cdn.example.com/image-10.jpg", "1001_otc_10.jpg"),
+            download_img_mock.call_args_list,
+        )
+
+    @patch("src.kuaishou_sale.main_selenium.base.downloadImgByUrl")
+    @patch("src.kuaishou_sale.main_selenium.base.getItemImages")
+    @patch("src.kuaishou_sale.main_selenium.service.getProduct")
     def test_get_product_image_paths_downloads_all_usable_product_images(
         self,
         get_product_mock,
@@ -1121,6 +1149,20 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         self.assertFalse(result)
         self.assertIn("OTC主图", ks.error_message)
 
+    def test_upload_otc_main_image_uploads_at_most_nine_images(self):
+        ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
+        ks.browser = MagicMock()
+        ks.error_message = ""
+        upload_input = MagicMock()
+        ks.wait_for_element = MagicMock(side_effect=[object(), upload_input])
+        ks.get_otc_main_image_state = MagicMock(side_effect=[(), ("after",)])
+        image_paths = [rf"C:\images\otc-{index}.jpg" for index in range(12)]
+
+        result = ks.upload_otc_main_image(image_paths)
+
+        self.assertTrue(result)
+        upload_input.send_keys.assert_called_once_with("\n".join(image_paths[:9]))
+
     def test_upload_otc_main_image_uses_main_image_tag_state(self):
         ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
         ks.browser = MagicMock()
@@ -1488,9 +1530,8 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         self.assertFalse(result)
         ks.detect_flow_type_from_result_row.assert_called_once_with(target_row)
         ks.detail.assert_called_once_with(row, "1", "10", "rx")
-        ks.browser.execute_script.assert_called_once_with(
-            "arguments[0].click();", new_product_button
-        )
+        new_product_button.click.assert_called_once_with()
+        ks.browser.execute_script.assert_not_called()
 
     def test_continue_to_product_info_confirms_matched_standard_modal(self):
         ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
@@ -2035,6 +2076,44 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         self.assertGreaterEqual(sleep_mock.call_count, 2)
 
     @patch("src.kuaishou_sale.main_selenium.time.sleep", return_value=None)
+    def test_fill_package_types_unchecks_prefilled_spec_before_typing(self, sleep_mock):
+        ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
+        ks.browser = MagicMock()
+        ks.driver = MagicMock()
+        ks.driver.wait_for_clickable = MagicMock(return_value=object())
+        ks.try_click = MagicMock(return_value=True)
+        prefilled_input = MagicMock()
+        empty_input = MagicMock()
+        prefilled_checkbox = MagicMock()
+        prefilled_input.get_attribute.side_effect = (
+            lambda name: "斧标驱风油28毫升" if name == "value" else ""
+        )
+        empty_input.get_attribute.side_effect = lambda name: "" if name == "value" else ""
+        prefilled_input.find_element.return_value = prefilled_checkbox
+        ks.browser.find_elements.return_value = [prefilled_input, empty_input]
+        custom_rule = MagicMock()
+        custom_rule.text = "自定义输入"
+        ks.wait_for_element = MagicMock(
+            side_effect=[object(), custom_rule, object()]
+        )
+        row = pd.Series({"规格": "1盒装"})
+
+        result = ks.fill_package_types(row)
+
+        self.assertTrue(result)
+        ks.browser.find_elements.assert_called_once_with(
+            "xpath",
+            '//div[@id="kpro-goods-spec-pc"]//input[@placeholder="填写并新增规格值"]',
+        )
+        prefilled_input.find_element.assert_called_once_with(
+            "xpath",
+            './ancestor::*[contains(@class,"kwaishop-goods-nexus-pc-formily-array-items-item-inner") or starts-with(@id,"new-value-item")][1]//label[contains(@class,"kwaishop-goods-nexus-pc-checkbox-wrapper") and contains(@class,"checked") and not(contains(@class,"disabled"))]',
+        )
+        prefilled_checkbox.click.assert_called_once_with()
+        empty_input.find_element.assert_not_called()
+        self.assertGreaterEqual(sleep_mock.call_count, 1)
+
+    @patch("src.kuaishou_sale.main_selenium.time.sleep", return_value=None)
     def test_fill_package_types_switches_rule_to_custom_input_for_otc_when_needed(
         self, sleep_mock
     ):
@@ -2122,27 +2201,27 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         self.assertTrue(result)
         expected_calls = [
             (
-                '//div[@id="skuTable"]//tbody/tr[td[1][normalize-space()="1盒"]]//td[2]//input',
+                '//div[@id="skuTable"]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-row ")][./div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][1][normalize-space()="1盒"]]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][2]//input',
                 "8",
             ),
             (
-                '//div[@id="skuTable"]//tbody/tr[td[1][normalize-space()="1盒"]]//td[3]//input',
+                '//div[@id="skuTable"]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-row ")][./div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][1][normalize-space()="1盒"]]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][3]//input',
                 "59",
             ),
             (
-                '//div[@id="skuTable"]//tbody/tr[td[1][normalize-space()="1盒"]]//td[4]//input',
+                '//div[@id="skuTable"]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-row ")][./div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][1][normalize-space()="1盒"]]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][4]//input',
                 "sku-1",
             ),
             (
-                '//div[@id="skuTable"]//tbody/tr[td[1][normalize-space()="2盒"]]//td[2]//input',
+                '//div[@id="skuTable"]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-row ")][./div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][1][normalize-space()="2盒"]]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][2]//input',
                 "8",
             ),
             (
-                '//div[@id="skuTable"]//tbody/tr[td[1][normalize-space()="2盒"]]//td[3]//input',
+                '//div[@id="skuTable"]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-row ")][./div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][1][normalize-space()="2盒"]]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][3]//input',
                 "118",
             ),
             (
-                '//div[@id="skuTable"]//tbody/tr[td[1][normalize-space()="2盒"]]//td[4]//input',
+                '//div[@id="skuTable"]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-row ")][./div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][1][normalize-space()="2盒"]]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][4]//input',
                 "sku-2",
             ),
         ]
@@ -2171,27 +2250,27 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         self.assertTrue(result)
         expected_calls = [
             (
-                '//div[@id="skuTable"]//tbody/tr[td[1][normalize-space()="1盒"]]//td[2]//input',
+                '//div[@id="skuTable"]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-row ")][./div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][1][normalize-space()="1盒"]]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][2]//input',
                 "8",
             ),
             (
-                '//div[@id="skuTable"]//tbody/tr[td[1][normalize-space()="1盒"]]//td[3]//input',
+                '//div[@id="skuTable"]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-row ")][./div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][1][normalize-space()="1盒"]]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][3]//input',
                 "59",
             ),
             (
-                '//div[@id="skuTable"]//tbody/tr[td[1][normalize-space()="1盒"]]//td[4]//input',
+                '//div[@id="skuTable"]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-row ")][./div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][1][normalize-space()="1盒"]]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][4]//input',
                 "sku-1",
             ),
             (
-                '//div[@id="skuTable"]//tbody/tr[td[1][normalize-space()="2盒"]]//td[2]//input',
+                '//div[@id="skuTable"]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-row ")][./div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][1][normalize-space()="2盒"]]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][2]//input',
                 "16",
             ),
             (
-                '//div[@id="skuTable"]//tbody/tr[td[1][normalize-space()="2盒"]]//td[3]//input',
+                '//div[@id="skuTable"]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-row ")][./div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][1][normalize-space()="2盒"]]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][3]//input',
                 "118",
             ),
             (
-                '//div[@id="skuTable"]//tbody/tr[td[1][normalize-space()="2盒"]]//td[4]//input',
+                '//div[@id="skuTable"]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-row ")][./div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][1][normalize-space()="2盒"]]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][4]//input',
                 "sku-2",
             ),
         ]
@@ -2219,20 +2298,48 @@ class TestKuaishouSaleSelenium(unittest.TestCase):
         self.assertTrue(result)
         expected_calls = [
             (
+                '//div[@id="skuTable"]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-row ")][./div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][1][normalize-space()="1盒"]]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][3]//input',
+                "59",
+            ),
+            (
+                '//div[@id="skuTable"]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-row ")][./div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][1][normalize-space()="1盒"]]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][4]//input',
+                "sku-1",
+            ),
+            (
+                '//div[@id="skuTable"]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-row ")][./div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][1][normalize-space()="2盒"]]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][3]//input',
+                "118",
+            ),
+            (
+                '//div[@id="skuTable"]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-row ")][./div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][1][normalize-space()="2盒"]]//div[contains(concat(" ",normalize-space(@class)," ")," ant-table-cell ")][4]//input',
+                "sku-2",
+            ),
+        ]
+        actual_calls = [call.args for call in ks.driver.safe_type.call_args_list]
+        self.assertEqual(actual_calls, expected_calls)
+
+    def test_fill_sku_row_falls_back_to_legacy_table_structure(self):
+        ks = KuaishouSaleSelenium.__new__(KuaishouSaleSelenium)
+        ks.driver = MagicMock()
+        ks.driver.doesWebElementExist.side_effect = (
+            lambda xpath: "//tbody/tr" in xpath
+        )
+        ks.driver.safe_type.return_value = True
+        ks.wait_after_ui_action = MagicMock()
+
+        ks._fill_sku_row("1盒", "8", "59", "sku-1")
+
+        expected_calls = [
+            (
+                '//div[@id="skuTable"]//tbody/tr[td[1][normalize-space()="1盒"]]//td[2]//input',
+                "8",
+            ),
+            (
                 '//div[@id="skuTable"]//tbody/tr[td[1][normalize-space()="1盒"]]//td[3]//input',
                 "59",
             ),
             (
                 '//div[@id="skuTable"]//tbody/tr[td[1][normalize-space()="1盒"]]//td[4]//input',
                 "sku-1",
-            ),
-            (
-                '//div[@id="skuTable"]//tbody/tr[td[1][normalize-space()="2盒"]]//td[3]//input',
-                "118",
-            ),
-            (
-                '//div[@id="skuTable"]//tbody/tr[td[1][normalize-space()="2盒"]]//td[4]//input',
-                "sku-2",
             ),
         ]
         actual_calls = [call.args for call in ks.driver.safe_type.call_args_list]

@@ -391,7 +391,7 @@ def test_pdd_sale_base_flow_otc_drug_name_uses_excel_drug_name() -> None:
 def test_pdd_sale_base_flow_otc_uses_label_based_property_locators() -> None:
     text = read_base_flow_text()
 
-    assert "self.find_property_input_by_label(field_name)" in text
+    assert "self.fill_property_dropdown_by_label(" in text
     assert "goods-propertys" not in text
 
 
@@ -409,7 +409,9 @@ def test_pdd_sale_base_flow_uses_shared_property_input_helper() -> None:
 
     assert "def find_property_input_by_label(" in text
     assert "def fill_property_input_by_label(" in text
-    assert "self.find_property_input_by_label(field_name)" in text
+    assert "def fill_property_dropdown_by_label(" in text
+    assert "self.find_property_input_by_label(label)" in text
+    assert "self.fill_property_dropdown_by_label(" in text
     assert "self.fill_property_input_by_label(field_name, field_value)" in text
     assert '("剩余保质期", shelf_life, "dropdown")' in text
     assert 'self.find_property_input_by_label("到期日期")' in text
@@ -441,7 +443,7 @@ def test_pdd_sale_base_flow_otc_category_maps_z_h_s() -> None:
     flow = object.__new__(BasePDDSaleFlow)
 
     assert flow.get_otc_drug_category_from_approval("国药准字Z37021269") == "中药"
-    assert flow.get_otc_drug_category_from_approval("国药准字H2010XXXX") == "化药"
+    assert flow.get_otc_drug_category_from_approval("国药准字H2010XXXX") == "化学药"
     assert flow.get_otc_drug_category_from_approval("国药准字S2010XXXX") == "生物制品"
 
 
@@ -475,9 +477,26 @@ def test_pdd_sale_base_flow_otc_basic_info_mentions_new_fields() -> None:
     assert '("生产企业", str(manufacturer or "").strip(), "input")' in text
     assert 'find_property_input_by_label("有效期")' in text
     assert '("使用剂量", str(dosage or "").strip(), "input")' in text
+    assert (
+        '("产品剂型", str(formulation or "").strip(), "searchable_dropdown")'
+        in text
+    )
     assert "self.get_otc_drug_category_from_approval(approval_no)" in text
     assert '("用法", dosage, "dropdown")' in text
     assert '("剩余保质期", shelf_life, "dropdown")' in text
+
+
+def test_pdd_sale_base_flow_rx_basic_info_fills_permit_holder() -> None:
+    text = read_base_flow_text()
+    start = text.index("def fill_rx_basic_info")
+    end = text.index("def handle_otc_category")
+    block = text[start:end]
+
+    assert 'permit_holder = df["上市许可持有人"]' in block
+    assert (
+        'self.fill_property_input_by_label("上市许可持有人", permit_holder)'
+        in block
+    )
 
 
 def test_pdd_sale_base_flow_otc_effective_period_uses_select_header() -> None:
@@ -499,7 +518,30 @@ def test_pdd_sale_base_flow_otc_basic_info_uses_product_fallback_fields() -> Non
     assert 'productData["product"]["manufacturer"]' in text
     assert 'productData["product"]["massDate"]' in text
     assert 'productData["product"]["dosage"]' in text
+    assert 'productData["product"].get("formulation")' in text
     assert 'df["批准文号"]' in text
+
+
+def test_pdd_sale_base_flow_dropdown_helper_skips_readonly_fields() -> None:
+    text = read_base_flow_text()
+    start = text.index("def fill_property_dropdown_by_label")
+    end = text.index("def handle_ab_rx_category")
+    block = text[start:end]
+
+    assert 'input_element.get_attribute("disabled")' in block
+    assert '"readonly"' in block
+    assert "if searchable:" in block
+    assert "input_element.send_keys(option_text)" in block
+
+
+def test_pdd_sale_base_flow_legacy_otc_passes_permit_holder() -> None:
+    text = read_base_flow_text()
+    start = text.index("def handle_otc_category")
+    end = text.index("def otc_select_category")
+    block = text[start:end]
+
+    assert 'permit_holder = df["上市许可持有人"]' in block
+    assert "permit_holder" in block[block.index("self.fill_otc_basic_info(") :]
 
 
 def test_pdd_sale_base_flow_search_standard_product_accepts_element_input() -> None:

@@ -28,8 +28,20 @@ def _clean_value(value):
     return "" if cleaned.lower() == "nan" else cleaned
 
 
-def build_fallback_query(*values):
-    return " ".join(cleaned for value in values if (cleaned := _clean_value(value)))
+def _normalize_spec_for_search(value):
+    cleaned = re.sub(r"\s+", "", _clean_value(value)).casefold()
+    return cleaned.translate(str.maketrans({"×": "*", "x": "*"}))
+
+
+def build_fallback_query(product_name, specification):
+    cleaned_name = _clean_value(product_name)
+    cleaned_spec = _clean_value(specification)
+    normalized_name = _normalize_spec_for_search(cleaned_name)
+    normalized_spec = _normalize_spec_for_search(cleaned_spec)
+
+    if normalized_spec and normalized_spec in normalized_name:
+        cleaned_spec = ""
+    return " ".join(filter(None, (cleaned_name, cleaned_spec)))
 
 
 def extract_brand(value):

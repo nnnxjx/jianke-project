@@ -72,6 +72,7 @@ class FakeCardElement:
 class FakeProductCard:
     TITLE_XPATH = './/div[contains(@class,"card-title")]'
     SELECT_XPATH = './/label[contains(@class,"next-checkbox-wrapper")]'
+    RADIO_SELECT_XPATH = './/label[contains(@class,"next-radio-wrapper")]'
 
     def __init__(self, title=None, *, selectable=True, click_error=None):
         self.title = None if title is None else FakeCardElement(title)
@@ -84,12 +85,12 @@ class FakeProductCard:
             return [self.title] if self.title is not None else []
         if xpath == self.SELECT_XPATH:
             return [self.label] if self.label is not None else []
+        if xpath == self.RADIO_SELECT_XPATH:
+            return []
         raise AssertionError(f"unexpected card xpath: {xpath}")
 
 
 class FakeRadioProductCard(FakeProductCard):
-    RADIO_SELECT_XPATH = './/label[contains(@class,"next-radio-wrapper")]'
-
     def find_elements(self, _by, xpath):
         if xpath == self.TITLE_XPATH:
             return [self.title] if self.title is not None else []
@@ -121,12 +122,19 @@ def make_fallback_subject(monkeypatch, cards=(), *, next_button=object()):
     subject.error_message = ""
     traces = []
     submitted = []
+    submit_random_waits = []
     confirmed = []
     waits = []
+    page_waits = []
     subject.trace = traces.append
-    subject._submit_category_search = submitted.append
+    def fake_submit(text, *, random_wait=False):
+        submitted.append(text)
+        submit_random_waits.append(random_wait)
+
+    subject._submit_category_search = fake_submit
     subject._wait_next_enabled = lambda timeout=5: waits.append(timeout) or next_button
     subject._click_next = confirmed.append
+    subject._random_page_wait = lambda: page_waits.append("wait")
     normalized = []
 
     def fake_normalize(text):
@@ -136,8 +144,10 @@ def make_fallback_subject(monkeypatch, cards=(), *, next_button=object()):
     monkeypatch.setattr(normalized_search_module, "normalize_title", fake_normalize)
     return subject, {
         "submitted": submitted,
+        "submit_random_waits": submit_random_waits,
         "confirmed": confirmed,
         "waits": waits,
+        "page_waits": page_waits,
         "normalized": normalized,
         "traces": traces,
     }
@@ -426,8 +436,10 @@ def test_fallback_submits_clean_name_and_spec_once_and_normalizes_source_once(mo
 
     assert result is True
     assert calls["submitted"] == ["谷维素片（益民） 10mg*100片"]
+    assert calls["submit_random_waits"] == [True]
     assert calls["normalized"] == ["谷维素片（益民） 10mg*100片", "展示标题"]
     assert calls["confirmed"] == [next_button]
+    assert calls["page_waits"] == ["wait"] * 4
 
 
 def test_fallback_ignores_untitled_cards_and_checks_titled_cards_in_display_order(monkeypatch):
@@ -498,7 +510,8 @@ def test_fallback_search_timeout_fails_without_inspecting_stale_cards(monkeypatc
     card = FakeProductCard("stale candidate")
     subject, calls = make_fallback_subject(monkeypatch, [card])
 
-    def fail_search(_query):
+    def fail_search(_query, *, random_wait=False):
+        assert random_wait is True
         raise TimeoutException("results did not settle")
 
     subject._submit_category_search = fail_search
@@ -555,19 +568,24 @@ def test_fallback_candidate_normalization_failure_stops_immediately(monkeypatch)
 
 
 @pytest.mark.parametrize(
-    "card",
+    "card,error_message",
     [
-        FakeProductCard("exact candidate", selectable=False),
-        FakeProductCard("exact candidate", click_error=RuntimeError("intercepted")),
+        (FakeProductCard("exact candidate", selectable=False), "备用搜索标品不存在"),
+        (
+            FakeProductCard("exact candidate", click_error=RuntimeError("intercepted")),
+            "备用搜索标品选择失败",
+        ),
     ],
 )
-def test_fallback_matched_card_selection_failure_never_confirms(monkeypatch, card):
+def test_fallback_matched_card_selection_failure_never_confirms(
+    monkeypatch, card, error_message
+):
     subject, calls = make_fallback_subject(monkeypatch, [card])
 
     result = subject._fallback_search({"商品名称": "source", "规格": "spec"})
 
     assert result is False
-    assert subject.error_message == "备用搜索标品选择失败"
+    assert subject.error_message == error_message
     assert calls["waits"] == []
     assert calls["confirmed"] == []
 
@@ -666,6 +684,27 @@ def test_submit_category_search_replaces_existing_value_with_ctrl_a(monkeypatch)
         ("send_keys", query),
     ]
     assert ("send_keys", Keys.DELETE) not in search_input.events
+
+
+def test_fallback_category_search_randomly_waits_between_page_operations(monkeypatch):
+    query = "谷维素片（益民） 10mg*100片"
+    old_result = FakeBoundaryElement(element_id="old", text="old barcode result", terminal="spu")
+    terminal_result = FakeBoundaryElement(element_id="new", text="new fallback result", terminal="card")
+    browser = FakeBoundaryBrowser(
+        initial_result=old_result,
+        submitted_results=[terminal_result, terminal_result],
+        mutation_versions=[1, 1],
+        max_polls=2,
+    )
+    subject = TmallShelve.__new__(TmallShelve)
+    subject.browser = browser
+    waits = []
+    subject._random_page_wait = lambda: waits.append("wait")
+    monkeypatch.setattr(tmall_main, "WebDriverWait", PollingWait)
+
+    subject._submit_category_search(query, random_wait=True)
+
+    assert waits == ["wait"] * 6
 
 
 def test_submit_category_search_waits_for_stable_non_loading_terminal_result(monkeypatch):
@@ -814,6 +853,19 @@ def test_click_next_clicks_exactly_supplied_or_found_button():
 
 def test_build_fallback_query_joins_clean_values():
     assert build_fallback_query("谷维素片（益民）", "10mg*100片") == "谷维素片（益民） 10mg*100片"
+
+
+@pytest.mark.parametrize(
+    "product_name,specification",
+    [
+        ("白云山 奥美拉唑肠溶胶囊 20mg*42粒", "20mg*42粒"),
+        ("白云山 奥美拉唑肠溶胶囊 20MG * 42粒", "20mg*42粒"),
+    ],
+)
+def test_build_fallback_query_does_not_repeat_spec_already_in_product_name(
+    product_name, specification
+):
+    assert build_fallback_query(product_name, specification) == product_name
 
 
 @pytest.mark.parametrize("missing", ["", "   ", None, math.nan, "nan", " NaN "])

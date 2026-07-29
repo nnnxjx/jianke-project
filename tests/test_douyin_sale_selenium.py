@@ -65,6 +65,157 @@ class TestDouyinSaleSelenium(unittest.TestCase):
         self.assertFalse(result)
         self.assertEqual(bot.error_message, "商品提交失败,主图上传输入框不存在")
 
+    @patch("src.douyin_sale.main.base.downloadImgByUrl")
+    def test_upload_imgs_deletes_existing_images_before_reuploading(
+        self, download_mock
+    ):
+        bot = DyShelvesSelenium.__new__(DyShelvesSelenium)
+        bot.browser = MagicMock()
+        bot.driver = MagicMock()
+        bot.wait = MagicMock()
+        bot.error_message = ""
+        bot.current_item_summary = ""
+        bot.wait_after_ui_action = MagicMock()
+
+        events = []
+        bot._delete_existing_main_images = MagicMock(
+            side_effect=lambda: events.append("delete_main") or True
+        )
+        bot._delete_existing_detail_images = MagicMock(
+            side_effect=lambda: events.append("delete_detail") or True
+        )
+        bot.try_click = MagicMock(
+            side_effect=lambda *_: events.append("fill_detail") or True
+        )
+        bot._wait_for_detail_image_count = MagicMock(
+            side_effect=lambda *_: events.append("wait_detail") or True
+        )
+        download_mock.side_effect = (
+            lambda *_: events.append("download") or "D:/tmp/local.jpg"
+        )
+        upload_input = MagicMock()
+        bot.wait_for_xpath = MagicMock(
+            side_effect=lambda xpath, *_: upload_input
+            if "material-upload-button" in xpath
+            else None
+        )
+
+        image_urls = [f"https://img/{index}.jpg" for index in range(1, 7)]
+        picture_counts = iter(
+            [
+                [],
+                [],
+                [],
+                [object()],
+                [object()],
+                [object()],
+                [object(), object()],
+                [object(), object()],
+                [object(), object()],
+                [object(), object(), object()],
+                [object(), object(), object()],
+                [object(), object(), object()],
+                [object(), object(), object(), object()],
+                [object(), object(), object(), object()],
+                [object(), object(), object(), object()],
+                [object(), object(), object(), object(), object()],
+                [object(), object(), object(), object(), object()],
+            ]
+        )
+        bot.browser.find_elements.side_effect = lambda *_: next(picture_counts)
+
+        result = bot.upload_imgs("1001", image_urls)
+
+        self.assertTrue(result)
+        bot._delete_existing_main_images.assert_called_once_with()
+        bot._delete_existing_detail_images.assert_called_once_with()
+        self.assertEqual(download_mock.call_count, 5)
+        self.assertEqual(upload_input.send_keys.call_count, 5)
+        bot._wait_for_detail_image_count.assert_called_once_with(5)
+        self.assertLess(events.index("delete_main"), events.index("download"))
+        self.assertLess(events.index("delete_detail"), events.index("fill_detail"))
+        self.assertLess(events.index("fill_detail"), events.index("wait_detail"))
+
+    @patch("src.douyin_sale.main.base.downloadImgByUrl")
+    def test_upload_imgs_keeps_existing_main_images_when_uploading_less_than_three(
+        self, download_mock
+    ):
+        bot = DyShelvesSelenium.__new__(DyShelvesSelenium)
+        bot.browser = MagicMock()
+        bot.driver = MagicMock()
+        bot.wait = MagicMock()
+        bot.error_message = ""
+        bot.current_item_summary = ""
+        bot.wait_after_ui_action = MagicMock()
+        bot._delete_existing_main_images = MagicMock(return_value=True)
+        bot._delete_existing_detail_images = MagicMock(return_value=True)
+        bot.try_click = MagicMock(return_value=True)
+        bot._wait_for_detail_image_count = MagicMock(return_value=True)
+        download_mock.return_value = "D:/tmp/local.jpg"
+        upload_input = MagicMock()
+        bot.wait_for_xpath = MagicMock(
+            side_effect=lambda xpath, *_: upload_input
+            if "material-upload-button" in xpath
+            else None
+        )
+
+        existing = [object(), object()]
+        after_first = [object(), object(), object()]
+        after_second = [object(), object(), object(), object()]
+        picture_counts = iter(
+            [
+                existing,
+                existing,
+                existing,
+                after_first,
+                after_first,
+                after_first,
+                after_second,
+                after_second,
+            ]
+        )
+        bot.browser.find_elements.side_effect = lambda *_: next(picture_counts)
+
+        result = bot.upload_imgs("1001", ["https://img/1.jpg", "https://img/2.jpg"])
+
+        self.assertTrue(result)
+        bot._delete_existing_main_images.assert_not_called()
+        bot._delete_existing_detail_images.assert_called_once_with()
+        self.assertEqual(download_mock.call_count, 2)
+        self.assertEqual(upload_input.send_keys.call_count, 2)
+        bot._wait_for_detail_image_count.assert_called_once_with(4)
+
+    @patch("src.douyin_sale.main.time.sleep", return_value=None)
+    def test_delete_existing_images_clicks_delete_until_preview_count_is_zero(
+        self, _sleep_mock
+    ):
+        bot = DyShelvesSelenium.__new__(DyShelvesSelenium)
+        bot.browser = MagicMock()
+        bot.driver = MagicMock()
+        bot.wait = MagicMock()
+        bot.error_message = ""
+        bot.current_item_summary = ""
+        bot.wait_after_ui_action = MagicMock()
+        delete_icon = MagicMock()
+
+        preview_xpath = '//div[@attr-field-id="主图"]//picture'
+        delete_xpath = '//div[@attr-field-id="主图"]//i[contains(@class,"delete")]'
+        preview_counts = iter([[object()], []])
+
+        def find_elements(_by, xpath):
+            if xpath == preview_xpath:
+                return next(preview_counts)
+            if xpath == delete_xpath:
+                return [delete_icon]
+            return []
+
+        bot.browser.find_elements.side_effect = find_elements
+
+        result = bot._delete_existing_images("主图", preview_xpath, delete_xpath)
+
+        self.assertTrue(result)
+        self.assertTrue(bot.browser.execute_script.called or delete_icon.click.called)
+
     def test_price_item_sets_explicit_error_when_price_input_missing(self):
         bot = DyShelvesSelenium.__new__(DyShelvesSelenium)
         bot.browser = MagicMock()

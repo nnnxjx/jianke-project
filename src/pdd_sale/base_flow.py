@@ -753,6 +753,25 @@ class BasePDDSaleFlow:
             f'//ul[@role="listbox"]//li[@role="option" and normalize-space(.)="{option_text}"]'
         )
 
+    def fill_property_dropdown_by_label(self, label, option_text, searchable=False):
+        input_element = self.find_property_input_by_label(label)
+        if not input_element or input_element.get_attribute("value"):
+            return True
+        if input_element.get_attribute("disabled") or input_element.get_attribute(
+            "readonly"
+        ):
+            return True
+
+        input_element.click()
+        self.wait_after_ui_action()
+        if searchable:
+            input_element.clear()
+            input_element.send_keys(option_text)
+            self.wait_after_ui_action()
+        return self.safe_click(
+            f'//ul[@role="listbox"]//li[@role="option" and normalize-space(.)="{option_text}"]'
+        )
+
     def handle_ab_rx_category(self, df, productData):
         print("处理AB分类页处方药...")
         if not self.prepare_ab_category_page(df, productData):
@@ -802,9 +821,11 @@ class BasePDDSaleFlow:
         drug_specs = df["药品规格"]
         shelf_life = df["剩余保质期"]
         expiry_date = df["到期日期"]
+        permit_holder = df["上市许可持有人"]
         manufacturer = productData["product"]["manufacturer"]
         mass_date = productData["product"]["massDate"]
         dosage = productData["product"]["dosage"]
+        formulation = productData["product"].get("formulation")
         dose_mapping = {
             "肛门": "直肠给药",
             "阴道": "阴道给药",
@@ -863,6 +884,8 @@ class BasePDDSaleFlow:
             mass_date,
             dosage,
             df["批准文号"],
+            permit_holder,
+            formulation,
         )
 
     def handle_rx_category(self, df, productData):
@@ -924,6 +947,7 @@ class BasePDDSaleFlow:
         if goods_spec != "":
             self.goods_spec = goods_spec
         shelf_life, expiry_date = df["剩余保质期"], df["到期日期"]
+        permit_holder = df["上市许可持有人"]
         if self.driver.doesWebElementExist(
             '//label[contains(.,"剩余保质期")]/../../following-sibling::div//input'
         ):
@@ -953,6 +977,8 @@ class BasePDDSaleFlow:
                 )
                 self.select_simple_date(expiry_date)
                 time.sleep(1)
+        if permit_holder:
+            self.fill_property_input_by_label("上市许可持有人", permit_holder)
 
     def handle_otc_category(self, df, productData):
         print("处理OTC药品分类...")
@@ -968,9 +994,11 @@ class BasePDDSaleFlow:
         )
         drug_specs = df["药品规格"]
         shelf_life, expiry_date = df["剩余保质期"], df["到期日期"]
+        permit_holder = df["上市许可持有人"]
         manufacturer = productData["product"]["manufacturer"]
         mass_date = productData["product"]["massDate"]
         dosage = productData["product"]["dosage"]
+        formulation = productData["product"].get("formulation")
         DOSE_MAPPING = {
             "肛门": "直肠给药",
             "阴道": "阴道给药",
@@ -1040,6 +1068,8 @@ class BasePDDSaleFlow:
             mass_date,
             dosage,
             df["批准文号"],
+            permit_holder,
+            formulation,
         ):
             return False
 
@@ -1077,6 +1107,8 @@ class BasePDDSaleFlow:
         mass_date,
         dosage,
         approval_no,
+        permit_holder,
+        formulation,
     ):
         print("填写OTC商品基本信息...")
 
@@ -1084,27 +1116,27 @@ class BasePDDSaleFlow:
             ("药品名称", drug_name, "input"),
             ("生产企业", str(manufacturer or "").strip(), "input"),
             ("使用剂量", str(dosage or "").strip(), "input"),
+            ("产品剂型", str(formulation or "").strip(), "searchable_dropdown"),
             (
-                "药品分类",
+                "药品类别",
                 self.get_otc_drug_category_from_approval(approval_no),
                 "dropdown",
             ),
             ("用法", dosage, "dropdown"),
             ("剩余保质期", shelf_life, "dropdown"),
+            ("上市许可持有人", permit_holder, "input"),
         ]
 
         for field_name, field_value, field_type in property_fields:
             if not field_value:
                 continue
 
-            if field_type == "dropdown":
-                input_element = self.find_property_input_by_label(field_name)
-                if input_element and not input_element.get_attribute("value"):
-                    input_element.click()
-                    self.wait_after_ui_action()
-                    self.safe_click(
-                        f'//ul[@role="listbox"]//li[@role="option" and normalize-space(.)="{field_value}"]'
-                    )
+            if field_type in ("dropdown", "searchable_dropdown"):
+                self.fill_property_dropdown_by_label(
+                    field_name,
+                    field_value,
+                    searchable=field_type == "searchable_dropdown",
+                )
             else:
                 self.fill_property_input_by_label(field_name, field_value)
             self.wait_after_ui_action()
@@ -1137,7 +1169,7 @@ class BasePDDSaleFlow:
         if "Z" in approval_no:
             return "中药"
         if "H" in approval_no:
-            return "化药"
+            return "化学药"
         if "S" in approval_no:
             return "生物制品"
         return "中药"

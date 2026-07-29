@@ -20,15 +20,17 @@ sys.path.append(rootPath)
 
 from common.service import service
 from common.utils import base
-from common.utils.driver import Driver, sincerely_detection
+from common.utils.driver import Driver, undriver_detection
 
 
 WRITE_BATCH_SIZE = 10
+MIN_MAIN_IMAGE_COUNT = 3
+MAX_MAIN_IMAGE_COUNT = 5
 
 
 class DyShelvesSelenium:
     def __init__(self):
-        self.browser = sincerely_detection()
+        self.browser = undriver_detection()
         self.driver = Driver(self.browser)
         self.wait = WebDriverWait(self.browser, 10)
         self.error_message = ""
@@ -81,6 +83,100 @@ class DyShelvesSelenium:
 
     def wait_after_ui_action(self):
         base.wait_random_time(2, 3)
+
+    def _click_with_script(self, element):
+        try:
+            self.browser.execute_script(
+                "arguments[0].scrollIntoView({block: 'center', inline: 'center'});"
+                "arguments[0].click();",
+                element,
+            )
+            return True
+        except Exception:
+            try:
+                element.click()
+                return True
+            except Exception:
+                return False
+
+    def _confirm_image_delete_if_needed(self):
+        confirm_xpath = (
+            '//div[contains(@class,"popover") or contains(@class,"popconfirm") '
+            'or contains(@class,"modal")]//button['
+            './/span[normalize-space()="确定"] or normalize-space()="确定" '
+            'or .//span[normalize-space()="确认"] or normalize-space()="确认"]'
+        )
+        for button in self.browser.find_elements(By.XPATH, confirm_xpath):
+            if self._click_with_script(button):
+                self.wait_after_ui_action()
+                return True
+        return False
+
+    def _delete_existing_images(self, label, preview_xpath, delete_xpath):
+        preview_count = len(self.browser.find_elements(By.XPATH, preview_xpath))
+        attempts = 0
+        while preview_count > 0 and attempts < 60:
+            delete_buttons = self.browser.find_elements(By.XPATH, delete_xpath)
+            if not delete_buttons:
+                return self.set_error(f"商品提交失败,{label}删除按钮不存在")
+
+            self.log_step(f"删除已有{label}", f"剩余{preview_count}张")
+            if not self._click_with_script(delete_buttons[-1]):
+                return self.set_error(f"商品提交失败,{label}删除失败")
+            self._confirm_image_delete_if_needed()
+            self.wait_after_ui_action()
+
+            for _ in range(5):
+                new_count = len(self.browser.find_elements(By.XPATH, preview_xpath))
+                if new_count < preview_count:
+                    preview_count = new_count
+                    break
+                time.sleep(1)
+            else:
+                return self.set_error(f"商品提交失败,{label}删除未生效")
+            attempts += 1
+
+        if preview_count > 0:
+            return self.set_error(f"商品提交失败,{label}未删除完成")
+        return True
+
+    def _delete_existing_main_images(self):
+        preview_xpath = '//div[@attr-field-id="主图"]//picture'
+        delete_xpath = (
+            '//div[@attr-field-id="主图"]//div[contains(@class,"material-preview-button")]'
+            '[.//picture]//*[name()="use" and (contains(@href,"icon-shanchu") '
+            'or contains(@*[local-name()="href"],"icon-shanchu"))]'
+            '/ancestor::div[contains(@class,"index-module_actionAfter")][1]'
+        )
+        return self._delete_existing_images("主图", preview_xpath, delete_xpath)
+
+    def _delete_existing_detail_images(self):
+        preview_xpath = (
+            '//div[@attr-field-id="商品详情"]'
+            '//div[contains(@class,"styles_previewInstanceImgSortableItem")][.//img]'
+        )
+        delete_xpath = (
+            '//div[@attr-field-id="商品详情"]'
+            '//div[contains(@class,"styles_previewInstanceImgSortableItem")]'
+            '//i[contains(@class,"styles_iconDelete")]'
+        )
+        return self._delete_existing_images("详情图", preview_xpath, delete_xpath)
+
+    def _wait_for_detail_image_count(self, expected_count, timeout=15):
+        if expected_count <= 0:
+            return True
+        preview_xpath = (
+            '//div[@attr-field-id="商品详情"]'
+            '//div[contains(@class,"styles_previewInstanceImgSortableItem")][.//img]'
+        )
+        wait_time = 0
+        while wait_time <= timeout:
+            detail_count = len(self.browser.find_elements(By.XPATH, preview_xpath))
+            if detail_count >= expected_count:
+                return True
+            time.sleep(1)
+            wait_time += 1
+        return self.set_error("商品提交失败,详情图数量未同步")
 
     def try_click(self, xpath, timeout=10):
         try_count = 0
@@ -211,7 +307,7 @@ class DyShelvesSelenium:
                     self.log_step("处理结果", error_message)
                     pending_write_count += 1
                 finally:
-                    if len(self.browser.window_handles) > 1:
+                    if len(self.browser.window_handles) > 1 and self.browser.current_window_handle != self.browser.window_handles[0]:
                         self.browser.close()
                         self.browser.switch_to.window(self.browser.window_handles[0])
                 if pending_write_count >= WRITE_BATCH_SIZE:
@@ -350,63 +446,94 @@ class DyShelvesSelenium:
         return self.submit_product()
 
     def upload_imgs(self, product_id, item_imgs):
-        if not item_imgs:
+        upload_candidates = [
+            img_url for img_url in (item_imgs or []) if self._has_result(img_url)
+        ]
+        if not upload_candidates:
             return self.set_error("商品提交失败,缺少商品主图")
 
         picture_xpath = '//div[@attr-field-id="主图"]//picture'
+        existing_main_count = len(self.browser.find_elements(By.XPATH, picture_xpath))
+        replace_existing = len(upload_candidates) >= MIN_MAIN_IMAGE_COUNT
+
+        if replace_existing:
+            upload_images = upload_candidates[:MAX_MAIN_IMAGE_COUNT]
+            if len(upload_candidates) > MAX_MAIN_IMAGE_COUNT:
+                self.log_step(
+                    "上传商品主图",
+                    f"主图最多{MAX_MAIN_IMAGE_COUNT}张,跳过多余{len(upload_candidates) - MAX_MAIN_IMAGE_COUNT}张",
+                )
+            if not self._delete_existing_main_images():
+                return False
+        else:
+            total_count = existing_main_count + len(upload_candidates)
+            if total_count < MIN_MAIN_IMAGE_COUNT:
+                return self.set_error("商品提交失败,主图数量不足3张")
+
+            available_slots = max(0, MAX_MAIN_IMAGE_COUNT - existing_main_count)
+            upload_images = upload_candidates[:available_slots]
+            if len(upload_candidates) > available_slots:
+                self.log_step(
+                    "上传商品主图",
+                    f"保留已有主图后最多补{available_slots}张,跳过多余{len(upload_candidates) - available_slots}张",
+                )
+
+        if not self._delete_existing_detail_images():
+            return False
+
         eles = self.browser.find_elements(By.XPATH, picture_xpath)
-        if len(eles) < 3:
-            for idx, img_url in enumerate(item_imgs[:5], 1):
-                location_image = base.downloadImgByUrl(
-                    img_url, f"{product_id}_{idx}.jpg"
-                )
-                if not self._has_result(location_image):
-                    return self.set_error("商品提交失败,下载主图失败")
+        for idx, img_url in enumerate(upload_images, 1):
+            location_image = base.downloadImgByUrl(img_url, f"{product_id}_{idx}.jpg")
+            if not self._has_result(location_image):
+                return self.set_error("商品提交失败,下载主图失败")
 
-                upload_input = self.wait_for_xpath(
-                    '//div[@attr-field-id="主图"]//div[contains(@class,"material-upload-button")][1]//input',
-                    5,
-                )
-                if not upload_input:
-                    return self.set_error("商品提交失败,主图上传输入框不存在")
+            upload_input = self.wait_for_xpath(
+                '//div[@attr-field-id="主图"]//div[contains(@class,"material-upload-button")][1]//input',
+                5,
+            )
+            if not upload_input:
+                return self.set_error("商品提交失败,主图上传输入框不存在")
 
-                self.log_step("上传商品主图", f"第{idx}张")
-                picture_count_before = len(
+            self.log_step("上传商品主图", f"第{idx}张")
+            picture_count_before = len(
+                self.browser.find_elements(By.XPATH, picture_xpath)
+            )
+            try:
+                upload_input.send_keys(location_image)
+            except Exception as e:
+                return self.set_error(f"商品提交失败,主图上传失败: {e}")
+
+            wait_time = 0
+            while wait_time <= 15:
+                picture_count_after = len(
                     self.browser.find_elements(By.XPATH, picture_xpath)
                 )
-                try:
-                    upload_input.send_keys(location_image)
-                except Exception as e:
-                    return self.set_error(f"商品提交失败,主图上传失败: {e}")
-
-                wait_time = 0
-                while wait_time <= 15:
-                    picture_count_after = len(
-                        self.browser.find_elements(By.XPATH, picture_xpath)
-                    )
-                    if picture_count_after > picture_count_before:
-                        break
-                    if self.wait_for_xpath(
-                        '//div[@class="ecom-g-message" and contains(.,"请勿重复上传")]',
-                        1,
-                    ):
-                        break
-                    time.sleep(1)
-                    wait_time += 1
-                else:
-                    return self.set_error("商品提交失败,主图上传未生效")
-
-                eles = self.browser.find_elements(By.XPATH, picture_xpath)
-                if len(eles) >= 3:
+                if picture_count_after > picture_count_before:
                     break
+                if self.wait_for_xpath(
+                    '//div[@class="ecom-g-message" and contains(.,"请勿重复上传")]',
+                    1,
+                ):
+                    break
+                time.sleep(1)
+                wait_time += 1
+            else:
+                return self.set_error("商品提交失败,主图上传未生效")
 
-        if len(eles) < 3:
+            eles = self.browser.find_elements(By.XPATH, picture_xpath)
+
+        if len(eles) < MIN_MAIN_IMAGE_COUNT:
             return self.set_error("商品提交失败,主图数量不足3张")
+        if len(eles) > MAX_MAIN_IMAGE_COUNT:
+            return self.set_error("商品提交失败,主图数量超过5张")
+        main_picture_count = len(eles)
         self.wait_after_ui_action()
         if not self.try_click(
             '//div[@attr-field-id="商品详情"]//button[.="从主图填入"]'
         ):
             return self.set_error("商品提交失败,无法从主图填入详情图")
+        if not self._wait_for_detail_image_count(main_picture_count):
+            return False
         return True
 
     def price_item(self, product_id, price, stock):
@@ -478,7 +605,7 @@ class DyShelvesSelenium:
 
     def submit_product(self):
         submit_xpath = (
-            '//div[contains(@class,"styles_footerBtn")]//button[.="发布商品"]'
+            '//div[contains(@class,"footer")]//button[.="发布商品"]'
         )
         if not self.try_click(submit_xpath):
             return self.set_error("商品提交失败,无法点击发布商品")
@@ -515,5 +642,6 @@ if __name__ == "__main__":
     print("开始执行")
     bot = DyShelvesSelenium()
     bot.start()
-    bot.browser.quit()
+    if bot.browser:
+        bot.browser.quit()
     print("执行完毕")
