@@ -17,6 +17,22 @@ from common.utils import base
 from common.utils.driver import Driver
 from common.utils.driver import sincerely_detection, undriver_detection
 from common.utils import crypto
+from jd_drug_sale.selectors import (
+    medical_select_empty_xpath,
+    medical_select_highlighted_option_xpath,
+    medical_select_option_xpath,
+    medical_sales_attribute_input_xpath,
+    merchant_sku_checkbox_input_xpath,
+    merchant_sku_checked_marker_xpath,
+    merchant_sku_column_item_xpath,
+    product_property_content_xpath,
+    product_property_dropdown_option_xpath,
+    product_property_dropdown_trigger_xpath,
+    product_property_dropdown_value_xpath,
+    standard_product_drawer_xpath,
+    standard_product_setting_dialog_xpath,
+    standard_product_setting_input_xpath,
+)
 import random
 
 
@@ -420,7 +436,7 @@ class JDDrug:
         attr_fallback_text = "详情见说明书"
 
         def ensure_input_property_value(field_name, fallback_text, should_replace):
-            xpath = f'//div[@title="商品属性"]//span[@title="{field_name}"]/parent::*/parent::*/div[@class="rcd-form-item__content"]'
+            xpath = product_property_content_xpath(field_name)
             if not self.driver.doesWebElementExist(xpath):
                 return
             input_element = self.browser.find_element(By.XPATH, xpath + "//input")
@@ -447,7 +463,7 @@ class JDDrug:
         ]
 
         for field_name, field_value, is_dropdown in property_fields:
-            xpath = f'//div[@title="商品属性"]//span[@title="{field_name}"]/parent::*/parent::*/div[@class="rcd-form-item__content"]'
+            xpath = product_property_content_xpath(field_name)
             if self.driver.doesWebElementExist(xpath):
                 self.log(
                     "fill_basic_info",
@@ -455,11 +471,10 @@ class JDDrug:
                 )
                 content_element = self.browser.find_element(By.XPATH, xpath)
                 if is_dropdown:
-                    if self.driver.doesWebElementExist(
-                        f'{xpath}//span[contains(@class,"is-has-model-value")]'
-                    ):
-                        current_value = content_element.find_element(
-                            By.XPATH, './/span[contains(@class,"is-has-model-value")]'
+                    value_xpath = product_property_dropdown_value_xpath(field_name)
+                    if self.driver.doesWebElementExist(value_xpath):
+                        current_value = self.browser.find_element(
+                            By.XPATH, value_xpath
                         ).text
                     else:
                         current_value = ""
@@ -474,8 +489,8 @@ class JDDrug:
                 if not current_value:
                     if is_dropdown:
                         self.log("fill_basic_info", f"点击下拉字段: {field_name}")
-                        content_element.find_element(
-                            By.XPATH, './/div[@class="adv-select"]'
+                        self.browser.find_element(
+                            By.XPATH, product_property_dropdown_trigger_xpath(field_name)
                         ).click()
                         self.wait_random_time()
                     else:
@@ -487,7 +502,7 @@ class JDDrug:
                     if is_dropdown:
                         self.log("fill_basic_info", f"选择下拉字段值: {field_name}={field_value}")
                         self.driver.safe_click(
-                            f'//div[@aria-hidden="false"]//div[@class="rcd-select-dropdown"]//li[.="{field_value}"]'
+                            product_property_dropdown_option_xpath(field_value)
                         )
                         self.wait_random_time()
 
@@ -502,11 +517,10 @@ class JDDrug:
         )
 
         # 解决系统默认用法用量超长问题
-        if self.driver.doesWebElementExist(
-            '//div[@title="商品属性"]//span[@title="用法用量"]/parent::*/parent::*/div[@class="rcd-form-item__content"]'
-        ):
+        usage_xpath = product_property_content_xpath("用法用量")
+        if self.driver.doesWebElementExist(usage_xpath):
             useage_text = self.driver.find_element(
-                '//div[@title="商品属性"]//span[@title="用法用量"]/parent::*/parent::*/div[@class="rcd-form-item__content"]//input'
+                usage_xpath + "//input"
             ).get_attribute("value")
             if len(useage_text) >= 25:
                 self.log(
@@ -514,11 +528,11 @@ class JDDrug:
                     f"检测到用法用量默认值过长({len(useage_text)}), 准备覆盖",
                 )
                 self.driver.find_element(
-                    '//div[@title="商品属性"]//span[@title="用法用量"]/parent::*/parent::*/div[@class="rcd-form-item__content"]//input'
+                    usage_xpath + "//input"
                 ).clear()
                 self.wait_random_time()
                 self.driver.find_element(
-                    '//div[@title="商品属性"]//span[@title="用法用量"]/parent::*/parent::*/div[@class="rcd-form-item__content"]//input'
+                    usage_xpath + "//input"
                 ).send_keys("详情请见说明书，具体情况遵医嘱。")
         self.log("fill_basic_info", "商品属性填写完成")
         return True
@@ -553,17 +567,14 @@ class JDDrug:
     def fill_sku_detail(self, specs):
         self.log("fill_sku_detail", f"开始填写SKU详情, 共{len(specs)}条规格")
         self.driver.safe_click('//div[@id="skuTable"]//button[contains(.,"其他信息")]')
-        self.driver.wait_for_element(
-            '//div[contains(@class,"rcd-popper")]//div[@class="column-item" and contains(.,"商家SKU")]'
-        )
+        merchant_sku_item_xpath = merchant_sku_column_item_xpath()
+        merchant_sku_checked_xpath = merchant_sku_checked_marker_xpath()
+        merchant_sku_checkbox_xpath = merchant_sku_checkbox_input_xpath()
+        self.driver.wait_for_element(merchant_sku_item_xpath)
         self.wait_random_time()
-        if not self.driver.doesWebElementExist(
-            '//div[contains(@class,"rcd-popper")]//div[@class="column-item" and contains(.,"商家SKU")]//span[contains(@class,"is-checked")]'
-        ):
+        if not self.driver.doesWebElementExist(merchant_sku_checked_xpath):
             self.log("fill_sku_detail", "商家SKU列未勾选，准备勾选")
-            self.driver.safe_click(
-                '//div[contains(@class,"rcd-popper")]//div[@class="column-item" and contains(.,"商家SKU")]//span[contains(@class,"rcd-checkbox__input")]'
-            )
+            self.driver.safe_click(merchant_sku_checkbox_xpath)
         self.wait_random_time()
 
         for index, spec in enumerate(specs):
@@ -636,6 +647,8 @@ class JDDrug:
         common_name = df["通用名"]
         brand = df["品牌"]
         product_id = df["商品ID"]
+        common_name_option_xpath = medical_select_option_xpath(common_name)
+        select_empty_xpath = medical_select_empty_xpath()
         self.log(
             "handle_medical_process",
             f"开始处理医药流程: 通用名={common_name}, 品牌={brand}, 商品ID={product_id}",
@@ -657,28 +670,24 @@ class JDDrug:
                 ec.visibility_of_element_located(
                     (
                         By.XPATH,
-                        f'//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]/li[.="{common_name}"]',
+                        common_name_option_xpath,
                     )
                 ),
                 ec.visibility_of_element_located(
                     (
                         By.XPATH,
-                        '//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//div[@class="vc-select-empty"]',
+                        select_empty_xpath,
                     )
                 ),
             )
         )
-        if self.driver.doesWebElementExist(
-            '//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//div[@class="vc-select-empty"]'
-        ):
+        if self.driver.doesWebElementExist(select_empty_xpath):
             self.log("handle_medical_process", "Step 3/10: 通用名下拉为空，查询失败")
             self.error_message = "通用名查询失败"
             return False
         self.wait_random_time()
         self.log("handle_medical_process", f"Step 4/10: 选择通用名: {common_name}")
-        self.driver.safe_click(
-            f'//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]/li[.="{common_name}"]'
-        )
+        self.driver.safe_click(common_name_option_xpath)
         self.wait_random_time()
         self.log("handle_medical_process", "Step 5/10: 点击品牌输入框")
         self.driver.safe_click(
@@ -690,6 +699,8 @@ class JDDrug:
             '//form[@title="健康通用名"]//div[@class="shop-form-item-tips" and contains(.,"品牌")]//input',
             brand,
         )
+        brand_option_xpath = medical_select_option_xpath(brand, exact=False)
+        brand_highlighted_option_xpath = medical_select_highlighted_option_xpath(brand)
         self.wait_random_time()
         self.log("handle_medical_process", "Step 7/10: 等待品牌下拉结果或空结果")
         WebDriverWait(self.browser, 10).until(
@@ -697,26 +708,22 @@ class JDDrug:
                 ec.visibility_of_element_located(
                     (
                         By.XPATH,
-                        f'//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]//li[contains(.,"{brand}")]',
+                        brand_option_xpath,
                     )
                 ),
                 ec.visibility_of_element_located(
                     (
                         By.XPATH,
-                        '//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//p[@class="rcd-select-dropdown__empty"]',
+                        select_empty_xpath,
                     )
                 ),
             )
         )
-        if self.driver.doesWebElementExist(
-            '//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//p[@class="rcd-select-dropdown__empty"]'
-        ):
+        if self.driver.doesWebElementExist(select_empty_xpath):
             self.log("handle_medical_process", "Step 7/10: 品牌下拉为空，不存在当前品牌")
             self.error_message = "不存在当前品牌"
             return False
-        if not self.driver.doesWebElementExist(
-            f'//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]//li//font[contains(., "{brand}") and @style="color:#3768FA"]'
-        ):
+        if not self.driver.doesWebElementExist(brand_highlighted_option_xpath):
             self.log(
                 "handle_medical_process",
                 "Step 7/10: 品牌候选存在，但未匹配到高亮品牌项",
@@ -725,14 +732,12 @@ class JDDrug:
             return False
         self.wait_random_time()
         self.log("handle_medical_process", f"Step 8/10: 选择品牌: {brand}")
-        self.driver.safe_click(
-            f'//div[contains(@class,"rcd-popper") and @aria-hidden="false"]//ul[contains(@class,"rcd-select-dropdown__list")]//li//font[contains(., "{brand}") and @style="color:#3768FA"]/ancestor::li'
-        )
+        self.driver.safe_click(brand_highlighted_option_xpath)
         self.wait_random_time()
         self.log("handle_medical_process", "Step 9/10: 点击“我知道了”并填写货号")
         self.driver.find_element('//button[.="我知道了"]').click()
         self.wait_random_time()
-        self.driver.find_element('//div[@title="货号"]//input').send_keys(product_id)
+        self.driver.find_element('//div[@componentcode="WareItemnum"]//input').send_keys(product_id)
         self.wait_random_time()
         self.log("handle_medical_process", "Step 10/10: 开始填写基础信息")
         if not self.fill_basic_info(df):
@@ -752,10 +757,7 @@ class JDDrug:
         return True
 
     def find_matching_standard_product(self, approver_number, product_spec):
-        drawer_xpath = (
-            '//div[@class="rcd-overlay" and not(contains(@style,"display: none"))]'
-            '//div[@aria-label="选择标品" and @aria-modal="true"]'
-        )
+        drawer_xpath = standard_product_drawer_xpath()
         eles = self.browser.find_elements(By.XPATH, drawer_xpath + "//tbody/tr")
         self.log("rx_goods_spec", f"标品候选行数: {len(eles)}")
         for ele in eles:
@@ -777,10 +779,7 @@ class JDDrug:
         return None
 
     def has_standard_product_next_page(self):
-        drawer_xpath = (
-            '//div[@class="rcd-overlay" and not(contains(@style,"display: none"))]'
-            '//div[@aria-label="选择标品" and @aria-modal="true"]'
-        )
+        drawer_xpath = standard_product_drawer_xpath()
         next_button_xpath = drawer_xpath + '//button[contains(@class,"btn-next")]'
         if not self.driver.doesWebElementExist(next_button_xpath):
             return False
@@ -791,10 +790,7 @@ class JDDrug:
         )
 
     def search_standard_product_by_spec(self, product_spec):
-        drawer_xpath = (
-            '//div[@class="rcd-overlay" and not(contains(@style,"display: none"))]'
-            '//div[@aria-label="选择标品" and @aria-modal="true"]'
-        )
+        drawer_xpath = standard_product_drawer_xpath()
         spec_input_xpath = (
             drawer_xpath
             + '//label[normalize-space()="规格"]/following-sibling::div//input'
@@ -836,12 +832,8 @@ class JDDrug:
         for index, spec in enumerate(specs):
             guige = spec["规格"]
             self.log("rx_goods_spec", f"处理第{index + 1}条规格: {guige}")
-            self.driver.safe_click(
-                f'//div[@title="健康销售属性"]//div[@class="rcd-row"]/div[{index + 1}]//input'
-            )
-            self.driver.wait_for_element(
-                '//div[@class="rcd-overlay" and not(contains(@style,"display: none"))]//div[@aria-label="选择标品" and @aria-modal="true"]'
-            )
+            self.driver.safe_click(medical_sales_attribute_input_xpath(index))
+            self.driver.wait_for_element(standard_product_drawer_xpath())
             self.log("rx_goods_spec", "标品选择弹窗已打开")
             self.wait_random_time()
             matched_ele = self.find_matching_standard_product(
@@ -864,18 +856,18 @@ class JDDrug:
             self.wait_random_time()
             self.log("rx_goods_spec", "点击保存标品选择")
             self.driver.safe_click(
-                '//div[@class="rcd-overlay" and not(contains(@style,"display: none"))]//div[@aria-label="选择标品" and @aria-modal="true"]//button[.="保存"]'
+                standard_product_drawer_xpath() + '//button[.="保存"]'
             )
             self.wait_random_time()
             self.log("rx_goods_spec", f"填写标品设置规格值: {guige}")
             self.driver.safe_type(
-                '//div[@class="rcd-overlay" and not(contains(@style,"display: none"))]//div[@aria-label="标品设置" and @aria-modal="true"]//table[@class="rcd-table__body"]//input[@class="rcd-input__inner"]',
+                standard_product_setting_input_xpath(),
                 str(guige),
             )
             self.wait_random_time()
             self.log("rx_goods_spec", "确认标品设置")
             self.driver.safe_click(
-                '//div[@class="rcd-overlay" and not(contains(@style,"display: none"))]//div[@aria-label="标品设置" and @aria-modal="true"]//button[.="确定"]'
+                standard_product_setting_dialog_xpath() + '//button[.="确定"]'
             )
             self.wait_random_time(2, 4)
 

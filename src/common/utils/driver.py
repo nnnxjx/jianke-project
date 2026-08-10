@@ -65,9 +65,12 @@ def _guess_major_from_install_dir(exe_path):
 
 
 def _get_browser_major_version(exe_path):
-    major = _guess_major_from_install_dir(exe_path)
-    if major:
-        return major
+    try:
+        return _get_browser_full_version(exe_path).split(".", 1)[0]
+    except RuntimeError:
+        major = _guess_major_from_install_dir(exe_path)
+        if major:
+            return major
     raise RuntimeError(f"无法获取浏览器版本: {exe_path}")
 
 
@@ -138,14 +141,30 @@ def _version_tuple(version):
     return tuple(int(part) for part in str(version).split(".") if part.isdigit())
 
 
-def _pick_cft_download_url(versions, major, os_type):
-    major_prefix = f"{major}."
+def _pick_cft_version(versions, major, browser_version=None):
+    if browser_version:
+        version_parts = str(browser_version).split(".")
+        if len(version_parts) >= 3:
+            version_prefix = ".".join(version_parts[:3]) + "."
+        else:
+            version_prefix = f"{major}."
+    else:
+        version_prefix = f"{major}."
+
     candidates = [
-        v for v in versions if str(v.get("version", "")).startswith(major_prefix)
+        v for v in versions if str(v.get("version", "")).startswith(version_prefix)
     ]
     if not candidates:
-        raise RuntimeError(f"未找到 Chrome {major} 对应的 chromedriver 版本")
-    latest = max(candidates, key=lambda item: _version_tuple(item.get("version", "0")))
+        raise RuntimeError(
+            f"未找到 Chrome {browser_version or major} 对应的 chromedriver 版本"
+        )
+    return max(candidates, key=lambda item: _version_tuple(item.get("version", "0")))
+
+
+def _pick_cft_download_url(versions, major, os_type, browser_version=None):
+    latest = _pick_cft_version(
+        versions, major=major, browser_version=browser_version
+    )
     downloads = latest.get("downloads", {}).get("chromedriver", [])
     for item in downloads:
         if item.get("platform") == os_type and item.get("url"):
@@ -213,23 +232,30 @@ def _extract_driver_from_zip(archive_path, executable_name, target_path):
     return target_path
 
 
-def _download_chromedriver_from_cft(major, os_type, target_path):
+def _download_chromedriver_from_cft(
+    major, os_type, target_path, browser_version=None
+):
     meta_resp = requests.get(
         "https://googlechromelabs.github.io/chrome-for-testing/known-good-versions-with-downloads.json",
         timeout=30,
     )
     meta_resp.raise_for_status()
     versions = meta_resp.json().get("versions", [])
-    download_url = _pick_cft_download_url(versions, major=major, os_type=os_type)
-    direct_version = None
-    candidates = [
-        v for v in versions if str(v.get("version", "")).startswith(f"{major}.")
-    ]
-    if candidates:
-        latest = max(
-            candidates, key=lambda item: _version_tuple(item.get("version", "0"))
+    selected_version = _pick_cft_version(
+        versions, major=major, browser_version=browser_version
+    )
+    if browser_version:
+        download_url = _pick_cft_download_url(
+            versions,
+            major=major,
+            os_type=os_type,
+            browser_version=browser_version,
         )
-        direct_version = str(latest.get("version", ""))
+    else:
+        download_url = _pick_cft_download_url(
+            versions, major=major, os_type=os_type
+        )
+    direct_version = str(selected_version.get("version", ""))
     candidate_urls = [download_url]
     if direct_version:
         candidate_urls = [
@@ -290,6 +316,16 @@ def _download_edgedriver_from_official_source(version, arch, target_path):
 
 def _get_chromedriver_path(browser_exe_path):
     major = _get_browser_major_version(browser_exe_path)
+    browser_version = None
+    if os.path.isfile(browser_exe_path):
+        try:
+            browser_version = _get_browser_full_version(browser_exe_path)
+        except RuntimeError:
+            pass
+    if browser_version and browser_version.split(".", 1)[0] != major:
+        browser_version = None
+    if browser_version:
+        print(f"Chrome version: {browser_version}")
     driver_name = f"chromedriver{major}.exe"
     try:
         return base.get_resource_path(f"./resources/{driver_name}")
@@ -312,9 +348,14 @@ def _get_chromedriver_path(browser_exe_path):
                 pass
     if os_type:
         try:
-            downloaded_path = _download_chromedriver_from_cft(
-                major=major, os_type=os_type, target_path=local_path
-            )
+            download_kwargs = {
+                "major": major,
+                "os_type": os_type,
+                "target_path": local_path,
+            }
+            if browser_version:
+                download_kwargs["browser_version"] = browser_version
+            downloaded_path = _download_chromedriver_from_cft(**download_kwargs)
             _assert_driver_arch(downloaded_path, expected_arch)
             return downloaded_path
         except Exception as cft_err:

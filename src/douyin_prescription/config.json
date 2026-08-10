@@ -1,0 +1,11 @@
+{
+  "serviceUrl": "http://open-platform-service.tst.jianke.com",
+  "platform": "douyin",
+  "accounts": [
+    {
+      "shopName": "",
+      "username": "",
+      "password": ""
+    }
+  ]
+}

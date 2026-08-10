@@ -1293,6 +1293,35 @@ class BasePDDSaleFlow:
         except Exception as e:
             print(f"导航年月时发生错误: {e}")
 
+    def has_selected_otc_spec_type(self):
+        spec_type_input_xpath = (
+            '//div[contains(@class,"goods-spec-row")]'
+            '//input[@placeholder="规格类型1" '
+            'and @data-testid="beast-core-select-htmlInput"]'
+        )
+        if not self.driver.doesWebElementExist(spec_type_input_xpath):
+            return False
+
+        spec_type_input = self.driver.find_element(spec_type_input_xpath)
+        if not spec_type_input:
+            return False
+        return bool((spec_type_input.get_attribute("value") or "").strip())
+
+    def ensure_otc_spec_type(self, otc_goods_spec):
+        if self.has_selected_otc_spec_type():
+            return True
+
+        if not self.safe_click('//button[contains(.,"添加规格类型")]'):
+            return False
+        base.wait_random_time(1, 2)
+        self.safe_click('//input[@placeholder= "规格类型1"]')
+        base.wait_random_time(1, 2)
+        self.safe_click(
+            f'//div[contains(@class,"dropdownMain")]//ul/li[contains(.,"{otc_goods_spec}")]'
+        )
+        base.wait_random_time(1, 2)
+        return True
+
     def handle_specs_and_inventory(self, df, productData):
         print("处理规格与库存...")
         spec_fields = ["规格名称", "库存", "拼单价", "单买价", "规格编码"]
@@ -1338,14 +1367,7 @@ class BasePDDSaleFlow:
                     self.safe_click('//ul[@role="listbox"]//li[@role="option"][1]')
             base.wait_random_time(1, 2)
         else:
-            if self.safe_click('//button[contains(.,"添加规格类型")]'):
-                base.wait_random_time(1, 2)
-                self.safe_click('//input[@placeholder= "规格类型1"]')
-                base.wait_random_time(1, 2)
-                self.safe_click(
-                    f'//div[contains(@class,"dropdownMain")]//ul/li[contains(.,"{otc_goods_spec}")]'
-                )
-                base.wait_random_time(1, 2)
+            if self.ensure_otc_spec_type(otc_goods_spec):
                 for index, spec in enumerate(specs):
                     guige = spec["规格名称"]
                     index = index + 1

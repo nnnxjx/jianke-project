@@ -14,6 +14,66 @@ if str(SRC) not in sys.path:
 from src.common.utils import driver
 
 
+def test_get_browser_major_version_prefers_executable_version_over_newer_folder(
+    tmp_path, monkeypatch
+):
+    install_dir = tmp_path / "Application"
+    install_dir.mkdir()
+    (install_dir / "150.0.7871.127").mkdir()
+    (install_dir / "151.0.7922.72").mkdir()
+    chrome_exe = install_dir / "chrome.exe"
+    chrome_exe.write_bytes(b"")
+
+    monkeypatch.setattr(
+        driver,
+        "_get_browser_full_version",
+        lambda exe_path: "150.0.7871.127",
+    )
+
+    assert driver._get_browser_major_version(str(chrome_exe)) == "150"
+
+
+def test_pick_cft_download_url_prefers_browser_build_branch():
+    versions = [
+        {
+            "version": "150.0.7871.0",
+            "downloads": {
+                "chromedriver": [
+                    {"platform": "win64", "url": "https://example.com/7871.0.zip"}
+                ]
+            },
+        },
+        {
+            "version": "150.0.7871.124",
+            "downloads": {
+                "chromedriver": [
+                    {
+                        "platform": "win64",
+                        "url": "https://example.com/7871.124.zip",
+                    }
+                ]
+            },
+        },
+        {
+            "version": "150.0.7880.4",
+            "downloads": {
+                "chromedriver": [
+                    {"platform": "win64", "url": "https://example.com/7880.4.zip"}
+                ]
+            },
+        },
+    ]
+
+    url = driver._pick_cft_download_url(
+        versions,
+        major="150",
+        os_type="win64",
+        browser_version="150.0.7871.127",
+    )
+
+    assert url == "https://example.com/7871.124.zip"
+
+
 def _fake_zip_reader(monkeypatch):
     class FakeZipFile:
         def __init__(self, payload):
@@ -527,6 +587,50 @@ def test_get_chromedriver_path_prefers_cft_download_before_webdriver_manager(
     assert resolved == str(local_path)
     assert calls == [("148", "win64", str(local_path))]
     assert manager_calls == []
+
+
+def test_get_chromedriver_path_passes_full_browser_version_to_cft(
+    tmp_path, monkeypatch
+):
+    chrome_exe = tmp_path / "Application" / "chrome.exe"
+    chrome_exe.parent.mkdir()
+    chrome_exe.write_bytes(b"")
+    local_path = tmp_path / "drivers" / "chromedriver150.exe"
+
+    monkeypatch.setattr(driver, "_get_browser_major_version", lambda exe_path: "150")
+    monkeypatch.setattr(
+        driver,
+        "_get_browser_full_version",
+        lambda exe_path: "150.0.7871.127",
+    )
+    monkeypatch.setattr(driver, "_get_drivers_dir", lambda: str(local_path.parent))
+    monkeypatch.setattr(
+        driver.base,
+        "get_resource_path",
+        lambda path: (_ for _ in ()).throw(FileNotFoundError(path)),
+    )
+    monkeypatch.setattr(driver, "_resolve_windows_os_type", lambda: ("win64", "x64"))
+    monkeypatch.setattr(driver.sys, "platform", "win32")
+    monkeypatch.setattr(driver, "_assert_driver_arch", lambda path, expected_arch: None)
+
+    calls = []
+    monkeypatch.setattr(
+        driver,
+        "_download_chromedriver_from_cft",
+        lambda **kwargs: calls.append(kwargs) or str(local_path),
+    )
+
+    resolved = driver._get_chromedriver_path(str(chrome_exe))
+
+    assert resolved == str(local_path)
+    assert calls == [
+        {
+            "major": "150",
+            "os_type": "win64",
+            "target_path": str(local_path),
+            "browser_version": "150.0.7871.127",
+        }
+    ]
 
 
 def test_download_archive_falls_back_to_powershell_when_requests_fail(

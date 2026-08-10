@@ -522,6 +522,56 @@ def test_pdd_sale_base_flow_otc_basic_info_uses_product_fallback_fields() -> Non
     assert 'df["批准文号"]' in text
 
 
+def test_pdd_sale_base_flow_otc_skips_add_spec_type_when_model_is_selected() -> None:
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+
+    class FakeElement:
+        def get_attribute(self, name):
+            assert name == "value"
+            return "型号"
+
+    class FakeDriver:
+        def doesWebElementExist(self, xpath):
+            assert "goods-spec-row" in xpath
+            return True
+
+        def find_element(self, xpath):
+            return FakeElement()
+
+    flow = object.__new__(BasePDDSaleFlow)
+    flow.driver = FakeDriver()
+    clicked = []
+    flow.safe_click = lambda xpath: clicked.append(xpath)
+
+    assert flow.ensure_otc_spec_type("盒") is True
+    assert clicked == []
+
+
+def test_pdd_sale_base_flow_otc_adds_spec_type_when_model_is_not_selected(
+    monkeypatch,
+) -> None:
+    from src.pdd_sale.base_flow import BasePDDSaleFlow
+    from src.pdd_sale import base_flow
+
+    class FakeDriver:
+        def doesWebElementExist(self, xpath):
+            assert "goods-spec-row" in xpath
+            return False
+
+    flow = object.__new__(BasePDDSaleFlow)
+    flow.driver = FakeDriver()
+    clicked = []
+    flow.safe_click = lambda xpath: clicked.append(xpath) or True
+    monkeypatch.setattr(base_flow.base, "wait_random_time", lambda *_: None)
+
+    assert flow.ensure_otc_spec_type("盒") is True
+    assert clicked == [
+        '//button[contains(.,"添加规格类型")]',
+        '//input[@placeholder= "规格类型1"]',
+        '//div[contains(@class,"dropdownMain")]//ul/li[contains(.,"盒")]',
+    ]
+
+
 def test_pdd_sale_base_flow_dropdown_helper_skips_readonly_fields() -> None:
     text = read_base_flow_text()
     start = text.index("def fill_property_dropdown_by_label")
