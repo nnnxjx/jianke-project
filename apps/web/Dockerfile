@@ -1,4 +1,4 @@
-FROM registry.jianke.com/library/bun:1.3 AS build
+FROM registry.jianke.com/library/bun:1.3.2 AS build
 
 WORKDIR /app
 

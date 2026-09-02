@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "vitest run",
-    "build": "tsc --noEmit && vite build",
+    "build": "bun node_modules/typescript/bin/tsc --noEmit && vite build",
     "dev": "vite",
     "bun:dev": "bun run dev",
     "bun:build": "bun run build",
