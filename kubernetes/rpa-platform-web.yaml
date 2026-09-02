@@ -62,7 +62,7 @@ spec:
   selector:
     app: rpa-platform-web
 ---
-apiVersion: networking.k8s.io/v1
+apiVersion: extensions/v1beta1
 kind: Ingress
 metadata:
   name: rpa-platform-web
@@ -73,9 +73,6 @@ spec:
       http:
         paths:
           - path: /
-            pathType: Prefix
             backend:
-              service:
-                name: rpa-platform-web
-                port:
-                  number: 8080
+              serviceName: rpa-platform-web
+              servicePort: 8080
