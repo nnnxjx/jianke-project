@@ -11,6 +11,7 @@ rootPath = os.path.split(curPath)[0]
 sys.path.append(rootPath)
 
 from common.service import service
+from common.service.banned_channel import make_preflight, product_code_from_row
 from common.utils import base
 from common.utils.driver import Driver, sincerely_detection, undriver_detection
 
@@ -25,6 +26,7 @@ class KuaishouSaleSelenium:
         self.excel = os.path.join(os.getcwd(), "data", "kuaishou.xlsx")
         self.error_message = ""
         self.current_item_summary = ""
+        self.banned_preflight = None
 
     @staticmethod
     def _has_result(value):
@@ -157,6 +159,20 @@ class KuaishouSaleSelenium:
             if "结果" not in df.columns:
                 df["结果"] = ""
             self.error_message = ""
+            # The shop header is rendered on the seller home, not the standard
+            # product page used by the existing shelving flow.
+            self.browser.get("https://syt.kwaixiaodian.com/zones/home")
+            if not self.wait_for_element('//div[@id="DropDownContainer"]', 120):
+                print("请先登录快手小店后台")
+                return
+            try:
+                self.banned_preflight = make_preflight(self.browser, "ks", timeout=30)
+                self.log_step("登录店铺已确认", self.banned_preflight.shop_name)
+            except Exception as exc:
+                self.error_message = f"禁售校验失败，禁止上架：无法读取店铺名称: {exc}"
+                self.log_step("前置校验失败", self.error_message)
+                return
+
             self.browser.get("https://s.kwaixiaodian.com/zone/standard/manage-spu-list")
             if not self.wait_for_element(
                 '//div[@class="kwaishop-tianhe-standard-pc-tabs-content-holder"]', 120
@@ -167,6 +183,14 @@ class KuaishouSaleSelenium:
             for index, row in df.iterrows():
                 try:
                     if self._has_result(row["结果"]):
+                        continue
+                    decision = self.banned_preflight.check(
+                        product_code_from_row(row, "商品ID")
+                    )
+                    if not decision.allowed:
+                        df.at[index, "结果"] = decision.message
+                        self.log_step("商品禁售前置拦截", decision.message)
+                        base.writeFiles(self.excel, df)
                         continue
                     self.error_message = ""
                     time.sleep(2)

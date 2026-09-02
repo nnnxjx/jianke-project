@@ -1,0 +1,98 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rpa-platform-api
+  namespace: $NAMESPACE
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rpa-platform-api
+  template:
+    metadata:
+      labels:
+        app: rpa-platform-api
+    spec:
+      imagePullSecrets:
+        - name: regdevkey
+      containers:
+        - name: rpa-platform-api
+          image: registry.jianke.com/library/rpa-platform-api:$IMAGE_TAG
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+              name: http
+          env:
+            - name: RPA_CONFIG_SOURCE
+              value: "nacos"
+            - name: NACOS_SERVER_ADDRESSES
+              value: "http://172.24.30.15:8848"
+            - name: NACOS_NAMESPACE
+              value: "22e429e7-4764-4f69-89ab-e597da783169"
+            - name: NACOS_GROUP
+              value: "jk-mall"
+            - name: NACOS_DATA_ID
+              value: "rpa-platform-api"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+              scheme: HTTP
+            initialDelaySeconds: 60
+            timeoutSeconds: 5
+            successThreshold: 1
+            failureThreshold: 5
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+              scheme: HTTP
+            initialDelaySeconds: 30
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rpa-platform-api
+  namespace: $NAMESPACE
+  labels:
+    app: rpa-platform-api
+  annotations:
+    prometheus.io/path: /health
+    prometheus.io/port: "8000"
+spec:
+  ports:
+    - port: 8000
+      targetPort: 8000
+      protocol: TCP
+      name: http
+  selector:
+    app: rpa-platform-api
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: rpa-platform-api
+  namespace: $NAMESPACE
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "20m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+spec:
+  rules:
+    - host: rpa-platform-api.dev.jianke.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: rpa-platform-api
+                port:
+                  number: 8000

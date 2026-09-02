@@ -18,6 +18,7 @@ from common.utils.driver import Driver
 from common.utils.driver import undriver_detection
 from common.utils import crypto
 from common.service.service import getProduct
+from common.service.banned_channel import make_preflight, product_code_from_row
 import pandas as pd
 import random
 import pyautogui
@@ -97,6 +98,7 @@ class TmallShelve():
         self.driver = Driver(self.browser)
         self.error_message = ''
         self.image_list = []
+        self.banned_preflight = None
 
   def trace(self, message):
     print(f"[tmall_sale {time.strftime('%H:%M:%S')}] {message}")
@@ -119,6 +121,13 @@ class TmallShelve():
   def start(self):
     self.browser.get('https://myseller.taobao.com/home.htm/QnworkbenchHome/')
     WebDriverWait(self.browser, 60 * 5).until(EC.visibility_of_element_located((By.XPATH, '//div[@id="icestark-container"]')))
+    try:
+        self.banned_preflight = make_preflight(self.browser, 'tmall', timeout=30)
+        self.trace(f"登录店铺已确认: {self.banned_preflight.shop_name}")
+    except Exception as exc:
+        self.error_message = f'禁售校验失败，禁止上架：无法读取店铺名称: {exc}'
+        self.trace(self.error_message)
+        return
     dfs = base.readFiles(self.excel)
     if '结果' not in dfs.columns:
       dfs['结果']= ''
@@ -126,6 +135,12 @@ class TmallShelve():
       try:
                         # 跳过已上传的商品
         if pd.notna(df['结果']) and str(df['结果']) not in ('', 'nan'):
+            continue
+        decision = self.banned_preflight.check(product_code_from_row(df))
+        if not decision.allowed:
+            dfs.at[index, '结果'] = decision.message
+            dfs.to_excel(self.excel, index=False)
+            self.trace(f"商品禁售前置拦截: {decision.message}")
             continue
         if  self.single_handle(df):
                     dfs.at[index, '结果'] = '上传成功'

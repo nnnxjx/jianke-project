@@ -1,12 +1,13 @@
 import os
 import sys
+import logging
 import subprocess
 import tempfile
+import time
 
 curPath = os.path.abspath(os.path.dirname(__file__))
 rootPath = os.path.split(curPath)[0]
 sys.path.append(rootPath)
-import time
 from selenium.webdriver.common.keys import Keys
 from selenium import webdriver
 from selenium.webdriver.remote.webdriver import WebDriver
@@ -26,6 +27,198 @@ import requests
 import zipfile
 import io
 import struct
+from datetime import datetime
+
+
+LOGGER = logging.getLogger("douyin_prescription.browser")
+
+
+def _no_window_subprocess_kwargs():
+    if sys.platform.startswith("win"):
+        return {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
+    return {}
+
+
+def _repair_chromium_preferences(userdata_path):
+    """Keep UC's preference merge from failing on a truncated profile file."""
+    preferences_path = os.path.join(userdata_path, "Default", "Preferences")
+    if not os.path.isfile(preferences_path):
+        return
+    try:
+        preferences_size = os.path.getsize(preferences_path)
+    except OSError:
+        preferences_size = 0
+    if preferences_size > 64 * 1024 * 1024:
+        LOGGER.warning(
+            "Chromium Preferences is abnormally large (%.1f MB); backing it up and rebuilding",
+            preferences_size / (1024 * 1024),
+        )
+        _backup_and_reset_preferences(preferences_path)
+        return
+    try:
+        with open(preferences_path, encoding="latin1") as file:
+            import json
+
+            json.load(file)
+        return
+    except (OSError, UnicodeDecodeError, ValueError):
+        pass
+
+    _backup_and_reset_preferences(preferences_path)
+
+
+def _backup_and_reset_preferences(preferences_path):
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    backup_path = f"{preferences_path}.corrupt-{timestamp}"
+    try:
+        shutil.copy2(preferences_path, backup_path)
+        with open(preferences_path, "w", encoding="latin1") as file:
+            file.write("{}")
+    except OSError as exc:
+        raise RuntimeError(
+            f"Chromium Preferences 文件损坏且无法修复: {preferences_path}"
+        ) from exc
+
+
+def _clear_rebuildable_chromium_caches(userdata_path, profile_size):
+    """Drop only caches when a persistent profile has grown abnormally large."""
+    if profile_size < 1024 * 1024 * 1024:
+        return
+    cache_paths = (
+        os.path.join(userdata_path, "Default", "Cache"),
+        os.path.join(userdata_path, "Default", "Code Cache"),
+        os.path.join(userdata_path, "Default", "GPUCache"),
+        os.path.join(userdata_path, "Default", "DawnCache"),
+        os.path.join(userdata_path, "Default", "GrShaderCache"),
+        os.path.join(userdata_path, "Default", "Service Worker", "CacheStorage"),
+        os.path.join(userdata_path, "Default", "Service Worker", "ScriptCache"),
+    )
+    for path in cache_paths:
+        if not os.path.isdir(path):
+            continue
+        try:
+            shutil.rmtree(path)
+            os.makedirs(path, exist_ok=True)
+            LOGGER.warning("cleared rebuildable Chromium cache: %s", path)
+        except OSError as exc:
+            LOGGER.warning("could not clear Chromium cache %s: %s", path, exc)
+
+
+def _profile_usage(userdata_path):
+    """Return profile size and the largest top-level entries for diagnostics."""
+    if not os.path.isdir(userdata_path):
+        return 0, []
+    total = 0
+    entries = []
+    started = time.monotonic()
+    timed_out = False
+    try:
+        for entry in os.scandir(userdata_path):
+            if time.monotonic() - started > 2.0:
+                timed_out = True
+                break
+            size = 0
+            if entry.is_file(follow_symlinks=False):
+                size = entry.stat(follow_symlinks=False).st_size
+            elif entry.is_dir(follow_symlinks=False):
+                for root, _dirs, files in os.walk(entry.path):
+                    for name in files:
+                        if time.monotonic() - started > 2.0:
+                            timed_out = True
+                            break
+                        try:
+                            size += os.path.getsize(os.path.join(root, name))
+                        except OSError:
+                            continue
+                    if timed_out:
+                        break
+            total += size
+            entries.append((size, entry.name))
+            if timed_out:
+                break
+    except OSError as exc:
+        LOGGER.warning("could not inspect Chromium profile size: %s", exc)
+    if timed_out:
+        LOGGER.warning("Chromium profile size inspection timed out after 2s; size is partial")
+    return total, sorted(entries, reverse=True)[:5]
+
+
+def _chromium_profile_in_use(userdata_path):
+    """Return True/False when a Chrome process references this profile.
+
+    A None result means process inspection was unavailable; lock files are
+    left untouched in that case because removing a live profile lock is unsafe.
+    """
+    if not sys.platform.startswith("win"):
+        return None
+    command = (
+        "Get-CimInstance Win32_Process -Filter \"Name = 'chrome.exe'\" "
+        "| Select-Object -ExpandProperty CommandLine"
+    )
+    try:
+        result = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", command],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            **_no_window_subprocess_kwargs(),
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        LOGGER.warning("could not inspect Chromium processes: %s", exc)
+        return None
+    if result.returncode != 0:
+        LOGGER.warning("Chromium process inspection failed: %s", result.stderr.strip())
+        return None
+    profile = os.path.normcase(os.path.normpath(userdata_path)).rstrip("\\/")
+    for command_line in result.stdout.splitlines():
+        match = re.search(
+            r'--user-data-dir(?:=|\s+)(?:"([^"]+)"|(\S+))',
+            command_line,
+            flags=re.IGNORECASE,
+        )
+        candidate = (match.group(1) or match.group(2)).rstrip("\\/") if match else ""
+        if candidate and os.path.normcase(os.path.normpath(candidate)) == profile:
+            return True
+    return False
+
+
+def _prepare_chromium_profile(userdata_path):
+    """Diagnose and repair stale profile locks without deleting login data."""
+    total, largest = _profile_usage(userdata_path)
+    LOGGER.info(
+        "chromium profile usage: %.1f MB; largest=%s",
+        total / (1024 * 1024),
+        ", ".join(f"{name}={size / (1024 * 1024):.1f}MB" for size, name in largest)
+        or "none",
+    )
+    lock_paths = [
+        os.path.join(userdata_path, name)
+        for name in ("SingletonLock", "SingletonCookie", "SingletonSocket")
+        if os.path.lexists(os.path.join(userdata_path, name))
+    ]
+    can_clear_caches = not lock_paths
+    if lock_paths:
+        in_use = _chromium_profile_in_use(userdata_path)
+        LOGGER.info(
+            "chromium profile lock check: files=%s in_use=%s",
+            [os.path.basename(path) for path in lock_paths],
+            in_use,
+        )
+        if in_use is True:
+            raise RuntimeError(
+                f"Chromium 正在使用用户目录，无法启动自动化浏览器: {userdata_path}"
+            )
+        if in_use is False:
+            can_clear_caches = True
+            for path in lock_paths:
+                try:
+                    os.remove(path)
+                    LOGGER.warning("removed stale Chromium profile lock: %s", path)
+                except OSError as exc:
+                    LOGGER.warning("could not remove stale profile lock %s: %s", path, exc)
+    if can_clear_caches:
+        _clear_rebuildable_chromium_caches(userdata_path, total)
+    _repair_chromium_preferences(userdata_path)
 
 
 def _get_resource_path(relative_path):
@@ -76,6 +269,18 @@ def _get_browser_major_version(exe_path):
 
 def _get_browser_full_version(exe_path):
     try:
+        import win32api
+
+        info = win32api.GetFileVersionInfo(exe_path, "\\")
+        ms, ls = info["FileVersionMS"], info["FileVersionLS"]
+        version = f"{ms >> 16}.{ms & 0xFFFF}.{ls >> 16}.{ls & 0xFFFF}"
+        if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", version):
+            LOGGER.info("Chrome version read via Win32: %s", version)
+            return version
+    except Exception as exc:
+        LOGGER.debug("Win32 Chrome version lookup unavailable: %s", exc)
+    LOGGER.info("reading Chrome version via PowerShell: %s", exe_path)
+    try:
         output = subprocess.check_output(
             [
                 "powershell",
@@ -85,7 +290,8 @@ def _get_browser_full_version(exe_path):
             ],
             stderr=subprocess.STDOUT,
             text=True,
-            timeout=15,
+            timeout=5,
+            **_no_window_subprocess_kwargs(),
         ).strip()
     except Exception as e:
         raise RuntimeError(f"无法获取浏览器完整版本: {exe_path}") from e
@@ -198,6 +404,7 @@ def _download_file_with_powershell(url, target_path):
         capture_output=True,
         text=True,
         timeout=180,
+        **_no_window_subprocess_kwargs(),
     )
     return target_path
 
@@ -315,22 +522,26 @@ def _download_edgedriver_from_official_source(version, arch, target_path):
 
 
 def _get_chromedriver_path(browser_exe_path):
+    LOGGER.info("resolving chromedriver: browser=%s frozen=%s", browser_exe_path, getattr(sys, "frozen", False))
     major = _get_browser_major_version(browser_exe_path)
+    LOGGER.info("Chrome major=%s", major)
+    driver_name = f"chromedriver{major}.exe"
+    try:
+        path = base.get_resource_path(f"./resources/{driver_name}")
+        LOGGER.info("using bundled chromedriver=%s", path)
+        return path
+    except FileNotFoundError:
+        pass
     browser_version = None
     if os.path.isfile(browser_exe_path):
         try:
             browser_version = _get_browser_full_version(browser_exe_path)
         except RuntimeError:
-            pass
+            LOGGER.warning("full Chrome version unavailable; continuing with major=%s", major)
     if browser_version and browser_version.split(".", 1)[0] != major:
         browser_version = None
     if browser_version:
-        print(f"Chrome version: {browser_version}")
-    driver_name = f"chromedriver{major}.exe"
-    try:
-        return base.get_resource_path(f"./resources/{driver_name}")
-    except FileNotFoundError:
-        pass
+        LOGGER.info("Chrome version=%s major=%s", browser_version, major)
     drivers_dir = _get_drivers_dir()
     local_path = os.path.join(drivers_dir, driver_name)
     os_type = None
@@ -340,8 +551,10 @@ def _get_chromedriver_path(browser_exe_path):
     if os.path.exists(local_path):
         try:
             _assert_driver_arch(local_path, expected_arch)
+            LOGGER.info("using local chromedriver=%s", local_path)
             return local_path
-        except RuntimeError:
+        except RuntimeError as exc:
+            LOGGER.warning("local chromedriver rejected: %s (%s)", local_path, exc)
             try:
                 os.remove(local_path)
             except OSError:
@@ -357,8 +570,10 @@ def _get_chromedriver_path(browser_exe_path):
                 download_kwargs["browser_version"] = browser_version
             downloaded_path = _download_chromedriver_from_cft(**download_kwargs)
             _assert_driver_arch(downloaded_path, expected_arch)
+            LOGGER.info("using CfT chromedriver=%s", downloaded_path)
             return downloaded_path
         except Exception as cft_err:
+            LOGGER.exception("CfT chromedriver download failed")
             cft_error = cft_err
     else:
         cft_error = None
@@ -372,8 +587,10 @@ def _get_chromedriver_path(browser_exe_path):
         _assert_driver_arch(downloaded, expected_arch)
         os.makedirs(drivers_dir, exist_ok=True)
         shutil.copy2(downloaded, local_path)
+        LOGGER.info("using webdriver-manager chromedriver=%s", local_path)
         return local_path
     except Exception as e:
+        LOGGER.exception("webdriver-manager chromedriver download failed")
         if os_type and cft_error is not None:
             raise RuntimeError(
                 f"chromedriver v{major} 下载失败: {e}; CfT回退失败: {cft_error}"
@@ -482,10 +699,22 @@ def edge_detection(userdatapath):
     return browser
 
 
-def undriver_detection():
+def undriver_detection(
+    userdata=None,
+    *,
+    allow_third_party_cookies=False,
+    restore_session=False,
+):
+    LOGGER.info(
+        "browser startup begin: userdata=%r allow_third_party_cookies=%s restore_session=%s",
+        userdata,
+        allow_third_party_cookies,
+        restore_session,
+    )
     try:
         import undetected_chromedriver as uc
     except ModuleNotFoundError as e:
+        LOGGER.exception("undetected-chromedriver import failed")
         raise RuntimeError(
             "当前 Python 环境无法加载 undetected-chromedriver。"
             "如果要使用 undriver_detection，请改用 Python 3.11 或安装兼容版本依赖。"
@@ -493,28 +722,69 @@ def undriver_detection():
 
     chrome_option = uc.ChromeOptions()
     local_appdata = os.environ.get("LOCALAPPDATA")
+    if not local_appdata:
+        LOGGER.error("LOCALAPPDATA is empty")
+        raise RuntimeError("云电脑缺少 LOCALAPPDATA 环境变量")
     chromium_path = os.path.join(local_appdata, "Chromium", "Application", "chrome.exe")
+    LOGGER.info("chromium path=%s exists=%s", chromium_path, os.path.exists(chromium_path))
     if not os.path.exists(chromium_path):
         raise FileNotFoundError("未安装sincerely，请先安装sincerely")
-    userdata_path = os.path.join(local_appdata, "Chromium", "User Data")
+    # Pass the directory explicitly so UC treats it as persistent and does not
+    # create/remove a temporary profile during shutdown.
+    userdata_name = userdata or "User Data"
+    userdata_path = os.path.join(local_appdata, "Chromium", userdata_name)
+    LOGGER.info(
+        "chromium profile=%s exists=%s",
+        userdata_path,
+        os.path.exists(userdata_path),
+    )
+    _prepare_chromium_profile(userdata_path)
     # chrome_option.add_argument("start-maximized")
     chrome_option.binary_location = chromium_path  # 指定Chrome浏览器的路径
-    chrome_option.add_argument("--user-data-dir=" + userdata_path)  # 指定用户数据目录
     chrome_option.add_argument("--profile-directory=Default")
     chrome_option.add_argument("--disable-popup-blocking")
-    chrome_option.add_experimental_option(
-        "prefs", {"profile.default_content_setting_values.popups": 1}
-    )
+    prefs = {"profile.default_content_setting_values.popups": 1}
+    if allow_third_party_cookies:
+        prefs.update(
+            {
+                "profile.default_content_setting_values.cookies": 1,
+                "profile.cookie_controls_mode": 0,
+                "profile.block_third_party_cookies": False,
+            }
+        )
+    if restore_session:
+        prefs["session.restore_on_startup"] = 1
+    chrome_option.add_experimental_option("prefs", prefs)
     # chrome_option.add_argument("--disable-blink-features=AutomationControlled")  # 禁用Blink相关的自动化标志
     # chrome_option.add_experimental_option("excludeSwitches", ["enable-automation"])
     # chrome_option.add_experimental_option('useAutomationExtension', False)
 
-    browser = uc.Chrome(
-        options=chrome_option,
-        driver_executable_path=_get_chromedriver_path(chromium_path),
-        use_subprocess=True,
+    try:
+        driver_path = _get_chromedriver_path(chromium_path)
+    except Exception:
+        LOGGER.exception("chromedriver resolution failed")
+        raise
+    LOGGER.info("starting undetected Chrome: driver=%s use_subprocess=True", driver_path)
+    startup_started = time.monotonic()
+    try:
+        browser = uc.Chrome(
+            options=chrome_option,
+            user_data_dir=userdata_path,
+            driver_executable_path=driver_path,
+            use_subprocess=True,
+        )
+        browser.maximize_window()
+    except Exception:
+        LOGGER.exception(
+            "undetected Chrome startup failed after %.1fs",
+            time.monotonic() - startup_started,
+        )
+        raise
+    LOGGER.info(
+        "browser startup succeeded after %.1fs; session_id=%s",
+        time.monotonic() - startup_started,
+        getattr(browser, "session_id", None),
     )
-    browser.maximize_window()
     return browser
 
 

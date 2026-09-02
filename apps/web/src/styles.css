@@ -1,0 +1,49 @@
+:root { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #1f2937; background: #f5f7fa; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; }
+.app-shell { min-height: 100vh; }
+.brand { height: 64px; display: flex; align-items: center; gap: 10px; padding: 0 22px; color: #fff; font-size: 17px; font-weight: 600; }
+.brand .anticon { color: #69b1ff; font-size: 21px; }
+.topbar { height: auto; min-height: 76px; padding: 16px 28px; background: #fff; border-bottom: 1px solid #f0f0f0; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.topbar .ant-typography { margin: 0; }
+.topbar h4 { margin-bottom: 2px !important; }
+.content-area { padding: 24px 28px 40px; max-width: 1500px; width: 100%; margin: 0 auto; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
+.stats .ant-card { border-radius: 8px; }
+.table-card, .detail-card { border-radius: 8px; }
+.queue-table { width: 100%; overflow: hidden; }
+.queue-table .ant-table-container { overflow: hidden; }
+.queue-table .ant-table-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-name-link { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: 0 !important; }
+.queue-id-cell { display: block; overflow: visible; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; letter-spacing: 0; }
+.remark-cell { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: help; }
+.queue-actions { white-space: nowrap; }
+.queue-actions .ant-btn { padding-inline: 4px; }
+.mobile-row-actions { display: none; }
+.table-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.table-toolbar .ant-input-search { max-width: 360px; }
+.message-title { margin: 24px 0 12px !important; }
+.credential-result { display: grid; gap: 8px; margin-top: 20px; }
+.credential-result .ant-typography code { display: block; padding: 10px 12px; overflow-wrap: anywhere; font-size: 14px; }
+.access-key-cell { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.more-actions { min-width: 32px; padding-inline: 6px; font-size: 18px; font-weight: 600; letter-spacing: 0; }
+.detail-card { max-width: 900px; }
+.detail-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+.detail-card h3 { margin-top: 0; }
+.channel-form { max-width: 600px; margin-top: 24px; }
+@media (max-width: 768px) {
+  .content-area { padding: 16px; }
+  .topbar { padding: 14px 16px; }
+  .topbar .ant-typography-secondary { display: none; }
+  .stats { grid-template-columns: 1fr; gap: 10px; }
+  .table-toolbar { align-items: stretch; flex-direction: column; }
+  .table-toolbar .ant-space { width: 100%; }
+  .table-toolbar .ant-input-search { width: 100% !important; }
+  .table-toolbar .ant-select { width: 100% !important; }
+  .table-toolbar > .ant-btn { align-self: flex-start; }
+  .queue-table .ant-table-thead > tr > th, .queue-table .ant-table-tbody > tr > td { padding-inline: 8px; }
+  .queue-id-cell { overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+  .queue-secondary-md, .queue-secondary-lg { display: none !important; }
+  .desktop-row-actions { display: none; }
+  .mobile-row-actions { display: inline-flex; }
+}

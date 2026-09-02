@@ -1,0 +1,11 @@
+{
+  "serviceUrl": "http://open-platform-service.tst.jianke.com",
+  "accounts": [
+    {
+      "profileName": "default",
+      "shopName": "",
+      "username": "",
+      "password": ""
+    }
+  ]
+}

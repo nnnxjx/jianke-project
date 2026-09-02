@@ -9,9 +9,13 @@ tested independently of a browser.
 from __future__ import annotations
 
 import json
+import logging
+import multiprocessing
 import os
+import random
 import re
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
@@ -27,9 +31,13 @@ from selenium.webdriver.support.ui import WebDriverWait
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
+RPA_SDK_SRC = ROOT / "apps" / "rpa-sdk" / "src"
+if RPA_SDK_SRC.exists() and str(RPA_SDK_SRC) not in sys.path:
+    sys.path.insert(0, str(RPA_SDK_SRC))
 
 from common.service import service  # noqa: E402
-from common.utils.driver import Driver, detection  # noqa: E402
+from common.utils.driver import Driver, undriver_detection  # noqa: E402
+from rpa_sdk import OtpClient, RequestsTransport  # noqa: E402
 
 
 PAGE_URL = (
@@ -37,9 +45,49 @@ PAGE_URL = (
     "prescription/list"
 )
 DEFAULT_SERVICE_URL = "http://open-platform-service.tst.jianke.com"
+PLATFORM = "douyin"
 APPROVED_ORDERS_PATH = "/svc/rpa/prescription/approvedOrders"
 CONSUME_CALLBACK_PATH = "/svc/rpa/prescription/consumeCallback"
 SUBMIT_PATH = "/svc/rpa/prescription/submit"
+
+
+def _configure_logging() -> logging.Logger:
+    """Configure a visible console and persistent file log for packaged runs."""
+    logger = logging.getLogger("douyin_prescription")
+    if logger.handlers:
+        return logger
+    logger.setLevel(logging.INFO)
+    formatter = logging.Formatter(
+        "%(asctime)s %(levelname)s [%(process)d] %(name)s: %(message)s"
+    )
+    stream = logging.StreamHandler()
+    stream.setFormatter(formatter)
+    logger.addHandler(stream)
+    candidates = []
+    local_appdata = os.environ.get("LOCALAPPDATA")
+    if local_appdata:
+        candidates.append(Path(local_appdata) / "JiankeRPA" / "logs")
+    if getattr(sys, "frozen", False):
+        candidates.append(Path(sys.executable).resolve().parent / "logs")
+    candidates.extend((Path.cwd() / "logs", Path(os.environ.get("TEMP", ".")) / "JiankeRPA" / "logs"))
+    for directory in candidates:
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+            file_handler = logging.FileHandler(
+                directory / "douyin_prescription.log", encoding="utf-8"
+            )
+            file_handler.setFormatter(formatter)
+            logger.addHandler(file_handler)
+            logger.info("logging initialized; executable=%s cwd=%s", sys.executable, os.getcwd())
+            break
+        except OSError:
+            continue
+    else:
+        logger.warning("could not create a persistent log directory; console only")
+    return logger
+
+
+LOGGER = _configure_logging()
 
 
 class PrescriptionApiError(RuntimeError):
@@ -90,15 +138,18 @@ def _first_value(mapping: Mapping[str, Any], *keys: str) -> Any:
     return None
 
 
-def _gender_code(value: Any) -> int:
+def _gender_code(value: Any) -> int | None:
     """Normalize Douyin's gender text to the service contract (0 male, 1 female)."""
+    if not _clean(value):
+        return None
     if isinstance(value, str):
         value = value.strip().lower()
         if value in {"女", "female", "f", "woman", "1"}:
             return 1
         if value in {"男", "male", "m", "man", "0"}:
             return 0
-    return 1 if _int_value(value, default=0) == 1 else 0
+    code = _int_value(value)
+    return code if code in {0, 1} else None
 
 
 def _prescription_image(value: Any) -> str:
@@ -221,9 +272,9 @@ def build_submit_payload(
     diagnosis = _clean(
         _first_value(consultation_data, "DiseaseDetail", "diagnosis", "diseaseDetail")
     )
-    age = _int_value(_first_value(patient, "age", "patientAge"), default=0)
+    age = _int_value(_first_value(patient, "age", "patientAge"))
     payload: dict[str, Any] = {
-        "age": age if age is not None else 0,
+        "age": age,
         "diagnosis": diagnosis,
         "gender": _gender_code(_first_value(patient, "gender", "sex")),
         "patientName": patient_name,
@@ -247,6 +298,74 @@ def build_submit_payload(
     if shop_id:
         payload["shopId"] = shop_id
     return payload
+
+
+REQUIRED_SUBMIT_FIELDS = (
+    ("age", "年龄(age)"),
+    ("diagnosis", "诊断/主诉(diagnosis)"),
+    ("gender", "性别(gender)"),
+    ("patientName", "用药人姓名(patientName)"),
+    ("platform", "平台(platform)"),
+    ("prescriptionCode", "处方编号(prescriptionCode)"),
+    ("prescriptionFile", "处方图片(prescriptionFile)"),
+    ("productList", "药品明细(productList)"),
+    ("shopName", "店铺名称(shopName)"),
+    ("thirdOrderCode", "订单ID(thirdOrderCode)"),
+)
+
+
+def missing_submit_fields(payload: Mapping[str, Any]) -> list[str]:
+    missing = []
+    for key, label in REQUIRED_SUBMIT_FIELDS:
+        value = payload.get(key)
+        if key == "gender":
+            is_missing = value not in {0, 1}
+        elif key == "age":
+            is_missing = value is None
+        elif key == "productList":
+            is_missing = not isinstance(value, list) or not value
+        else:
+            is_missing = not _clean(value)
+        if is_missing:
+            missing.append(label)
+    return missing
+
+
+def _incomplete_payload_message(
+    detail: Mapping[str, Any], payload: Mapping[str, Any], missing: Sequence[str]
+) -> str:
+    prescription = (
+        detail.get("prescription")
+        if isinstance(detail.get("prescription"), Mapping)
+        else {}
+    )
+    prescription_code = (
+        _clean(
+            _first_value(
+                prescription, "prescriptionNo", "prescriptionCode", "presriptionCode"
+            )
+        )
+        or "未知"
+    )
+    order_id = _clean(payload.get("thirdOrderCode")) or "未知"
+    image_count = 1 if _clean(payload.get("prescriptionFile")) else 0
+    product_count = (
+        len(payload.get("productList", []))
+        if isinstance(payload.get("productList"), list)
+        else 0
+    )
+    snapshot = (
+        f"age={payload.get('age')!r}, gender={payload.get('gender')!r}, "
+        f"patientName={payload.get('patientName')!r}, "
+        f"diagnosis={payload.get('diagnosis')!r}, 图片数={image_count}, "
+        f"药品数={product_count}, "
+        f"prescriptionCode={payload.get('prescriptionCode')!r}, "
+        f"shopName={payload.get('shopName')!r}"
+    )
+    return (
+        f"处方={prescription_code}, 订单={order_id}, "
+        f"缺失字段: {', '.join(missing)}; 当前采集: {snapshot}"
+    )
 
 
 @dataclass(frozen=True)
@@ -279,17 +398,54 @@ class PrescriptionApiClient:
         *,
         session: Session | None = None,
         timeout: float = 30,
+        retry_attempts: int = 3,
+        retry_backoff: float = 1.0,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.session = session or requests.Session()
         self.timeout = timeout
+        self.retry_attempts = max(1, int(retry_attempts))
+        self.retry_backoff = max(0.0, float(retry_backoff))
 
     def _request(self, method: str, path: str, **kwargs: Any) -> Any:
         kwargs.setdefault("timeout", self.timeout)
-        response = self.session.request(method, f"{self.base_url}{path}", **kwargs)
+        url = f"{self.base_url}{path}"
+        method_upper = method.upper()
+        retryable_statuses = {502, 503, 504}
+        response = None
+        for attempt in range(1, self.retry_attempts + 1):
+            try:
+                response = self.session.request(method, url, **kwargs)
+            except (requests.ConnectionError, requests.Timeout) as exc:
+                if method_upper != "GET" or attempt >= self.retry_attempts:
+                    raise PrescriptionApiError(
+                        f"{method} {path} request failed after {attempt} attempt(s): {exc}"
+                    ) from exc
+                delay = self.retry_backoff * (2 ** (attempt - 1))
+                print(
+                    f"[处方API] {method} {path} connection error, "
+                    f"retry {attempt}/{self.retry_attempts - 1} after {delay:g}s"
+                )
+                time.sleep(delay)
+                continue
+            if (
+                method_upper == "GET"
+                and response.status_code in retryable_statuses
+                and attempt < self.retry_attempts
+            ):
+                delay = self.retry_backoff * (2 ** (attempt - 1))
+                print(
+                    f"[处方API] {method} {path} returned HTTP {response.status_code}, "
+                    f"retry {attempt}/{self.retry_attempts - 1} after {delay:g}s"
+                )
+                time.sleep(delay)
+                continue
+            break
+        assert response is not None
         if not 200 <= response.status_code < 300:
             raise PrescriptionApiError(
-                f"{method} {path} failed ({response.status_code}): {response.text[:300]}"
+                f"{method} {path} failed after {attempt} attempt(s) "
+                f"({response.status_code}): {response.text[:300]}"
             )
         try:
             payload = response.json()
@@ -345,10 +501,12 @@ class DouyinPrescription:
         api_client: PrescriptionApiClient | None = None,
         browser: Any | None = None,
         page_url: str = PAGE_URL,
+        otp_client: Any | None = None,
     ) -> None:
         self.account = dict(account)
-        self.platform = _clean(self.account.get("platform")) or "douyin"
+        self.platform = PLATFORM
         self.shop_name = _clean(self.account.get("shopName"))
+        self.page_shop_name = ""
         self.shop_id = _clean(self.account.get("shopId"))
         self.page_url = page_url
         self.api = api_client or PrescriptionApiClient(
@@ -356,6 +514,7 @@ class DouyinPrescription:
         )
         self.browser = browser
         self.driver = Driver(browser) if browser is not None else None
+        self.otp_client = otp_client
 
     @staticmethod
     def _safe_profile_name(account: Mapping[str, Any]) -> str:
@@ -363,13 +522,18 @@ class DouyinPrescription:
         value = re.sub(r"[<>:\"/\\|?*\s]+", "_", value)
         return re.sub(r"_+", "_", value).strip("_") or "default"
 
+    @staticmethod
+    def _random_wait() -> None:
+        time.sleep(random.uniform(1.0, 3.0))
+
     def _ensure_browser(self) -> None:
         if self.browser is None:
-            self.browser = detection(
+            self.browser = undriver_detection(
                 f"douyin_prescription_{self._safe_profile_name(self.account)}"
             )
             self.driver = Driver(self.browser)
         self.browser.get(self.page_url)
+        self._complete_otp_login()
         WebDriverWait(self.browser, 120).until(
             lambda browser: "login" not in str(browser.current_url).lower()
             and (
@@ -377,20 +541,120 @@ class DouyinPrescription:
                 or browser.find_elements(By.CSS_SELECTOR, "tr.auxo-table-row")
             )
         )
+        self._random_wait()
+        shop_selector = (
+            ".headerShopName, [class*='headerShopName'], "
+            ".header-shop-name, [class*='header-shop-name']"
+        )
+        try:
+            self.page_shop_name = WebDriverWait(self.browser, 20).until(
+                lambda browser: next(
+                    (
+                        _clean(element.text)
+                        for element in browser.find_elements(
+                            By.CSS_SELECTOR, shop_selector
+                        )
+                        if _clean(element.text)
+                    ),
+                    "",
+                )
+            )
+        except TimeoutException:
+            self.page_shop_name = ""
+        if self.page_shop_name:
+            self.shop_name = self.page_shop_name
+
+    def _complete_otp_login(self) -> None:
+        """Complete Douyin SMS login when an OTP channel is configured."""
+        if "login" not in str(self.browser.current_url).lower():
+            return
+        phone_number = _clean(self.account.get("username") or self.account.get("phoneNumber"))
+        channel_id = _clean(self.account.get("otpChannelId"))
+        if not phone_number or not channel_id:
+            return
+
+        timeout_seconds = int(self.account.get("otpTimeoutSeconds", 120))
+        otp_client = self.otp_client or OtpClient(
+            RequestsTransport(
+                _clean(self.account.get("otpServerUrl")) or "http://127.0.0.1:8000",
+                timeout_seconds=timeout_seconds + 10,
+            )
+        )
+        session = otp_client.open_session(channel=channel_id, timeout_seconds=timeout_seconds)
+
+        phone_input = self._wait_login_element((
+            (By.CSS_SELECTOR, "input[placeholder*='手机号']"),
+            (By.CSS_SELECTOR, "input[type='tel']"),
+            (By.CSS_SELECTOR, "input[name='mobile']"),
+        ))
+        phone_input.clear()
+        phone_input.send_keys(phone_number)
+
+        send_button = self._wait_login_element((
+            (By.XPATH, "//button[contains(normalize-space(.), '获取验证码')]"),
+            (By.XPATH, "//button[contains(normalize-space(.), '发送验证码')]"),
+            (By.XPATH, "//*[self::button or @role='button'][contains(normalize-space(.), '验证码')]"),
+        ))
+        send_button.click()
+
+        code = session.wait_code()
+        code_input = self._wait_login_element((
+            (By.CSS_SELECTOR, "input[placeholder*='验证码']"),
+            (By.CSS_SELECTOR, "input[name='code']"),
+            (By.CSS_SELECTOR, "input[maxlength='6']"),
+        ))
+        code_input.clear()
+        code_input.send_keys(code)
+
+        login_button = self._wait_login_element((
+            (By.XPATH, "//button[normalize-space(.)='登录']"),
+            (By.XPATH, "//*[self::button or @role='button'][contains(normalize-space(.), '登录')]"),
+        ))
+        login_button.click()
+
+    def _wait_login_element(self, locators: Sequence[tuple[str, str]]) -> Any:
+        def find(browser: Any) -> Any:
+            for by, value in locators:
+                elements = browser.find_elements(by, value)
+                if elements:
+                    return elements[0]
+            return False
+
+        return WebDriverWait(self.browser, 20).until(find)
 
     def start(self) -> dict[str, int]:
         self._ensure_browser()
-        summary = {"approved": 0, "callbacks": 0, "submitted": 0, "failed": 0}
+        if not self.page_shop_name:
+            raise RuntimeError("当前页面未获取到店铺名称，已中止流程以防止误审核")
+        print(f"[抖音处方] 当前店铺名称: {self.page_shop_name}")
+        self._select_all_tab()
+        summary = {
+            "approved": 0,
+            "rejected": 0,
+            "callbacks": 0,
+            "submitted": 0,
+            "failed": 0,
+        }
         approved_orders = self.api.approved_orders(self.platform, self.shop_name)
         for order in approved_orders:
             if not order.third_order_code:
                 continue
             try:
                 detail = self.search_and_review_order(order)
-                if detail is None:
-                    summary["failed"] += 1
-                    continue
-                summary["approved"] += 1
+                if detail is not None:
+                    status = _int_value(order.audit_status)
+                    if status == 2:
+                        summary["approved"] += 1
+                    elif status == 6:
+                        summary["rejected"] += 1
+                callback_payload = {
+                    "platform": self.platform,
+                    "thirdOrderCode": order.third_order_code,
+                }
+                print(
+                    "[抖音处方] consumeCallback 上报数据: "
+                    f"{json.dumps(callback_payload, ensure_ascii=False)}"
+                )
                 self.api.consume_callback(order.third_order_code, self.platform)
                 summary["callbacks"] += 1
             except Exception as exc:
@@ -407,17 +671,15 @@ class DouyinPrescription:
                     platform=self.platform,
                     shop_id=self.shop_id,
                 )
-                required = (
-                    "thirdOrderCode",
-                    "patientName",
-                    "diagnosis",
-                    "prescriptionFile",
+                missing = missing_submit_fields(payload)
+                if missing:
+                    raise ValueError(
+                        _incomplete_payload_message(detail, payload, missing)
+                    )
+                print(
+                    "[抖音处方] submit 上报数据: "
+                    f"{json.dumps(payload, ensure_ascii=False, default=str)}"
                 )
-                if (
-                    not all(_clean(payload.get(key)) for key in required)
-                    or not payload["productList"]
-                ):
-                    raise ValueError("处方信息不完整，跳过提交")
                 self.api.submit(payload)
                 summary["submitted"] += 1
             except Exception as exc:
@@ -427,36 +689,114 @@ class DouyinPrescription:
                 self._close_detail()
         return summary
 
+    def _select_all_tab(self) -> None:
+        locator = (By.XPATH, '//*[@role="tab" and normalize-space()="全部"]')
+        tab = WebDriverWait(self.browser, 20).until(
+            EC.presence_of_element_located(locator)
+        )
+        if _clean(tab.get_attribute("aria-selected")).lower() != "true":
+            tab.click()
+            WebDriverWait(self.browser, 20).until(
+                lambda browser: any(
+                    _clean(item.get_attribute("aria-selected")).lower() == "true"
+                    for item in browser.find_elements(*locator)
+                )
+            )
+            self._random_wait()
+
     def search_and_review_order(self, order: ApprovedOrder) -> Mapping[str, Any] | None:
         self.search_order(order.third_order_code)
-        row = self._find_order_row(order.third_order_code)
-        if row is None:
+        results = self._order_results()
+        if not results:
             print(f"[抖音处方] 未找到订单 {order.third_order_code} 对应处方")
             return None
-        self._click_view(row)
-        detail = self.collect_detail(order_id=order.third_order_code)
-        if self._has_visible_button("审核通过"):
-            self._click_text("审核通过")
-            self._wait_detail_status("审核通过")
-        elif not self._detail_contains("审核通过"):
-            raise RuntimeError("处方详情未处于可确认的审核状态")
+        first_order_id = results[0][1]
+        if first_order_id != order.third_order_code:
+            print(
+                f"[抖音处方] 搜索订单 {order.third_order_code} 后首行订单ID为 "
+                f"{first_order_id or '空'}，跳过平台审核并直接回调"
+            )
+            return None
+        action = {2: "审核通过", 6: "驳回"}.get(_int_value(order.audit_status))
+        if action is None:
+            raise ValueError(f"不支持的 auditStatus: {order.audit_status!r}")
+        matching_rows = [
+            (row, _clean(row.get_attribute("data-row-key")))
+            for row, order_id in results
+            if order_id == order.third_order_code
+        ]
+        if matching_rows and all(
+            self._row_has_status(row, "审核通过") for row, _ in matching_rows
+        ):
+            print(
+                f"[抖音处方] 订单 {order.third_order_code} 列表状态为审核通过，"
+                "跳过重复审核并直接回调"
+            )
+            return None
+        detail: Mapping[str, Any] | None = None
+        for index, (initial_row, row_key) in enumerate(matching_rows, start=1):
+            row = (
+                initial_row
+                if index == 1
+                else self._find_order_row_by_key(row_key)
+            )
+            if row is None:
+                raise RuntimeError(
+                    f"订单 {order.third_order_code} 第 {index}/{len(matching_rows)} 行已无法重新定位"
+                )
+            if self._row_has_status(row, "审核通过"):
+                detail = detail or {}
+                continue
+            self._click_audit(row)
+            try:
+                detail = self.collect_detail(order_id=order.third_order_code)
+                if not self._has_visible_button(action):
+                    raise RuntimeError(f"审核抽屉中不存在可操作的“{action}”按钮")
+                self._click_text(action)
+                self._wait_detail_status(action)
+            finally:
+                self._close_detail()
+        if detail is None:
+            raise RuntimeError(f"订单 {order.third_order_code} 没有可审核的列表行")
         return detail
 
+    @staticmethod
+    def _row_has_status(row: Any, expected_status: str) -> bool:
+        """Return whether a prescription list row contains the given status td."""
+        find_elements = getattr(row, "find_elements", None)
+        if not callable(find_elements):
+            return False
+        try:
+            cells = find_elements(By.XPATH, "./td")
+        except Exception:
+            return False
+        return any(_clean(getattr(cell, "text", "")) == expected_status for cell in cells)
+
     def search_order(self, order_id: str) -> None:
+        previous_result = self._first_order_result()
         input_el = WebDriverWait(self.browser, 20).until(
             EC.presence_of_element_located((By.ID, "orderId"))
         )
         input_el.click()
         input_el.send_keys(Keys.CONTROL, "a")
         input_el.send_keys(str(order_id))
+        self._random_wait()
         self._click_query()
+
+        def refreshed(browser: Any) -> bool:
+            result = self._first_order_result()
+            if result is None:
+                return "暂无" in browser.find_element(By.TAG_NAME, "body").text
+            row, first_order_id = result
+            if first_order_id == str(order_id) or previous_result is None:
+                return True
+            previous_row, previous_order_id = previous_result
+            return row != previous_row or first_order_id != previous_order_id
+
         WebDriverWait(self.browser, 30).until(
-            lambda browser: any(
-                str(order_id) in row.text
-                for row in browser.find_elements(By.CSS_SELECTOR, "tr.auxo-table-row")
-            )
-            or "暂无" in browser.find_element(By.TAG_NAME, "body").text
+            refreshed
         )
+        self._random_wait()
 
     def _click_query(self) -> None:
         buttons = self.browser.find_elements(
@@ -465,23 +805,70 @@ class DouyinPrescription:
         if not buttons:
             raise RuntimeError("处方查询按钮不存在")
         buttons[-1].click()
+        self._random_wait()
 
-    def _find_order_row(self, order_id: str) -> Any | None:
+    def _order_results(self) -> list[tuple[Any, str]]:
+        tables = self.browser.find_elements(
+            By.XPATH,
+            '//table[.//thead/tr[1]/th[normalize-space()="订单ID"]]',
+        )
+        if not tables:
+            return []
+        table = tables[0]
+        rows = table.find_elements(
+            By.CSS_SELECTOR, "tbody tr.auxo-table-row[data-row-key]"
+        )
+        if not rows:
+            return []
+        headers = [
+            _clean(header.text)
+            for header in table.find_elements(By.XPATH, ".//thead/tr[1]/th")
+        ]
+        try:
+            order_id_index = headers.index("订单ID")
+        except ValueError as exc:
+            raise RuntimeError("处方列表未找到“订单ID”表头") from exc
+        results: list[tuple[Any, str]] = []
+        for row in rows:
+            cells = row.find_elements(By.XPATH, "./td")
+            if order_id_index >= len(cells):
+                continue
+            results.append((row, _clean(cells[order_id_index].text)))
+        return results
+
+    def _first_order_result(self) -> tuple[Any, str] | None:
+        results = self._order_results()
+        return results[0] if results else None
+
+    def _find_order_row_by_key(self, row_key: str) -> Any | None:
+        if not row_key:
+            return None
         rows = self.browser.find_elements(
             By.CSS_SELECTOR, "tr.auxo-table-row[data-row-key]"
         )
-        for row in rows:
-            cells = row.find_elements(By.CSS_SELECTOR, "td")
-            if len(cells) > 3 and _clean(cells[3].text) == str(order_id):
-                return row
-        return None
+        return next(
+            (
+                row
+                for row in rows
+                if _clean(row.get_attribute("data-row-key")) == row_key
+            ),
+            None,
+        )
 
-    @staticmethod
-    def _click_view(row: Any) -> None:
+    def _click_audit(self, row: Any) -> None:
+        buttons = row.find_elements(By.XPATH, './/button[normalize-space()="审核"]')
+        if not buttons:
+            raise RuntimeError("处方审核按钮不存在")
+        buttons[0].click()
+        self._random_wait()
+
+    def _click_view(self, row: Any) -> None:
+        """Open a pending prescription for detail collection."""
         buttons = row.find_elements(By.XPATH, './/button[normalize-space()="查看"]')
         if not buttons:
             raise RuntimeError("处方查看按钮不存在")
         buttons[0].click()
+        self._random_wait()
 
     def _close_detail(self) -> None:
         if self.browser is None:
@@ -494,11 +881,13 @@ class DouyinPrescription:
         if buttons:
             try:
                 buttons[-1].click()
+                self._random_wait()
                 return
             except Exception:
                 pass
         try:
             self.browser.switch_to.active_element.send_keys(Keys.ESCAPE)
+            self._random_wait()
         except Exception:
             pass
 
@@ -516,7 +905,9 @@ class DouyinPrescription:
     def _read_label_value(container: Any, labels: Sequence[str]) -> str:
         for label in labels:
             elements = container.find_elements(
-                By.XPATH, f'.//*[normalize-space()="{label}"]'
+                By.XPATH,
+                f'.//*[normalize-space()="{label}" or '
+                f'normalize-space()="{label}：" or normalize-space()="{label}:"]',
             )
             for element in elements:
                 siblings = element.find_elements(By.XPATH, "./following-sibling::*[1]")
@@ -527,17 +918,23 @@ class DouyinPrescription:
                 ):
                     return _clean(siblings[0].text)
                 try:
-                    lines = [
-                        _clean(line)
-                        for line in element.find_element(
-                            By.XPATH, ".."
-                        ).text.splitlines()
-                    ]
+                    parent_text = _clean(element.find_element(By.XPATH, "..").text)
+                    for prefix in (label, f"{label}：", f"{label}:"):
+                        if parent_text.startswith(prefix):
+                            remainder = _clean(parent_text[len(prefix) :])
+                            if remainder:
+                                return remainder.splitlines()[0]
+                    lines = [_clean(line) for line in parent_text.splitlines()]
                     lines = [line for line in lines if line and line != label]
                     if lines:
                         return lines[0]
                 except Exception:
                     continue
+        container_text = _clean(getattr(container, "text", ""))
+        for label in labels:
+            match = re.search(rf"{re.escape(label)}\s*[：:]\s*([^\s]+)", container_text)
+            if match:
+                return _clean(match.group(1))
         return ""
 
     def collect_detail(self, *, order_id: str = "") -> dict[str, Any]:
@@ -550,12 +947,28 @@ class DouyinPrescription:
         }
         diagnosis = self._read_label_value(container, ("主诉", "诊断结果", "诊断"))
         images = []
-        for image in container.find_elements(By.CSS_SELECTOR, "img"):
-            src = _clean(image.get_attribute("src"))
-            if src.startswith(("http://", "https://")) and not src.lower().endswith(
-                ".svg"
-            ):
-                images.append(src)
+        image_elements = container.find_elements(
+            By.XPATH,
+            './/*[@src or @data-src or @data-original or @href or contains(@style,"url(")]',
+        )
+        for image in image_elements:
+            candidates = [
+                image.get_attribute("currentSrc"),
+                image.get_attribute("src"),
+                image.get_attribute("data-src"),
+                image.get_attribute("data-original"),
+                image.get_attribute("href"),
+            ]
+            style = _clean(image.get_attribute("style"))
+            candidates.extend(re.findall(r'url\(["\']?([^"\')]+)', style))
+            for candidate in candidates:
+                src = _clean(candidate)
+                if (
+                    src.startswith(("http://", "https://"))
+                    and not src.lower().endswith(".svg")
+                    and src not in images
+                ):
+                    images.append(src)
 
         products: list[dict[str, Any]] = []
         tables = container.find_elements(
@@ -626,6 +1039,7 @@ class DouyinPrescription:
         if not buttons:
             raise RuntimeError(f"按钮不存在: {text}")
         buttons[-1].click()
+        self._random_wait()
 
     def _wait_detail_status(self, text: str) -> None:
         def completed(browser: Any) -> bool:
@@ -649,6 +1063,7 @@ class DouyinPrescription:
         if not selector:
             raise RuntimeError("审核状态筛选不存在")
         selector[0].click()
+        self._random_wait()
         option = WebDriverWait(self.browser, 10).until(
             EC.element_to_be_clickable(
                 (
@@ -659,6 +1074,79 @@ class DouyinPrescription:
             )
         )
         option.click()
+        self._random_wait()
+
+    @staticmethod
+    def _pending_results_ready(browser: Any) -> bool:
+        return bool(
+            browser.execute_script(
+                """
+                const rows = Array.from(document.querySelectorAll(
+                    'tr.auxo-table-row[data-row-key]'
+                ));
+                if (rows.length > 0) {
+                    return rows.every(row => row.innerText.includes('待审核'));
+                }
+                return document.body.innerText.includes('暂无');
+                """
+            )
+        )
+
+    def _pending_row_keys(self) -> list[str]:
+        return self.browser.execute_script(
+            """
+            return Array.from(document.querySelectorAll(
+                'tr.auxo-table-row[data-row-key]'
+            )).map(row => row.getAttribute('data-row-key'));
+            """
+        )
+
+    def _pagination_state(self) -> dict[str, Any]:
+        return self.browser.execute_script(
+            """
+            const active = document.querySelector('li.auxo-pagination-item-active');
+            const next = document.querySelector('li.auxo-pagination-next');
+            const button = next?.querySelector('button');
+            return {
+                page: active?.innerText.trim() || '',
+                hasNext: Boolean(next && button),
+                disabled: Boolean(
+                    !next ||
+                    !button ||
+                    button.disabled ||
+                    next.classList.contains('auxo-pagination-disabled')
+                ),
+            };
+            """
+        )
+
+    def _advance_pending_page(self, current_page: str) -> bool:
+        state = self._pagination_state()
+        if not state.get("hasNext") or state.get("disabled"):
+            return False
+        clicked = self.browser.execute_script(
+            """
+            const next = document.querySelector('li.auxo-pagination-next');
+            const button = next?.querySelector('button');
+            if (
+                !next ||
+                !button ||
+                button.disabled ||
+                next.classList.contains('auxo-pagination-disabled')
+            ) {
+                return false;
+            }
+            button.click();
+            return true;
+            """
+        )
+        if not clicked:
+            return False
+        WebDriverWait(self.browser, 30).until(
+            lambda _browser: self._pagination_state().get("page") != current_page
+        )
+        self._random_wait()
+        return True
 
     def iter_pending_details(self) -> Iterable[dict[str, Any]]:
         self._select_pending_status()
@@ -667,32 +1155,13 @@ class DouyinPrescription:
             order_input[0].click()
             order_input[0].send_keys(Keys.CONTROL, "a")
             order_input[0].send_keys(Keys.BACKSPACE)
+            self._random_wait()
         self._click_query()
-        WebDriverWait(self.browser, 30).until(
-            lambda browser: (
-                bool(
-                    browser.find_elements(
-                        By.CSS_SELECTOR, "tr.auxo-table-row[data-row-key]"
-                    )
-                )
-                and all(
-                    "待审核" in row.text
-                    for row in browser.find_elements(
-                        By.CSS_SELECTOR, "tr.auxo-table-row[data-row-key]"
-                    )
-                )
-            )
-            or "暂无" in browser.find_element(By.TAG_NAME, "body").text
-        )
+        WebDriverWait(self.browser, 30).until(self._pending_results_ready)
         seen: set[str] = set()
         while True:
-            rows = self.browser.find_elements(
-                By.CSS_SELECTOR, "tr.auxo-table-row[data-row-key]"
-            )
             row_keys = [
-                row.get_attribute("data-row-key")
-                for row in rows
-                if row.get_attribute("data-row-key") not in seen
+                row_key for row_key in self._pending_row_keys() if row_key not in seen
             ]
             for row_key in row_keys:
                 seen.add(row_key)
@@ -715,30 +1184,9 @@ class DouyinPrescription:
                 finally:
                     self._close_detail()
 
-            active = self.browser.find_elements(
-                By.CSS_SELECTOR, "li.auxo-pagination-item-active"
-            )
-            current_page = _clean(active[0].text) if active else ""
-            next_items = self.browser.find_elements(
-                By.CSS_SELECTOR, "li.auxo-pagination-next"
-            )
-            if not next_items:
+            current_page = self._pagination_state().get("page", "")
+            if not self._advance_pending_page(current_page):
                 break
-            classes = _clean(next_items[0].get_attribute("class"))
-            if "auxo-pagination-disabled" in classes:
-                break
-            buttons = next_items[0].find_elements(By.TAG_NAME, "button")
-            if not buttons:
-                break
-            buttons[0].click()
-            WebDriverWait(self.browser, 30).until(
-                lambda browser: any(
-                    _clean(item.text) != current_page
-                    for item in browser.find_elements(
-                        By.CSS_SELECTOR, "li.auxo-pagination-item-active"
-                    )
-                )
-            )
 
     def stop(self) -> None:
         if self.browser is not None:
@@ -756,25 +1204,52 @@ def read_config(path: str | os.PathLike[str] | None = None) -> dict[str, Any]:
         return json.load(file)
 
 
+def _browser_session_alive(browser: Any) -> bool:
+    if browser is None:
+        return False
+    process = getattr(getattr(browser, "service", None), "process", None)
+    if process is not None:
+        try:
+            return process.poll() is None
+        except Exception:
+            return False
+    try:
+        browser.current_url
+    except Exception:
+        return False
+    return True
+
+
 def run_accounts(config: Mapping[str, Any]) -> list[dict[str, Any]]:
+    LOGGER.info("run_accounts begin: account_count=%s", len(config.get("accounts", [])))
     results = []
     for account in config.get("accounts", []):
         account_config = dict(account)
-        account_config.setdefault("platform", config.get("platform", "douyin"))
         account_config.setdefault(
             "serviceUrl", config.get("serviceUrl", DEFAULT_SERVICE_URL)
         )
+        account_config.setdefault("otpServerUrl", config.get("otpServerUrl", "http://127.0.0.1:8000"))
         flow = DouyinPrescription(account_config)
         try:
+            LOGGER.info("starting account: shop=%r username_present=%s", account.get("shopName", ""), bool(account.get("username")))
             results.append({"shopName": account.get("shopName", ""), **flow.start()})
+            if not _browser_session_alive(flow.browser):
+                break
         except Exception as exc:
+            LOGGER.exception("account failed: shop=%r", account.get("shopName", ""))
             print(f"[抖音处方] 店铺 {account.get('shopName', '')} 处理失败: {exc}")
             service.rpawxwebhook("抖音", account.get("shopName", ""))
             results.append({"shopName": account.get("shopName", ""), "error": str(exc)})
+            if not _browser_session_alive(flow.browser):
+                break
         finally:
             flow.stop()
     return results
 
 
 if __name__ == "__main__":
+    # PyInstaller multiprocessing children must be intercepted before the
+    # application starts its browser/account workflow.
+    multiprocessing.freeze_support()
+    LOGGER.info("process entrypoint: argv=%r frozen=%s", sys.argv, getattr(sys, "frozen", False))
     run_accounts(read_config())

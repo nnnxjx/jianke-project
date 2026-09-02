@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rpa-platform-web
+  namespace: $NAMESPACE
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rpa-platform-web
+  template:
+    metadata:
+      labels:
+        app: rpa-platform-web
+    spec:
+      imagePullSecrets:
+        - name: regdevkey
+      containers:
+        - name: rpa-platform-web
+          image: registry.jianke.com/library/rpa-platform-web:$IMAGE_TAG
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8080
+              scheme: HTTP
+            initialDelaySeconds: 30
+            timeoutSeconds: 5
+            successThreshold: 1
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+              scheme: HTTP
+            initialDelaySeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rpa-platform-web
+  namespace: $NAMESPACE
+  labels:
+    app: rpa-platform-web
+spec:
+  ports:
+    - port: 8080
+      targetPort: 8080
+      protocol: TCP
+      name: http
+  selector:
+    app: rpa-platform-web
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: rpa-platform-web
+  namespace: $NAMESPACE
+spec:
+  rules:
+    - host: rpa-platform-web.dev.jianke.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: rpa-platform-web
+                port:
+                  number: 8080

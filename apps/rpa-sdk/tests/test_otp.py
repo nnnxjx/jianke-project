@@ -1,0 +1,96 @@
+import pytest
+
+from rpa_sdk.otp import OtpChannelBusy, OtpClient, OtpTimeout, RequestsTransport, extract_code
+
+
+class FakeTransport:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def post(self, path, payload):
+        self.calls.append(("POST", path, payload))
+        return self.responses.pop(0)
+
+    def get(self, path):
+        self.calls.append(("GET", path))
+        return self.responses.pop(0)
+
+
+def test_open_session_then_wait_code():
+    transport = FakeTransport([
+        (201, {"sessionId": "session-1", "channelId": "ch-1"}),
+        (200, {"messageId": "msg-1", "content": "【拼多多】验证码：609992，拼多多管理后台登录。"}),
+    ])
+
+    session = OtpClient(transport).open_session(channel="ch-1", timeout_seconds=0)
+    assert session.wait_code() == "609992"
+    assert transport.calls[0][2]["channelId"] == "ch-1"
+
+
+def test_extract_code_from_complete_sms_body():
+    assert extract_code("【抖店】验证码 445159，用于手机验证码 5分钟有效") == "445159"
+
+
+def test_requests_transport_calls_configured_otp_api():
+    class Response:
+        status_code = 201
+        def json(self):
+            return {"sessionId": "session-1"}
+
+    class Session:
+        def __init__(self):
+            self.call = None
+        def post(self, url, **kwargs):
+            self.call = (url, kwargs)
+            return Response()
+
+    http = Session()
+    status, payload = RequestsTransport("http://127.0.0.1:8000/", session=http).post("/api/v1/otp/sessions", {"channelId": "ch-1"})
+
+    assert (status, payload) == (201, {"sessionId": "session-1"})
+    assert http.call == ("http://127.0.0.1:8000/api/v1/otp/sessions", {"json": {"channelId": "ch-1"}, "timeout": 130})
+
+
+def test_channel_busy_is_stable_sdk_error():
+    transport = FakeTransport([(409, {"code": "CHANNEL_BUSY"})])
+
+    with pytest.raises(OtpChannelBusy):
+        OtpClient(transport).open_session(channel="ch-1")
+
+
+def test_wait_timeout_is_stable_sdk_error():
+    transport = FakeTransport([
+        (201, {"sessionId": "session-1", "channelId": "ch-1"}),
+        (408, {"code": "OTP_TIMEOUT"}),
+    ])
+
+    session = OtpClient(transport).open_session(channel="ch-1", timeout_seconds=0)
+    with pytest.raises(OtpTimeout):
+        session.wait_code()
+
+
+def test_wait_code_polls_until_sms_arrives(monkeypatch):
+    transport = FakeTransport([
+        (201, {"sessionId": "session-1", "channelId": "ch-1"}),
+        (408, {"code": "OTP_TIMEOUT"}),
+        (200, {"messageId": "msg-1", "content": "【抖店】验证码 445159，用于登录"}),
+    ])
+    monkeypatch.setattr("rpa_sdk.otp.time.sleep", lambda _: None)
+
+    session = OtpClient(transport).open_session(channel="ch-1", timeout_seconds=1)
+
+    assert session.wait_code() == "445159"
+    assert [call[0] for call in transport.calls] == ["POST", "GET", "GET"]
+
+
+def test_create_queue_sends_message_ttl_minutes():
+    transport = FakeTransport([(201, {
+        "queueId": "queue-1", "queueName": "登录验证码", "consumeOrder": "FIFO",
+        "remark": "", "messageTtlMinutes": 15,
+    })])
+
+    queue = OtpClient(transport).create_queue(name="登录验证码", message_ttl_minutes=15)
+
+    assert queue.message_ttl_minutes == 15
+    assert transport.calls[0][2]["messageTtlMinutes"] == 15

@@ -1,0 +1,45 @@
+# RPA Platform Design Documents
+
+这是一套面向评审、拆分开发和联调的 RPA 平台详细设计文档。平台由服务端、React Web 管理端、Tauri Windows Agent、Android OTP Agent 和 `rpa_sdk` 组成。
+
+OTP 模块进入开发阶段时，先阅读 [OTP 开发项目结构](../rpa-platform-otp-project-structure.md)，其中明确 API、Web、Android、`rpa_sdk` 和完整平台 venv 管理的边界。
+
+## 文档目录
+
+| 文档 | 内容 | 主要读者 |
+|---|---|---|
+| [00-glossary-and-contracts.md](00-glossary-and-contracts.md) | 统一术语、对象关系、状态和跨端契约 | 全体开发、测试、产品 |
+| [01-overall-architecture.md](01-overall-architecture.md) | 总体架构、C4、部署、核心时序和非功能要求 | 架构、后端、运维 |
+| [02-react-web-design.md](02-react-web-design.md) | React 管理端功能、页面、交互、组件和权限 | Web、产品、设计 |
+| [03-backend-design.md](03-backend-design.md) | 服务端模块、业务流程、接口分层、任务调度 | 后端、架构、测试 |
+| [04-database-design.md](04-database-design.md) | MySQL 表、字段、索引、约束、保留策略 | 后端、DBA、数据测试 |
+| [05-tauri-agent-design.md](05-tauri-agent-design.md) | Tauri 桌面端架构、任务监管、环境、托盘交互 | 桌面端、Rust、Windows |
+| [06-android-otp-design.md](06-android-otp-design.md) | Android 短信采集、队列、权限、outbox 和交互 | Android、后端、安全 |
+| [07-rpa-sdk-and-script-contract.md](07-rpa-sdk-and-script-contract.md) | Python SDK、脚本包、参数、日志、OTP 核心接口 | RPA 脚本、SDK、Agent |
+| [08-api-contracts.md](08-api-contracts.md) | REST/WebSocket/SSE、错误码、幂等和示例 | 全端联调、测试 |
+| [09-operations-security-testing.md](09-operations-security-testing.md) | 部署、监控、安全、备份、灰度、测试和验收 | 运维、QA、安全 |
+| [10-project-breakdown.md](10-project-breakdown.md) | 项目目录、团队分工、依赖、里程碑和联调计划 | 项目经理、Tech Lead、全体开发 |
+
+## 设计基线
+
+- Web 使用 React + TypeScript。
+- Windows Agent 使用 Tauri 2 + Rust + React/TypeScript，发布为签名 EXE/MSI。
+- 业务流程脚本不使用 PyInstaller；每个流程版本在 Agent 上拥有独立 Python `venv`。
+- 脚本包、日志归档、截图和附件使用腾讯云 COS；COS Bucket 默认私有，使用 STS 或短期预签名 URL。
+- 领域关系固定为：`流程 -> 流程版本 -> 任务计划 -> 任务执行`。
+- 任务计划的版本策略为 `FIXED` 或 `LATEST_PUBLISHED`；执行生成时固化实际版本。
+- Windows Agent 的能力只参与任务调度和执行准入；验证码由脚本进程内的 `rpa_sdk` 直接访问服务端处理。
+- 流程版本声明 `SERIAL` 或 `PARALLEL`；键盘、鼠标、前台窗口和共享 profile 操作必须使用 `SERIAL`。
+- Android App 名称为“健客短信接收器”，启动图标统一使用 `apps/android-otp/app/src/main/res/drawable-nodpi/app_logo.png`。
+
+## 阅读顺序
+
+1. 先看术语和跨端契约，冻结对象名称和状态。
+2. 架构人员阅读总体架构和后端设计。
+3. Web、桌面、Android 和 SDK 团队阅读各自分册。
+4. 联调前以 API 契约为唯一接口事实来源。
+5. 上线前按运维、安全和测试分册执行验收。
+
+## 版本约定
+
+文档中的接口路径使用 `/api/v1`。示例中的 ULID、时间、哈希和 Token 均为占位值。接口字段一旦进入已发布版本，不删除字段，只增加可选字段并递增契约版本。

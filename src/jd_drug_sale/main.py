@@ -17,6 +17,7 @@ from common.utils import base
 from common.utils.driver import Driver
 from common.utils.driver import sincerely_detection, undriver_detection
 from common.utils import crypto
+from common.service.banned_channel import make_preflight, product_code_from_row
 from jd_drug_sale.selectors import (
     medical_select_empty_xpath,
     medical_select_highlighted_option_xpath,
@@ -45,6 +46,7 @@ class JDDrug:
         self.excel = os.path.join(os.getcwd(), "data", "jd.xlsx")
         self.error_message = ""
         self.max_spec_num = 1
+        self.banned_preflight = None
         # 创建一个ChromeOptions对象，用于配置Chrome浏览器的设置
         self.driver = Driver(self.browser)
 
@@ -93,6 +95,13 @@ class JDDrug:
         if not self.driver.wait_for_element('//div[@id="app"]', 120):
             print("请先登录京东再操作rpa")
             return
+        try:
+            self.banned_preflight = make_preflight(self.browser, "jd", timeout=30)
+            self.log("start", f"登录店铺已确认: {self.banned_preflight.shop_name}")
+        except Exception as exc:
+            self.error_message = f"禁售校验失败，禁止上架：无法读取店铺名称: {exc}"
+            self.log("start", self.error_message)
+            return
 
         self.log("start", f"开始读取Excel: {self.excel}")
         dfs = base.readFiles(self.excel)
@@ -114,6 +123,12 @@ class JDDrug:
                 # 跳过已上传的商品
                 if pd.notna(df["结果"]) and str(df["结果"]) not in ("", "nan"):
                     self.log("start", f"第{index + 1}条跳过, 已有结果: {df['结果']}")
+                    continue
+                decision = self.banned_preflight.check(product_code_from_row(df, "商品ID"))
+                if not decision.allowed:
+                    dfs.at[index, "结果"] = decision.message
+                    self.log("start", decision.message)
+                    dfs.to_excel(self.excel, index=False)
                     continue
                 self.log(
                     "start",

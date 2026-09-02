@@ -3,6 +3,7 @@ DyShelves_selenium.py
 功能：读取本地 Excel，登录抖店后台，依次完成「平台标品->发布商品」流程。
 """
 
+import multiprocessing
 import os
 import sys
 import time
@@ -21,6 +22,7 @@ sys.path.append(rootPath)
 from common.service import service
 from common.utils import base
 from common.utils.driver import Driver, undriver_detection
+from common.service.banned_channel import make_preflight, product_code_from_row
 
 
 WRITE_BATCH_SIZE = 10
@@ -36,6 +38,7 @@ class DyShelvesSelenium:
         self.error_message = ""
         self.current_item_summary = ""
         self.excel_file = os.path.join(os.getcwd(), "data", "douyin.xlsx")
+        self.banned_preflight = None
 
     @staticmethod
     def _has_result(value):
@@ -270,6 +273,14 @@ class DyShelvesSelenium:
                 print("请先登录抖音后台")
                 return
 
+            try:
+                self.banned_preflight = make_preflight(self.browser, "douyin", timeout=30)
+                self.log_step("登录店铺已确认", self.banned_preflight.shop_name)
+            except Exception as exc:
+                self.error_message = f"禁售校验失败，禁止上架：无法读取店铺名称: {exc}"
+                self.log_step("前置校验失败", self.error_message)
+                return
+
             if not self.prepare_platform_page():
                 print(self.error_message or "抖音标品页初始化失败")
                 return
@@ -277,6 +288,15 @@ class DyShelvesSelenium:
             for idx, row in dfs.iterrows():
                 try:
                     if self._has_result(row["结果"]):
+                        continue
+
+                    decision = self.banned_preflight.check(
+                        product_code_from_row(row, "产品ID")
+                    )
+                    if not decision.allowed:
+                        dfs.at[idx, "结果"] = decision.message
+                        self.log_step("商品禁售前置拦截", decision.message)
+                        pending_write_count += 1
                         continue
 
                     self.error_message = ""
@@ -638,10 +658,17 @@ class DyShelvesSelenium:
         return self.set_error("商品提交失败,未收到提交通知")
 
 
-if __name__ == "__main__":
+def main():
+    # undetected-chromedriver uses multiprocessing when it launches Chrome.
+    # PyInstaller children must exit here instead of running this RPA entrypoint again.
+    multiprocessing.freeze_support()
     print("开始执行")
     bot = DyShelvesSelenium()
     bot.start()
     if bot.browser:
         bot.browser.quit()
     print("执行完毕")
+
+
+if __name__ == "__main__":
+    main()

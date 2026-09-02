@@ -1,11 +1,13 @@
 {
-  "serviceUrl": "http://open-platform-service.tst.jianke.com",
-  "platform": "douyin",
+  "serviceUrl": "http://open-platform-service.internal.jianke.com",
+  "otpServerUrl": "http://127.0.0.1:8000",
   "accounts": [
     {
       "shopName": "",
       "username": "",
-      "password": ""
+      "password": "",
+      "otpChannelId": "",
+      "otpTimeoutSeconds": 120
     }
   ]
 }

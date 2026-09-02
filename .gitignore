@@ -24,3 +24,33 @@ build
 !.vscode/launch.json
 !.vscode/extensions.json
 .worktrees/
+
+# Python caches and local environments
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Local build and verification outputs
+.build-tools/
+artifacts/
+test_results/
+diagnostics/*.log
+diagnostics/
+final-*-tests.txt
+apps/web/final-*.txt
+tmppbep_5bn/
+/ROLLBACK.sh
+/VERIFICATION.txt
+docs/*.diff
+docs/*.modified.md
+
+# JavaScript and Android build outputs
+**/node_modules/
+**/dist/
+**/build/
+**/build-test*/
+**/build-*/
+**/.gradle/
+*.class
+apps/android-otp/local.properties

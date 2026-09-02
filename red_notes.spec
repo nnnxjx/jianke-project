@@ -5,11 +5,7 @@ a = Analysis(
     ['src\\rednote_sale\\main.py'],
     pathex=['./src'],
     binaries=[],
-    datas=[
-        ('resources/chromedriver.exe', 'resources'),
-        ('resources/icon', 'resources/icon'),
-        ('resources/stealth.min.js', 'resources')
-    ],
+    datas=[('resources', 'resources')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

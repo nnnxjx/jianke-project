@@ -1,0 +1,220 @@
+# 05. Tauri Windows Agent 详细设计
+
+## 1. 定位
+
+Tauri Agent 是 Windows 用户会话中的执行面。它构建为签名 EXE/MSI，不依赖系统 Python，也不使用 PyInstaller 打包业务流程。业务流程由 Agent 调用 `uv` 准备独立 venv 后启动。
+
+Agent 的职责：登录/绑定、心跳、领取任务、执行准入、环境准备、浏览器能力、进程树管理、日志 spool、结果上报、更新。Agent 不参与 OTP 上报、等待、匹配或消费。
+
+## 2. 技术栈与目录
+
+- Tauri 2、Rust stable、React、TypeScript、Vite。
+- `tauri-plugin-updater` 负责签名更新。
+- `reqwest`/`tokio` 负责 HTTPS、轮询和后台任务。
+- Windows Job Object 管理 Python、driver、浏览器进程树。
+- Named Pipe 或 loopback localhost 仅提供给本机流程 SDK 的日志/进度/附件通道。
+
+```text
+desktop-agent/
+  src/                         # React UI
+    pages/Login.tsx
+    pages/AgentStatus.tsx
+    pages/CurrentTasks.tsx
+    pages/Settings.tsx
+    components/TaskRow.tsx
+  src-tauri/
+    src/main.rs
+    src/commands.rs             # 最小 Tauri commands
+    src/auth/
+    src/api_client/
+    src/supervisor/
+    src/concurrency_gate/
+    src/environment/
+    src/browser/
+    src/log_spool/
+    src/ipc/
+    src/updater/
+  capabilities/default.json
+  tauri.conf.json
+```
+
+## 3. 运行结构
+
+```mermaid
+flowchart TB
+    UI["React UI"] --> Commands["Tauri Commands"]
+    Commands --> Core["Rust Agent Core"]
+    Core --> Poller["Task Poller"]
+    Core --> Gate["Concurrency Gate"]
+    Core --> Env["Environment Manager"]
+    Core --> Proc["Process Supervisor"]
+    Core --> Spool["Log/Artifact Spool"]
+    Core --> API["Server API Client"]
+    Proc --> Python["venv python.exe"]
+    Python --> SDK["rpa_sdk"]
+    SDK --> API
+    Core --> Browser["Chrome/Edge discovery"]
+    Core --> COS["COS signed URL"]
+```
+
+React UI 不启动 shell，不读取 Token，不直接操作任务进程。所有命令由 Rust 校验当前用户、任务 ID 和状态后执行。
+
+## 4. 首次绑定与登录交互
+
+### 4.1 页面
+
+1. 欢迎页：服务地址、环境名称、隐私说明。
+2. 绑定页：输入一次性绑定码或扫描二维码。
+3. 登录页：Web 账号或设备授权确认。
+4. 能力检测页：系统、浏览器、交互会话、磁盘、uv、Python 下载源。
+5. 完成页：Agent 名称、标签、自动启动开关。
+
+检测失败必须展示修复动作，例如“未检测到 Edge”“当前不是交互式用户会话”“磁盘剩余不足 5GB”。Agent 不因浏览器缺失而允许领取不匹配任务。
+
+### 4.1.1 主窗口线框
+
+```text
+┌──────────────────────────────────────────────────────────────┐
+│ RPA Agent     在线 · v1.2.0                     [_] [关闭]   │
+├──────────────┬───────────────────────────────────────────────┤
+│ 运行状态     │ 本机状态                                      │
+│ 当前任务     │ Agent：广州审核机-03      领取：已启用         │
+│ 等待队列     │ 会话：交互式               服务：连接正常      │
+│ 环境缓存     │ Chrome 151 / Edge 151      磁盘：42 GB 可用    │
+│ 设置         ├───────────────────────────────────────────────┤
+│              │ 当前任务                                      │
+│              │ 抖音处方审核 v1.3.0   RUNNING   42%  [取消]  │
+│              │ 日志：登录完成，等待验证码                     │
+└──────────────┴───────────────────────────────────────────────┘
+```
+
+窗口宽度低于 900px 时左侧导航折叠为图标栏；任务行高度固定，进度变化不移动取消按钮。关闭按钮默认隐藏到托盘，不直接退出。
+
+### 4.1.2 当前任务详情
+
+页签：`状态 | 本地日志 | 运行目录 | 诊断`。状态页显示流程、实际版本、任务 ID、执行模式、服务端状态、本地状态、环境、浏览器和运行时长。本地日志用于离线诊断，不显示 OTP、Token 或敏感输入。“打开运行目录”仅允许打开当前任务白名单目录。
+
+### 4.2 托盘
+
+托盘菜单：打开控制台、暂停领取、恢复领取、当前任务、日志目录、检查更新、退出 Agent。退出前若有任务，显示“隐藏到托盘”与“退出并取消任务”两个明确选项。
+
+### 4.3 UI 命令与反馈
+
+| 用户动作 | Rust command | 立即反馈 | 最终反馈 |
+|---|---|---|---|
+| 暂停领取 | `set_receive_enabled(false)` | 开关进入加载 | 心跳确认后显示已暂停 |
+| 取消任务 | `request_cancel(execution_id)` | 状态变为正在取消 | Job 结束并收到服务端确认 |
+| 清理缓存 | `clean_idle_cache(scope)` | 显示扫描结果 | 返回释放空间和跳过的占用环境 |
+| 检查更新 | `check_update()` | 显示检查中 | 无新版/可下载/签名失败 |
+| 打开目录 | `open_allowed_path(kind,id)` | 无 | 系统文件管理器打开白名单路径 |
+
+Tauri command 错误统一返回 `code + message + trace_id`。重复点击按钮在 command 完成前禁用，不通过前端防抖代替 Rust 幂等检查。
+
+## 5. 任务轮询和领取
+
+- 在线时通过 WebSocket 接收唤醒，HTTPS `claim` 获取事实任务。
+- 无 WebSocket 时每 2-5 秒长轮询，使用指数退避但设置最大 30 秒。
+- 领取前上报当前运行集合、串行队列、并行队列、资源和浏览器能力。
+- 领取成功立即持久化 `execution_id + lease_generation + lease_token_hash`。
+- Agent 重启恢复任务时只恢复本地记录，不自动假设任务仍可运行；先向服务端查询 lease。
+
+## 6. 本地串并行闸门
+
+```mermaid
+stateDiagram-v2
+    [*] --> IDLE
+    IDLE --> SERIAL_RUNNING: 队首为 SERIAL 且无运行任务
+    IDLE --> PARALLEL_RUNNING: 队首为 PARALLEL 且有资源
+    PARALLEL_RUNNING --> PARALLEL_RUNNING: 启动更多并行任务
+    PARALLEL_RUNNING --> SERIAL_RUNNING: 串行任务成为队首且并行全部结束
+    SERIAL_RUNNING --> IDLE: 串行任务结束
+    PARALLEL_RUNNING --> IDLE: 最后并行任务结束
+```
+
+准入算法：
+
+1. 按优先级和入队时间排序。
+2. 队首为串行：只有运行集合为空才启动。
+3. 队首为并行：若没有排在前面的串行任务，且 Agent 总资源和流程并行上限允许，则启动。
+4. 一旦串行任务进入等待队首，后续并行任务不得越过它。
+5. 状态更新和进程启动在同一 Rust mutex/actor 中完成，避免双启动。
+
+## 7. 环境管理
+
+### 目录
+
+```text
+%ProgramData%\RpaAgent\
+  runtimes\python-3.12.4\
+  artifacts\<sha256>\package.zip
+  packages\<sha256>\
+  envs\<sha256>\.venv\
+  work\<execution-id>\input.json
+  work\<execution-id>\output.json
+  work\<execution-id>\logs.ndjson
+  work\<execution-id>\artifacts\
+  spool\
+```
+
+### 准备流程
+
+1. 检查版本支持、磁盘和下载授权。
+2. 从腾讯云 COS 短期 URL 下载，校验 SHA-256。
+3. 使用临时目录安全解压，拒绝绝对路径和 `..`。
+4. 安装或复用 manifest 指定 Python runtime。
+5. `uv venv <env>`，再 `uv pip sync --python <env-python> requirements.lock`。
+6. 运行 smoke test，写入 `environment.ready`。
+7. 原子移动环境目录，多个任务通过文件锁避免重复安装。
+
+环境缓存 key 必须同时包含制品 SHA-256、Python 版本、平台架构和 uv 版本。
+
+## 8. 进程监管
+
+- 创建 Windows Job Object，所有 Python、driver、Chrome/Edge 子进程加入同一 Job。
+- 标准输出和错误输出以 UTF-8 读取，写入本地 NDJSON spool。
+- 设置工作目录、环境变量、超时、最大输出和临时文件位置。
+- 任务完成先读取结果文件并校验 JSON Schema，再上传结果。
+- 优雅取消：发送停止信号/本机取消文件，等待 `gracefulShutdownSeconds`，再结束 Job。
+- Agent 崩溃后由 Tauri 重启机制拉起；旧 Job 由 Windows 自动回收，服务端由 lease worker 判定结果。
+
+## 9. SDK 本机通道
+
+SDK 到 Agent 只提供：`log.append`、`progress.update`、`artifact.prepare_upload`、`execution.cancelled?`。通道消息必须带 execution ID 和随机 nonce。
+
+不提供 OTP 方法，不转发服务端 OTP 请求，不返回验证码字段。脚本 SDK 的 OTP 流程直接 HTTPS 访问服务端。
+
+## 10. 断网与恢复
+
+| 状态 | 行为 |
+|---|---|
+| 下载中断 | 保留临时文件，恢复后重新下载并校验，不使用半包 |
+| 执行中断网 | 继续执行；日志、结果和附件写本地 spool |
+| lease 无法续租 | 进入 `LEASE_AT_RISK`；根据流程策略继续到安全点或停止 |
+| 恢复联网 | 按 seq、事件和结果幂等补报 |
+| Agent 重启 | 查询服务端执行状态，禁止同一执行重复启动 |
+
+验证码请求由 `rpa_sdk` 自己处理网络重试；Agent 断网策略不能吞掉或伪造 OTP 结果。
+
+## 11. 更新与卸载
+
+- Tauri updater 包含版本、平台、签名和发布通道。
+- 有运行任务时只下载，不安装；空闲后提示安装。
+- 更新失败自动回滚上一版本，保留本地诊断日志。
+- 卸载默认保留任务日志和用户配置，提供清理缓存选项。
+
+## 12. 安全
+
+- Tauri capability 白名单只允许必要 command。
+- 禁止 `shell:allow-execute` 任意命令；uv、浏览器和 Python 路径由 Rust 白名单解析。
+- Token 使用 Windows Credential Manager/DPAPI 保存，日志不打印。
+- 下载的包、更新包和 driver 均校验哈希/签名。
+- UI 展示的服务错误只含 trace ID，不暴露本地路径和凭据。
+
+## 13. Agent 验收
+
+- 同 Agent 串行流程不并发；串行等待期间后续并行任务不插队。
+- 独立流程版本首次安装、缓存复用、安装失败清理均正确。
+- 取消能结束整个浏览器进程树。
+- 断网恢复后日志 seq 连续，结果只提交一次。
+- UI 关闭不影响后台任务；退出前明确处理任务。
+- Agent 无 OTP 权限，脚本 `rpa_sdk` 可独立完成 OTP 流程。

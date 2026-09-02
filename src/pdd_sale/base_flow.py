@@ -17,6 +17,7 @@ from selenium.common.exceptions import TimeoutException, NoSuchElementException
 from common.utils.driver import Driver
 from common.utils import base
 from common.service.service import getProduct
+from common.service.banned_channel import make_preflight, product_code_from_row
 import base64
 import pyautogui
 import pyperclip
@@ -67,6 +68,7 @@ class BasePDDSaleFlow:
         self.error_message = ""
         self.run_type = "prod"  # 'prod' 或 'test'
         self.container_v = "v2"
+        self.banned_preflight = None
 
     def _create_browser(self):
         raise NotImplementedError
@@ -189,10 +191,24 @@ class BasePDDSaleFlow:
         if not self.wait_for_element('//div[@id="__next"]', 120):
             print("请先登录拼多多后台")
             return
+        try:
+            self.banned_preflight = make_preflight(self.browser, "pdd", timeout=30)
+            print(f"登录店铺已确认: {self.banned_preflight.shop_name}")
+        except Exception as exc:
+            self.error_message = f"禁售校验失败，禁止上架：无法读取店铺名称: {exc}"
+            print(self.error_message)
+            return
 
         for index, df in dfs.iterrows():
             try:
                 if pd.notna(df["结果"]) and str(df["结果"]) not in ("", "nan"):
+                    continue
+
+                decision = self.banned_preflight.check(product_code_from_row(df, "产品ID"))
+                if not decision.allowed:
+                    dfs.at[index, "结果"] = decision.message
+                    dfs.to_excel(self.excel, index=False)
+                    print(decision.message)
                     continue
 
                 if self.process_single_product(index, df):

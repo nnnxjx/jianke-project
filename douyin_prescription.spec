@@ -3,7 +3,7 @@
 _version = '1.0.0'
 a = Analysis(
     ['src\\douyin_prescription\\main.py'],
-    pathex=['./src'],
+    pathex=['./src', './apps/rpa-sdk/src'],
     binaries=[],
     datas=[('resources', 'resources')],
     hiddenimports=[],
@@ -21,15 +21,17 @@ exe = EXE(
     a.scripts,
     a.binaries,
     a.datas,
-    [('v', None, 'OPTION')],
+    [],
     name=name,
-    debug=True,
+    debug=False,
     bootloader_ignore_signals=False,
     strip=False,
     upx=True,
     upx_exclude=[],
     runtime_tmpdir=None,
-    console=False,
+    # Keep stdout/stderr visible on cloud PCs; file logging is also enabled by
+    # the application for unattended runs.
+    console=True,
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,

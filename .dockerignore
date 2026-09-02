@@ -1,0 +1,17 @@
+.git
+.gitignore
+.venv
+.venv-*
+.build-tools
+apps/web/node_modules
+apps/web/dist
+apps/**/__pycache__
+tests
+artifacts
+logs
+diagnostics
+*.pyc
+*.log
+.env
+.env.*
+!.env.example
