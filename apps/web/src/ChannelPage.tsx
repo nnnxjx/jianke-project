@@ -1,17 +1,13 @@
-import { useEffect, useState } from "react";
-import { App as AntApp, Button, Card, Descriptions, Dropdown, Form, Input, InputNumber, Layout, Menu, Modal, Popconfirm, Select, Space, Statistic, Table, Tag, Tooltip, Typography, message } from "antd";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { App as AntApp, Button, Card, Descriptions, Dropdown, Form, Input, InputNumber, Layout, Menu, Modal, Popconfirm, Select, Space, Spin, Statistic, Table, Tag, Tooltip, Typography, message } from "antd";
 import type { TableProps } from "antd";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { AccessKeyManager } from "./AccessKeyManager";
+const AccessKeyManager = lazy(() => import("./AccessKeyManager").then(({ AccessKeyManager: component }) => ({ default: component })));
 
 const { Header, Sider, Content } = Layout;
 export interface Queue { queueId: string; queueName: string; pendingCount: number; consumedCount: number; consumeOrder: "FIFO" | "LIFO"; messageTtlMinutes: number; remark: string; status?: "ACTIVE"; createdAt: string; }
 interface QueueForm { queueName: string; consumeOrder: "FIFO" | "LIFO"; messageTtlMinutes: number; remark?: string; }
 interface QueueMessage { messageId: string; status: string; enqueuedAt: string; expiresAt?: string; consumedAt?: string; consumer?: string; sender?: string; content?: string; }
-const seedQueues: Queue[] = [
-  { queueId: "queue-pdd", queueName: "拼多多验证码", pendingCount: 12, consumedCount: 238, consumeOrder: "FIFO", messageTtlMinutes: 5, remark: "生产登录验证码", createdAt: "2026-07-12" },
-  { queueId: "queue-jd", queueName: "京东验证码", pendingCount: 4, consumedCount: 164, consumeOrder: "FIFO", messageTtlMinutes: 10, remark: "", createdAt: "2026-07-15" },
-];
 const apiBase = "";
 const formatDate = (value?: string) => value ? new Date(value).toLocaleString("zh-CN") : "-";
 const normalizeQueueName = (value: string) => value.trim().toLocaleLowerCase();
@@ -22,7 +18,8 @@ export function ChannelPage() {
   const activePath = location.pathname === "/access-keys" ? "/access-keys" : "/queues";
   const [narrowLayout, setNarrowLayout] = useState(false);
   const [siderCollapsed, setSiderCollapsed] = useState(false);
-  const [queues, setQueues] = useState<Queue[]>(seedQueues);
+  const [queues, setQueues] = useState<Queue[]>([]);
+  const [queuesLoading, setQueuesLoading] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
@@ -34,10 +31,20 @@ export function ChannelPage() {
   const [form] = Form.useForm<QueueForm>();
   const [messageApi, contextHolder] = message.useMessage();
   const selected = queues.find((queue) => queue.queueId === selectedId) ?? null;
-  function loadQueues(keyword = "") {
+  async function loadQueues(keyword = "") {
     if (typeof fetch === "undefined") return;
     const query = keyword.trim() ? "?keyword=" + encodeURIComponent(keyword.trim()) : "";
-    fetch(apiBase + "/api/v1/otp/queues" + query).then((response) => response.ok ? response.json() : Promise.reject()).then((payload) => { if (Array.isArray(payload.items)) setQueues(payload.items); }).catch(() => undefined);
+    setQueuesLoading(true);
+    try {
+      const response = await fetch(apiBase + "/api/v1/otp/queues" + query);
+      if (!response.ok) throw new Error("QUEUE_LIST_FAILED");
+      const payload = await response.json();
+      setQueues(Array.isArray(payload.items) ? payload.items : []);
+    } catch {
+      setQueues([]);
+    } finally {
+      setQueuesLoading(false);
+    }
   }
   useEffect(() => { loadQueues(); }, []);
   function loadMessages(queueId: string, page = 1) {
@@ -109,7 +116,7 @@ export function ChannelPage() {
       </Sider>
       <Layout>
         <Routes>
-          <Route path="/access-keys" element={<AccessKeyManager />} />
+          <Route path="/access-keys" element={<Suspense fallback={<div className="route-loading"><Spin /></div>}><AccessKeyManager /></Suspense>} />
           <Route path="/queues" element={<>
             <Header className="topbar">
               <div><Typography.Title level={4}>队列管理</Typography.Title><Typography.Text type="secondary">配置消息队列与消费策略</Typography.Text></div>
@@ -123,7 +130,7 @@ export function ChannelPage() {
               </div>
               <Card className="table-card">
                 <div className="table-toolbar"><Input.Search allowClear enterButton="搜索" placeholder="搜索队列名称或 ID" value={search} onChange={(event) => setSearch(event.target.value)} onSearch={loadQueues} /><Button onClick={() => { setSearch(""); loadQueues(""); }}>重置</Button></div>
-                <Table className="queue-table" rowKey="queueId" columns={queueColumns} dataSource={queues} tableLayout="fixed" pagination={{ pageSize: 8, showTotal: (total) => "共 " + total + " 条" }} />
+                <Table className="queue-table" rowKey="queueId" columns={queueColumns} dataSource={queues} loading={queuesLoading} tableLayout="fixed" pagination={{ pageSize: 8, showTotal: (total) => "共 " + total + " 条" }} />
               </Card>
             </Content>
           </>} />

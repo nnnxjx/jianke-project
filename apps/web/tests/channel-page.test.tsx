@@ -10,12 +10,17 @@ function renderPage(path = "/queues") {
 }
 
 describe("队列管理", () => {
+  const queueItems = [
+    { queueId: "queue-pdd", queueName: "拼多多验证码", pendingCount: 12, consumedCount: 238, consumeOrder: "FIFO", messageTtlMinutes: 5, remark: "生产登录验证码", createdAt: "2026-07-12" },
+    { queueId: "queue-jd", queueName: "京东验证码", pendingCount: 4, consumedCount: 164, consumeOrder: "FIFO", messageTtlMinutes: 10, remark: "", createdAt: "2026-07-15" },
+  ];
+
   beforeEach(() => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+    vi.stubGlobal("fetch", vi.fn((input: string) => Promise.resolve({
       ok: true,
       status: 200,
-      json: async () => ({}),
-    }));
+      json: async () => input.includes("/messages") ? { items: [], total: 0 } : { items: queueItems },
+    })));
   });
 
   afterEach(() => {
@@ -24,18 +29,27 @@ describe("队列管理", () => {
     window.history.pushState({}, "", "/");
   });
 
-  it("renders queue list fields", () => {
+  it("renders queue list fields after the API response", async () => {
     renderPage();
     expect(screen.getByRole("heading", { name: "队列管理" })).toBeInTheDocument();
-    expect(screen.getByText("拼多多验证码")).toBeInTheDocument();
+    expect(await screen.findByText("拼多多验证码")).toBeInTheDocument();
     expect(screen.getByText("queue-pdd")).toBeInTheDocument();
     expect(screen.getAllByText("待消费").length).toBeGreaterThan(0);
     expect(screen.getAllByText("已消费").length).toBeGreaterThan(0);
   });
 
-  it("opens queue detail in a modal with message list", () => {
+  it("shows loading while the queue API is pending", async () => {
+    let resolveRequest: (value: unknown) => void = () => undefined;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise((resolve) => { resolveRequest = resolve; })));
     renderPage();
-    fireEvent.click(screen.getAllByRole("button", { name: "详情" })[0]);
+    await waitFor(() => expect(document.querySelector(".queue-table .ant-spin-spinning")).toBeTruthy());
+    resolveRequest({ ok: true, status: 200, json: async () => ({ items: queueItems }) });
+    expect(await screen.findByText("拼多多验证码")).toBeInTheDocument();
+  });
+
+  it("opens queue detail in a modal with message list", async () => {
+    renderPage();
+    fireEvent.click((await screen.findAllByRole("button", { name: "详情" }))[0]);
     expect(screen.getByText("队列详情：拼多多验证码")).toBeInTheDocument();
     expect(screen.getByText("消息列表")).toBeInTheDocument();
     expect(screen.getByText("暂无消息")).toBeInTheDocument();

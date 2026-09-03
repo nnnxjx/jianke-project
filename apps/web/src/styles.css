@@ -12,6 +12,7 @@ body { margin: 0; min-width: 320px; }
 .stats .ant-card { border-radius: 8px; }
 .table-card, .detail-card { border-radius: 8px; }
 .queue-table { width: 100%; overflow: hidden; }
+.route-loading { min-height: 240px; display: grid; place-items: center; }
 .queue-table .ant-table-container { overflow: hidden; }
 .queue-table .ant-table-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .queue-name-link { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: 0 !important; }
