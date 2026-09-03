@@ -36,10 +36,16 @@ def test_kubernetes_manifest_only_bootstraps_nacos() -> None:
 
 def test_web_deployment_assets_are_complete() -> None:
     dockerfile = (ROOT / "apps" / "web" / "Dockerfile").read_text(encoding="utf-8")
+    nginx_template = (ROOT / "apps" / "web" / "nginx.template").read_text(encoding="utf-8")
     manifest = (ROOT / "kubernetes" / "rpa-platform-web.yaml").read_text(encoding="utf-8")
 
     assert "bun install --frozen-lockfile" in dockerfile
-    assert "nginx.conf" in dockerfile
+    assert "COPY nginx.template /etc/nginx/conf.d/nginx.template" in dockerfile
+    assert "envsubst '$RPA_PLATFORM_API'" in dockerfile
+    assert "proxy_set_header Host $RPA_PLATFORM_API;" in nginx_template
+    assert "proxy_pass http://$RPA_PLATFORM_API/api/;" in nginx_template
+    assert "name: RPA_PLATFORM_API" in manifest
+    assert "value: 'rpa-platform-api.dev.jianke.com'" in manifest
     assert "kind: Deployment" in manifest
     assert "kind: Service" in manifest
     assert "kind: Ingress" in manifest

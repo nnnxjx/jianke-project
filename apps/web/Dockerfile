@@ -13,11 +13,11 @@ RUN bun run build
 FROM registry.jianke.com/library/nginx:1.26.3
 
 COPY --from=build /app/dist /usr/share/nginx/html
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY nginx.template /etc/nginx/conf.d/nginx.template
 
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD wget -qO- http://localhost:8080/ >/dev/null || exit 1
 
-CMD ["nginx", "-g", "daemon off;"]
+CMD envsubst '$RPA_PLATFORM_API' < /etc/nginx/conf.d/nginx.template > /etc/nginx/conf.d/default.conf && nginx -g 'daemon off;'

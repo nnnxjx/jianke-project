@@ -19,6 +19,9 @@ spec:
         - name: rpa-platform-web
           image: registry.jianke.com/library/rpa-platform-web:$IMAGE_TAG
           imagePullPolicy: IfNotPresent
+          env:
+            - name: RPA_PLATFORM_API
+              value: 'rpa-platform-api.dev.jianke.com'
           ports:
             - containerPort: 8080
               name: http
