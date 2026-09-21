@@ -1,0 +1,159 @@
+import { useEffect, useMemo, useState } from "react";
+import { Button, Card, Descriptions, Form, Input, InputNumber, Layout, Modal, Popconfirm, Select, Space, Table, Tabs, Tag, Typography, message } from "antd";
+
+type Process = { id: string; code: string; name: string; description?: string; owner?: string; enabled: boolean; latestVersion?: string; versionCount?: number; versionList?: string; latestVersionStatus?: string; updatedAt?: string; createdAt?: string };
+type Version = { id: string; processId: string; version: string; status: string; artifactSha256: string; artifactSize: number; publishedAt?: string };
+type Plan = { id: string; processId: string; processVersionId: string; agentId: string; name: string; triggerType: "IMMEDIATE" | "CRON"; cronExpression?: string; enabled: boolean; createdBy: string; parameters?: Record<string, unknown>; browser?: Record<string, unknown> };
+type Execution = { id: string; planId?: string; processVersionId: string; agentId?: string; status: string; createdAt?: string; outputSnapshot?: Record<string, unknown>; inputSnapshot?: Record<string, unknown>; errorMessage?: string; exitCode?: number };
+type Agent = { id: string; name: string; status: string; receive_enabled: boolean; last_seen_at?: string };
+type Log = { seq: number; event_time: string; log_source: "PLATFORM" | "PROCESS"; level: string; event: string; message: string };
+
+const username = "web-user";
+const api = async <T,>(path: string, init?: RequestInit): Promise<T> => {
+  const response = await fetch(path, { ...init, headers: { "Content-Type": "application/json", "X-Username": username, ...(init?.headers ?? {}) } });
+  if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.code ?? "REQUEST_FAILED"); }
+  return response.json();
+};
+const format = (value?: string) => value ? new Date(value).toLocaleString("zh-CN") : "-";
+const { Header, Content } = Layout;
+
+export type RpaSection = "processes" | "plans" | "executions" | "agents";
+
+export function RpaMvpPage({ section }: { section?: RpaSection } = {}) {
+  const [processes, setProcesses] = useState<Process[]>([]);
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [executions, setExecutions] = useState<Execution[]>([]);
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [versions, setVersions] = useState<Version[]>([]);
+  const [selectedProcess, setSelectedProcess] = useState<Process | null>(null);
+  const [selectedExecution, setSelectedExecution] = useState<Execution | null>(null);
+  const [logs, setLogs] = useState<Log[]>([]);
+  const [logSource, setLogSource] = useState<string>();
+  const [bindCode, setBindCode] = useState("");
+  const [bindExpiresAt, setBindExpiresAt] = useState("");
+  const [versionOpen, setVersionOpen] = useState(false);
+  const [processOpen, setProcessOpen] = useState(false);
+  const [editingProcessId, setEditingProcessId] = useState<string | null>(null);
+  const [planOpen, setPlanOpen] = useState(false);
+  const [bindOpen, setBindOpen] = useState(false);
+  const [packageFile, setPackageFile] = useState<File | undefined>();
+  const [packageInspecting, setPackageInspecting] = useState(false);
+  const [packageMetadataFields, setPackageMetadataFields] = useState({ name: false, description: false, owner: false });
+  const [processForm] = Form.useForm();
+  const [versionForm] = Form.useForm();
+  const [planForm] = Form.useForm();
+  const [toast, contextHolder] = message.useMessage();
+  const errorText = (error: unknown, fallback: string) => {
+    const code = (error instanceof Error ? error.message : String(error)).replace(/^Error:\s*/, "");
+    const labels: Record<string, string> = {
+      REQUEST_FAILED: "请求失败，请稍后重试",
+      PROCESS_CREATE_FAILED: "流程创建失败，请稍后重试",
+      PACKAGE_REQUIRED: "请选择流程 ZIP 包",
+      VERSION_REQUIRED: "请输入版本号",
+      MANIFEST_IDENTITY_MISMATCH: "流程包编码或版本与填写内容不一致",
+      MANIFEST_METADATA_MISMATCH: "流程包元数据与提交内容不一致，请重新解析流程包",
+      MANIFEST_REQUIRED: "流程包缺少 rpa.yaml",
+      RESULT_SCHEMA_REQUIRED: "流程包缺少 schemas/result.json",
+      PACKAGE_ZIP_INVALID: "流程 ZIP 包格式无效",
+      PACKAGE_SIZE_INVALID: "流程包大小无效",
+      PACKAGE_INSPECT_FAILED: "流程包解析失败",
+      MANIFEST_IDENTITY_REQUIRED: "流程包缺少 code 或 version",
+      PROCESS_NOT_FOUND: "流程不存在",
+      PROCESS_CODE_ALREADY_EXISTS: "流程编码已存在",
+      PROCESS_VERSION_NOT_FOUND: "流程版本不存在",
+      VERSION_ALREADY_EXISTS: "该版本已存在",
+      UPLOAD_FAILED: "流程包上传失败",
+      ARTIFACT_NOT_FOUND: "流程制品不存在",
+      AGENT_NOT_FOUND: "Agent 不存在",
+      EXECUTION_NOT_FOUND: "执行记录不存在",
+      TASK_PLAN_NOT_FOUND: "任务计划不存在",
+      INVALID_JSON: "参数 JSON 格式不正确",
+      PUBLISHED_VERSION_NOT_FOUND: "流程暂无可用版本",
+      VERSION_UNAVAILABLE: "所选流程版本不可用",
+    };
+    return labels[code] ?? (code && !code.startsWith("Error") ? code : fallback);
+  };
+  const reportError = (error: unknown, fallback: string) => toast.error(errorText(error, fallback));
+
+  const inspectProcessPackage = async (file: File) => {
+    setPackageInspecting(true);
+    try {
+      const form = new FormData(); form.append("package", file);
+      const response = await fetch("/api/v1/processes/package/inspect", { method: "POST", body: form });
+      if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.code ?? "PACKAGE_INSPECT_FAILED"); }
+      const info = await response.json();
+      processForm.setFieldsValue({ code: info.code, name: info.name, version: info.version, description: info.description, owner: info.owner });
+      setPackageMetadataFields({ name: Boolean(info.manifest?.name), description: Object.prototype.hasOwnProperty.call(info.manifest ?? {}, "description"), owner: Object.prototype.hasOwnProperty.call(info.manifest ?? {}, "owner") });
+      toast.success("流程包信息已加载");
+    } catch (err) { reportError(err, "流程包解析失败，请检查流程包"); }
+    finally { setPackageInspecting(false); }
+  };
+
+  const loadAll = async () => {
+    try {
+      const [p, pl, e, a] = await Promise.all([
+        api<{ items: Process[] }>("/api/v1/processes"),
+        api<{ items: Plan[] }>("/api/v1/task-plans"),
+        api<{ items: Execution[] }>("/api/v1/executions"),
+        api<{ items: Agent[] }>("/api/v1/agents"),
+      ]);
+      setProcesses(p.items); setPlans(pl.items); setExecutions(e.items); setAgents(a.items);
+    } catch (err) { reportError(err, "数据加载失败，请稍后重试"); }
+  };
+  useEffect(() => { void loadAll(); }, []);
+  const processOptions = useMemo(() => processes.filter((p) => p.enabled).map((p) => ({ value: p.id, label: `${p.code} - ${p.name}` })), [processes]);
+  const agentOptions = useMemo(() => agents.filter((a) => a.status === "ONLINE" && a.receive_enabled).map((a) => ({ value: a.id, label: a.name })), [agents]);
+
+  const createProcess = async (values: { code: string; name: string; version?: string; package?: { file?: File }; description?: string; owner?: string }) => {
+    if (editingProcessId) {
+      try { await api(`/api/v1/processes/${editingProcessId}`, { method: "PATCH", body: JSON.stringify({ name: values.name, description: values.description ?? "", owner: values.owner ?? "" }) }); processForm.resetFields(); setProcessOpen(false); setEditingProcessId(null); toast.success("流程信息已保存"); await loadAll(); } catch (err) { reportError(err, "流程保存失败，请稍后重试"); }
+      return;
+    }
+    const file = values.package?.file;
+    if (!file) { reportError("PACKAGE_REQUIRED", "请选择流程 ZIP 包"); return; }
+    const version = values.version?.trim();
+    if (!version) { reportError("VERSION_REQUIRED", "请输入首个版本号"); return; }
+    try {
+      const form = new FormData();
+      form.append("code", values.code); form.append("name", values.name); form.append("version", version); form.append("description", values.description ?? ""); form.append("owner", values.owner ?? ""); form.append("package", file);
+      const response = await fetch("/api/v1/processes/with-version", { method: "POST", headers: { "X-Username": username }, body: form });
+      if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.code ?? "REQUEST_FAILED"); }
+      processForm.resetFields(); setProcessOpen(false); toast.success("流程及首个版本已创建"); await loadAll();
+    } catch (err) { reportError(err, "流程创建失败，请检查流程包后重试"); }
+  };
+  const openEditProcess = (row: Process) => { setEditingProcessId(row.id); setPackageMetadataFields({ name: false, description: false, owner: false }); processForm.setFieldsValue({ code: row.code, name: row.name, description: row.description ?? "", owner: row.owner ?? "" }); setProcessOpen(true); };
+  const deleteProcess = async (row: Process) => { try { await api(`/api/v1/processes/${row.id}`, { method: "DELETE" }); setVersionOpen(false); toast.success("流程已删除"); await loadAll(); } catch (err) { reportError(err, "流程删除失败，请稍后重试"); } };
+  const openVersions = async (row: Process) => { try { const result = await api<{ items: Version[] }>(`/api/v1/processes/${row.id}/versions`); setSelectedProcess(row); setVersions(result.items); setVersionOpen(true); } catch (err) { reportError(err, "版本列表加载失败，请稍后重试"); } };
+  const setVersionStatus = async (version: Version) => { try { await api(`/api/v1/process-versions/${version.id}/status`, { method: "PATCH", body: JSON.stringify({ status: version.status === "PUBLISHED" ? "RETIRED" : "PUBLISHED" }) }); toast.success(version.status === "PUBLISHED" ? "版本已停用" : "版本已启用"); if (selectedProcess) { const result = await api<{ items: Version[] }>(`/api/v1/processes/${selectedProcess.id}/versions`); setVersions(result.items); } await loadAll(); } catch (err) { reportError(err, "版本状态更新失败，请稍后重试"); } };
+  const deleteVersion = async (version: Version) => { try { const result = await api<{ processDeleted?: boolean }>(`/api/v1/process-versions/${version.id}`, { method: "DELETE" }); toast.success("版本已删除"); if (result.processDeleted) { setVersionOpen(false); setSelectedProcess(null); } else if (selectedProcess) { const versionsResult = await api<{ items: Version[] }>(`/api/v1/processes/${selectedProcess.id}/versions`); setVersions(versionsResult.items); } await loadAll(); } catch (err) { reportError(err, "版本删除失败，请稍后重试"); } };
+  const publishVersion = async (values: Record<string, unknown>) => { if (!selectedProcess) return; const file = packageFile; if (!file) { reportError("PACKAGE_REQUIRED", "请选择流程 ZIP 包"); return; } try { const form = new FormData(); form.append("package", file); const response = await fetch(`/api/v1/processes/${selectedProcess.id}/versions/upload?version=${encodeURIComponent(String(values.version))}`, { method: "POST", headers: { "X-Username": username }, body: form }); if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.code ?? "UPLOAD_FAILED"); } toast.success("版本已发布"); versionForm.resetFields(); setPackageFile(undefined); const result = await api<{ items: Version[] }>(`/api/v1/processes/${selectedProcess.id}/versions`); setVersions(result.items); await loadAll(); } catch (err) { reportError(err, "版本发布失败，请稍后重试"); } };
+  const createPlan = async (values: Record<string, unknown>) => { try { let parameters: Record<string, unknown> = {}; if (typeof values.parameters === "string" && values.parameters.trim()) { try { parameters = JSON.parse(values.parameters); } catch { throw new Error("INVALID_JSON"); } } const browser = { type: values.browserType ?? "chrome", automationMode: values.automationMode ?? "drissionpage_cdp", headless: Boolean(values.headless), profileMode: "ephemeral", downloadPolicy: "task_directory" }; await api("/api/v1/task-plans", { method: "POST", body: JSON.stringify({ processId: values.processId, agentId: values.agentId, name: values.name, triggerType: values.triggerType, cronExpression: values.triggerType === "CRON" ? values.cronExpression : null, parameters, browser }) }); setPlanOpen(false); planForm.resetFields(); toast.success("计划已创建"); await loadAll(); } catch (err) { reportError(err, "计划创建失败，请检查参数后重试"); } };
+  const setPlan = async (plan: Plan) => { try { await api(`/api/v1/task-plans/${plan.id}/${plan.enabled ? "pause" : "resume"}`, { method: "POST" }); toast.success(plan.enabled ? "计划已暂停" : "计划已恢复"); await loadAll(); } catch (err) { reportError(err, "计划状态更新失败，请稍后重试"); } };
+  const createBindCode = async () => { try { const result = await api<{ code: string; expiresAt: string }>("/api/v1/agents/bind-codes", { method: "POST" }); setBindCode(result.code); setBindExpiresAt(result.expiresAt); setBindOpen(true); } catch (err) { reportError(err, "绑定码生成失败，请稍后重试"); } };
+  const controlAgent = async (agent: Agent, action: string) => { try { await api(`/api/v1/agents/${agent.id}/${action}`, { method: "POST" }); toast.success(action === "revoke" ? "Agent 已撤销" : action === "pause-receive" ? "Agent 已暂停领取" : "Agent 已恢复领取"); await loadAll(); } catch (err) { reportError(err, "Agent 操作失败，请稍后重试"); } };
+  const loadLogs = async (id: string, source?: string) => { const suffix = source ? `?logSource=${encodeURIComponent(source)}` : ""; const result = await api<{ items: Log[] }>(`/api/v1/executions/${id}/logs${suffix}`); setLogs(result.items); };
+  const openExecution = async (execution: Execution) => { try { const detail = await api<Execution>(`/api/v1/executions/${execution.id}`); setSelectedExecution(detail); setLogSource(undefined); await loadLogs(execution.id); } catch (err) { reportError(err, "执行详情加载失败，请稍后重试"); } };
+  const cancelExecution = async (execution: Execution) => { try { await api(`/api/v1/executions/${execution.id}/cancel`, { method: "POST" }); toast.success("已请求取消执行"); await loadAll(); } catch (err) { reportError(err, "取消执行失败，请稍后重试"); } };
+
+  return <>
+    {contextHolder}
+    <Header className="topbar"><div><Typography.Title level={4}>{section === "processes" ? "流程管理" : section === "plans" ? "任务计划" : section === "executions" ? "执行记录" : section === "agents" ? "Agent 管理" : "流程运行平台"}</Typography.Title><Typography.Text type="secondary">{section === "processes" ? "维护流程目录并发布可执行版本" : section === "plans" ? "配置流程版本、浏览器和定时触发策略" : section === "executions" ? "查看执行状态、输入输出快照和运行日志" : section === "agents" ? "绑定并管控桌面 Agent 机器" : "流程、计划、桌面 Agent 与执行记录"}</Typography.Text></div>{section === "processes" && <Button type="primary" onClick={() => { setEditingProcessId(null); processForm.resetFields(); setPackageMetadataFields({ name: false, description: false, owner: false }); setProcessOpen(true); }}>新增流程</Button>}{section === "plans" && <Button type="primary" onClick={() => setPlanOpen(true)}>新增计划</Button>}{section === "agents" && <Button type="primary" onClick={() => void createBindCode()}>生成绑定码</Button>}</Header>
+    <Content className="content-area"><div className="rpa-page">
+      {section === "processes" && <div className="rpa-stats"><Card><Typography.Text type="secondary">流程总数</Typography.Text><Typography.Title level={3}>{processes.length}</Typography.Title></Card><Card><Typography.Text type="secondary">启用流程</Typography.Text><Typography.Title level={3}>{processes.filter((item) => item.enabled).length}</Typography.Title></Card></div>}
+      {section === "plans" && <div className="rpa-stats"><Card><Typography.Text type="secondary">计划总数</Typography.Text><Typography.Title level={3}>{plans.length}</Typography.Title></Card><Card><Typography.Text type="secondary">运行中计划</Typography.Text><Typography.Title level={3}>{plans.filter((item) => item.enabled).length}</Typography.Title></Card></div>}
+      {section === "executions" && <div className="rpa-stats"><Card><Typography.Text type="secondary">执行总数</Typography.Text><Typography.Title level={3}>{executions.length}</Typography.Title></Card><Card><Typography.Text type="secondary">执行中</Typography.Text><Typography.Title level={3}>{executions.filter((item) => ["QUEUED", "LEASED", "PREPARING", "RUNNING", "CANCELLING"].includes(item.status)).length}</Typography.Title></Card></div>}
+      {section === "agents" && <div className="rpa-stats"><Card><Typography.Text type="secondary">Agent 总数</Typography.Text><Typography.Title level={3}>{agents.length}</Typography.Title></Card><Card><Typography.Text type="secondary">在线 Agent</Typography.Text><Typography.Title level={3}>{agents.filter((item) => item.status === "ONLINE").length}</Typography.Title></Card></div>}
+    <Tabs activeKey={section} renderTabBar={section ? () => <></> : undefined} items={[
+      { key: "processes", label: "流程与版本", children: <Table rowKey="id" dataSource={processes} columns={[{ title: "编码", dataIndex: "code" }, { title: "名称", dataIndex: "name" }, { title: "最新版本", dataIndex: "latestVersion", render: (v: string) => v || "-" }, { title: "版本列表", dataIndex: "versionList", render: (v: string) => v || "-" }, { title: "状态", dataIndex: "enabled", render: (v: boolean) => <Tag color={v ? "green" : "default"}>{v ? "启动" : "禁用"}</Tag> }, { title: "更新时间", dataIndex: "updatedAt", render: format }, { title: "操作", render: (_: unknown, row: Process) => <Space><Button type="link" onClick={() => openEditProcess(row)}>编辑</Button><Button type="link" onClick={() => void openVersions(row)}>详情</Button><Popconfirm title="确认删除此流程及其所有版本？" onConfirm={() => void deleteProcess(row)}><Button type="link" danger>删除</Button></Popconfirm></Space> }]} /> },
+      { key: "plans", label: "计划", children: <Table rowKey="id" dataSource={plans} columns={[{ title: "名称", dataIndex: "name" }, { title: "触发", dataIndex: "triggerType" }, { title: "Cron", dataIndex: "cronExpression", render: (v: string) => v || "-" }, { title: "版本", dataIndex: "processVersionId", ellipsis: true }, { title: "状态", dataIndex: "enabled", render: (v: boolean) => <Tag color={v ? "green" : "default"}>{v ? "启用" : "暂停"}</Tag> }, { title: "操作", render: (_: unknown, row: Plan) => <Button type="link" onClick={() => void setPlan(row)}>{row.enabled ? "暂停" : "恢复"}</Button> }]} /> },
+      { key: "executions", label: "执行记录", children: <Table rowKey="id" dataSource={executions} columns={[{ title: "执行 ID", dataIndex: "id", ellipsis: true }, { title: "状态", dataIndex: "status", render: (v: string) => <Tag color={v === "SUCCEEDED" ? "green" : v === "FAILED" ? "red" : "blue"}>{v}</Tag> }, { title: "Agent", dataIndex: "agentId", render: (v: string) => v || "-" }, { title: "创建时间", dataIndex: "createdAt", render: format }, { title: "操作", render: (_: unknown, row: Execution) => <Space><Button type="link" onClick={() => void openExecution(row)}>详情</Button>{!["SUCCEEDED", "FAILED", "CANCELLED", "LOST"].includes(row.status) && <Button type="link" danger onClick={() => void cancelExecution(row)}>取消</Button>}</Space> }]} /> },
+      { key: "agents", label: "Agent 机器", children: <Table rowKey="id" dataSource={agents} columns={[{ title: "机器", dataIndex: "name" }, { title: "状态", dataIndex: "status", render: (v: string) => <Tag color={v === "ONLINE" ? "green" : v === "REVOKED" ? "red" : "default"}>{v}</Tag> }, { title: "领取", dataIndex: "receive_enabled", render: (v: boolean) => v ? "允许" : "暂停" }, { title: "最近心跳", dataIndex: "last_seen_at", render: format }, { title: "操作", render: (_: unknown, row: Agent) => <Space>{row.receive_enabled ? <Button type="link" onClick={() => void controlAgent(row, "pause-receive")}>暂停领取</Button> : <Button type="link" onClick={() => void controlAgent(row, "resume-receive")}>恢复领取</Button>}<Button type="link" danger onClick={() => void controlAgent(row, "revoke")}>撤销</Button></Space> }]} /> },
+    ]} />
+      </div></Content>
+    <Modal title={editingProcessId ? "编辑流程" : "新增流程"} open={processOpen} onCancel={() => { setProcessOpen(false); setEditingProcessId(null); }} onOk={() => processForm.submit()} okText={editingProcessId ? "保存" : "创建"} cancelText="取消"><Form form={processForm} layout="vertical" onFinish={createProcess}><Form.Item label="首个流程包" name={["package", "file"]} rules={[{ required: !editingProcessId, message: "请先上传流程 ZIP 包" }]}><input type="file" accept=".zip,application/zip" disabled={Boolean(editingProcessId) || packageInspecting} onChange={(event) => { const file = event.target.files?.[0]; processForm.setFieldValue(["package", "file"], file); if (file) void inspectProcessPackage(file); }} /></Form.Item><Form.Item label="流程编码（来自流程包）" name="code" rules={[{ required: true }]}><Input disabled /></Form.Item><Form.Item label="流程名称（来自流程包）" name="name" rules={[{ required: true }]}><Input disabled /></Form.Item><Form.Item label="流程说明" name="description"><Input.TextArea rows={3} disabled={!editingProcessId && packageMetadataFields.description} /></Form.Item><Form.Item label="负责人" name="owner"><Input disabled={!editingProcessId && packageMetadataFields.owner} /></Form.Item>{!editingProcessId && <Form.Item label="首个版本号（来自流程包）" name="version" rules={[{ required: true }]}><Input disabled /></Form.Item>}</Form></Modal>
+    <Modal title={selectedProcess ? `流程详情：${selectedProcess.name}` : "流程详情"} open={versionOpen} onCancel={() => setVersionOpen(false)} cancelText="关闭" footer={null} width={1000}>{selectedProcess && <Descriptions bordered size="small" column={2} items={[{ key: "code", label: "流程编码", children: selectedProcess.code }, { key: "owner", label: "负责人", children: selectedProcess.owner || "-" }, { key: "description", label: "流程说明", children: selectedProcess.description || "-" }, { key: "updated", label: "更新时间", children: format(selectedProcess.updatedAt) }]} />}<Card size="small" title="发布新版本" style={{ marginTop: 16 }}><Form form={versionForm} layout="inline" onFinish={publishVersion}><Form.Item name="version" rules={[{ required: true }]}><Input placeholder="1.0.0" /></Form.Item><Form.Item label="流程 ZIP" required><input type="file" accept=".zip,application/zip" onChange={(event) => setPackageFile(event.target.files?.[0])} /></Form.Item><Button type="primary" htmlType="submit">上传并发布</Button></Form></Card><Table rowKey="id" size="small" dataSource={versions} columns={[{ title: "版本", dataIndex: "version" }, { title: "状态", dataIndex: "status", render: (v: string) => <Tag color={v === "PUBLISHED" ? "green" : "default"}>{v === "PUBLISHED" ? "启动" : "禁用"}</Tag> }, { title: "大小", dataIndex: "artifactSize" }, { title: "SHA-256", dataIndex: "artifactSha256", ellipsis: true }, { title: "发布时间", dataIndex: "publishedAt", render: format }, { title: "发布人", dataIndex: "createdBy" }, { title: "操作", render: (_: unknown, version: Version) => <Space><Button type="link" onClick={() => void setVersionStatus(version)}>{version.status === "PUBLISHED" ? "停用" : "启用"}</Button><Popconfirm title="确认删除此版本？如果这是最后一个版本，流程也会被删除。" onConfirm={() => void deleteVersion(version)}><Button type="link" danger>删除</Button></Popconfirm></Space> }]} /></Modal>
+    <Modal title="新建计划" open={planOpen} onCancel={() => setPlanOpen(false)} onOk={() => planForm.submit()} okText="创建" cancelText="取消"><Form form={planForm} layout="vertical" onFinish={createPlan} initialValues={{ triggerType: "IMMEDIATE", browserType: "chrome", automationMode: "drissionpage_cdp", headless: false }}><Form.Item name="processId" label="流程" rules={[{ required: true }]}><Select options={processOptions} /></Form.Item><Form.Item name="agentId" label="执行 Agent" rules={[{ required: true }]}><Select options={agentOptions} /></Form.Item><Form.Item name="name" label="计划名称" rules={[{ required: true }]}><Input /></Form.Item><Form.Item name="triggerType" label="触发方式"><Select options={[{ value: "IMMEDIATE", label: "立即执行" }, { value: "CRON", label: "Cron 定时" }]} /></Form.Item><Form.Item name="cronExpression" label="Cron 表达式"><Input placeholder="0 9 * * *" /></Form.Item><Form.Item name="browserType" label="浏览器"><Select options={[{ value: "chrome", label: "Chrome" }, { value: "sincerely", label: "Sincerely" }]} /></Form.Item><Form.Item name="automationMode" label="自动化模式"><Select options={[{ value: "drissionpage_cdp", label: "DrissionPage/CDP" }, { value: "webdriver", label: "WebDriver" }]} /></Form.Item><Form.Item name="headless" label="无头模式"><Select options={[{ value: false, label: "否" }, { value: true, label: "是" }]} /></Form.Item><Form.Item name="parameters" label="参数 JSON"><Input.TextArea rows={3} placeholder='{"shopName":"A"}' /></Form.Item></Form></Modal>
+    <Modal title="Agent 绑定码" open={bindOpen} onCancel={() => setBindOpen(false)} footer={<Button onClick={() => setBindOpen(false)}>关闭</Button>}><Typography.Paragraph>请在桌面 Agent 中输入一次性绑定码：</Typography.Paragraph><Typography.Title level={2} copyable>{bindCode}</Typography.Title><Typography.Text type="secondary">过期时间：{format(bindExpiresAt)}</Typography.Text></Modal>
+    <Modal title={selectedExecution ? `执行详情：${selectedExecution.id}` : "执行详情"} open={!!selectedExecution} onCancel={() => setSelectedExecution(null)} footer={null} width={980}>{selectedExecution && <><Descriptions bordered size="small" items={[{ key: "status", label: "状态", children: selectedExecution.status }, { key: "exit", label: "退出码", children: selectedExecution.exitCode ?? "-" }, { key: "input", label: "输入", children: <pre>{JSON.stringify(selectedExecution.inputSnapshot ?? {}, null, 2)}</pre> }, { key: "output", label: "输出", children: <pre>{JSON.stringify(selectedExecution.outputSnapshot ?? {}, null, 2)}</pre> }, { key: "error", label: "错误", children: selectedExecution.errorMessage || "-" }]} /><Space style={{ margin: "12px 0" }}><Select allowClear placeholder="日志来源" value={logSource} onChange={(value) => { setLogSource(value); void loadLogs(selectedExecution.id, value).catch((err) => reportError(err, "执行日志加载失败，请稍后重试")); }} options={[{ value: "PLATFORM", label: "平台日志" }, { value: "PROCESS", label: "流程日志" }]} /></Space><Table rowKey="seq" dataSource={logs} pagination={{ pageSize: 10 }} columns={[{ title: "序号", dataIndex: "seq" }, { title: "来源", dataIndex: "log_source", render: (v: string) => <Tag>{v}</Tag> }, { title: "级别", dataIndex: "level" }, { title: "事件", dataIndex: "event" }, { title: "消息", dataIndex: "message" }, { title: "时间", dataIndex: "event_time", render: format }]} /></>}</Modal>
+  </>;
+}

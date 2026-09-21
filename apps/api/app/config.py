@@ -15,6 +15,18 @@ class Settings:
     pool_size: int = 5
     max_overflow: int = 10
     pool_recycle_seconds: int = 1800
+    storage_provider: str = "cos"
+    storage_region: str = "ap-guangzhou"
+    storage_bucket: str = "rpa-platform-mock"
+    storage_endpoint: str = "https://cos.ap-guangzhou.myqcloud.com"
+    storage_artifact_prefix: str = "artifacts/"
+    storage_execution_prefix: str = "executions/"
+    storage_signed_url_expire_seconds: int = 900
+    storage_secret_id: str = "MOCK_SECRET_ID"
+    storage_secret_key: str = "MOCK_SECRET_KEY"
+    scheduler_enabled: bool = False
+    scheduler_poll_seconds: int = 10
+    scheduler_lease_seconds: int = 30
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -29,6 +41,18 @@ class Settings:
             pool_recycle_seconds=int(
                 os.getenv("RPA_DB_POOL_RECYCLE_SECONDS", str(cls.pool_recycle_seconds))
             ),
+            storage_provider=os.getenv("RPA_STORAGE_PROVIDER", cls.storage_provider),
+            storage_region=os.getenv("RPA_STORAGE_REGION", cls.storage_region),
+            storage_bucket=os.getenv("RPA_STORAGE_BUCKET", cls.storage_bucket),
+            storage_endpoint=os.getenv("RPA_STORAGE_ENDPOINT", cls.storage_endpoint),
+            storage_artifact_prefix=os.getenv("RPA_STORAGE_ARTIFACT_PREFIX", cls.storage_artifact_prefix),
+            storage_execution_prefix=os.getenv("RPA_STORAGE_EXECUTION_PREFIX", cls.storage_execution_prefix),
+            storage_signed_url_expire_seconds=int(os.getenv("RPA_STORAGE_SIGNED_URL_EXPIRE_SECONDS", str(cls.storage_signed_url_expire_seconds))),
+            storage_secret_id=os.getenv("RPA_STORAGE_SECRET_ID", cls.storage_secret_id),
+            storage_secret_key=os.getenv("RPA_STORAGE_SECRET_KEY", cls.storage_secret_key),
+            scheduler_enabled=os.getenv("RPA_SCHEDULER_ENABLED", "0").lower() in {"1", "true", "yes"},
+            scheduler_poll_seconds=int(os.getenv("RPA_SCHEDULER_POLL_SECONDS", str(cls.scheduler_poll_seconds))),
+            scheduler_lease_seconds=int(os.getenv("RPA_SCHEDULER_LEASE_SECONDS", str(cls.scheduler_lease_seconds))),
         )
 
     @classmethod
@@ -47,6 +71,18 @@ class Settings:
             pool_recycle_seconds=int(
                 database.get("pool_recycle_seconds", cls.pool_recycle_seconds)
             ),
+            storage_provider=str(data.get("storage", {}).get("provider", cls.storage_provider)) if isinstance(data.get("storage", {}), dict) else cls.storage_provider,
+            storage_region=str(data.get("storage", {}).get("region", cls.storage_region)) if isinstance(data.get("storage", {}), dict) else cls.storage_region,
+            storage_bucket=str(data.get("storage", {}).get("bucket", cls.storage_bucket)) if isinstance(data.get("storage", {}), dict) else cls.storage_bucket,
+            storage_endpoint=str(data.get("storage", {}).get("endpoint", cls.storage_endpoint)) if isinstance(data.get("storage", {}), dict) else cls.storage_endpoint,
+            storage_artifact_prefix=str(data.get("storage", {}).get("artifact_prefix", cls.storage_artifact_prefix)) if isinstance(data.get("storage", {}), dict) else cls.storage_artifact_prefix,
+            storage_execution_prefix=str(data.get("storage", {}).get("execution_prefix", cls.storage_execution_prefix)) if isinstance(data.get("storage", {}), dict) else cls.storage_execution_prefix,
+            storage_signed_url_expire_seconds=int(data.get("storage", {}).get("signed_url_expire_seconds", cls.storage_signed_url_expire_seconds)) if isinstance(data.get("storage", {}), dict) else cls.storage_signed_url_expire_seconds,
+            storage_secret_id=str(data.get("storage", {}).get("secret_id", cls.storage_secret_id)) if isinstance(data.get("storage", {}), dict) else cls.storage_secret_id,
+            storage_secret_key=str(data.get("storage", {}).get("secret_key", cls.storage_secret_key)) if isinstance(data.get("storage", {}), dict) else cls.storage_secret_key,
+            scheduler_enabled=bool(data.get("scheduler", {}).get("enabled", cls.scheduler_enabled)) if isinstance(data.get("scheduler", {}), dict) else cls.scheduler_enabled,
+            scheduler_poll_seconds=int(data.get("scheduler", {}).get("poll_seconds", cls.scheduler_poll_seconds)) if isinstance(data.get("scheduler", {}), dict) else cls.scheduler_poll_seconds,
+            scheduler_lease_seconds=int(data.get("scheduler", {}).get("lease_seconds", cls.scheduler_lease_seconds)) if isinstance(data.get("scheduler", {}), dict) else cls.scheduler_lease_seconds,
         )
 
     @property

@@ -51,8 +51,8 @@ flowchart TB
     API --> LOG
     API --> OTP
     SCHED --> WORKER
-    API --> PG
-    WORKER --> PG
+    API --> DB
+    WORKER --> DB
     API --> REDIS
     WORKER --> REDIS
     REG --> OBJ

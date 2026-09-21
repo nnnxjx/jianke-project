@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["status", "url", "count", "products", "fetchedAt"],
+  "properties": {
+    "status": {"type": "string", "enum": ["SUCCEEDED", "FAILED"]},
+    "url": {"type": "string"},
+    "count": {"type": "integer", "minimum": 0, "maximum": 20},
+    "products": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": ["name", "url", "price", "image", "text"],
+        "properties": {
+          "name": {"type": "string"},
+          "url": {"type": "string"},
+          "price": {"type": "string"},
+          "image": {"type": "string"},
+          "text": {"type": "string"}
+        }
+      }
+    },
+    "error": {"type": "string"},
+    "fetchedAt": {"type": "string"}
+  }
+}

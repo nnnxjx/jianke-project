@@ -2,6 +2,8 @@
 
 ## 1. 架构目标
 
+当前 MVP 以“流程必须有首个可发布版本”为流程目录边界。流程启动状态由 `process_version.status` 派生，不设置独立人工启停链路；版本状态变化和最后版本删除由服务端事务同步维护流程状态。
+
 系统要解决五个核心问题：可发布、可调度、可隔离、可观测、可恢复。控制面管理期望状态，执行面负责真实桌面动作。服务端不远程注入 Windows 进程，Agent 主动领取任务，适配内网和 NAT。
 
 ## 2. C4 Context
@@ -141,3 +143,13 @@ sequenceDiagram
 3. COS 保存大对象，不在数据库保存脚本 ZIP、截图和完整归档日志。
 4. WebSocket/SSE 只是实时体验通道，任务正确性依靠 HTTPS 查询和幂等写入。
 5. Agent 和 SDK 分工明确：Agent 管进程，SDK 管脚本运行时协议。
+
+
+## 拼多多非药商品流程（2026-09-18）
+
+新增独立流程包 `processes/pdd-non-drug-sale`，使用 DrissionPage 接入 Agent 的 CDP 浏览器。输入为 Excel 路径及明确的售价规则；一行商品对应一个单规格商品。按商品名搜索分类、选择弹窗首项、等待分类加载、选择精确品牌，再填写图片、标题、库存、价格、规格编码并提交。完整契约见 [13-pdd-non-drug-sale.md](13-pdd-non-drug-sale.md)。本次不变更平台 Web、后端 API、数据库或表结构。SDK 本地运行能力现包含 OTP、控制台日志与浏览器直启；日志 JSON/text 均只写 stdout，Agent 的结构化上报和附件上报属于后续扩展。
+
+
+## SDK 本地运行更新（2026-09-20）
+
+以 [14-sdk-local-runtime.md](14-sdk-local-runtime.md) 为本地运行、控制台日志与浏览器启动的现行契约。PDD 1.1.0 使用 SDK 本地直启，无需 RPA_BROWSER_SPEC_FILE。控制台日志包含系统/业务分类与商品上下文；结果改为 logOutput=console 和 executionId。旧文中的日志文件及强制 CDP 配置仅描述 1.0.0。平台托管、日志补报为后续扩展；本次 Web、HTTP API 与数据库表结构不变。

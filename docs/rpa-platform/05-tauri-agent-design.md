@@ -53,7 +53,7 @@ flowchart TB
     Proc --> Python["venv python.exe"]
     Python --> SDK["rpa_sdk"]
     SDK --> API
-    Core --> Browser["Chrome/Edge discovery"]
+    Core --> Browser["Chrome/Sincerely discovery"]
     Core --> COS["COS signed URL"]
 ```
 
@@ -69,7 +69,7 @@ React UI 不启动 shell，不读取 Token，不直接操作任务进程。所�
 4. 能力检测页：系统、浏览器、交互会话、磁盘、uv、Python 下载源。
 5. 完成页：Agent 名称、标签、自动启动开关。
 
-检测失败必须展示修复动作，例如“未检测到 Edge”“当前不是交互式用户会话”“磁盘剩余不足 5GB”。Agent 不因浏览器缺失而允许领取不匹配任务。
+检测失败必须展示修复动作，例如“未检测到 Chrome/Sincerely”“当前不是交互式用户会话”“磁盘剩余不足 5GB”。Agent 不因浏览器缺失而允许领取不匹配任务。
 
 ### 4.1.1 主窗口线框
 
@@ -80,7 +80,7 @@ React UI 不启动 shell，不读取 Token，不直接操作任务进程。所�
 │ 运行状态     │ 本机状态                                      │
 │ 当前任务     │ Agent：广州审核机-03      领取：已启用         │
 │ 等待队列     │ 会话：交互式               服务：连接正常      │
-│ 环境缓存     │ Chrome 151 / Edge 151      磁盘：42 GB 可用    │
+│ 环境缓存     │ Chrome 151 / Sincerely 151 磁盘：42 GB 可用    │
 │ 设置         ├───────────────────────────────────────────────┤
 │              │ 当前任务                                      │
 │              │ 抖音处方审核 v1.3.0   RUNNING   42%  [取消]  │
@@ -162,7 +162,7 @@ stateDiagram-v2
 2. 从腾讯云 COS 短期 URL 下载，校验 SHA-256。
 3. 使用临时目录安全解压，拒绝绝对路径和 `..`。
 4. 安装或复用 manifest 指定 Python runtime。
-5. `uv venv <env>`，再 `uv pip sync --python <env-python> requirements.lock`。
+5. `uv venv --python <manifest.runtime.python> <env>`，再 `uv pip sync --allow-empty-requirements --python <env-python> requirements.lock`；真实流程包必须包含 lock 文件。
 6. 运行 smoke test，写入 `environment.ready`。
 7. 原子移动环境目录，多个任务通过文件锁避免重复安装。
 
@@ -170,7 +170,7 @@ stateDiagram-v2
 
 ## 8. 进程监管
 
-- 创建 Windows Job Object，所有 Python、driver、Chrome/Edge 子进程加入同一 Job。
+- 创建 Windows Job Object，所有 Python、driver、Chrome/Sincerely 子进程加入同一 Job。
 - 标准输出和错误输出以 UTF-8 读取，写入本地 NDJSON spool。
 - 设置工作目录、环境变量、超时、最大输出和临时文件位置。
 - 任务完成先读取结果文件并校验 JSON Schema，再上传结果。

@@ -1,0 +1,25 @@
+{
+  "database": {
+    "host": "127.0.0.1",
+    "port": 3306,
+    "name": "rpa_platform",
+    "username": "rpa",
+    "password": "CHANGE_ME"
+  },
+  "storage": {
+    "provider": "cos",
+    "region": "ap-guangzhou",
+    "bucket": "rpa-platform-mock",
+    "endpoint": "https://cos.ap-guangzhou.myqcloud.com",
+    "artifact_prefix": "artifacts/",
+    "execution_prefix": "executions/",
+    "signed_url_expire_seconds": 900,
+    "secret_id": "MOCK_SECRET_ID",
+    "secret_key": "MOCK_SECRET_KEY"
+  },
+  "scheduler": {
+    "enabled": true,
+    "poll_seconds": 10,
+    "lease_seconds": 30
+  }
+}

@@ -49,6 +49,20 @@ database:
   pool_size: 8
   max_overflow: 12
   pool_recycle_seconds: 900
+storage:
+  provider: cos
+  region: ap-guangzhou
+  bucket: rpa-platform-mock
+  endpoint: https://cos.ap-guangzhou.myqcloud.com
+  artifact_prefix: artifacts/
+  execution_prefix: executions/
+  signed_url_expire_seconds: 900
+  secret_id: MOCK_SECRET_ID
+  secret_key: MOCK_SECRET_KEY
+scheduler:
+  enabled: false
+  poll_seconds: 10
+  lease_seconds: 30
 """
     )
 
@@ -60,6 +74,10 @@ database:
     assert settings.pool_size == 8
     assert settings.max_overflow == 12
     assert settings.pool_recycle_seconds == 900
+    assert settings.storage_provider == "cos"
+    assert settings.storage_bucket == "rpa-platform-mock"
+    assert settings.storage_endpoint.endswith("myqcloud.com")
+    assert settings.scheduler_enabled is False
 
 
 def test_runtime_settings_uses_nacos_when_selected(monkeypatch) -> None:
@@ -75,4 +93,19 @@ def test_runtime_settings_uses_nacos_when_selected(monkeypatch) -> None:
     monkeypatch.setenv("RPA_CONFIG_SOURCE", "nacos")
     monkeypatch.setattr("app.db.NacosSettingsClient", FakeClient)
 
+    assert runtime_settings() is expected
+
+
+def test_runtime_settings_defaults_to_nacos(monkeypatch) -> None:
+    expected = Settings(mysql_host="default-nacos-host")
+
+    class FakeClient:
+        def __init__(self, bootstrap) -> None:
+            self.bootstrap = bootstrap
+
+        def fetch_settings(self) -> Settings:
+            return expected
+
+    monkeypatch.delenv("RPA_CONFIG_SOURCE", raising=False)
+    monkeypatch.setattr("app.db.NacosSettingsClient", FakeClient)
     assert runtime_settings() is expected

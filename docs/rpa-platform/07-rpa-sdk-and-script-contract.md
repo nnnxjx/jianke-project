@@ -22,6 +22,8 @@ process-package.zip
 
 ## 3. manifest
 
+流程创建时先上传 ZIP；Web/API/CLI 都以包内 `rpa.yaml` 为 `code`、`version` 及可选名称、说明、负责人的事实来源，避免页面或命令行重复填写产生不一致。首建接口的 `package` 必填，服务端会再次校验包；兼容字段只能传递相同值或补齐 manifest 未提供的可选字段，不能覆盖包内值。
+
 ```yaml
 schemaVersion: 1
 code: douyin-prescription
@@ -36,7 +38,7 @@ execution:
   gracefulShutdownSeconds: 15
   parallelLimitPerAgent: 1
 browsers:
-  allowed: [chrome, edge]
+  allowed: [chrome, sincerely]
 parameters:
   type: object
   required: [serviceUrl, shopName]
@@ -136,3 +138,13 @@ SDK 自动增加 `execution_id`、`attempt`、`seq`、时间和级别。字段�
 - 日志脱敏快照测试。
 - 断网后恢复的 seq、结果和附件补报测试。
 - API contract test 确认 SDK 不依赖 Agent OTP 接口。
+
+
+## 拼多多非药商品流程（2026-09-18）
+
+新增独立流程包 `processes/pdd-non-drug-sale`，使用 DrissionPage 接入 Agent 的 CDP 浏览器。输入为 Excel 路径及明确的售价规则；一行商品对应一个单规格商品。按商品名搜索分类、选择弹窗首项、等待分类加载、选择精确品牌，再填写图片、标题、库存、价格、规格编码并提交。完整契约见 [13-pdd-non-drug-sale.md](13-pdd-non-drug-sale.md)。本次不变更平台 Web、后端 API、数据库或表结构。SDK 本地运行能力现包含 OTP、控制台日志与浏览器直启；日志 JSON/text 均只写 stdout，Agent 的结构化上报和附件上报属于后续扩展。
+
+
+## SDK 本地运行更新（2026-09-20）
+
+以 [14-sdk-local-runtime.md](14-sdk-local-runtime.md) 为本地运行、控制台日志与浏览器启动的现行契约。PDD 1.1.0 使用 SDK 本地直启，无需 RPA_BROWSER_SPEC_FILE。控制台日志包含系统/业务分类与商品上下文；结果改为 logOutput=console 和 executionId。旧文中的日志文件及强制 CDP 配置仅描述 1.0.0。平台托管、日志补报为后续扩展；本次 Web、HTTP API 与数据库表结构不变。

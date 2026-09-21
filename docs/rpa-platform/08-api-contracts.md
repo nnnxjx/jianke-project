@@ -34,12 +34,18 @@ GET  /api/v1/agents?status=ONLINE
 
 ## 3. 流程和版本
 
+MVP 的流程创建必须带首个版本包。流程状态由版本状态派生，不提供流程级启停接口；版本详情负责状态编辑和删除。
+
 ```text
 GET  /api/v1/processes
-POST /api/v1/processes
+POST /api/v1/processes/with-version
 GET  /api/v1/processes/{id}
 PATCH /api/v1/processes/{id}
+DELETE /api/v1/processes/{id}
 POST /api/v1/processes/{id}/versions
+GET  /api/v1/processes/{id}/versions
+PATCH /api/v1/process-versions/{id}/status
+DELETE /api/v1/process-versions/{id}
 POST /api/v1/process-versions/{id}/upload-authorize
 POST /api/v1/process-versions/{id}/submit
 POST /api/v1/process-versions/{id}/publish
@@ -47,7 +53,13 @@ POST /api/v1/process-versions/{id}/retire
 GET  /api/v1/process-versions/{id}/plan-impact-preview
 ```
 
-COS 上传采用“两步”：服务端返回短期上传 URL，客户端直传后提交 object key、大小和 SHA-256。服务端异步或同步校验对象。
+完整平台 COS 上传采用“两步”：服务端返回短期上传 URL，客户端直传后提交 object key、大小和 SHA-256。MVP 流程首版本使用 multipart 直接提交 ZIP，由 API 完成校验、COS 写入和版本入库。
+
+`POST /api/v1/processes/with-version` 使用 multipart 字段 `package`，该字段必填。`rpa.yaml` 是首建流程的事实来源：`code/version` 必须存在，`name/description/owner` 存在时由服务端采用；兼容字段只用于旧客户端传递相同值或在 manifest 缺少可选字段时提供缺省值，若与包内已有值不同则返回 `MANIFEST_METADATA_MISMATCH`。服务端同时校验入口、lock 文件及 `schemas/result.json`，成功后版本直接为 `PUBLISHED`。`PATCH /process-versions/{id}/status` 只接受 `PUBLISHED` 或 `RETIRED`；删除最后一个版本会删除流程并返回 `processDeleted=true`。流程列表响应返回 `latestVersion`、`versionList`、`versionCount`、`latestVersionStatus`、`createdAt`、`updatedAt`，其中 `versionList` 为版本号按 `/` 拼接的展示字段。
+
+`POST /api/v1/processes/package/inspect` 接收一个 ZIP，仅做包校验和元数据预览，不写数据库、不写 COS。创建页面必须先调用或等价地在前端读取该结果，再提交完整包；服务端最终仍以包内 manifest 为准。
+
+旧的 `POST /api/v1/processes` 仅返回 `PACKAGE_REQUIRED`，不再创建空流程；所有新流程必须使用 `with-version` 一次提交 ZIP 和首版本。
 
 ## 4. 任务计划和执行
 
@@ -185,6 +197,13 @@ POST /api/v1/otp/device/messages
 | 409 | `LEASE_FENCED` | lease 已过期 | 停止写入，重新查询 |
 | 409 | `OTP_ALREADY_CONSUMED` | 验证码已消费 | 业务决定重发 |
 | 422 | `CONFIGURATION_ERROR` | 参数不兼容 | 修复计划 |
+| 422 | `PACKAGE_REQUIRED` | 新流程必须提交 ZIP 首版本包 | 使用 `with-version` 提交包 |
+| 422 | `PACKAGE_ZIP_INVALID` | ZIP 无法读取或包含不安全路径 | 重新构建流程包 |
+| 422 | `MANIFEST_IDENTITY_REQUIRED` | `rpa.yaml` 缺少 code/version | 补齐 manifest 后重新打包 |
+| 422 | `MANIFEST_IDENTITY_MISMATCH` | 外部 code/version 与包内值不一致 | 以包内值为准 |
+| 422 | `MANIFEST_METADATA_MISMATCH` | 外部可选元数据与包内值不一致 | 删除覆盖字段或修正 manifest |
+| 422 | `PACKAGE_RUNTIME_FILE_MISSING` | 入口或 lock 文件缺失 | 按 manifest 补齐文件 |
+| 422 | `RESULT_SCHEMA_REQUIRED` | 缺少 schemas/result.json | 添加结果 Schema |
 | 423 | `VERSION_UNAVAILABLE` | 版本不可用 | 修改指定版本 |
 | 429 | `RATE_LIMITED` | 请求过多 | 按 Retry-After 退避 |
 | 500 | `INTERNAL_ERROR` | 服务端错误 | 有边界地重试并带 request_id |
@@ -197,3 +216,13 @@ POST /api/v1/otp/device/messages
 - Android 上报：设备生成 `idempotency_key`。
 - 日志：`execution + attempt + seq`。
 - 完成任务：同一 execution 只接受首次合法结果。
+
+
+## 拼多多非药商品流程（2026-09-18）
+
+新增独立流程包 `processes/pdd-non-drug-sale`，使用 DrissionPage 接入 Agent 的 CDP 浏览器。输入为 Excel 路径及明确的售价规则；一行商品对应一个单规格商品。按商品名搜索分类、选择弹窗首项、等待分类加载、选择精确品牌，再填写图片、标题、库存、价格、规格编码并提交。完整契约见 [13-pdd-non-drug-sale.md](13-pdd-non-drug-sale.md)。本次不变更平台 Web、后端 API、数据库或表结构。SDK 本地运行能力现包含 OTP、控制台日志与浏览器直启；日志 JSON/text 均只写 stdout，Agent 的结构化上报和附件上报属于后续扩展。
+
+
+## SDK 本地运行更新（2026-09-20）
+
+以 [14-sdk-local-runtime.md](14-sdk-local-runtime.md) 为本地运行、控制台日志与浏览器启动的现行契约。PDD 1.1.0 使用 SDK 本地直启，无需 RPA_BROWSER_SPEC_FILE。控制台日志包含系统/业务分类与商品上下文；结果改为 logOutput=console 和 executionId。旧文中的日志文件及强制 CDP 配置仅描述 1.0.0。平台托管、日志补报为后续扩展；本次 Web、HTTP API 与数据库表结构不变。

@@ -39,7 +39,23 @@ database:
   pool_size: 5
   max_overflow: 10
   pool_recycle_seconds: 1800
+storage:
+  provider: cos
+  region: ap-guangzhou
+  bucket: rpa-platform-mock
+  endpoint: https://cos.ap-guangzhou.myqcloud.com
+  artifact_prefix: artifacts/
+  execution_prefix: executions/
+  signed_url_expire_seconds: 900
+  secret_id: MOCK_SECRET_ID
+  secret_key: MOCK_SECRET_KEY
+scheduler:
+  enabled: false
+  poll_seconds: 10
+  lease_seconds: 30
 ```
+
+`storage` 是 API、Agent 和 COS 授权接口共用的对象存储配置。当前值是联调 mock，占位密钥不能访问真实 COS；拿到真实配置后只替换 `bucket`、`endpoint`、`secret_id`、`secret_key`，不要修改代码或 Deployment。
 
 启用 Nacos 认证时，通过 Kubernetes Secret 注入 `NACOS_USERNAME` 和 `NACOS_PASSWORD`，不要把密码写入 YAML 清单或 Git。
 

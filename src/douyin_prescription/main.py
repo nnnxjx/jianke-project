@@ -22,7 +22,7 @@ from typing import Any, Iterable, Mapping, Sequence
 
 import requests
 from requests import Session
-from selenium.common.exceptions import TimeoutException
+from selenium.common.exceptions import StaleElementReferenceException, TimeoutException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as EC
@@ -37,12 +37,15 @@ if RPA_SDK_SRC.exists() and str(RPA_SDK_SRC) not in sys.path:
 
 from common.service import service  # noqa: E402
 from common.utils.driver import Driver, undriver_detection  # noqa: E402
-from rpa_sdk import OtpClient, RequestsTransport  # noqa: E402
 
 
 PAGE_URL = (
     "https://fxg.jinritemai.com/ffa/instant-retail-industry/medicine/"
     "prescription/list"
+)
+LOGIN_URL = (
+    "https://fxg.jinritemai.com/login/common?extra=%7B%22target_url%22%3A%22"
+    "https%3A%2F%2Ffxg.jinritemai.com%2Fffa%2Fmshop%2Fhomepage%2Findex%22%7D"
 )
 DEFAULT_SERVICE_URL = "http://open-platform-service.tst.jianke.com"
 PLATFORM = "douyin"
@@ -514,11 +517,15 @@ class DouyinPrescription:
         )
         self.browser = browser
         self.driver = Driver(browser) if browser is not None else None
-        self.otp_client = otp_client
+        self.profile_name = self._safe_profile_name(self.account)
 
     @staticmethod
     def _safe_profile_name(account: Mapping[str, Any]) -> str:
-        value = _clean(account.get("username") or account.get("shopName")) or "default"
+        value = _clean(
+            account.get("profileName")
+            or account.get("email")
+            or account.get("shopName")
+        ) or "default"
         value = re.sub(r"[<>:\"/\\|?*\s]+", "_", value)
         return re.sub(r"_+", "_", value).strip("_") or "default"
 
@@ -526,21 +533,50 @@ class DouyinPrescription:
     def _random_wait() -> None:
         time.sleep(random.uniform(1.0, 3.0))
 
+    @classmethod
+    def _pause_before_action(cls, action: str) -> None:
+        """Pause 1-3 seconds before visible browser actions."""
+        delay = random.uniform(1.0, 3.0)
+        LOGGER.info("%s前随机暂停 %.1f 秒", action, delay)
+        time.sleep(delay)
+
     def _ensure_browser(self) -> None:
         if self.browser is None:
             self.browser = undriver_detection(
-                f"douyin_prescription_{self._safe_profile_name(self.account)}"
+                f"douyin_prescription_{self.profile_name}"
             )
             self.driver = Driver(self.browser)
-        self.browser.get(self.page_url)
-        self._complete_otp_login()
-        WebDriverWait(self.browser, 120).until(
-            lambda browser: "login" not in str(browser.current_url).lower()
-            and (
-                browser.find_elements(By.ID, "app_subContainer")
-                or browser.find_elements(By.CSS_SELECTOR, "tr.auxo-table-row")
-            )
+        # Always enter through the common email login endpoint.  Persistent
+        # Chromium profiles retain the authenticated session between runs.
+        self._pause_before_action("打开抖店邮箱登录页")
+        self.browser.get(LOGIN_URL)
+        WebDriverWait(self.browser, 30).until(
+            lambda browser: self._login_surface_present(browser)
+            or self._authenticated_surface_present(browser)
+            or self._shop_selection_present(browser)
         )
+        self._complete_email_login()
+        # After submitting, Douyin may keep the login URL while asynchronously
+        # loading the multi-shop picker. Wait for either the picker items or a
+        # real business surface before trying to select a shop.
+        self._wait_for_login_result(timeout=120)
+        if self._shop_selection_present(self.browser):
+            WebDriverWait(self.browser, 120).until(
+                lambda browser: self._select_shop_from_dialog(browser)
+            )
+            WebDriverWait(self.browser, 120).until(
+                self._authenticated_surface_present
+            )
+        self._switch_profile()
+        if self.page_url and self.page_url not in str(getattr(self.browser, "current_url", "")):
+            self._pause_before_action("打开抖店处方页面")
+            self.browser.get(self.page_url)
+            self._wait_for_login_result(timeout=120)
+            if self._shop_selection_present(self.browser):
+                WebDriverWait(self.browser, 120).until(
+                    lambda browser: self._select_shop_from_dialog(browser)
+                )
+            WebDriverWait(self.browser, 120).until(self._authenticated_surface_present)
         self._random_wait()
         shop_selector = (
             ".headerShopName, [class*='headerShopName'], "
@@ -564,60 +600,378 @@ class DouyinPrescription:
         if self.page_shop_name:
             self.shop_name = self.page_shop_name
 
-    def _complete_otp_login(self) -> None:
-        """Complete Douyin SMS login when an OTP channel is configured."""
-        if "login" not in str(self.browser.current_url).lower():
-            return
-        phone_number = _clean(self.account.get("username") or self.account.get("phoneNumber"))
-        channel_id = _clean(self.account.get("otpChannelId"))
-        if not phone_number or not channel_id:
-            return
+    def _switch_profile(self) -> None:
+        """Select the configured shop/profile from the merchant account menu.
 
-        timeout_seconds = int(self.account.get("otpTimeoutSeconds", 120))
-        otp_client = self.otp_client or OtpClient(
-            RequestsTransport(
-                _clean(self.account.get("otpServerUrl")) or "http://127.0.0.1:8000",
-                timeout_seconds=timeout_seconds + 10,
-            )
+        Email credentials can own multiple shops.  The common login endpoint
+        restores the last-used shop, so click the shop switcher only when a
+        different ``shopName``/``profileName`` is configured.
+        """
+        target = _clean(self.account.get("shopName"))
+        if not target or self.browser is None:
+            return
+        selectors = (
+            ".headerShopName, [class*='headerShopName'], [class*='shop-name'], [class*='shopName']",
+            "[aria-label*='店铺'], [title*='店铺']",
         )
-        session = otp_client.open_session(channel=channel_id, timeout_seconds=timeout_seconds)
+        controls = []
+        for selector in selectors:
+            try:
+                controls.extend(self.browser.find_elements(By.CSS_SELECTOR, selector))
+            except Exception:
+                continue
+        current = next((_clean(getattr(item, "text", "")) for item in controls if _clean(getattr(item, "text", ""))), "")
+        if current == target:
+            return
+        # Open a likely shop selector and choose the exact configured name.
+        for control in controls:
+            try:
+                if getattr(control, "is_displayed", lambda: True)():
+                    self._pause_before_action("打开店铺切换菜单")
+                    control.click()
+                    break
+            except Exception:
+                continue
+        try:
+            option = self._wait_login_element(
+                (
+                    (By.XPATH, f"//*[normalize-space(.)={json.dumps(target, ensure_ascii=False)}]"),
+                    (By.XPATH, f"//*[contains(normalize-space(.), {json.dumps(target, ensure_ascii=False)})]"),
+                ),
+                clickable=True,
+            )
+            option.click()
+            WebDriverWait(self.browser, 30).until(
+                lambda browser: any(
+                    _clean(getattr(item, "text", "")) == target
+                    for selector in selectors
+                    for item in browser.find_elements(By.CSS_SELECTOR, selector)
+                )
+            )
+        except TimeoutException:
+            # A single-shop account has no switcher; leave the restored profile.
+            return
 
-        phone_input = self._wait_login_element((
-            (By.CSS_SELECTOR, "input[placeholder*='手机号']"),
-            (By.CSS_SELECTOR, "input[type='tel']"),
-            (By.CSS_SELECTOR, "input[name='mobile']"),
+    def _shop_selection_present(self, browser: Any | None = None) -> bool:
+        """Return whether the post-login shop selection page is visible."""
+        browser = browser or self.browser
+        if browser is None:
+            return False
+        try:
+            return bool(
+                browser.find_elements(
+                    By.XPATH,
+                    "//*[contains(@class,'cardTitle') and normalize-space(.)='请选择店铺']",
+                )
+                or browser.find_elements(By.CSS_SELECTOR, "[class*='roleList'] [class*='roleItem']")
+            )
+        except Exception:
+            return False
+
+    def _captcha_present(self, browser: Any | None = None) -> bool:
+        """Return whether Douyin is showing an interactive captcha overlay."""
+        browser = browser or self.browser
+        if browser is None:
+            return False
+        selectors = (
+            "#captcha_container",
+            "[id*='captcha']",
+            "[class*='captcha']",
+            "[id*='verify']",
+            "[class*='verify']",
+            "iframe[src*='captcha']",
+            "iframe[src*='verify']",
+            "iframe[title*='验证']",
+        )
+        for selector in selectors:
+            try:
+                for element in browser.find_elements(By.CSS_SELECTOR, selector):
+                    if selector == "#captcha_container":
+                        style = str(element.get_attribute("style") or "").lower()
+                        if (
+                            "display: none" in style
+                            or "display:none" in style
+                            or "visibility: hidden" in style
+                            or "visibility:hidden" in style
+                        ):
+                            continue
+                    is_displayed = getattr(element, "is_displayed", lambda: True)
+                    if is_displayed():
+                        return True
+            except Exception:
+                # A stale iframe/overlay must not abort the login wait probe.
+                continue
+        return False
+
+    def _wait_for_login_result(self, *, timeout: int = 120) -> None:
+        """Keep the browser open through manual captcha completion."""
+        captcha_logged = False
+
+        def state_ready(browser: Any) -> bool:
+            nonlocal captcha_logged
+            if self._authenticated_surface_present(browser) or self._shop_selection_present(browser):
+                return True
+            if self._captcha_present(browser):
+                if not captcha_logged:
+                    LOGGER.info("检测到抖店验证码弹窗，等待人工完成验证，最长等待 %s 秒", timeout)
+                    captcha_logged = True
+                # A captcha is an expected intermediate state. Keep polling
+                # the same browser instead of treating it as login failure.
+                return False
+            return False
+
+        WebDriverWait(self.browser, timeout).until(state_ready)
+
+    def _select_shop_from_dialog(self, browser: Any | None = None) -> bool:
+        """Click the exact configured shop in Douyin's multi-shop dialog.
+
+        The dialog markup uses generated class names such as
+        ``index_roleItem__vKGup`` and ``index_introName__3LLip``; matching the
+        stable class fragments keeps the selector resilient to build hashes.
+        Returns ``True`` when a shop was selected or no dialog is present.
+        """
+        browser = browser or self.browser
+        target = _clean(self.account.get("shopName"))
+        if browser is None or not target:
+            return True
+        try:
+            items = browser.find_elements(
+                By.CSS_SELECTOR,
+                "[class*='roleList'] [class*='roleItem']",
+            )
+        except Exception:
+            return False
+        if not items:
+            # The picker shell is often rendered before its asynchronous role
+            # list. Returning False makes WebDriverWait keep polling instead
+            # of treating an empty list as a completed selection.
+            return False
+        found_name = False
+        for item in items:
+            try:
+                names = item.find_elements(
+                    By.CSS_SELECTOR,
+                    "[class*='introName']",
+                )
+                name = next((_clean(getattr(node, "text", "")) for node in names if _clean(getattr(node, "text", ""))), "")
+                found_name = found_name or bool(name)
+                if name != target:
+                    continue
+                if getattr(item, "is_displayed", lambda: True)():
+                    self._pause_before_action(f"选择店铺 {target}")
+                    item.click()
+                    WebDriverWait(browser, 60).until(
+                        lambda current: not self._shop_selection_present(current)
+                    )
+                    return True
+            except TimeoutException:
+                return False
+            except Exception:
+                continue
+        if not found_name:
+            # Role cards can exist before their names are filled by the API.
+            # Keep polling until the card content is available.
+            return False
+        raise RuntimeError(f"登录后店铺选择对话框中未找到配置店铺: {target}")
+
+    def _login_surface_present(self, browser: Any | None = None) -> bool:
+        browser = browser or self.browser
+        if browser is None:
+            return False
+        for selector in (
+            "input[fieldname='item_label_email']",
+            "input[type='email']",
+            "input[fieldname='item_label_pwd']",
+            "input[type='password']",
+            ".account-center-sdk-container",
+        ):
+            try:
+                elements = browser.find_elements(By.CSS_SELECTOR, selector)
+            except Exception:
+                continue
+            for element in elements:
+                is_displayed = getattr(element, "is_displayed", lambda: True)
+                if is_displayed():
+                    return True
+        return False
+
+    def _authenticated_surface_present(self, browser: Any | None = None) -> bool:
+        browser = browser or self.browser
+        if browser is None or self._login_surface_present(browser):
+            return False
+        try:
+            current_url = str(getattr(browser, "current_url", "")).lower()
+            return bool(
+                browser.find_elements(By.ID, "app_subContainer")
+                or browser.find_elements(By.CSS_SELECTOR, "tr.auxo-table-row")
+                or (
+                    "/login" not in current_url
+                    and ("/ffa/" in current_url or "/mshop/" in current_url)
+                    and not self._shop_selection_present(browser)
+                )
+            )
+        except Exception:
+            return False
+
+    def _complete_email_login(self) -> None:
+        """Complete Douyin email/password login on the common login page."""
+        if not self._login_surface_present():
+            return
+        email = _clean(self.account.get("email"))
+        password = _clean(self.account.get("password"))
+        if not email or not password:
+            raise ValueError("邮箱登录需要在 config.json 配置 email 和 password")
+        # The login widget may default to phone mode; explicitly select email.
+        try:
+            self._pause_before_action("切换邮箱登录方式")
+            switch = self._wait_login_element(
+                (
+                    (By.CSS_SELECTOR, ".switch-type-switch .email"),
+                    (By.XPATH, "//*[contains(@class,'switch-type-switch')]//*[contains(normalize-space(.),'邮箱') or contains(normalize-space(.),'账号密码') ]"),
+                ),
+                clickable=True,
+            )
+            switch.click()
+            self._random_wait()
+        except TimeoutException:
+            pass
+        email_input = self._wait_login_element((
+            (By.CSS_SELECTOR, "input[fieldname='item_label_email']"),
+            (By.CSS_SELECTOR, "input[type='email']"),
+            (By.CSS_SELECTOR, "input[placeholder*='邮箱']"),
+            (By.CSS_SELECTOR, "input[name='email']"),
         ))
-        phone_input.clear()
-        phone_input.send_keys(phone_number)
-
-        send_button = self._wait_login_element((
-            (By.XPATH, "//button[contains(normalize-space(.), '获取验证码')]"),
-            (By.XPATH, "//button[contains(normalize-space(.), '发送验证码')]"),
-            (By.XPATH, "//*[self::button or @role='button'][contains(normalize-space(.), '验证码')]"),
+        password_input = self._wait_login_element((
+            (By.CSS_SELECTOR, "input[fieldname='item_label_pwd']"),
+            (By.CSS_SELECTOR, "input[type='password']"),
+            (By.CSS_SELECTOR, "input[placeholder*='密码']"),
+            (By.CSS_SELECTOR, "input[name='password']"),
         ))
-        send_button.click()
+        self._pause_before_action("点击邮箱输入框")
+        email_input.click()
+        self._pause_before_action("清空并填写邮箱")
+        email_input.clear()
+        email_input.send_keys(email)
+        self._pause_before_action("点击密码输入框")
+        password_input.click()
+        self._pause_before_action("清空并填写密码")
+        password_input.clear()
+        password_input.send_keys(password)
+        # Douyin's common login page submits automatically when the agreement
+        # checkbox is selected. Do not wait for or click a second 登录 button:
+        # the form can already have been replaced by the shop picker/captcha.
+        self._accept_login_agreement()
 
-        code = session.wait_code()
-        code_input = self._wait_login_element((
-            (By.CSS_SELECTOR, "input[placeholder*='验证码']"),
-            (By.CSS_SELECTOR, "input[name='code']"),
-            (By.CSS_SELECTOR, "input[maxlength='6']"),
-        ))
-        code_input.clear()
-        code_input.send_keys(code)
+    def _accept_login_agreement(self) -> None:
+        """Select the visible agreement label before submitting login.
 
-        login_button = self._wait_login_element((
-            (By.XPATH, "//button[normalize-space(.)='登录']"),
-            (By.XPATH, "//*[self::button or @role='button'][contains(normalize-space(.), '登录')]"),
-        ))
-        login_button.click()
+        The policy checkbox input is visually hidden in the login widget, so
+        waiting for a displayed ``input[type=checkbox]`` can never find it.
+        The surrounding label remains clickable and is tied to the input by
+        the browser's native checkbox behavior.
+        """
+        browser = self.browser
+        if browser is None:
+            return
+        selectors = (
+            (By.CSS_SELECTOR, "[class*='policyWrapper'] label.auxo-checkbox-wrapper"),
+            (By.XPATH, "//*[contains(@class,'policyWrapper')]//label[.//input[@type='checkbox']]"),
+            (By.XPATH, "//*[contains(normalize-space(.),'登录即代表同意')]//preceding::input[@type='checkbox'][1]"),
+        )
+        def locate() -> tuple[Any, Any] | None:
+            for by, value in selectors:
+                try:
+                    candidates = browser.find_elements(by, value)
+                    if not candidates:
+                        continue
+                    candidate = candidates[0]
+                    input_element = candidate
+                    nested = candidate.find_elements(
+                        By.CSS_SELECTOR, "input[type='checkbox']"
+                    )
+                    if nested:
+                        input_element = nested[0]
+                    return candidate, input_element
+                except Exception:
+                    continue
+            return None
 
-    def _wait_login_element(self, locators: Sequence[tuple[str, str]]) -> Any:
+        for attempt in range(3):
+            located = locate()
+            if located is None:
+                # Older login builds may omit the policy block when already agreed.
+                return
+            candidate, input_element = located
+            try:
+                is_selected = getattr(input_element, "is_selected", None)
+                selected = bool(is_selected()) if callable(is_selected) else str(
+                    input_element.get_attribute("checked") or ""
+                ).lower() in {"true", "checked"}
+                if selected:
+                    return
+                self._pause_before_action("勾选登录协议")
+                try:
+                    candidate.click()
+                except Exception:
+                    if hasattr(browser, "execute_script"):
+                        # Re-locate after the policy component re-rendered.
+                        refreshed = locate()
+                        if refreshed is None:
+                            continue
+                        candidate, input_element = refreshed
+                        browser.execute_script("arguments[0].click();", candidate)
+                    else:
+                        raise
+                self._random_wait()
+                try:
+                    is_selected = getattr(input_element, "is_selected", None)
+                    if callable(is_selected) and is_selected():
+                        return
+                except StaleElementReferenceException:
+                    # React may replace the checkbox immediately after click;
+                    # re-read the current DOM on the next attempt.
+                    continue
+                refreshed = locate()
+                if refreshed is None:
+                    return
+                _, current_input = refreshed
+                current_selected = getattr(current_input, "is_selected", None)
+                if callable(current_selected) and current_selected():
+                    return
+            except StaleElementReferenceException:
+                if attempt == 2:
+                    raise
+                continue
+        raise RuntimeError("登录协议复选框在页面重绘期间无法稳定勾选")
+
+    # Compatibility name for callers that still invoke the former login hook.
+    # The implementation is email login only; no phone or OTP step remains.
+    _complete_otp_login = _complete_email_login
+
+    def _wait_login_element(
+        self,
+        locators: Sequence[tuple[str, str]],
+        *,
+        clickable: bool = False,
+    ) -> Any:
         def find(browser: Any) -> Any:
             for by, value in locators:
                 elements = browser.find_elements(by, value)
-                if elements:
-                    return elements[0]
+                for element in elements:
+                    is_displayed = getattr(element, "is_displayed", lambda: True)
+                    if not is_displayed():
+                        continue
+                    if clickable:
+                        is_enabled = getattr(element, "is_enabled", lambda: True)
+                        get_attribute = getattr(element, "get_attribute", lambda _: None)
+                        class_names = str(get_attribute("class") or "").split()
+                        if (
+                            not is_enabled()
+                            or "disable" in class_names
+                            or get_attribute("disabled") is not None
+                        ):
+                            continue
+                    return element
             return False
 
         return WebDriverWait(self.browser, 20).until(find)
@@ -1228,10 +1582,9 @@ def run_accounts(config: Mapping[str, Any]) -> list[dict[str, Any]]:
         account_config.setdefault(
             "serviceUrl", config.get("serviceUrl", DEFAULT_SERVICE_URL)
         )
-        account_config.setdefault("otpServerUrl", config.get("otpServerUrl", "http://127.0.0.1:8000"))
         flow = DouyinPrescription(account_config)
         try:
-            LOGGER.info("starting account: shop=%r username_present=%s", account.get("shopName", ""), bool(account.get("username")))
+            LOGGER.info("starting account: shop=%r email_present=%s profile=%s", account.get("shopName", ""), bool(account.get("email")), flow.profile_name)
             results.append({"shopName": account.get("shopName", ""), **flow.start()})
             if not _browser_session_alive(flow.browser):
                 break

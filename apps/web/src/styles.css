@@ -31,12 +31,21 @@ body { margin: 0; min-width: 320px; }
 .detail-card { max-width: 900px; }
 .detail-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
 .detail-card h3 { margin-top: 0; }
+.rpa-page { padding: 0 0 16px; max-width: 1500px; width: 100%; margin: 0 auto; }
+.rpa-toolbar { display: flex; justify-content: flex-end; margin-bottom: 16px; }
+.rpa-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
+.rpa-stats .ant-card { border-radius: 8px; }
+.rpa-stats .ant-typography { margin: 0; }
+.rpa-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.rpa-heading .ant-typography { margin: 0; }
+.rpa-actions { display: flex; justify-content: flex-end; margin-bottom: 16px; }
 .channel-form { max-width: 600px; margin-top: 24px; }
 @media (max-width: 768px) {
   .content-area { padding: 16px; }
   .topbar { padding: 14px 16px; }
   .topbar .ant-typography-secondary { display: none; }
   .stats { grid-template-columns: 1fr; gap: 10px; }
+  .rpa-stats { grid-template-columns: 1fr 1fr; gap: 10px; }
   .table-toolbar { align-items: stretch; flex-direction: column; }
   .table-toolbar .ant-space { width: 100%; }
   .table-toolbar .ant-input-search { width: 100% !important; }

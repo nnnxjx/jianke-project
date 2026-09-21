@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 from urllib.parse import quote
 import re
@@ -46,6 +46,8 @@ class Transport(Protocol):
 
     def get(self, path: str) -> tuple[int, dict[str, Any]]: ...
 
+    def delete(self, path: str) -> tuple[int, dict[str, Any]]: ...
+
 
 class RequestsTransport:
     """HTTP transport for scripts that call the OTP API directly."""
@@ -63,6 +65,10 @@ class RequestsTransport:
         response = self.session.get(self.base_url + path, timeout=self.timeout_seconds)
         return response.status_code, self._payload(response)
 
+    def delete(self, path: str) -> tuple[int, dict[str, Any]]:
+        response = self.session.delete(self.base_url + path, timeout=self.timeout_seconds)
+        return response.status_code, self._payload(response)
+
     @staticmethod
     def _payload(response: Any) -> dict[str, Any]:
         try:
@@ -78,6 +84,17 @@ class OtpSession:
     session_id: str
     channel_id: str
     timeout_seconds: int = 120
+    _closed: bool = field(default=False, init=False, repr=False)
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        status, payload = self.client.transport.delete(
+            f"/api/v1/otp/sessions/{self.session_id}"
+        )
+        if status not in (200, 204, 404):
+            raise OtpError(payload.get("code", "OTP_SESSION_CLOSE_FAILED"))
+        self._closed = True
 
     def wait_code(self) -> str:
         deadline = time.monotonic() + self.timeout_seconds
@@ -87,9 +104,12 @@ class OtpSession:
                 time.sleep(min(1.0, max(0.0, deadline - time.monotonic())))
                 continue
             if status == 408:
+                self.close()
                 raise OtpTimeout(payload.get("code", "OTP_TIMEOUT"))
             if status != 200:
+                self.close()
                 raise OtpError(payload.get("code", "OTP_WAIT_FAILED"))
+            self._closed = True
             if payload.get("content") is not None:
                 return extract_code(str(payload["content"]))
             # Keep compatibility with older API deployments during rollout.

@@ -19,15 +19,23 @@ OTP 模块进入开发阶段时，先阅读 [OTP 开发项目结构](../rpa-plat
 | [08-api-contracts.md](08-api-contracts.md) | REST/WebSocket/SSE、错误码、幂等和示例 | 全端联调、测试 |
 | [09-operations-security-testing.md](09-operations-security-testing.md) | 部署、监控、安全、备份、灰度、测试和验收 | 运维、QA、安全 |
 | [10-project-breakdown.md](10-project-breakdown.md) | 项目目录、团队分工、依赖、里程碑和联调计划 | 项目经理、Tech Lead、全体开发 |
+| [11-process-onboarding-and-agent-review.md](11-process-onboarding-and-agent-review.md) | 流程接入主链路、桌面 Agent 控制补充和设计遗漏评审 | 产品、架构、RPA、桌面端、运维 |
+| [12-mvp-process-plan-agent-design.md](12-mvp-process-plan-agent-design.md) | MVP：流程管理、简单计划配置和 Windows 桌面 Agent | 产品、后端、Web、桌面端、RPA、QA |
+| [22-mvp-implementation-plan.md](22-mvp-implementation-plan.md) | MVP 开发任务拆分、测试分层和里程碑 | Tech Lead、后端、Agent、Web、QA |
+| [mvp_platform_schema.sql](mvp_platform_schema.sql) | MVP MySQL 初始化建表语句（字段含 COMMENT） | 后端、DBA |
 
 ## 设计基线
+
+当前 MVP 的工程规范统一记录在仓库根目录 [AGENTS.md](../../AGENTS.md)，作为后续开发和评审入口。
+
+当前流程生命周期基线：流程新增必须同时提交首个版本；流程状态由版本状态派生，至少存在 `PUBLISHED` 版本时为启动，否则为禁用；流程列表提供编辑、详情、删除，不提供流程级启停；版本详情支持版本启停和删除，删除最后一个版本会删除流程。流程版本只有 `PUBLISHED`、`RETIRED`。
 
 - Web 使用 React + TypeScript。
 - Windows Agent 使用 Tauri 2 + Rust + React/TypeScript，发布为签名 EXE/MSI。
 - 业务流程脚本不使用 PyInstaller；每个流程版本在 Agent 上拥有独立 Python `venv`。
 - 脚本包、日志归档、截图和附件使用腾讯云 COS；COS Bucket 默认私有，使用 STS 或短期预签名 URL。
 - 领域关系固定为：`流程 -> 流程版本 -> 任务计划 -> 任务执行`。
-- 任务计划的版本策略为 `FIXED` 或 `LATEST_PUBLISHED`；执行生成时固化实际版本。
+- 任务计划创建时自动寻找最新 `PUBLISHED` 版本并固定绑定；后续新版本不改变已有计划绑定。`LATEST_PUBLISHED` 作为兼容/目标态策略名保留，但 MVP 不在每次触发时动态解析。
 - Windows Agent 的能力只参与任务调度和执行准入；验证码由脚本进程内的 `rpa_sdk` 直接访问服务端处理。
 - 流程版本声明 `SERIAL` 或 `PARALLEL`；键盘、鼠标、前台窗口和共享 profile 操作必须使用 `SERIAL`。
 - Android App 名称为“健客短信接收器”，启动图标统一使用 `apps/android-otp/app/src/main/res/drawable-nodpi/app_logo.png`。
