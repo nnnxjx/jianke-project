@@ -27,6 +27,8 @@ build
 
 # Python caches and local environments
 **/__pycache__/
+**/.venv/
+**/.runtime/
 *.py[cod]
 .pytest_cache/
 .ruff_cache/

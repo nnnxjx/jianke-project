@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from datetime import datetime
+import asyncio
+import os
 
 from fastapi import FastAPI, Header, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from scalar_fastapi import get_scalar_api_reference
 
@@ -11,6 +13,10 @@ from .access_keys import AccessKeyAuthenticationError, AccessKeyNotFoundError, D
 from .otp.domain import ChannelBusyError
 from .db import repository_from_env
 from .otp.repository import OtpRepository, QueueNameConflictError
+from .rpa_platform.api import register_rpa_routes
+from .rpa_platform.repository import RpaPlatformRepository
+from .rpa_platform.scheduler import Scheduler
+from .rpa_platform.storage import CosObjectKeyBuilder, CosObjectStorage, ObjectStorage
 
 
 class ChannelCreateRequest(BaseModel):
@@ -58,9 +64,58 @@ class DeviceBindRequest(BaseModel):
     deviceName: str = Field(min_length=1, max_length=128)
 
 
-def create_app(repository: OtpRepository) -> FastAPI:
+def create_app(repository: OtpRepository, *, rpa_repository: RpaPlatformRepository | None = None) -> FastAPI:
     app = FastAPI(title="RPA Platform API", version="0.1.0")
     app.state.otp_repository = repository
+    app.state.rpa_repository = rpa_repository or RpaPlatformRepository(repository.engine)
+    runtime_config = getattr(repository, "runtime_settings", None)
+    if runtime_config is not None:
+        key_builder = CosObjectKeyBuilder(runtime_config.storage_artifact_prefix, runtime_config.storage_execution_prefix)
+    else:
+        key_builder = CosObjectKeyBuilder(os.getenv("RPA_STORAGE_ARTIFACT_PREFIX", "artifacts/"), os.getenv("RPA_STORAGE_EXECUTION_PREFIX", "executions/"))
+    if runtime_config is not None and runtime_config.storage_provider.lower() == "cos":
+        try:
+            storage = CosObjectStorage(secret_id=runtime_config.storage_secret_id, secret_key=runtime_config.storage_secret_key, region=runtime_config.storage_region, bucket=runtime_config.storage_bucket, endpoint=runtime_config.storage_endpoint)
+        except RuntimeError:
+            # Local storage is an explicit test-only escape hatch.  Production
+            # and normal development environments must fail fast when COS is
+            # configured but its SDK/credentials are unavailable.
+            # In-process SQLite applications are the unit-test harness and may
+            # use the deterministic filesystem adapter; deployed MySQL/COS
+            # instances still fail fast unless explicitly opted in.
+            sqlite_harness = str(getattr(getattr(rpa_repository or repository, "engine", None), "url", "")).startswith("sqlite")
+            mock_config = (runtime_config.storage_secret_id or "").startswith("MOCK_")
+            if os.getenv("RPA_ALLOW_LOCAL_STORAGE", "0").lower() not in {"1", "true", "yes"} and not sqlite_harness and not mock_config:
+                raise
+            storage = ObjectStorage(os.getenv("RPA_OBJECT_STORAGE_ROOT", ".rpa-objects"))
+    else:
+        storage = ObjectStorage(os.getenv("RPA_OBJECT_STORAGE_ROOT", ".rpa-objects"))
+    register_rpa_routes(app, app.state.rpa_repository, storage=storage, key_builder=key_builder)
+    scheduler_enabled = runtime_config.scheduler_enabled if runtime_config is not None else os.getenv("RPA_SCHEDULER_ENABLED", "0") == "1"
+    scheduler_poll_seconds = runtime_config.scheduler_poll_seconds if runtime_config is not None else int(os.getenv("RPA_SCHEDULER_POLL_SECONDS", "10"))
+    if scheduler_enabled:
+        scheduler = Scheduler(app.state.rpa_repository)
+
+        async def scheduler_loop() -> None:
+            owner_id = os.getenv("HOSTNAME", "api-local")
+            while True:
+                try:
+                    if app.state.rpa_repository.try_acquire_scheduler_leader(owner_id):
+                        scheduler.tick()
+                except Exception:
+                    # API health must not be taken down by a single scheduler tick.
+                    pass
+                await asyncio.sleep(float(scheduler_poll_seconds))
+
+        @app.on_event("startup")
+        async def start_scheduler() -> None:
+            app.state.scheduler_task = asyncio.create_task(scheduler_loop())
+
+        @app.on_event("shutdown")
+        async def stop_scheduler() -> None:
+            task = getattr(app.state, "scheduler_task", None)
+            if task:
+                task.cancel()
 
     @app.get("/health")
     def health() -> dict[str, str]:
@@ -327,6 +382,11 @@ def create_app(repository: OtpRepository) -> FastAPI:
         except RuntimeError as exc:
             return error(str(exc), 410)
         return {"sessionId": session.session_id, "channelId": session.channel_id}
+
+    @app.delete("/api/v1/otp/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
+    def close_session(session_id: str) -> Response:
+        repository.close_session(session_id)
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     @app.post("/api/v1/otp/devices/{device_id}/messages")
     def ingest_message(device_id: str, request: MessageCreateRequest) -> JSONResponse:

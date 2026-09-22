@@ -1,0 +1,29 @@
+from app.rpa_platform.storage import CosObjectKeyBuilder, _cos_endpoint_config
+
+
+def test_cos_prefixes_scope_artifacts_and_execution_files():
+    builder = CosObjectKeyBuilder("rpa/artifacts/", "rpa/executions/")
+    assert builder.artifact_key(process_id="p1", version="1.0.0", sha256="a" * 64) == "rpa/artifacts/p1/1.0.0/" + "a" * 64 + "/package.zip"
+    assert builder.execution_key(execution_id="e1", artifact_type="SCREENSHOT", filename="1.png") == "rpa/executions/e1/SCREENSHOT/1.png"
+
+
+def test_prefix_slashes_are_normalized():
+    builder = CosObjectKeyBuilder("/artifacts", "/executions/")
+    assert builder.artifact_key(process_id="p", version="v", sha256="h") == "artifacts/p/v/h/package.zip"
+
+
+def test_cos_endpoint_url_is_split_for_qcloud_sdk():
+    assert _cos_endpoint_config("https://cos.ap-guangzhou.myqcloud.com/", "rpa-platform-test-123") == {
+        "Endpoint": "cos.ap-guangzhou.myqcloud.com",
+        "Scheme": "https",
+    }
+
+
+def test_bucket_domain_is_not_prefixed_with_bucket_again():
+    assert _cos_endpoint_config(
+        "https://rpa-platform-test-123.cos.ap-guangzhou.myqcloud.com",
+        "rpa-platform-test-123",
+    ) == {
+        "Domain": "rpa-platform-test-123.cos.ap-guangzhou.myqcloud.com",
+        "Scheme": "https",
+    }

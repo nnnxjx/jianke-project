@@ -15,7 +15,7 @@ rpa-platform/
     rpa_sdk/                 # Python rpa_sdk
     rpa-modules/             # 跨流程复用 Python wheel
     contracts/               # OpenAPI、JSON Schema、错误码
-    process-template/        # 流程包模板和发布 CLI
+    process-template/        # 流程包模板和发布 CLI（当前实现：apps/process-cli）
   processes/                 # 各业务流程源码，按流程独立目录维护
   deploy/
     docker/
@@ -36,7 +36,7 @@ rpa-platform/
 | desktop-agent | Tauri EXE/MSI、本机 SDK IPC | 桌面/Rust 团队 |
 | android-otp | Android APK、OTP 写入协议 | Android 团队 |
 | rpa_sdk | Python 包、脚本运行时接口 | RPA/SDK 团队 |
-| process-template | manifest、lock、构建/校验 CLI | RPA/SDK 团队 |
+| process-template / process-cli | manifest、lock、构建/校验和首版本发布 CLI | RPA/SDK 团队 |
 
 契约变更流程：contracts PR -> 全端评审 -> 生成 clients -> contract tests -> 服务端兼容实现 -> 客户端灰度启用。
 
@@ -56,6 +56,7 @@ rpa-platform/
 - 版本上传授权、COS 直传、ZIP/manifest/Schema 校验。
 - 审核发布、发布序号、版本停用和影响预检。
 - React 流程列表、详情、版本上传和发布界面。
+- `rpa-process validate` 和 `rpa-process create/publish`；首建命令必须携带 ZIP，元数据从 manifest 读取。
 
 ### WP-03 计划与执行
 

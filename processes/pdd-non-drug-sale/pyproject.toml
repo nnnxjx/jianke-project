@@ -1,0 +1,21 @@
+[project]
+name = "pdd-non-drug-sale"
+version = "1.1.0"
+description = "拼多多非药类目上架 RPA 流程"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "DrissionPage==4.1.1.4",
+  "openpyxl==3.1.5",
+  "Pillow==11.1.0",
+  "requests==2.32.3",
+  "rpa-sdk==0.2.0",
+]
+
+[tool.uv.sources]
+rpa-sdk = { path = "resources/wheels/rpa_sdk-0.2.0-py3-none-any.whl" }
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = ["pytest==8.3.5"]

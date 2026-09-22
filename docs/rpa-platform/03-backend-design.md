@@ -25,23 +25,32 @@ server/
 
 ## 2. 流程管理模块
 
+### MVP 当前规则
+
+- 正式流程创建使用“流程元数据 + 首个版本 ZIP”一体化接口；服务端在流程可见前完成包校验、COS 上传和版本入库。
+- 流程状态根据是否存在 `PUBLISHED` 版本派生。版本只有 `PUBLISHED`、`RETIRED`，版本状态编辑会同步更新流程状态。
+- 删除最后一个版本时删除流程；流程和版本操作写审计。
+- 旧 JSON `POST /processes` 仅作为兼容的底层测试/迁移入口，Web 不调用。
+
 ### 功能
 
-- 创建、编辑、启停和归档流程。
-- 上传草稿版本、解析 manifest、校验 ZIP、Schema、lock 文件。
+- 创建、编辑和删除流程；流程状态由可用版本派生。
+- 上传版本、解析 manifest、校验 ZIP、Schema、lock 文件。
 - 运行 smoke test 结果登记、审核、发布、停用。
 - 生成 `published_sequence`。
 - 发布前检查 `LATEST_PUBLISHED` 计划参数兼容性。
 
 ### 发布流程
 
+下图是完整平台目标态流程；MVP 不创建草稿/审核状态，实际流程为“元数据+首个 ZIP -> 校验 -> COS -> `PUBLISHED`”。
+
 ```mermaid
 flowchart TD
-    A[创建草稿版本] --> B[申请 COS 上传授权]
+    A[提交流程元数据和首个 ZIP] --> B[申请 COS 上传授权]
     B --> C[客户端直传 COS]
     C --> D[提交 object key + SHA256]
     D --> E{服务端校验}
-    E -->|失败| F[REJECTED + 问题列表]
+    E -->|失败| F[回滚流程和 COS 对象]
     E -->|成功| G[运行 smoke test]
     G -->|失败| F
     G -->|成功| H[REVIEWING]
@@ -54,6 +63,8 @@ flowchart TD
 ZIP 校验：大小限制、路径穿越、符号链接、重复文件、manifest 唯一、入口存在、lock 存在、禁止可执行二进制白名单外文件。
 
 ## 3. 任务计划模块
+
+完整平台支持 `FIXED/LATEST_PUBLISHED` 两种策略；当前 MVP 创建计划时统一解析并固定当时最新的 `PUBLISHED` 版本，后续发布新版本不改变已有计划绑定。
 
 ### 触发类型
 

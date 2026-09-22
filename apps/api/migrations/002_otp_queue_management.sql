@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS otp_queue (
   enabled TINYINT(1) NOT NULL DEFAULT 1,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   CONSTRAINT ck_otp_queue_order CHECK (consume_order IN ('FIFO', 'LIFO'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='OTP队列表';
 
 ALTER TABLE otp_message
   ADD COLUMN expires_at DATETIME(6) NULL AFTER created_at,

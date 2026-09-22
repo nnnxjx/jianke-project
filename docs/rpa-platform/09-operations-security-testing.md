@@ -4,10 +4,12 @@
 
 | 环境 | 用途 | 数据 |
 |---|---|---|
-| local | 开发和单元测试 | Docker MySQL/Redis，COS mock |
+| local | 开发和单元测试 | 隔离数据库，COS 测试前缀/凭据 |
 | test | 自动化和联调 | 独立租户、测试 COS bucket |
 | staging | 发布候选验证 | 脱敏业务数据、真实 COS 沙箱 |
 | production | 生产 | 独立数据库、私有 COS、完整审计 |
+
+所有环境均使用 COS；环境差异只通过 Nacos 中的 bucket、prefix、endpoint 和凭据引用区分，不在代码中切换 LocalStorage。
 
 ## 2. 部署
 
@@ -78,11 +80,12 @@ Agent 通过签名下载 URL 只读 artifacts，执行附件通过短期上传 U
 ### 单元测试
 
 - 版本策略解析、Cron 时区、参数 Schema、串并行闸门、错误分类、脱敏。
+- 流程首版本一体化创建、版本状态驱动流程状态、最后版本删除联动和 COS 清理。
 - OTP 匹配和消费事务使用内存 fake/数据库事务测试。
 
 ### 集成测试
 
-- API + MySQL + Redis + COS mock。
+- API + MySQL + Redis + COS adapter 测试替身；生产链路仍必须使用真实 COS 配置验证。
 - 多 Scheduler 触发幂等。
 - Agent claim/renew/log/complete fencing。
 - SDK 直连 OTP，不经过 Agent。

@@ -1,0 +1,148 @@
+{
+  "status": "SUCCEEDED",
+  "url": "https://www.jianke.com/",
+  "count": 20,
+  "products": [
+    {
+      "name": "六味地黄丸",
+      "url": "https://www.jianke.com/product/676.html",
+      "price": "",
+      "image": "https://static.jianke.com/home/images/20230509/20230509164626_988.jpg",
+      "text": "六味地黄丸 滋阴补肾 男女同补"
+    },
+    {
+      "name": "益安宁丸",
+      "url": "https://www.jianke.com/product/392510.html",
+      "price": "",
+      "image": "https://static.jianke.com/home/images/20221114/20221114142525_984.jpg",
+      "text": "益安宁丸 补气活血，益肝健肾"
+    },
+    {
+      "name": "关节止痛膏(羚锐)",
+      "url": "https://www.jianke.com/product/379.html",
+      "price": "",
+      "image": "https://static.jianke.com/home/images/20230616/20230616184206_209.jpg",
+      "text": "关节止痛膏(羚锐) 活血散瘀，温经镇痛"
+    },
+    {
+      "name": "易善复",
+      "url": "https://www.jianke.com/product/865062.html",
+      "price": "",
+      "image": "https://static.jianke.com/home/images/20200923/20200923170925_858.jpg",
+      "text": "易善复 植物提取 肝脏保护"
+    },
+    {
+      "name": "金水宝胶囊",
+      "url": "https://www.jianke.com/product/867228.html",
+      "price": "",
+      "image": "https://static.jianke.com/home/images/20230130/20230130163441_907.jpg",
+      "text": "金水宝胶囊 源自虫草 肺肾双补"
+    },
+    {
+      "name": "清血八味片",
+      "url": "https://www.jianke.com/product/852278.html",
+      "price": "",
+      "image": "https://static.jianke.com/home/images/20221114/20221114142648_038.jpg",
+      "text": "清血八味片 清讧血，用于血热头痛"
+    },
+    {
+      "name": "逍遥丸(九芝堂)",
+      "url": "https://www.jianke.com/product/439532.html",
+      "price": "",
+      "image": "https://static.jianke.com/home/images/20230627/20230627143551_153.jpg",
+      "text": "逍遥丸(九芝堂) 疏肝健脾"
+    },
+    {
+      "name": "米诺地尔酊(蔓迪)",
+      "url": "https://www.jianke.com/product/849069.html",
+      "price": "",
+      "image": "https://static.jianke.com/home/images/20221114/20221114145950_463.png",
+      "text": "米诺地尔酊(蔓迪) 用于男性型脱发和斑秃"
+    },
+    {
+      "name": "龙胆泻肝丸",
+      "url": "https://www.jianke.com/product/889129.html",
+      "price": "",
+      "image": "https://static.jianke.com/home/images/20250904/20250904164018_410.jpg",
+      "text": "龙胆泻肝丸 清肝胆 利湿热"
+    },
+    {
+      "name": "乳酸菌素片",
+      "url": "https://www.jianke.com/product/384997.html",
+      "price": "",
+      "image": "https://static.jianke.com/home/images/20221114/20221114180534_004.png",
+      "text": "乳酸菌素片 调节益生菌，口感酸甜"
+    },
+    {
+      "name": "汇仁肾宝",
+      "url": "https://www.jianke.com/product/11692.html",
+      "price": "",
+      "image": "https://static.jianke.com/home/images/20200618/20200618185717_934.jpg",
+      "text": "汇仁肾宝 为养家男人撑腰"
+    },
+    {
+      "name": "百乐眠胶囊",
+      "url": "https://www.jianke.com/product/796479.html",
+      "price": "",
+      "image": "https://static.jianke.com/home/images/20221114/20221114145058_877.png",
+      "text": "百乐眠胶囊 安神助眠"
+    },
+    {
+      "name": "参苓白术散",
+      "url": "https://www.jianke.com/product/516981.html",
+      "price": "",
+      "image": "https://static.jianke.com/home/images/20230511/20230511112532_517.png",
+      "text": "参苓白术散 散剂好吸收 健脾益气"
+    },
+    {
+      "name": "百令胶囊",
+      "url": "https://www.jianke.com/product/883443.html",
+      "price": "",
+      "image": "https://static.jianke.com/home/images/20221114/20221114181150_128.jpg",
+      "text": "百令胶囊 补肺肾 益精气"
+    },
+    {
+      "name": "复方阿胶浆",
+      "url": "https://www.jianke.com/product/51549.html",
+      "price": "",
+      "image": "https://static.jianke.com/home/images/20230130/20230130150553_174.jpg",
+      "text": "复方阿胶浆 补气养血"
+    },
+    {
+      "name": "三诺血糖仪",
+      "url": "https://www.jianke.com/product/878922.html",
+      "price": "",
+      "image": "https://static.jianke.com/home/images/20221114/20221114145519_449.jpg",
+      "text": "三诺血糖仪 三诺血糖仪"
+    },
+    {
+      "name": "舒筋健腰丸",
+      "url": "https://www.jianke.com/product/339627.html",
+      "price": "",
+      "image": "https://static.jianke.com/home/images/20230217/20230217170439_555.png",
+      "text": "舒筋健腰丸 强筋健骨 活络止痛"
+    },
+    {
+      "name": "和胃整肠丸(丹南泰)",
+      "url": "https://www.jianke.com/product/6202.html",
+      "price": "",
+      "image": "https://img.jianke.com/suo/upload/prodimage/201902/201921211130528!300X300.jpg",
+      "text": "和胃整肠丸(丹南泰)"
+    },
+    {
+      "name": "感冒灵颗粒(999)",
+      "url": "https://www.jianke.com/product/885090.html",
+      "price": "",
+      "image": "https://img.jianke.com/suo/mall/product/202212/896ca8a5e43d4048aaf9505cb0b6eac3!300X300.jpg",
+      "text": "感冒灵颗粒(999)"
+    },
+    {
+      "name": "复方氨酚烷胺片(感康)",
+      "url": "https://www.jianke.com/product/6456.html",
+      "price": "",
+      "image": "https://img.jianke.com/suo/upload/prodimage/201907/20197511539191!300X300.jpg",
+      "text": "复方氨酚烷胺片(感康)"
+    }
+  ],
+  "fetchedAt": "2026-09-10T10:32:56.592188+00:00"
+}

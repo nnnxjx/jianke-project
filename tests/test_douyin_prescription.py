@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -830,10 +831,13 @@ def test_douyin_login_uses_rpa_sdk_session_before_sending_sms() -> None:
     class Element:
         def __init__(self, name: str) -> None:
             self.name = name
+
         def clear(self) -> None:
             events.append(f"{self.name}:clear")
+
         def send_keys(self, value: str) -> None:
             events.append(f"{self.name}:send:{value}")
+
         def click(self) -> None:
             events.append(f"{self.name}:click")
 
@@ -841,6 +845,9 @@ def test_douyin_login_uses_rpa_sdk_session_before_sending_sms() -> None:
         def wait_code(self) -> str:
             events.append("otp:wait")
             return "445159"
+
+        def close(self) -> None:
+            events.append("otp:close")
 
     class OtpClient:
         def open_session(self, *, channel: str, timeout_seconds: int):
@@ -854,7 +861,7 @@ def test_douyin_login_uses_rpa_sdk_session_before_sending_sms() -> None:
         otp_client=OtpClient(),
     )
     elements = iter((Element("phone"), Element("send"), Element("code"), Element("login")))
-    flow._wait_login_element = lambda locators: next(elements)
+    flow._wait_login_element = lambda locators, **kwargs: next(elements)
 
     flow._complete_otp_login()
 
@@ -867,4 +874,400 @@ def test_douyin_login_uses_rpa_sdk_session_before_sending_sms() -> None:
         "code:clear",
         "code:send:445159",
         "login:click",
+        "otp:close",
+    ]
+
+
+def test_douyin_config_includes_sms_login_account() -> None:
+    config_path = (
+        Path(prescription_module.__file__).resolve().with_name("config.json")
+    )
+
+    config = prescription_module.read_config(config_path)
+
+    assert {
+        "username": "18550109050",
+        "otpChannelId": "ch-622a14cb424c42a79384726f1241dc56",
+        "otpTimeoutSeconds": 120,
+    }.items() <= config["accounts"][0].items()
+
+
+def test_douyin_login_finds_actual_div_send_code_control(monkeypatch) -> None:
+    events: list[str] = []
+
+    class Element:
+        def __init__(self, name: str) -> None:
+            self.name = name
+            self.class_reads = 0
+
+        def clear(self) -> None:
+            events.append(f"{self.name}:clear")
+
+        def send_keys(self, value: str) -> None:
+            events.append(f"{self.name}:send:{value}")
+
+        def click(self) -> None:
+            events.append(f"{self.name}:click")
+
+        def is_displayed(self) -> bool:
+            return True
+
+        def is_enabled(self) -> bool:
+            return True
+
+        def get_attribute(self, name: str) -> str | None:
+            if name == "class" and self.name == "send":
+                self.class_reads += 1
+                if self.class_reads == 1:
+                    return "account-center-code-captcha disable"
+                return "account-center-code-captcha"
+            return None
+
+    phone = Element("phone")
+    send = Element("send")
+    code = Element("code")
+    login = Element("login")
+
+    class Browser:
+        current_url = "https://fxg.jinritemai.com/login"
+
+        def find_elements(self, by: str, value: str) -> list[Element]:
+            matches = {
+                (
+                    prescription_module.By.CSS_SELECTOR,
+                    "input[placeholder*='手机号']",
+                ): [phone],
+                (
+                    prescription_module.By.CSS_SELECTOR,
+                    ".account-center-code-captcha",
+                ): [send],
+                (
+                    prescription_module.By.CSS_SELECTOR,
+                    "input[placeholder*='验证码']",
+                ): [code],
+                (
+                    prescription_module.By.XPATH,
+                    "//button[normalize-space(.)='登录']",
+                ): [login],
+            }
+            return matches.get((by, value), [])
+
+    browser = Browser()
+
+    class ImmediateWait:
+        def __init__(self, target: Browser, timeout: int) -> None:
+            self.target = target
+
+        def until(self, predicate):
+            for _ in range(2):
+                result = predicate(self.target)
+                if result:
+                    return result
+            raise prescription_module.TimeoutException()
+
+    class OtpSession:
+        def wait_code(self) -> str:
+            events.append("otp:wait")
+            return "445159"
+
+        def close(self) -> None:
+            events.append("otp:close")
+
+    class OtpClient:
+        def open_session(self, *, channel: str, timeout_seconds: int):
+            events.append(f"otp:open:{channel}:{timeout_seconds}")
+            return OtpSession()
+
+    monkeypatch.setattr(prescription_module, "WebDriverWait", ImmediateWait)
+    flow = DouyinPrescription(
+        {
+            "username": "18550109050",
+            "otpChannelId": "ch-douyin",
+            "otpTimeoutSeconds": 90,
+        },
+        browser=browser,
+        otp_client=OtpClient(),
+    )
+
+    flow._complete_otp_login()
+
+    assert events == [
+        "otp:open:ch-douyin:90",
+        "phone:clear",
+        "phone:send:18550109050",
+        "send:click",
+        "otp:wait",
+        "code:clear",
+        "code:send:445159",
+        "login:click",
+        "otp:close",
+    ]
+
+
+def test_douyin_login_closes_otp_session_when_page_step_fails() -> None:
+    events: list[str] = []
+
+    class PhoneInput:
+        def clear(self) -> None:
+            events.append("phone:clear")
+
+        def send_keys(self, value: str) -> None:
+            events.append(f"phone:send:{value}")
+
+    class OtpSession:
+        def close(self) -> None:
+            events.append("otp:close")
+
+    class OtpClient:
+        def open_session(self, *, channel: str, timeout_seconds: int):
+            events.append("otp:open")
+            return OtpSession()
+
+    browser = type("Browser", (), {"current_url": "https://fxg.jinritemai.com/login"})()
+    flow = DouyinPrescription(
+        {"username": "18550109050", "otpChannelId": "ch-douyin"},
+        browser=browser,
+        otp_client=OtpClient(),
+    )
+    page_steps = iter((PhoneInput(), prescription_module.TimeoutException()))
+
+    def wait_for_step(locators, **kwargs):
+        result = next(page_steps)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    flow._wait_login_element = wait_for_step
+
+    with pytest.raises(prescription_module.TimeoutException):
+        flow._complete_otp_login()
+
+    assert events == [
+        "otp:open",
+        "phone:clear",
+        "phone:send:18550109050",
+        "otp:close",
+    ]
+
+
+def test_douyin_login_runs_when_form_is_on_business_url() -> None:
+    events: list[str] = []
+
+    class Element:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        def clear(self) -> None:
+            events.append(f"{self.name}:clear")
+
+        def send_keys(self, value: str) -> None:
+            events.append(f"{self.name}:send:{value}")
+
+        def click(self) -> None:
+            events.append(f"{self.name}:click")
+
+        def is_displayed(self) -> bool:
+            return True
+
+        def is_enabled(self) -> bool:
+            return True
+
+        def get_attribute(self, name: str) -> str | None:
+            return "account-center-code-captcha" if name == "class" else None
+
+    class Browser:
+        current_url = "https://fxg.jinritemai.com/ffa/instant-retail-industry/medicine/prescription/list"
+
+        def find_elements(self, by: str, value: str) -> list[Element]:
+            if by == prescription_module.By.CSS_SELECTOR and value == "input[name='mobile']":
+                return [Element("login-form")]
+            return []
+
+    class OtpSession:
+        def wait_code(self) -> str:
+            events.append("otp:wait")
+            return "445159"
+
+        def close(self) -> None:
+            events.append("otp:close")
+
+    class OtpClient:
+        def open_session(self, *, channel: str, timeout_seconds: int):
+            events.append("otp:open")
+            return OtpSession()
+
+    flow = DouyinPrescription(
+        {"username": "18550109050", "otpChannelId": "ch-douyin"},
+        browser=Browser(),
+        otp_client=OtpClient(),
+    )
+    elements = iter((Element("phone"), Element("send"), Element("code"), Element("login")))
+    flow._wait_login_element = lambda locators, **kwargs: next(elements)
+
+    flow._complete_otp_login()
+
+    assert events == [
+        "otp:open",
+        "phone:clear",
+        "phone:send:18550109050",
+        "send:click",
+        "otp:wait",
+        "code:clear",
+        "code:send:445159",
+        "login:click",
+        "otp:close",
+    ]
+
+
+def test_ensure_browser_waits_for_login_or_authenticated_surface(monkeypatch) -> None:
+    events: list[str] = []
+
+    class Element:
+        def __init__(self, text: str = "") -> None:
+            self.text = text
+
+        def is_displayed(self) -> bool:
+            return True
+
+    class Browser:
+        current_url = "https://fxg.jinritemai.com/ffa/instant-retail-industry/medicine/prescription/list"
+
+        def __init__(self) -> None:
+            self.state = "login"
+
+        def get(self, url: str) -> None:
+            events.append(f"get:{url}")
+
+        def find_elements(self, by: str, value: str) -> list[Element]:
+            if self.state == "login" and value == "input[name='mobile']":
+                return [Element()]
+            if self.state == "authenticated" and by == prescription_module.By.ID:
+                return [Element()]
+            if self.state == "authenticated" and "headerShopName" in value:
+                return [Element("测试店铺")]
+            return []
+
+    class ImmediateWait:
+        def __init__(self, browser: Browser, timeout: int) -> None:
+            self.browser = browser
+
+        def until(self, predicate):
+            for _ in range(2):
+                result = predicate(self.browser)
+                if result:
+                    return result
+            raise prescription_module.TimeoutException()
+
+    browser = Browser()
+    monkeypatch.setattr(prescription_module, "WebDriverWait", ImmediateWait)
+    monkeypatch.setattr(
+        prescription_module.DouyinPrescription,
+        "_random_wait",
+        staticmethod(lambda: None),
+    )
+    flow = DouyinPrescription({"username": "18550109050"}, browser=browser)
+
+    def complete_login() -> None:
+        events.append("complete-login")
+        browser.state = "authenticated"
+
+    flow._complete_otp_login = complete_login
+    flow._ensure_browser()
+
+    assert events == [
+        f"get:{flow.page_url}",
+        "complete-login",
+    ]
+    assert flow.page_shop_name == "测试店铺"
+
+
+def test_douyin_agreement_checkbox_is_relocated_after_stale_rerender(monkeypatch) -> None:
+    monkeypatch.setattr(prescription_module.time, "sleep", lambda _: None)
+    monkeypatch.setattr(prescription_module.random, "uniform", lambda *_: 1.0)
+
+    class Input:
+        def __init__(self, owner):
+            self.owner = owner
+
+        def is_selected(self):
+            if self.owner.stale_once:
+                self.owner.stale_once = False
+                raise StaleElementReferenceException("policy rerendered")
+            return self.owner.checked
+
+        def get_attribute(self, name):
+            return None
+
+    class Label:
+        def __init__(self, owner):
+            self.owner = owner
+
+        def find_elements(self, by, value):
+            return [Input(self.owner)]
+
+        def click(self):
+            self.owner.checked = True
+
+    class Browser:
+        def __init__(self):
+            self.checked = False
+            self.stale_once = True
+
+        def find_elements(self, by, value):
+            if "policyWrapper" in value:
+                return [Label(self)]
+            return []
+
+    browser = Browser()
+    flow = DouyinPrescription({}, browser=browser)
+    flow._accept_login_agreement()
+
+    assert browser.checked is True
+
+
+def test_douyin_email_login_does_not_wait_for_second_login_button(monkeypatch) -> None:
+    events: list[str] = []
+
+    class Element:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        def click(self) -> None:
+            events.append(f"{self.name}:click")
+
+        def clear(self) -> None:
+            events.append(f"{self.name}:clear")
+
+        def send_keys(self, value: str) -> None:
+            events.append(f"{self.name}:send:{value}")
+
+    flow = DouyinPrescription(
+        {"email": "user@example.com", "password": "secret"},
+        browser=object(),
+    )
+    flow._login_surface_present = lambda: True
+    elements = iter((Element("email"), Element("password")))
+    switch_probe = True
+
+    def wait_login_element(locators, **kwargs):
+        nonlocal switch_probe
+        if switch_probe:
+            switch_probe = False
+            raise prescription_module.TimeoutException()
+        return next(elements)
+
+    flow._wait_login_element = wait_login_element
+    flow._accept_login_agreement = lambda: events.append("agreement:click")
+    monkeypatch.setattr(flow, "_pause_before_action", lambda action: None)
+
+    flow._complete_email_login()
+
+    assert events == [
+        "email:click",
+        "email:clear",
+        "email:send:user@example.com",
+        "password:click",
+        "password:clear",
+        "password:send:secret",
+        "agreement:click",
     ]

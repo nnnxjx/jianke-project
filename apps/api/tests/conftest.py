@@ -1,4 +1,8 @@
 from collections.abc import Iterator
+import os
+
+# Unit tests use isolated SQLite fixtures; production defaults to Nacos.
+os.environ.setdefault("RPA_CONFIG_SOURCE", "env")
 
 import pytest
 from fastapi.testclient import TestClient

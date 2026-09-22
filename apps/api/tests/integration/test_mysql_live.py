@@ -48,7 +48,9 @@ def test_live_mysql_otp_round_trip() -> None:
         assert message.status_code == 201
         code = client.get(f"/api/v1/otp/sessions/{session.json()['sessionId']}/code")
         assert code.status_code == 200
-        assert code.json()["code"] == "609992"
+        # The API returns the matched message payload; the SDK extracts the
+        # six-digit OTP from `content` for callers.
+        assert "609992" in code.json()["content"]
     finally:
         settings = repository.engine.url
         connection = pymysql.connect(

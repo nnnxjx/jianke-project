@@ -1,0 +1,3 @@
+requests<3,>=2.31
+DrissionPage==4.1.1.4
+psutil<8,>=5.9

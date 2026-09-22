@@ -1,0 +1,18 @@
+{
+  "excelPath": "D:\\workspace\\mis\\py-rpa\\processes\\pdd-non-drug-sale\\data.xlsx",
+  "sheetName": "商品目录",
+  "workDir": "D:\\rpa-work\\pdd-non-drug-sale\\shop-01",
+  "mode": "validate",
+  "limit": 1,
+  "pricing": {},
+  "browser": {
+    "type": "sincerely",
+    "profileDir": "D:\\rpa-work\\browser-profiles\\pdd-shop-01",
+    "headless": false,
+    "keepOpen": true
+  },
+  "logging": {
+    "level": "INFO",
+    "format": "text"
+  }
+}

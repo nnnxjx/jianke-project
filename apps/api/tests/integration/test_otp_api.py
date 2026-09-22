@@ -65,6 +65,24 @@ def test_second_session_on_same_channel_returns_channel_busy(client: TestClient)
     assert second.json()["code"] == "CHANNEL_BUSY"
 
 
+def test_close_session_releases_channel(client: TestClient) -> None:
+    channel_id = _channel(client)
+    first = client.post(
+        "/api/v1/otp/sessions",
+        json={"channelId": channel_id, "executionId": "exec-1", "timeoutSeconds": 120},
+    )
+    assert first.status_code == 201
+
+    closed = client.delete(f"/api/v1/otp/sessions/{first.json()['sessionId']}")
+
+    assert closed.status_code == 204
+    reopened = client.post(
+        "/api/v1/otp/sessions",
+        json={"channelId": channel_id, "executionId": "exec-2", "timeoutSeconds": 120},
+    )
+    assert reopened.status_code == 201
+
+
 def test_android_message_upload_is_idempotent(client: TestClient) -> None:
     channel_id = _channel(client)
     payload = {

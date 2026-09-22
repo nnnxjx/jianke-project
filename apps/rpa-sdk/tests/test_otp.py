@@ -16,6 +16,10 @@ class FakeTransport:
         self.calls.append(("GET", path))
         return self.responses.pop(0)
 
+    def delete(self, path):
+        self.calls.append(("DELETE", path))
+        return self.responses.pop(0)
+
 
 def test_open_session_then_wait_code():
     transport = FakeTransport([
@@ -63,11 +67,13 @@ def test_wait_timeout_is_stable_sdk_error():
     transport = FakeTransport([
         (201, {"sessionId": "session-1", "channelId": "ch-1"}),
         (408, {"code": "OTP_TIMEOUT"}),
+        (204, {}),
     ])
 
     session = OtpClient(transport).open_session(channel="ch-1", timeout_seconds=0)
     with pytest.raises(OtpTimeout):
         session.wait_code()
+    assert transport.calls[-1] == ("DELETE", "/api/v1/otp/sessions/session-1")
 
 
 def test_wait_code_polls_until_sms_arrives(monkeypatch):
@@ -94,3 +100,37 @@ def test_create_queue_sends_message_ttl_minutes():
 
     assert queue.message_ttl_minutes == 15
     assert transport.calls[0][2]["messageTtlMinutes"] == 15
+
+
+def test_close_session_calls_release_endpoint_once():
+    transport = FakeTransport([
+        (201, {"sessionId": "session-1", "channelId": "ch-1"}),
+        (204, {}),
+    ])
+    session = OtpClient(transport).open_session(channel="ch-1")
+
+    session.close()
+    session.close()
+
+    assert transport.calls == [
+        (
+            "POST",
+            "/api/v1/otp/sessions",
+            {"channelId": "ch-1", "executionId": "current", "timeoutSeconds": 120},
+        ),
+        ("DELETE", "/api/v1/otp/sessions/session-1"),
+    ]
+
+
+def test_wait_timeout_releases_session():
+    transport = FakeTransport([
+        (201, {"sessionId": "session-1", "channelId": "ch-1"}),
+        (408, {"code": "OTP_TIMEOUT"}),
+        (204, {}),
+    ])
+    session = OtpClient(transport).open_session(channel="ch-1", timeout_seconds=0)
+
+    with pytest.raises(OtpTimeout):
+        session.wait_code()
+
+    assert transport.calls[-1] == ("DELETE", "/api/v1/otp/sessions/session-1")

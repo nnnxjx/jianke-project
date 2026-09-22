@@ -2,14 +2,26 @@
 
 ## 1. 设计原则
 
+> **当前 MVP 数据库基线**：仓库实际迁移以 `migrations/007_rpa_mvp_schema.sql` 和 `mvp_platform_schema.sql` 为准。MVP 不创建物理外键；本文件中旧的目标态 SQL 外键仅作为历史设计草案，不得照此执行。新字段必须带中文 COMMENT，长度大于 64 的字符串不直接建索引。
+
 - 生产基线为 MySQL 8.0+，当前开发库使用 MariaDB 10.2 兼容验证。
 - 所有业务表带 `tenant_id`；MySQL 不使用 PostgreSQL RLS，租户条件由 Repository 和 API 依赖统一注入。
 - 主键使用 ULID 字符串或 64 位业务 ID；时间统一保存 UTC `DATETIME(6)`。
 - 结构化配置使用 MySQL `JSON`；敏感值使用应用层加密后保存 `VARBINARY`。
 - 大日志按月分表或归档 COS；数据库只保存检索字段和对象引用。
-- 表统一使用 InnoDB、`utf8mb4` 和明确的外键/索引。
+- 表统一使用 InnoDB、`utf8mb4` 和明确的应用级关联/索引，不创建物理外键。
+
+### MVP 流程生命周期
+
+- `process.enabled` 是派生缓存：存在 `process_version.status=PUBLISHED` 时为 1，否则为 0。
+- `process_version.status` 只有 `PUBLISHED`、`RETIRED`。
+- 版本删除时清理对应 COS 制品；删除最后一个版本时删除流程记录。
+- `created_by` 保存操作用户名快照；业务时区固定 `Asia/Shanghai`，数据库不保存 timezone 字段。
+- `task_plan.process_version_id` 在计划创建时固定绑定最新已发布版本；后续发布不更新该字段。
 
 ## 2. 核心表关系
+
+以下通用平台 SQL 是历史目标态示例，包含物理外键，不能直接用于当前 MVP。当前可执行基线是 `migrations/007_rpa_mvp_schema.sql` 和 `mvp_platform_schema.sql`，其关联约束全部由应用层实现。
 
 ```mermaid
 erDiagram
@@ -37,7 +49,7 @@ CREATE TABLE tenant (
   created_at DATETIME(6) NOT NULL,
   updated_at DATETIME(6) NOT NULL,
   CHECK (status IN ('ACTIVE', 'DISABLED'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='租户信息表';
 
 CREATE TABLE app_user (
   id VARCHAR(26) PRIMARY KEY,
@@ -51,7 +63,7 @@ CREATE TABLE app_user (
   UNIQUE KEY ux_user_tenant_name (tenant_id, username),
   FOREIGN KEY (tenant_id) REFERENCES tenant(id),
   CHECK (status IN ('ACTIVE', 'LOCKED', 'DISABLED'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='应用用户表';
 
 CREATE TABLE role (
   id VARCHAR(26) PRIMARY KEY,
@@ -61,7 +73,7 @@ CREATE TABLE role (
   permissions JSON NOT NULL,
   UNIQUE KEY ux_role_tenant_code (tenant_id, code),
   FOREIGN KEY (tenant_id) REFERENCES tenant(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='角色权限表';
 ```
 
 ## 4. 流程、版本和 Agent
@@ -83,7 +95,7 @@ CREATE TABLE process (
   UNIQUE KEY ux_process_tenant_code (tenant_id, code),
   FOREIGN KEY (tenant_id) REFERENCES tenant(id),
   CHECK (execution_mode IN ('SERIAL', 'PARALLEL'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='自动化流程表';
 
 CREATE TABLE process_version (
   id VARCHAR(26) PRIMARY KEY,
@@ -105,7 +117,7 @@ CREATE TABLE process_version (
   KEY ix_process_latest (process_id, status, published_sequence),
   FOREIGN KEY (tenant_id) REFERENCES tenant(id),
   FOREIGN KEY (process_id) REFERENCES process(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='流程版本表';
 
 CREATE TABLE agent_device (
   id VARCHAR(26) PRIMARY KEY,
@@ -122,7 +134,7 @@ CREATE TABLE agent_device (
   UNIQUE KEY ux_agent_tenant_fingerprint (tenant_id, fingerprint),
   KEY ix_agent_route (tenant_id, status, last_seen_at),
   FOREIGN KEY (tenant_id) REFERENCES tenant(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Agent设备表';
 ```
 
 ## 5. 任务计划和执行
@@ -151,7 +163,7 @@ CREATE TABLE task_plan (
   FOREIGN KEY (process_id) REFERENCES process(id),
   FOREIGN KEY (fixed_version_id) REFERENCES process_version(id),
   FOREIGN KEY (specified_agent_id) REFERENCES agent_device(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='任务计划表';
 
 CREATE TABLE task_execution (
   id VARCHAR(26) PRIMARY KEY,
@@ -177,7 +189,7 @@ CREATE TABLE task_execution (
   FOREIGN KEY (plan_id) REFERENCES task_plan(id),
   FOREIGN KEY (resolved_version_id) REFERENCES process_version(id),
   FOREIGN KEY (agent_id) REFERENCES agent_device(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='任务执行表';
 ```
 
 Agent 领取任务使用 `SELECT ... FOR UPDATE` 后更新 lease。MySQL 8.0 可在任务队列表增加 `SKIP LOCKED`；当前 MariaDB 开发环境使用短事务和状态条件更新兼容实现。
@@ -197,7 +209,7 @@ CREATE TABLE execution_log (
   fields JSON NOT NULL,
   PRIMARY KEY (execution_id, attempt, seq),
   FOREIGN KEY (execution_id) REFERENCES task_execution(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='执行日志表';
 
 CREATE TABLE audit_event (
   id VARCHAR(26) PRIMARY KEY,
@@ -213,7 +225,7 @@ CREATE TABLE audit_event (
   created_at DATETIME(6) NOT NULL,
   KEY ix_audit_tenant_time (tenant_id, created_at),
   FOREIGN KEY (tenant_id) REFERENCES tenant(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='审计事件表';
 ```
 
 ## 7. OTP 表和活动 Session 锁
@@ -229,7 +241,7 @@ CREATE TABLE api_access_key (
   created_at DATETIME(6) NOT NULL,
   updated_at DATETIME(6) NOT NULL,
   last_used_at DATETIME(6)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='API访问密钥表';
 
 CREATE TABLE otp_device (
   id VARCHAR(64) PRIMARY KEY,
@@ -241,7 +253,7 @@ CREATE TABLE otp_device (
   last_seen_at DATETIME(6),
   KEY ix_otp_device_access_key (access_key_id),
   FOREIGN KEY (access_key_id) REFERENCES api_access_key(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='OTP设备表';
 
 CREATE TABLE otp_queue (
   id VARCHAR(26) PRIMARY KEY,
@@ -253,7 +265,7 @@ CREATE TABLE otp_queue (
   created_at DATETIME(6) NOT NULL,
   UNIQUE KEY ux_otp_queue_tenant_code (tenant_id, code),
   FOREIGN KEY (tenant_id) REFERENCES tenant(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='OTP队列表';
 
 CREATE TABLE otp_channel (
   id VARCHAR(26) PRIMARY KEY,
@@ -272,7 +284,7 @@ CREATE TABLE otp_channel (
   FOREIGN KEY (tenant_id) REFERENCES tenant(id),
   FOREIGN KEY (device_id) REFERENCES otp_device(id),
   FOREIGN KEY (queue_id) REFERENCES otp_queue(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='OTP短信通道表';
 
 CREATE TABLE otp_message (
   id VARCHAR(26) PRIMARY KEY,
@@ -293,7 +305,7 @@ CREATE TABLE otp_message (
   FOREIGN KEY (tenant_id) REFERENCES tenant(id),
   FOREIGN KEY (queue_id) REFERENCES otp_queue(id),
   FOREIGN KEY (channel_id) REFERENCES otp_channel(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='OTP消息表';
 
 CREATE TABLE otp_session (
   id VARCHAR(26) PRIMARY KEY,
@@ -307,7 +319,7 @@ CREATE TABLE otp_session (
   KEY ix_otp_session_channel_status (channel_id, status),
   FOREIGN KEY (tenant_id) REFERENCES tenant(id),
   FOREIGN KEY (channel_id) REFERENCES otp_channel(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='OTP会话表';
 
 -- MySQL 没有 PostgreSQL 部分唯一索引，用该表保证活动 Session 的唯一性。
 CREATE TABLE otp_active_session (
@@ -318,10 +330,10 @@ CREATE TABLE otp_active_session (
   FOREIGN KEY (channel_id) REFERENCES otp_channel(id),
   FOREIGN KEY (session_id) REFERENCES otp_session(id),
   FOREIGN KEY (tenant_id) REFERENCES tenant(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='活动OTP会话锁表';
 ```
 
-当前迁移 `003_access_keys_and_devices.sql` 创建 AK/SK 与设备表，`004_device_channel_ownership.sql` 给 `otp_channel` 增加可空的 `device_id`。设备 Token 创建的新通道必须写入设备 ID；旧管理端通道保持空值以兼容既有接口。设备上报时服务端校验通道归属，禁止跨设备写入。
+当前迁移 `003_access_keys_and_devices.sql` 创建 AK/SK 与设备表，`004_device_channel_ownership.sql` 给 `otp_channel` 增加可空的 `device_id`，`005_table_comments.sql` 为已部署的 OTP 表补充中文表描述，`006_field_comments.sql` 补充中文字段描述。完整初始化使用 `rpa_platform_schema_v2.sql`。设备 Token 创建的新通道必须写入设备 ID；旧管理端通道保持空值以兼容既有接口。设备上报时服务端校验通道归属，禁止跨设备写入。
 
 创建 Session 时在同一事务插入 `otp_session` 和 `otp_active_session`。如果 `channel_id` 主键冲突，接口返回 `CHANNEL_BUSY`。关闭、超时或消费时删除锁表记录。Redis 锁只能减少冲突，不能替代这张表。
 

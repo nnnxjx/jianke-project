@@ -1,0 +1,30 @@
+schemaVersion: 1
+code: jianke-home-products
+version: 1.0.0
+name: 健客首页商品抓取
+description: 使用 DrissionPage 打开健客首页并抓取前 20 个商品信息
+owner: rpa-team
+runtime:
+  python: 3.12.4
+  entrypoint: src/main.py
+  lockfile: requirements.lock
+execution:
+  mode: SERIAL
+  timeoutSeconds: 600
+  gracefulShutdownSeconds: 15
+  parallelLimitPerAgent: 1
+browsers:
+  allowed: [chrome, sincerely]
+parameters:
+  type: object
+  properties:
+    url:
+      type: string
+      default: https://www.jianke.com/
+    limit:
+      type: integer
+      minimum: 1
+      maximum: 20
+      default: 20
+outputs:
+  resultSchema: schemas/result.json
