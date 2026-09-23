@@ -129,24 +129,6 @@ class TmallShelve():
         self.trace(self.error_message)
         return
 
-    # ========== 控价预检 ==========
-    from common.service.price_precheck import run_price_check
-
-    # 获取已有的 client 实例
-    existing_client = self.banned_preflight.client
-
-    # 调用控价预检
-    dfs, pass_list = run_price_check(
-      self.excel,
-      current_platform="tmall",
-      shop_name=self.banned_preflight.shop_name,
-      client=existing_client
-    )
-
-    print(f"控价预检完成，合格商品 {len(pass_list)} 个")
-
-
-
 
 
     dfs = base.readFiles(self.excel)
@@ -163,6 +145,24 @@ class TmallShelve():
             dfs.to_excel(self.excel, index=False)
             self.trace(f"商品禁售前置拦截: {decision.message}")
             continue
+
+            # 控价检查
+        from common.service.price_precheck import check_one_product
+
+        passed, msg = check_one_product(
+          df,
+          platform="tmall",
+          shop_name=self.banned_preflight.shop_name,
+          channel_code=None
+        )
+
+        if not passed:
+          dfs.at[index, "结果"] = msg
+          dfs.to_excel(self.excel, index=False)
+          continue
+
+
+
         if  self.single_handle(df):
                     dfs.at[index, '结果'] = '上传成功'
                     print(f"商品 {df['商品名称']} 上传成功")

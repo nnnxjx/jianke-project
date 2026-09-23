@@ -281,21 +281,7 @@ class DyShelvesSelenium:
                 self.log_step("前置校验失败", self.error_message)
                 return
 
-            # ========== 控价预检 ==========
-            from common.service.price_precheck import run_price_check
 
-            # 获取已有的 client 实例
-            existing_client = self.banned_preflight.client
-
-            # 调用控价预检
-            dfs, pass_list = run_price_check(
-                self.excel_file,
-                current_platform="douyin",
-                shop_name=self.banned_preflight.shop_name,
-                client=existing_client
-            )
-
-            print(f"控价预检完成，合格商品 {len(pass_list)} 个")
 
             if not self.prepare_platform_page():
                 print(self.error_message or "抖音标品页初始化失败")
@@ -313,6 +299,21 @@ class DyShelvesSelenium:
                         dfs.at[idx, "结果"] = decision.message
                         self.log_step("商品禁售前置拦截", decision.message)
                         pending_write_count += 1
+                        continue
+
+                    #     控价检查
+                    from common.service.price_precheck import check_one_product
+
+                    passed, msg = check_one_product(
+                        row,
+                        platform="douyin",
+                        shop_name=self.banned_preflight.shop_name,
+                        channel_code=None
+                    )
+
+                    if not passed:
+                        dfs.at[idx, "结果"] = msg
+                        base.writeFiles(self.excel, dfs)
                         continue
 
                     self.error_message = ""

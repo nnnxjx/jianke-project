@@ -208,6 +208,21 @@ class KuaishouSaleSelenium:
                         self.log_step("商品禁售前置拦截", decision.message)
                         base.writeFiles(self.excel, df)
                         continue
+                    #     控价检查
+                    from common.service.price_precheck import check_one_product
+
+                    passed, msg = check_one_product(
+                        row,
+                        platform="ks",
+                        shop_name=self.banned_preflight.shop_name,
+                        channel_code=None
+                    )
+
+                    if not passed:
+                        df.at[index, "结果"] = msg
+                        base.writeFiles(self.excel, df)
+                        continue
+
                     self.error_message = ""
                     time.sleep(2)
                     self.current_item_summary = self._format_item_summary(row)

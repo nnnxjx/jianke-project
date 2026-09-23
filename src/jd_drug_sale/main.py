@@ -103,21 +103,7 @@ class JDDrug:
             self.log("start", self.error_message)
             return
 
-        # ========== 控价预检 ==========
-        from common.service.price_precheck import run_price_check
 
-        # 获取已有的 client 实例
-        existing_client = self.banned_preflight.client
-
-        # 调用控价预检
-        dfs, pass_list = run_price_check(
-            self.excel,
-            current_platform="jd",
-            shop_name=self.banned_preflight.shop_name,
-            client=existing_client
-        )
-
-        print(f"控价预检完成，合格商品 {len(pass_list)} 个")
 
         self.log("start", f"开始读取Excel: {self.excel}")
         dfs = base.readFiles(self.excel)
@@ -146,6 +132,23 @@ class JDDrug:
                     self.log("start", decision.message)
                     dfs.to_excel(self.excel, index=False)
                     continue
+
+
+                    #     控价检查
+                from common.service.price_precheck import check_one_product
+
+                passed, msg = check_one_product(
+                    df,
+                    platform="jd",
+                    shop_name=self.banned_preflight.shop_name,
+                    channel_code=None
+                )
+
+                if not passed:
+                    df.at[index, "结果"] = msg
+                    base.writeFiles(self.excel, df)
+                    continue
+
                 self.log(
                     "start",
                     f"开始处理第{index + 1}条: 商品ID={df.get('商品ID', '')}, 类目二={df.get('类目二', '')}",
