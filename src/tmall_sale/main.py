@@ -128,6 +128,27 @@ class TmallShelve():
         self.error_message = f'禁售校验失败，禁止上架：无法读取店铺名称: {exc}'
         self.trace(self.error_message)
         return
+
+    # ========== 控价预检 ==========
+    from common.service.price_precheck import run_price_check
+
+    # 获取已有的 client 实例
+    existing_client = self.banned_preflight.client
+
+    # 调用控价预检
+    dfs, pass_list = run_price_check(
+      self.excel,
+      current_platform="tmall",
+      shop_name=self.banned_preflight.shop_name,
+      client=existing_client
+    )
+
+    print(f"控价预检完成，合格商品 {len(pass_list)} 个")
+
+
+
+
+
     dfs = base.readFiles(self.excel)
     if '结果' not in dfs.columns:
       dfs['结果']= ''

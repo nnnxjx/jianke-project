@@ -222,7 +222,12 @@ class BannedChannelClient:
                 {"platform": key[0], "shopName": key[1]},
             )
             self._config_cache[key] = tuple(_as_config_list(payload))
-        return self._config_cache[key]
+
+            # 从配置中提取 channel_code (shopId)
+            channel_code = None
+            if self._config_cache[key]:
+                channel_code = self._config_cache[key][0].get("shopId")
+        return self._config_cache[key],channel_code
 
     def get_banned_products(self, origin_type: int) -> frozenset[int]:
         origin = int(origin_type)

@@ -17,7 +17,7 @@ from selenium.common.exceptions import TimeoutException, NoSuchElementException
 from common.utils.driver import Driver
 from common.utils import base
 from common.service.service import getProduct
-from common.service.banned_channel import make_preflight, product_code_from_row
+from common.service.banned_channel import make_preflight, product_code_from_row, BannedChannelClient
 import base64
 import pyautogui
 import pyperclip
@@ -198,6 +198,23 @@ class BasePDDSaleFlow:
             self.error_message = f"禁售校验失败，禁止上架：无法读取店铺名称: {exc}"
             print(self.error_message)
             return
+
+
+
+        # ========== 控价预检 ==========
+        from common.service.price_precheck import run_price_check
+        # 获取已有的 client 实例
+        existing_client = self.banned_preflight.client
+
+        dfs, pass_list = run_price_check(
+            self.excel,
+            current_platform="pdd",
+            shop_name=self.banned_preflight.shop_name,
+            client = existing_client
+        )
+
+        print(f"控价预检完成，合格商品 {len(pass_list)} 个")
+
 
         for index, df in dfs.iterrows():
             try:

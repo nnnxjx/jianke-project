@@ -103,6 +103,22 @@ class JDDrug:
             self.log("start", self.error_message)
             return
 
+        # ========== 控价预检 ==========
+        from common.service.price_precheck import run_price_check
+
+        # 获取已有的 client 实例
+        existing_client = self.banned_preflight.client
+
+        # 调用控价预检
+        dfs, pass_list = run_price_check(
+            self.excel,
+            current_platform="jd",
+            shop_name=self.banned_preflight.shop_name,
+            client=existing_client
+        )
+
+        print(f"控价预检完成，合格商品 {len(pass_list)} 个")
+
         self.log("start", f"开始读取Excel: {self.excel}")
         dfs = base.readFiles(self.excel)
         # 添加结果列
