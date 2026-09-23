@@ -135,7 +135,7 @@ class BasePDDSaleFlow:
         print("上传商品轮播图...")
 
         if not self.wait_for_element(
-            '//div[@class="goods-basic-container"]//div[@id="picture"]'
+                '//div[@class="goods-basic-container"]//div[@id="picture"]'
         ):
             print("上传区域未找到")
             return False
@@ -159,7 +159,7 @@ class BasePDDSaleFlow:
             wait_time = 10
             while True:
                 if self.driver.doesWebElementExist(
-                    f'//div[@id="picture"]//div[contains(@class, "MaterialModalButton_v2_materialContainer")]/*[{i + 1}]/div[@data-testid="beast-core-progress"]'
+                        f'//div[@id="picture"]//div[contains(@class, "MaterialModalButton_v2_materialContainer")]/*[{i + 1}]/div[@data-testid="beast-core-progress"]'
                 ):
                     time.sleep(1)
                     wait_time = wait_time - 1
@@ -199,23 +199,6 @@ class BasePDDSaleFlow:
             print(self.error_message)
             return
 
-
-
-        # ========== 控价预检 ==========
-        from common.service.price_precheck import run_price_check
-        # 获取已有的 client 实例
-        existing_client = self.banned_preflight.client
-
-        dfs, pass_list = run_price_check(
-            self.excel,
-            current_platform="pdd",
-            shop_name=self.banned_preflight.shop_name,
-            client = existing_client
-        )
-
-        print(f"控价预检完成，合格商品 {len(pass_list)} 个")
-
-
         for index, df in dfs.iterrows():
             try:
                 if pd.notna(df["结果"]) and str(df["结果"]) not in ("", "nan"):
@@ -228,6 +211,21 @@ class BasePDDSaleFlow:
                     print(decision.message)
                     continue
 
+                # 控价检查
+                from common.service.price_precheck import check_one_product
+
+                passed, msg = check_one_product(
+                    df,
+                    platform="pdd",
+                    shop_name=self.banned_preflight.shop_name,
+                    channel_code=None
+                )
+
+                if not passed:
+                    dfs.at[index, "结果"] = msg
+                    dfs.to_excel(self.excel, index=False)
+                    continue
+
                 if self.process_single_product(index, df):
                     dfs.at[index, "结果"] = "上传成功"
                     print(f"商品 {df['药品通用名']} 上传成功")
@@ -236,7 +234,7 @@ class BasePDDSaleFlow:
                     if self.error_message:
                         message = self.error_message
                     elif self.driver.doesWebElementExist(
-                        '//div[@class="error-message-content"]'
+                            '//div[@class="error-message-content"]'
                     ):
                         message = self.driver.find_element(
                             '//div[@class="error-message-content"]'
@@ -320,15 +318,15 @@ class BasePDDSaleFlow:
     def detect_category_page_mode(self, attempts=3):
         for _ in range(attempts):
             if self.driver.doesWebElementExist(
-                '//*[@id="goodsCarouselId"]'
+                    '//*[@id="goodsCarouselId"]'
             ) and self.driver.doesWebElementExist('//*[@id="goodsNameId"]'):
                 return "ab"
             if self.driver.doesWebElementExist(
-                '//*[@id="selectedCateId"]'
+                    '//*[@id="selectedCateId"]'
             ) and self.driver.doesWebElementExist('//*[@id="standardPropertyId"]'):
                 return "ab"
             if self.driver.doesWebElementExist(
-                '//div[@class="cate-container"]'
+                    '//div[@class="cate-container"]'
             ) or self.driver.doesWebElementExist(
                 '//div[@data-testid="beast-core-tab-top"]'
             ):
@@ -368,8 +366,8 @@ class BasePDDSaleFlow:
             )
 
             if has_standard_panel and (
-                (has_recommendation_panel and recommendation_items)
-                or has_manual_fallback
+                    (has_recommendation_panel and recommendation_items)
+                    or has_manual_fallback
             ):
                 return True
             time.sleep(1)
@@ -413,9 +411,9 @@ class BasePDDSaleFlow:
         standard_panel_xpath = '//*[@id="standardPropertyId"]'
         for _ in range(timeout):
             if (
-                not self.driver.doesWebElementExist(modal_xpath)
-                and self.driver.doesWebElementExist(category_panel_xpath)
-                and self.driver.doesWebElementExist(standard_panel_xpath)
+                    not self.driver.doesWebElementExist(modal_xpath)
+                    and self.driver.doesWebElementExist(category_panel_xpath)
+                    and self.driver.doesWebElementExist(standard_panel_xpath)
             ):
                 return True
             time.sleep(1)
@@ -429,7 +427,7 @@ class BasePDDSaleFlow:
 
         if not self.safe_click('//button[@data-tracking-viewid="choose_cate_new"]'):
             if not self.safe_click(
-                '//*[@id="selectedCateId"]//button[@data-tracking-viewid="manually_select_product_category"]'
+                    '//*[@id="selectedCateId"]//button[@data-tracking-viewid="manually_select_product_category"]'
             ):
                 self.error_message = "AB分类页手动选择分类入口不存在"
                 return False
@@ -440,13 +438,13 @@ class BasePDDSaleFlow:
 
         if expected_first_category == "处方药":
             first_level_xpath = (
-                modal_xpath
-                + '//div[contains(@class,"item-group-container-v4")][1]//li[contains(@class,"content-cat")][.//div[contains(normalize-space(.),"处方药")]]'
+                    modal_xpath
+                    + '//div[contains(@class,"item-group-container-v4")][1]//li[contains(@class,"content-cat")][.//div[contains(normalize-space(.),"处方药")]]'
             )
         else:
             first_level_xpath = (
-                modal_xpath
-                + '//div[contains(@class,"item-group-container-v4")][1]//li[contains(@class,"content-cat")][.//div[contains(normalize-space(.),"OTC药品")]]'
+                    modal_xpath
+                    + '//div[contains(@class,"item-group-container-v4")][1]//li[contains(@class,"content-cat")][.//div[contains(normalize-space(.),"OTC药品")]]'
             )
 
         if not self.safe_click(first_level_xpath):
@@ -455,8 +453,8 @@ class BasePDDSaleFlow:
 
         if expected_first_category == "OTC药品":
             second_level_xpath = (
-                modal_xpath
-                + '//div[contains(@class,"item-group-container-v4")][2]//li[contains(@class,"content-cat")][.//div[contains(normalize-space(.),"OTC药品")]]'
+                    modal_xpath
+                    + '//div[contains(@class,"item-group-container-v4")][2]//li[contains(@class,"content-cat")][.//div[contains(normalize-space(.),"OTC药品")]]'
             )
             if self.driver.doesWebElementExist(second_level_xpath):
                 if not self.safe_click(second_level_xpath):
@@ -464,8 +462,8 @@ class BasePDDSaleFlow:
                     return False
         else:
             second_level_default_xpath = (
-                modal_xpath
-                + '//*[contains(@class,"item-group-container-v4")][position()=2]//*[self::li or self::div][not(contains(@class,"disabled"))][1]'
+                    modal_xpath
+                    + '//*[contains(@class,"item-group-container-v4")][position()=2]//*[self::li or self::div][not(contains(@class,"disabled"))][1]'
             )
             if self.driver.doesWebElementExist(second_level_default_xpath):
                 if not self.safe_click(second_level_default_xpath):
@@ -485,7 +483,7 @@ class BasePDDSaleFlow:
                     return False
 
         if not self.safe_click(
-            '//div[@data-testid="beast-core-modal"]//button[contains(.,"确认")]'
+                '//div[@data-testid="beast-core-modal"]//button[contains(.,"确认")]'
         ):
             self.error_message = "AB分类页手动选择分类确认失败"
             return False
@@ -549,7 +547,7 @@ class BasePDDSaleFlow:
         return False
 
     def select_matching_standard_product(
-        self, eles, brand, tongyongming, drug_specs, empty_error_message
+            self, eles, brand, tongyongming, drug_specs, empty_error_message
     ):
         if not eles:
             self.error_message = empty_error_message
@@ -563,9 +561,9 @@ class BasePDDSaleFlow:
                 continue
             pizhun_pre_text = ele_parts[2]
             if (
-                brand in ele_text
-                and tongyongming in ele_text
-                and base.isSpecMatch(pizhun_pre_text, drug_specs)
+                    brand in ele_text
+                    and tongyongming in ele_text
+                    and base.isSpecMatch(pizhun_pre_text, drug_specs)
             ):
                 match_list.append(ele)
 
@@ -578,9 +576,9 @@ class BasePDDSaleFlow:
                 ele_text = ele.text
                 pizhun_pre_text = ele_text.split(" ")[2]
                 if (
-                    brand in ele_text
-                    and tongyongming in ele_text
-                    and (drug_specs in pizhun_pre_text or pizhun_pre_text in drug_specs)
+                        brand in ele_text
+                        and tongyongming in ele_text
+                        and (drug_specs in pizhun_pre_text or pizhun_pre_text in drug_specs)
                 ):
                     self.browser.execute_script("arguments[0].click();", ele)
                     return True
@@ -591,7 +589,7 @@ class BasePDDSaleFlow:
         return False
 
     def match_standard_product_with_remote_service(
-        self, eles, brand, tongyongming, drug_specs, empty_error_message
+            self, eles, brand, tongyongming, drug_specs, empty_error_message
     ):
         if not eles:
             self.error_message = empty_error_message
@@ -603,8 +601,8 @@ class BasePDDSaleFlow:
             return False
 
         source = (
-            f"标准品：{brand}\t{tongyongming}\t{drug_specs}\n"
-            f"候选列表：\n" + "\n".join(candidate_texts)
+                f"标准品：{brand}\t{tongyongming}\t{drug_specs}\n"
+                f"候选列表：\n" + "\n".join(candidate_texts)
         )
         try:
             resp = requests.post(
@@ -623,11 +621,11 @@ class BasePDDSaleFlow:
                     selected_index = data.get("selected_index")
                     if selected is None or selected_index is None or selected_index < 0:
                         if self.select_matching_standard_product(
-                            eles,
-                            brand,
-                            tongyongming,
-                            drug_specs,
-                            empty_error_message,
+                                eles,
+                                brand,
+                                tongyongming,
+                                drug_specs,
+                                empty_error_message,
                         ):
                             return True
                         if remote_reason:
@@ -649,13 +647,13 @@ class BasePDDSaleFlow:
         return False
 
     def search_standard_product(
-        self,
-        search_input,
-        biaopin,
-        brand,
-        tongyongming,
-        drug_specs,
-        empty_error_message,
+            self,
+            search_input,
+            biaopin,
+            brand,
+            tongyongming,
+            drug_specs,
+            empty_error_message,
     ):
         search_input_xpath = search_input
         if hasattr(search_input, "click"):
@@ -768,7 +766,7 @@ class BasePDDSaleFlow:
         return True
 
     def select_property_option_by_label(
-        self, label, option_text, use_select_header=False
+            self, label, option_text, use_select_header=False
     ):
         if use_select_header:
             select_xpath = f'//label[contains(.,"{label}")]/ancestor::*[@data-testid="beast-core-form-item"][1]//div[@data-testid="beast-core-select-header"]'
@@ -791,7 +789,7 @@ class BasePDDSaleFlow:
         if not input_element or input_element.get_attribute("value"):
             return True
         if input_element.get_attribute("disabled") or input_element.get_attribute(
-            "readonly"
+                "readonly"
         ):
             return True
 
@@ -818,12 +816,12 @@ class BasePDDSaleFlow:
         pizhun_num = pizhun_num.split("/")[0].split("(")[0].split("（")[0].strip()
 
         if not self.search_standard_product(
-            self.get_ab_standard_search_input_xpath(),
-            pizhun_num,
-            brand,
-            tongyongming,
-            drug_specs,
-            "当前批药准字不存在标品",
+                self.get_ab_standard_search_input_xpath(),
+                pizhun_num,
+                brand,
+                tongyongming,
+                drug_specs,
+                "当前批药准字不存在标品",
         ):
             return False
 
@@ -888,12 +886,12 @@ class BasePDDSaleFlow:
         search_input_xpath = '//*[@id="standardPropertyId"]//*[@id="properties.[3]"]//input[@data-testid="beast-core-input-htmlInput"]'
 
         if not self.search_standard_product(
-            search_input_xpath,
-            pizhun_num,
-            brand,
-            tongyongming,
-            drug_specs,
-            "当前批药准字不存在标品",
+                search_input_xpath,
+                pizhun_num,
+                brand,
+                tongyongming,
+                drug_specs,
+                "当前批药准字不存在标品",
         ):
             return False
 
@@ -936,12 +934,12 @@ class BasePDDSaleFlow:
         drug_specs = df["药品规格"]
         pizhun_num = pizhun_num.split("/")[0].split("(")[0].split("（")[0].strip()
         if not self.search_standard_product(
-            '//div[@class="standard-title"]/./following-sibling::div//input',
-            pizhun_num,
-            brand,
-            tongyongming,
-            drug_specs,
-            "当前批药准字不存在标品",
+                '//div[@class="standard-title"]/./following-sibling::div//input',
+                pizhun_num,
+                brand,
+                tongyongming,
+                drug_specs,
+                "当前批药准字不存在标品",
         ):
             return False
 
@@ -982,7 +980,7 @@ class BasePDDSaleFlow:
         shelf_life, expiry_date = df["剩余保质期"], df["到期日期"]
         permit_holder = df["上市许可持有人"]
         if self.driver.doesWebElementExist(
-            '//label[contains(.,"剩余保质期")]/../../following-sibling::div//input'
+                '//label[contains(.,"剩余保质期")]/../../following-sibling::div//input'
         ):
             shelf_life_input = self.driver.find_element(
                 '//label[contains(.,"剩余保质期")]/../../following-sibling::div//input'
@@ -999,7 +997,7 @@ class BasePDDSaleFlow:
                 )
                 time.sleep(1)
         if self.driver.doesWebElementExist(
-            '//label[contains(.,"到期日期")]/../../following-sibling::div//input'
+                '//label[contains(.,"到期日期")]/../../following-sibling::div//input'
         ):
             expiry_date_input = self.driver.find_element(
                 '//label[contains(.,"到期日期")]/../../following-sibling::div//input'
@@ -1059,12 +1057,12 @@ class BasePDDSaleFlow:
         self.wait_after_ui_action()
 
         if not self.search_standard_product(
-            approval_input,
-            pizhun_num,
-            brand,
-            tongyongming,
-            drug_specs,
-            "当前批药准字不存在标品",
+                approval_input,
+                pizhun_num,
+                brand,
+                tongyongming,
+                drug_specs,
+                "当前批药准字不存在标品",
         ):
             return False
         base.wait_random_time(2, 3)
@@ -1093,16 +1091,16 @@ class BasePDDSaleFlow:
         )
         base.wait_random_time(1, 2)
         if not self.fill_otc_basic_info(
-            title,
-            drug_name,
-            shelf_life,
-            expiry_date,
-            manufacturer,
-            mass_date,
-            dosage,
-            df["批准文号"],
-            permit_holder,
-            formulation,
+                title,
+                drug_name,
+                shelf_life,
+                expiry_date,
+                manufacturer,
+                mass_date,
+                dosage,
+                df["批准文号"],
+                permit_holder,
+                formulation,
         ):
             return False
 
@@ -1131,17 +1129,17 @@ class BasePDDSaleFlow:
         return False
 
     def fill_otc_basic_info(
-        self,
-        title,
-        drug_name,
-        shelf_life,
-        expiry_date,
-        manufacturer,
-        mass_date,
-        dosage,
-        approval_no,
-        permit_holder,
-        formulation,
+            self,
+            title,
+            drug_name,
+            shelf_life,
+            expiry_date,
+            manufacturer,
+            mass_date,
+            dosage,
+            approval_no,
+            permit_holder,
+            formulation,
     ):
         print("填写OTC商品基本信息...")
 
@@ -1391,7 +1389,7 @@ class BasePDDSaleFlow:
                 )
                 base.wait_random_time(1, 2)
                 if self.driver.doesWebElementExist(
-                    f'//ul[@role="listbox"]//li[@role="option" and contains(.,"{goods_spec}")]'
+                        f'//ul[@role="listbox"]//li[@role="option" and contains(.,"{goods_spec}")]'
                 ):
                     self.safe_click(
                         f'//ul[@role="listbox"]//li[@role="option" and contains(.,"{goods_spec}")]'
@@ -1458,18 +1456,18 @@ class BasePDDSaleFlow:
     def set_preview_image(self, index):
         print("设置预览图...")
         if not self.safe_click(
-            f'//div[@data-e2e-id="e2e-sku-table"]//tbody//tr[{index}]//div[@class="goods-sku-img"]//span[@class="sku-preview-img"]'
+                f'//div[@data-e2e-id="e2e-sku-table"]//tbody//tr[{index}]//div[@class="goods-sku-img"]//span[@class="sku-preview-img"]'
         ):
             return False
         time.sleep(random.uniform(1, 2))
         if index == 1:
             if not self.wait_for_element(
-                '//div[@data-testid="beast-core-modal-inner"]'
+                    '//div[@data-testid="beast-core-modal-inner"]'
             ):
                 return False
             time.sleep(random.uniform(1, 2))
             if not self.safe_click(
-                '//div[@data-testid="beast-core-modal-inner"]//button[contains(.,"本地上传")]'
+                    '//div[@data-testid="beast-core-modal-inner"]//button[contains(.,"本地上传")]'
             ):
                 return False
             time.sleep(random.uniform(1, 2))
@@ -1484,7 +1482,7 @@ class BasePDDSaleFlow:
             wait_time = 10
             while wait_time > 0:
                 if self.driver.doesWebElementExist(
-                    '//div[@data-testid="beast-core-card"]//label[@data-checked="true"]'
+                        '//div[@data-testid="beast-core-card"]//label[@data-checked="true"]'
                 ):
                     break
                 time.sleep(1)
@@ -1531,7 +1529,7 @@ class BasePDDSaleFlow:
     def server_verify(self, df):
         deliver = df["发货时长"]
         if not self.safe_click(
-            f'//div[@id="shipment_limit_second"]//label[contains(.,"{deliver}")]//div[@data-testid="beast-core-radio-radioIcon"]'
+                f'//div[@id="shipment_limit_second"]//label[contains(.,"{deliver}")]//div[@data-testid="beast-core-radio-radioIcon"]'
         ):
             return False
         print("服务器校验...")
@@ -1543,8 +1541,8 @@ class BasePDDSaleFlow:
         if self.run_type == "test":
             print("保存草稿...")
             if self.safe_click(
-                #'//div[@class="goods-footer"]/button[contains(.,"保存草稿")]'
-                '//div[@class="goods-footer"]//button[@data-tracking-viewid="save_draft"]'
+                    # '//div[@class="goods-footer"]/button[contains(.,"保存草稿")]'
+                    '//div[@class="goods-footer"]//button[@data-tracking-viewid="save_draft"]'
 
             ):
                 time.sleep(1)
@@ -1554,7 +1552,7 @@ class BasePDDSaleFlow:
         else:
             print("提交并上架...")
             if self.safe_click(
-                '//div[@class="goods-footer"]//button[contains(.,"提交并上架")]'
+                    '//div[@class="goods-footer"]//button[contains(.,"提交并上架")]'
             ):
                 base.wait_random_time(1, 2)
             submit_wait = 0
@@ -1569,7 +1567,7 @@ class BasePDDSaleFlow:
                     )
                     base.wait_random_time(1, 2)
                 if self.driver.doesWebElementExist(
-                    '//div[@data-testid="beast-core-modal-inner"]'
+                        '//div[@data-testid="beast-core-modal-inner"]'
                 ):
                     self.safe_click(
                         '//div[@data-testid="beast-core-modal-inner"]//button[@data-testid="beast-core-modal-ok-button"]'

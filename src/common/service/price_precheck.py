@@ -10,8 +10,6 @@ import requests
 # 导入base64，做鉴权编码
 import base64
 
-
-
 # ============ 配置 ============
 # 最低限价查询接口地址
 API_URL = "http://jksoft-servicegateway-erp2.tst.jianke.com/api/v1/pms/controlled-sales/lowest-price-query"
@@ -31,15 +29,15 @@ PLATFORM_CONFIG = {
         "product_name": "药品通用名",
         "spec_name": "规格名称",
         "price": "拼单价",
-        "spec_is_text": True,      # 规格是文字，要正则提取数字（如"1盒装【...】"）
-        "single_spec_only": False, # 有多个规格
+        "spec_is_text": True,  # 规格是文字，要正则提取数字（如"1盒装【...】"）
+        "single_spec_only": False,  # 有多个规格
     },
     "jd": {
         "product_id": "商品ID",
         "product_name": "通用名",
         "spec_name": "规格",
         "price": "价格",
-        "spec_is_text": False,     # 规格是纯数字（如1、3、5）
+        "spec_is_text": False,  # 规格是纯数字（如1、3、5）
         "single_spec_only": False,
     },
     "ks": {
@@ -58,9 +56,15 @@ PLATFORM_CONFIG = {
         "spec_is_text": False,
         "single_spec_only": True,  # 天猫只有单规格
     },
+    "douyin": {
+        "product_id": "商品ID",  # 抖音的商品ID列名
+        "product_name": "商品名称",  # 抖音的商品名称列名
+        "spec_name": "规格",  # 抖音的规格列名
+        "price": "价格",  # 抖音的价格列名
+        "spec_is_text": False,  # 规格是纯数字还是文字
+        "single_spec_only": False,  # 有没有多规格
+    },
 }
-
-
 
 
 def fetch_price_rule(product_id):
@@ -106,9 +110,7 @@ def fetch_price_rule(product_id):
     return d, None
 
 
-
-
-def check_shop_scope(shop_scopes, current_platform, shop_name=None, channel_code=None,client=None):
+def check_shop_scope(shop_scopes, current_platform, shop_name=None, channel_code=None, client=None):
     """
     判断当前店铺是否在控价范围内
     优先用channelCode匹配，没有就用shopName匹配
@@ -133,9 +135,14 @@ def check_shop_scope(shop_scopes, current_platform, shop_name=None, channel_code
         cached_configs = client._config_cache.get(key)
         channel_code = None
         if cached_configs:
-            channel_code = cached_configs[0].get("shopId")
+            channel_code = cached_configs[0].get("channel_code")
 
     print(f"Channel Code: {channel_code}")
+
+    #  放在方法最前面：先检查有没有店铺信息
+    if not shop_name and not channel_code:
+        # 连店铺信息都没有，直接报错，防止误上架
+        raise ValueError("店铺信息缺失：shop_name 和 channel_code 都为空")
 
     # 如果没有店铺范围，不用控价
     if not shop_scopes:
@@ -153,10 +160,6 @@ def check_shop_scope(shop_scopes, current_platform, shop_name=None, channel_code
 
         # selectAll=false：只看items里列的店铺
         items = scope.get("items", [])
-
-        # 如果没有店铺信息，先返回True（后面再精确判断）
-        if not shop_name and not channel_code:
-            return True
 
         # 遍历items，匹配店铺
         for item in items:
@@ -239,134 +242,71 @@ def get_specs(row, platform="pdd"):
     return specs
 
 
-def run_price_check(excel_path, current_platform, shop_name=None,client=None):
+def check_one_product(row, platform, shop_name=None, channel_code=None):
     """
-    控价预检主函数
-    参数:
-        excel_path: Excel文件路径
-        current_platform: 当前平台，如 "pdd"
-        shop_name: 当前店铺名（从浏览器读的）
-        client: 已有的 BannedChannelClient 实例（可选）
-    返回:
-        df: 带检查结果的DataFrame
-        pass_list: 合格商品的索引列表
+    检查单个商品是否符合控价规则
+    返回: (是否合格, 错误信息)
+        True, "" → 合格，可以上架
+        False, "错误原因" → 不合格，不能上架
     """
+    # 1. 获取当前平台的列名配置
+    config = PLATFORM_CONFIG.get(platform, PLATFORM_CONFIG["pdd"])
 
-    # 如果没有传入 client，创建新的
-    if client is None:
-        from common.service.banned_channel import BannedChannelClient
-        client = BannedChannelClient()
+    # 2. 读取商品ID
+    product_id = str(row.get(config["product_id"], "")).strip()
+    if not product_id or product_id == "nan":
+        return False, "商品ID为空"
 
-    print("=" * 50)
-    print("开始控价预检...")
-    print("=" * 50)
-    print(f"平台: {current_platform}")
-    if shop_name:
-        print(f"店铺: {shop_name}")
+    # 3. 提取规格
+    specs = get_specs(row, platform)
+    if not specs:
+        return False, "无规格信息"
 
-    # 读取Excel
-    df = pd.read_excel(excel_path, dtype=str)
-    print(f"共 {len(df)} 条商品\n")
+    # 4. 调接口拿控价规则
+    rule_data, err = fetch_price_rule(product_id)
+    if err:
+        return False, f"控价检查失败: {err}"
 
-    # 统计
-    pass_list = []
-    fail_count = 0
-    skip_count = 0
+    # 5. 无控价规则，直接通过
+    if rule_data is None:
+        return True, ""
 
-    # 遍历每个商品
-    for index, row in df.iterrows():
-        # 获取当前平台的列名配置
-        config = PLATFORM_CONFIG.get(current_platform, PLATFORM_CONFIG["pdd"])
+    # 6. 检查当前店铺是否在控价范围内
+    shop_scopes = rule_data.get("shopScopes", [])
+    try:
+        need_control = check_shop_scope(shop_scopes, platform, shop_name, channel_code)
+    except ValueError as e:
+        return False, str(e)
 
-        # 取出商品ID（根据平台读取不同列名）
-        product_id = str(row.get(config["product_id"], "")).strip()
-        # 取出商品名称（根据平台读取不同列名）
-        name = str(row.get(config["product_name"], "")).strip()
+    # 7. 不在控价范围，直接通过
+    if not need_control:
+        return True, ""
 
-        # 商品ID为空就跳过
-        if not product_id or product_id == "nan":
-            skip_count += 1
-            continue
+    # 8. 在控价范围内，检查每个规格价格
+    ladder = rule_data.get("ladderPrices", [])
+    pricing_mode = rule_data.get("pricingMode")
+    errors = []
 
-        # 提取规格
-        specs = get_specs(row, current_platform)
-
-        if not specs:
-            print(f"[{index+1}] {product_id} - 无规格，跳过")
-            skip_count += 1
-            continue
-
-        # 调接口拿完整控价规则
-        rule_data, err = fetch_price_rule(product_id)
-
-        # 接口调用失败
-        if err:
-            df.at[index, "结果"] = f"控价检查失败: {err}"
-            fail_count += 1
-            continue
-
-        # 无控价规则，直接通过
-        if rule_data is None:
-            print(f"[{index+1}] {name} - 无控价规则，通过")
-            df.at[index, "结果"] = ""
-            pass_list.append(index)
-            continue
-
-
-        # 检查当前店铺是否在控价范围内
-        shop_scopes = rule_data.get("shopScopes", [])
-
-
-
-
-        need_control = check_shop_scope(shop_scopes, current_platform, shop_name,client=client)
-
-        # 不在控价范围，直接通过
-        if not need_control:
-            print(f"[{index+1}] {name} - 不在控价范围，通过")
-            df.at[index, "结果"] = ""
-            pass_list.append(index)
-            continue
-
-        # 在控价范围内，开始检查每个规格价格
-        ladder = rule_data.get("ladderPrices", [])
-        pricing_mode = rule_data.get("pricingMode")  # 获取定价模式
-        errors = []
-
-        for spec in specs:
-            # 根据定价模式匹配价格
-            if pricing_mode == 1:
-                # 统一价：直接取第一个档位
-                min_price = ladder[0].get("unitMinPrice") if ladder else None
-            else:
-                # 阶梯价：按数量匹配
-                min_price = match_ladder_price(ladder, spec["qty"])
-
-            if min_price is None:
-                continue
-            # 价格低于最低限价
-
-            unit_price = spec["price"] / spec["qty"]
-            if unit_price < min_price:
-                errors.append(
-                    f"规格{spec['index']}单价{unit_price:.2f}元低于最低{min_price}元"
-                )
-
-        # 写结果
-        if errors:
-            df.at[index, "结果"] = "控价不通过: " + "; ".join(errors)
-            fail_count += 1
-            print(f"[{index+1}] {name} - ❌ 不通过")
+    for spec in specs:
+        if pricing_mode == 1:
+            min_price = ladder[0].get("unitMinPrice") if ladder else None
         else:
-            df.at[index, "结果"] = ""
-            pass_list.append(index)
-            print(f"[{index+1}] {name} - ✅ 通过")
+            min_price = match_ladder_price(ladder, spec["qty"])
 
-    # 写回Excel
-    df.to_excel(excel_path, index=False)
+        if min_price is None:
+            continue
 
-    print("\n" + "=" * 50)
-    print(f"预检完成: 通过 {len(pass_list)} 个, 不通过 {fail_count} 个, 跳过 {skip_count} 个")
-    print("=" * 50)
+        unit_price = spec["price"] / spec["qty"]
+        if unit_price < min_price:
+            errors.append(
+                f"规格{spec['index']}单价{unit_price:.2f}元低于最低{min_price}元"
+            )
 
-    return df, pass_list
+    # 9. 返回结果
+    if errors:
+        return False, "控价不通过: " + "; ".join(errors)
+    else:
+        return True, ""
+
+
+
