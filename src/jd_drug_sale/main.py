@@ -145,8 +145,8 @@ class JDDrug:
                 )
 
                 if not passed:
-                    df.at[index, "结果"] = msg
-                    base.writeFiles(self.excel, df)
+                    dfs.at[index, "结果"] = msg
+                    dfs.to_excel(self.excel, index=False)
                     continue
 
                 self.log(

@@ -22,6 +22,7 @@ from common.service.banned_channel import make_preflight, product_code_from_row
 import pandas as pd
 import random
 import pyautogui
+from common.service.price_precheck import check_one_product
 
 try:
   from . import normalized_search
@@ -147,7 +148,7 @@ class TmallShelve():
             continue
 
             # 控价检查
-        from common.service.price_precheck import check_one_product
+
 
         passed, msg = check_one_product(
           df,
@@ -160,8 +161,6 @@ class TmallShelve():
           dfs.at[index, "结果"] = msg
           dfs.to_excel(self.excel, index=False)
           continue
-
-
 
         if  self.single_handle(df):
                     dfs.at[index, '结果'] = '上传成功'
@@ -191,7 +190,6 @@ class TmallShelve():
           dfs.to_excel(self.excel, index=False)
 
 
-        
 
 
   def single_handle(self, df):
