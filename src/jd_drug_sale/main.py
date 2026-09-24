@@ -3,6 +3,8 @@ import os
 
 from bs4 import element
 
+from common.service.price_precheck import check_one_product
+
 curPath = os.path.abspath(os.path.dirname(__file__))
 rootPath = os.path.split(curPath)[0]
 sys.path.append(rootPath)
@@ -134,8 +136,6 @@ class JDDrug:
                     continue
 
 
-                    #     控价检查
-                from common.service.price_precheck import check_one_product
 
                 passed, msg = check_one_product(
                     df,

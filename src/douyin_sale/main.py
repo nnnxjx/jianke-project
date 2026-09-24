@@ -15,6 +15,8 @@ from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
+from common.service.price_precheck import check_one_product
+
 curPath = os.path.abspath(os.path.dirname(__file__))
 rootPath = os.path.split(curPath)[0]
 sys.path.append(rootPath)
@@ -301,8 +303,6 @@ class DyShelvesSelenium:
                         pending_write_count += 1
                         continue
 
-                    #     控价检查
-                    from common.service.price_precheck import check_one_product
 
                     passed, msg = check_one_product(
                         row,
@@ -313,7 +313,7 @@ class DyShelvesSelenium:
 
                     if not passed:
                         dfs.at[idx, "结果"] = msg
-                        base.writeFiles(self.excel, dfs)
+                        base.writeFiles(self.excel_file, dfs)
                         continue
 
                     self.error_message = ""

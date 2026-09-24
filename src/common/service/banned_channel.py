@@ -214,20 +214,18 @@ class BannedChannelClient:
         response.raise_for_status()
         return response.json()
 
-    def get_shop_configs(self, platform: str, shop_name: str) -> tuple[Mapping[str, Any], ...]:
+    def get_shop_configs(self, platform: str, shop_name: str):
         key = (normalize_platform(platform), normalize_shop_name(shop_name))
         if key not in self._config_cache:
             payload = self._get(
                 SHOP_CONFIG_PATH,
                 {"platform": key[0], "shopName": key[1]},
             )
-            self._config_cache[key] = tuple(_as_config_list(payload))
+            configs = tuple(_as_config_list(payload))
+            channel_code = configs[0].get("channel_code") if configs else None
+            self._config_cache[key] = (configs, channel_code)  # 缓存里存二元组
+        return self._config_cache[key]
 
-            # 从配置中提取 channel_code
-            channel_code = None
-            if self._config_cache[key]:
-                channel_code = self._config_cache[key][10].get("channel_code")
-        return self._config_cache[key],channel_code
 
     def get_banned_products(self, origin_type: int) -> frozenset[int]:
         origin = int(origin_type)
@@ -270,7 +268,7 @@ class BannedChannelPreflight:
         started = time.monotonic()
         try:
             code = parse_product_code(product_code)
-            configs = self.client.get_shop_configs(self.platform, self.shop_name)
+            configs, _ = self.client.get_shop_configs(self.platform, self.shop_name)
             exact = [
                 config
                 for config in configs

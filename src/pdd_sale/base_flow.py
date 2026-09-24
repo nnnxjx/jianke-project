@@ -305,8 +305,6 @@ class BasePDDSaleFlow:
             if not self.handle_specs_and_inventory(df, productData):
                 return False
 
-            # if not self.server_verify(df):
-            #     return False
             if not self.submit_product(df):
                 return False
 

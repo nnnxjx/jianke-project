@@ -6,6 +6,8 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
+from common.service.price_precheck import check_one_product
+
 curPath = os.path.abspath(os.path.dirname(__file__))
 rootPath = os.path.split(curPath)[0]
 sys.path.append(rootPath)
@@ -194,8 +196,7 @@ class KuaishouSaleSelenium:
                         self.log_step("商品禁售前置拦截", decision.message)
                         base.writeFiles(self.excel, df)
                         continue
-                    #     控价检查
-                    from common.service.price_precheck import check_one_product
+
 
                     passed, msg = check_one_product(
                         row,

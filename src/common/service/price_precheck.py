@@ -124,20 +124,10 @@ def check_shop_scope(shop_scopes, current_platform, shop_name=None, channel_code
 
     # 从缓存中获取 channel_code
     if channel_code is None:
-        from common.service.banned_channel import normalize_platform, normalize_shop_name
-        key = (normalize_platform(current_platform), normalize_shop_name(shop_name))
-
-        # 如果缓存中没有，先调用 get_shop_configs()
-        if key not in client._config_cache:
-            client.get_shop_configs(current_platform, shop_name)
-
-        # 从缓存中获取配置
-        cached_configs = client._config_cache.get(key)
-        channel_code = None
-        if cached_configs:
-            channel_code = cached_configs[0].get("channel_code")
+        _, channel_code = client.get_shop_configs(current_platform, shop_name)
 
     print(f"Channel Code: {channel_code}")
+
 
     #  放在方法最前面：先检查有没有店铺信息
     if not shop_name and not channel_code:
