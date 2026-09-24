@@ -2,6 +2,7 @@
 import sys
 import os
 
+from common.service.price_precheck import check_one_product
 from tests.test_pdd_sale_build_config import test_pdd_sale_base_flow_otc_mass_date_over_30_uses_rounded_months
 
 curPath = os.path.abspath(os.path.dirname(__file__))
@@ -212,8 +213,7 @@ class BasePDDSaleFlow:
                     print(decision.message)
                     continue
 
-                # 控价检查
-                from common.service.price_precheck import check_one_product
+
 
                 passed, msg = check_one_product(
                     df,
