@@ -1,9 +1,8 @@
 # -*- coding: utf-8 -*-
-import sys
 import os
+import sys
 
 from common.service.price_precheck import check_one_product
-from tests.test_pdd_sale_build_config import test_pdd_sale_base_flow_otc_mass_date_over_30_uses_rounded_months
 
 curPath = os.path.abspath(os.path.dirname(__file__))
 rootPath = os.path.split(curPath)[0]
@@ -15,12 +14,11 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.common.keys import Keys
-from selenium.common.exceptions import TimeoutException, NoSuchElementException
+from selenium.common.exceptions import TimeoutException
 from common.utils.driver import Driver
 from common.utils import base
 from common.service.service import getProduct
-from common.service.banned_channel import make_preflight, product_code_from_row, BannedChannelClient
-import base64
+from common.service.banned_channel import make_preflight, product_code_from_row
 import pyautogui
 import pyperclip
 import json
@@ -212,8 +210,6 @@ class BasePDDSaleFlow:
                     dfs.to_excel(self.excel, index=False)
                     print(decision.message)
                     continue
-
-
 
                 passed, msg = check_one_product(
                     df,

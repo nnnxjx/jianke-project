@@ -3,16 +3,19 @@
 控价预检模块
 登录拼多多 → 读店铺信息 → 调接口检查所有商品 → 返回合格商品列表
 """
+# 导入base64，做鉴权编码
+import base64
+import re
+
 # 导入pandas，读写Excel
 import pandas as pd
 # 导入requests，调HTTP接口
 import requests
-# 导入base64，做鉴权编码
-import base64
 
 # ============ 配置 ============
 # 最低限价查询接口地址
-API_URL = "http://jksoft-servicegateway-erp2.tst.jianke.com/api/v1/pms/controlled-sales/lowest-price-query"
+# API_URL = "http://jksoft-servicegateway-erp2.tst.jianke.com/api/v1/pms/controlled-sales/lowest-price-query"
+API_URL = "http://127.0.0.1:8000/api/v1/pms/controlled-sales/lowest-price-query/4"
 # 鉴权：mall_app:app_password 转Base64
 AUTH = base64.b64encode(b"mall_app:app_password").decode()
 # 请求头
@@ -91,8 +94,11 @@ def fetch_price_rule(product_id):
 
         # 根据错误码给出具体提示
         if error_code == "A401":
+            print("认证失败：账号或密码错误")
             return None, f"认证失败：账号或密码错误"
+
         elif error_code == "B002":
+            print(f"参数错误：{error_msg}")
             return None, f"参数错误：{error_msg}"
         elif error_code == "S999":
             return None, f"服务器错误：{error_msg}"
@@ -128,14 +134,15 @@ def check_shop_scope(shop_scopes, current_platform, shop_name=None, channel_code
 
     print(f"Channel Code: {channel_code}")
 
-
     #  放在方法最前面：先检查有没有店铺信息
     if not shop_name and not channel_code:
         # 连店铺信息都没有，直接报错，防止误上架
+        print("店铺信息缺失：shop_name 和 channel_code 都为空")
         raise ValueError("店铺信息缺失：shop_name 和 channel_code 都为空")
 
     # 如果没有店铺范围，不用控价
     if not shop_scopes:
+        print("该店铺不在平台控价范围内，不需要控价")
         return False
 
     # 遍历每个平台的范围
@@ -146,6 +153,7 @@ def check_shop_scope(shop_scopes, current_platform, shop_name=None, channel_code
 
         # selectAll=true：这个平台所有店铺都要控价
         if scope.get("selectAll"):
+            print("该平台所有店铺都需要控价")
             return True
 
         # selectAll=false：只看items里列的店铺
@@ -161,9 +169,11 @@ def check_shop_scope(shop_scopes, current_platform, shop_name=None, channel_code
                 return True
 
         # 当前平台在shopScopes里，但店铺不在items里 → 不用控价
+        print("当前平台在shopScopes里，但店铺不在items里 → 不用控价")
         return False
 
     # 当前平台不在shopScopes里 → 不用控价
+    print("当前平台不在shopScopes里 → 不用控价")
     return False
 
 
@@ -176,9 +186,6 @@ def match_ladder_price(ladder, buy_quantity):
         if buy_quantity >= tier["minBuyQty"]:
             return tier["unitMinPrice"]
     return None
-
-
-import re
 
 
 def get_specs(row, platform="pdd"):
@@ -297,6 +304,3 @@ def check_one_product(row, platform, shop_name=None, channel_code=None):
         return False, "控价不通过: " + "; ".join(errors)
     else:
         return True, ""
-
-
-

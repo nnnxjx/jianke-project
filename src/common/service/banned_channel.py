@@ -10,7 +10,7 @@ import os
 import re
 import time
 from dataclasses import dataclass
-from typing import Any, Iterable, Mapping
+from typing import Any, Mapping
 
 import requests
 from requests.auth import HTTPBasicAuth
@@ -23,7 +23,6 @@ except Exception:  # pragma: no cover - allows HTTP-only unit tests without Sele
     By = None
     EC = None
     WebDriverWait = None
-
 
 DEFAULT_BASE_URL = "http://service-gateway.internal.jianke.com"
 SHOP_CONFIG_PATH = "/thirdPlatform/config/listByPlatformAndShopName"
@@ -134,7 +133,7 @@ def read_shop_name(browser: Any, platform: Any, timeout: int = 30) -> str:
                 value = normalize_shop_name(_clean_text(element))
                 if value:
                     if normalized_platform == "pdd" and selector.startswith(
-                        ".mms-header__user-info"
+                            ".mms-header__user-info"
                     ):
                         return value
                     return value
@@ -188,11 +187,11 @@ class BannedChannelClient:
     """HTTP client with per-process caches for shop config and channel lists."""
 
     def __init__(
-        self,
-        base_url: str | None = None,
-        session: Any | None = None,
-        timeout: float | None = None,
-        auth: Any | None = None,
+            self,
+            base_url: str | None = None,
+            session: Any | None = None,
+            timeout: float | None = None,
+            auth: Any | None = None,
     ) -> None:
         self.base_url = (base_url or os.getenv("BANNED_CHANNEL_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
         self.timeout = float(timeout or os.getenv("BANNED_CHANNEL_TIMEOUT", "10"))
@@ -222,10 +221,9 @@ class BannedChannelClient:
                 {"platform": key[0], "shopName": key[1]},
             )
             configs = tuple(_as_config_list(payload))
-            channel_code = configs[0].get("channel_code") if configs else None
+            channel_code = configs[0].get("channelCode") if configs else None
             self._config_cache[key] = (configs, channel_code)  # 缓存里存二元组
         return self._config_cache[key]
-
 
     def get_banned_products(self, origin_type: int) -> frozenset[int]:
         origin = int(origin_type)
@@ -294,7 +292,8 @@ class BannedChannelPreflight:
             _ = time.monotonic() - started
 
 
-def make_preflight(browser: Any, platform: str, timeout: int = 30, client: BannedChannelClient | None = None) -> BannedChannelPreflight:
+def make_preflight(browser: Any, platform: str, timeout: int = 30,
+                   client: BannedChannelClient | None = None) -> BannedChannelPreflight:
     shop_name = read_shop_name(browser, platform, timeout=timeout)
     return BannedChannelPreflight(platform, shop_name, client=client)
 
