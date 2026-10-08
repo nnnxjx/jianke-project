@@ -99,3 +99,23 @@ def test_platform_shop_name_selectors_cover_all_sales_channels():
     }
     for platform, selector in cases.items():
         assert read_shop_name(_Browser(selector, f"{platform}-shop"), platform, timeout=1) == f"{platform}-shop"
+
+
+def test_douyin_shop_name_excludes_shop_type_and_business_status():
+    values = (
+        "方舟药品专营店\n专营店\n正常营业",
+        "方舟药品专营店 专营店 正常营业",
+    )
+
+    for value in values:
+        assert (
+            read_shop_name(_Browser(".headerShopName", value), "douyin", timeout=1)
+            == "方舟药品专营店"
+        )
+
+
+def test_douyin_shop_name_does_not_strip_type_without_business_status():
+    assert (
+        read_shop_name(_Browser(".headerShopName", "方舟药品 旗舰店"), "douyin", timeout=1)
+        == "方舟药品 旗舰店"
+    )

@@ -85,7 +85,7 @@ class ShopNameProvider(Protocol):
 | 平台 | 登录完成后的页面准备 | 店铺名定位 | 取值规则 |
 | --- | --- | --- | --- |
 | 天猫 | 进入工作台首页 `https://myseller.taobao.com/home.htm/QnworkbenchHome/`，等待工作台 URL 和页面就绪 | 复用 `tmall_prescription.main.TmallPrescriptionFlow._read_page_shop_name()`：`.drone-b2c-pc-shell-header__user-name-txt`、`[class*='ShopInfo_name__']`、`[class*='shop-name']`、`[class*='shopName']`、`[class*='seller-name']`、`[class*='sellerName']`；必要时读取 `.drone-b2c-pc-shell-header__user-faceimg[title]` | 遍历候选节点，取第一个非空可见文本；页面未取到则阻断 |
-| 抖音 | 复用 `douyin_prescription` 的登录后页面就绪等待；不从账号配置覆盖页面值 | `.headerShopName, [class*='headerShopName'], .header-shop-name, [class*='header-shop-name']` | 等待第一个非空文本；超时或空值则阻断 |
+| 抖音 | 复用 `douyin_prescription` 的登录后页面就绪等待；不从账号配置覆盖页面值 | `.headerShopName, [class*='headerShopName'], .header-shop-name, [class*='header-shop-name']` | 等待第一个非空文本；若节点同时包含店铺类型和营业状态，只取第一行店铺名；超时或空值则阻断 |
 | 拼多多 | 登录后保持 `https://mms.pinduoduo.com/home` 页面 | `.mms-header__user-info .user-name-name .user-name-text` | 只取 `.user-name-name` 下的第一个 `user-name-text`（示例值“方舟健客大药房旗舰店”）；不得取同级 `.user-name-id` 的账号文本 |
 | 京东 | 登录后保持 `https://shop.jd.com/jdm/home/` 页面 | `.shop-menu-accountV1__right-account-top-name` | 优先读取 `title`，为空时读取文本；示例值“方舟健客大药房旗舰店” |
 | 快手 | 登录完成后先跳转 `https://syt.kwaixiaodian.com/zones/home`，等待首页主体就绪 | `#DropDownContainer .showCondition` | 读取可见文本；示例值“健客方舟大药房旗舰店”；跳转或读取失败则阻断 |
