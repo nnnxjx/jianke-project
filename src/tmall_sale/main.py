@@ -1,5 +1,5 @@
-import sys
 import os
+import sys
 import time
 import traceback
 
@@ -7,8 +7,6 @@ curPath = os.path.abspath(os.path.dirname(__file__))
 rootPath = os.path.split(curPath)[0]
 sys.path.append(rootPath)
 from selenium.webdriver.common.keys import Keys
-from selenium import webdriver
-from selenium.webdriver.remote.webdriver import WebDriver
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.common.by import By
@@ -18,13 +16,13 @@ from selenium.common.exceptions import InvalidSessionIdException, NoSuchWindowEx
 from common.utils import base
 from common.utils.driver import Driver
 from common.utils.driver import undriver_detection
-from common.utils import crypto
 from common.service.service import getProduct
 from common.service.banned_channel import make_preflight, product_code_from_row
 import pandas as pd
 import random
 import pyautogui
-from common.service.price_precheck import check_one_product
+# get_shared_client：与控价链路共用同一个店铺配置 client，避免重复查询
+from common.service.price_precheck import check_one_product, get_shared_client
 
 try:
     from . import normalized_search
@@ -124,7 +122,10 @@ class TmallShelve():
         WebDriverWait(self.browser, 60 * 5).until(
             EC.visibility_of_element_located((By.XPATH, '//div[@id="icestark-container"]')))
         try:
-            self.banned_preflight = make_preflight(self.browser, 'tmall', timeout=30)
+            # 注入共享 client：禁售校验与控价查的是同一份店铺配置，
+            # 共用实例后整轮上架只查一次（不注入则两条链路各查一次）
+            self.banned_preflight = make_preflight(
+                self.browser, 'tmall', timeout=30, client=get_shared_client())
             self.trace(f"登录店铺已确认: {self.banned_preflight.shop_name}")
         except Exception as exc:
             self.error_message = f'禁售校验失败，禁止上架：无法读取店铺名称: {exc}'

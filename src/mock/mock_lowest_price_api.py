@@ -2,9 +2,9 @@
 """最低限价查询接口（V1.4）本地 Mock —— 24 场景（12 规则形态 + 12 价格分支）
 
 启动:  python mock_lowest_price_api.py
-地址:  http://127.0.0.1:8000/api/v1/pms/controlled-sales/lowest-price-query
+URL 两种用法（二选一，可混用）:地址:  http://127.0.0.1:8000/api/v1/pms/controlled-sales/lowest-price-query
 
-URL 两种用法（二选一，可混用）:
+
   1) POST /api/v1/pms/controlled-sales/lowest-price-query        → 顺序循环模式
      第 1~24 个请求依次返回场景 1~24，循环往复（重启回到场景1）
   2) POST /api/v1/pms/controlled-sales/lowest-price-query/<N>    → 直接返回第 N 个场景

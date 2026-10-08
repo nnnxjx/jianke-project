@@ -12,10 +12,12 @@ import pandas as pd
 # 导入requests，调HTTP接口
 import requests
 
+from common.service.banned_channel import BannedChannelClient
+
 # ============ 配置 ============
 # 最低限价查询接口地址
-# API_URL = "http://jksoft-servicegateway-erp2.tst.jianke.com/api/v1/pms/controlled-sales/lowest-price-query"
-API_URL = "http://127.0.0.1:8000/api/v1/pms/controlled-sales/lowest-price-query/4"
+API_URL = "http://jksoft-servicegateway-erp2.tst.jianke.com/api/v1/pms/controlled-sales/lowest-price-query"
+# API_URL = "http://127.0.0.1:8000/api/v1/pms/controlled-sales/lowest-price-query/4"
 # 鉴权：mall_app:app_password 转Base64
 AUTH = base64.b64encode(b"mall_app:app_password").decode()
 # 请求头
@@ -69,51 +71,84 @@ PLATFORM_CONFIG = {
     },
 }
 
+# ============ 店铺配置共享客户端 ============
+# BannedChannelClient 的配置缓存是实例级的（self._config_cache），跟随实例生命周期。
+# 若在 check_shop_scope 内按商品行逐个 new，缓存寿命就只有一次函数调用，
+# 每行商品都会真发一次 HTTP 查店铺配置。这里提升为进程级单例。
+#
+# 各上架流程在 make_preflight(..., client=get_shared_client()) 注入同一实例，
+# 于是「禁售校验」与「控价」两条链路共用一份缓存，整轮上架只查一次店铺配置。
+_SHOP_CONFIG_CLIENT = None
 
-def fetch_price_rule(product_id):
-    """调规则比对接口，返回完整控价规则"""
-    # 请求参数
-    data = {
-        "productId": str(product_id)
-    }
+
+def get_shared_client():
+    """返回进程内共享的 BannedChannelClient（懒加载）。
+
+    同一实例可复用两样东西：
+      1. _config_cache  —— 店铺配置字典缓存，避免重复查列表接口
+      2. requests.Session —— 底层 TCP 连接池，避免重复握手
+
+    目前被两处使用，二者拿到的是同一个实例：
+      - 调用方 make_preflight(client=...)      → 禁售校验
+      - check_shop_scope 兜底（未显式注入时）  → 控价
+    """
+    global _SHOP_CONFIG_CLIENT
+    if _SHOP_CONFIG_CLIENT is None:
+        # 延迟导入：避免模块顶层引入 selenium 依赖链，且只在真正用到时才加载
+        from common.service.banned_channel import BannedChannelClient
+        _SHOP_CONFIG_CLIENT = BannedChannelClient()
+    return _SHOP_CONFIG_CLIENT
+
+
+
+def fetch_price_rule(product_id, buy_quantity=None, query_time=None):
+    """调规则比对接口（V1.5 批量入口，单商品查询 items 传 1 条），返回完整控价规则"""
+    item = {"productId": str(product_id)}
+    if buy_quantity is not None:
+        item["buyQuantity"] = int(buy_quantity)
+    data = {"items": [item]}
+    if query_time:
+        data["queryTime"] = query_time
 
     try:
-        # 发POST请求，超时30秒
         resp = requests.post(API_URL, json=data, headers=HEADERS, timeout=30)
-        # 返回JSON转字典
         result = resp.json()
     except Exception as e:
-        # 请求失败
         return None, f"接口调用失败: {e}"
 
-    # 检查是否成功
+    # 判定成败以 success + code 为准
     if not result.get("success"):
-        # 获取错误信息
         error_code = result.get("code", "未知错误码")
         error_msg = result.get("message", "未知错误")
-
-        # 根据错误码给出具体提示
         if error_code == "A401":
-            print("认证失败：账号或密码错误")
-            return None, f"认证失败：账号或密码错误"
-
+            return None, "认证失败：账号或密码错误"
         elif error_code == "B002":
-            print(f"参数错误：{error_msg}")
             return None, f"参数错误：{error_msg}"
         elif error_code == "S999":
             return None, f"服务器错误：{error_msg}"
         else:
             return None, f"接口错误[{error_code}]：{error_msg}"
 
-    # 取出业务数据
-    d = result.get("data")
+    # V1.5：data.items 与请求条目一一对应、恒返回
+    d = result.get("data") or {}
+    items = d.get("items") or []
+    if not items:
+        return None, None
+    entry = items[0]
 
-    # 如果没有规则（ruleStatus为null），返回None
-    if not d or not d.get("ruleStatus"):
+    # 无有效规则：条目 ruleStatus 为 null，字段 null/[]，仍 success=true → 放行
+    if not entry.get("ruleStatus"):
         return None, None
 
-    # 返回完整规则数据
-    return d, None
+    # 可选：不限价时段内 → 放行（V1.5 timeWindows 语义）
+    if query_time:
+        for window in entry.get("timeWindows") or []:
+            start, end = window.get("startTime"), window.get("endTime")
+            if start and end and start <= query_time[11:19] <= end:
+                return None, None
+
+    return entry, None
+
 
 
 def check_shop_scope(shop_scopes, current_platform, shop_name=None, channel_code=None, client=None):
@@ -123,12 +158,11 @@ def check_shop_scope(shop_scopes, current_platform, shop_name=None, channel_code
     返回: True=要控价, False=不用控价
     """
 
-    # 如果没有传入 client，创建新的
-    if client is None:
-        from common.service.banned_channel import BannedChannelClient
-        client = BannedChannelClient()
+    # 没传 client 时用进程级共享实例：BannedChannelClient 的缓存是实例级的，
+    # 每次新建会让缓存寿命缩短到一次函数调用，导致每行商品都真发一次 HTTP。
+    client = client or get_shared_client()
 
-    # 从缓存中获取 channel_code
+    # 从缓存中获取 channel_code（同一 client 下第二次起命中实例缓存，不再发请求）
     if channel_code is None:
         _, channel_code = client.get_shop_configs(current_platform, shop_name)
 
