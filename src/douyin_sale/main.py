@@ -29,6 +29,11 @@ from common.service.banned_channel import make_preflight, product_code_from_row
 WRITE_BATCH_SIZE = 10
 MIN_MAIN_IMAGE_COUNT = 3
 MAX_MAIN_IMAGE_COUNT = 5
+AI_MATERIAL_TOOL_ROOT_XPATH = (
+    '//*[normalize-space()="AI素材工具"]'
+    '/ancestor::div[.//button[normalize-space()="上传" '
+    'or .//span[normalize-space()="上传"]]][1]'
+)
 
 
 class DyShelvesSelenium:
@@ -38,18 +43,7 @@ class DyShelvesSelenium:
         self.wait = WebDriverWait(self.browser, 10)
         self.error_message = ""
         self.current_item_summary = ""
-        # Excel 路径解析：优先环境变量 DOUYIN_EXCEL，其次仓库根 data/，兼容旧的 cwd/data/ 习惯
-        env_excel = os.environ.get("DOUYIN_EXCEL")
-        repo_root = os.path.dirname(rootPath)  # rootPath=src 目录，其父即仓库根
-        excel_candidates = []
-        if env_excel:
-            excel_candidates.append(env_excel)
-        excel_candidates.append(os.path.join(repo_root, "data", "douyin.xlsx"))
-        excel_candidates.append(os.path.join(os.getcwd(), "data", "douyin.xlsx"))
-        self.excel_file = next(
-            (c for c in excel_candidates if os.path.exists(c)),
-            excel_candidates[-1],
-        )
+        self.excel_file = os.path.join(os.getcwd(), "data", "douyin.xlsx")
         self.banned_preflight = None
 
     @staticmethod
@@ -693,27 +687,45 @@ class DyShelvesSelenium:
                 return self.set_error("商品提交失败,无法选择售后政策")
         return True
 
-    def _ai_material_tool_visible(self):
-        title_xpath = '//*[normalize-space()="AI素材工具"]'
-        for element in self.browser.find_elements(By.XPATH, title_xpath):
+    def _find_ai_material_tool_root(self):
+        for element in self.browser.find_elements(
+            By.XPATH, AI_MATERIAL_TOOL_ROOT_XPATH
+        ):
             try:
                 if element.is_displayed():
-                    return True
+                    return element
             except Exception:
-                return True
-        return False
+                continue
+        return None
+
+    def _ai_material_tool_visible(self):
+        return self._find_ai_material_tool_root() is not None
+
+    def _wait_for_ai_material_button(self, label, timeout):
+        button_xpath = (
+            f'.//button[normalize-space()="{label}" '
+            f'or .//span[normalize-space()="{label}"]]'
+        )
+
+        def find_button(_browser):
+            root = self._find_ai_material_tool_root()
+            if root is None:
+                return False
+            for button in root.find_elements(By.XPATH, button_xpath):
+                try:
+                    if button.is_displayed() and button.is_enabled():
+                        return button
+                except Exception:
+                    continue
+            return False
+
+        try:
+            return WebDriverWait(self.browser, timeout).until(find_button)
+        except TimeoutException:
+            return None
 
     def _handle_ai_material_tool(self):
-        apply_xpath = (
-            '//button[normalize-space()="应用" '
-            'or .//span[normalize-space()="应用"]]'
-        )
-        upload_xpath = (
-            '//button[normalize-space()="上传" '
-            'or .//span[normalize-space()="上传"]]'
-        )
-
-        apply_button = self.wait_for_xpath(apply_xpath, 5)
+        apply_button = self._wait_for_ai_material_button("应用", 5)
         if not apply_button:
             return self.set_error("商品提交失败,AI素材工具应用按钮不存在")
         self.log_step("调整主图比例", "应用1:1调整")
@@ -721,7 +733,7 @@ class DyShelvesSelenium:
             return self.set_error("商品提交失败,AI素材工具应用失败")
         self.wait_after_ui_action()
 
-        upload_button = self.wait_for_xpath(upload_xpath, 10)
+        upload_button = self._wait_for_ai_material_button("上传", 10)
         if not upload_button:
             return self.set_error("商品提交失败,AI素材工具上传按钮不存在")
         self.log_step("调整主图比例", "上传调整结果")

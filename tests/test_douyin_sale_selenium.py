@@ -281,7 +281,9 @@ class TestDouyinSaleSelenium(unittest.TestCase):
         bot.current_item_summary = ""
         apply_button = MagicMock()
         upload_button = MagicMock()
-        bot.wait_for_xpath = MagicMock(side_effect=[apply_button, upload_button])
+        bot._wait_for_ai_material_button = MagicMock(
+            side_effect=[apply_button, upload_button]
+        )
         bot._click_with_script = MagicMock(return_value=True)
         bot._ai_material_tool_visible = MagicMock(return_value=False)
         bot.wait_after_ui_action = MagicMock()
@@ -293,7 +295,32 @@ class TestDouyinSaleSelenium(unittest.TestCase):
             bot._click_with_script.call_args_list,
             [call(apply_button), call(upload_button)],
         )
+        self.assertEqual(
+            bot._wait_for_ai_material_button.call_args_list,
+            [call("应用", 5), call("上传", 10)],
+        )
         bot.wait_after_ui_action.assert_called()
+
+    def test_ai_material_button_lookup_is_scoped_to_visible_tool(self):
+        bot = DyShelvesSelenium.__new__(DyShelvesSelenium)
+        bot.browser = MagicMock()
+        tool_root = MagicMock()
+        tool_root.is_displayed.return_value = True
+        hidden_button = MagicMock()
+        hidden_button.is_displayed.return_value = False
+        visible_button = MagicMock()
+        visible_button.is_displayed.return_value = True
+        visible_button.is_enabled.return_value = True
+        bot.browser.find_elements.return_value = [tool_root]
+        tool_root.find_elements.return_value = [hidden_button, visible_button]
+
+        result = bot._wait_for_ai_material_button("上传", 1)
+
+        self.assertIs(result, visible_button)
+        root_call = bot.browser.find_elements.call_args
+        self.assertIn("AI素材工具", root_call.args[1])
+        button_call = tool_root.find_elements.call_args
+        self.assertTrue(button_call.args[1].startswith(".//button"))
 
     @patch("src.douyin_sale.main.time.sleep", return_value=None)
     def test_submit_retries_after_ai_material_tool_adjustment(self, _sleep_mock):

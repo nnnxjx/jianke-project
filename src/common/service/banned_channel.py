@@ -60,10 +60,10 @@ _SHOP_SELECTORS = {
         "[class*='sellerName']",
     ),
     "douyin": (
-        ".headerShopName",
-        "[class*='headerShopName']",
-        ".header-shop-name",
-        "[class*='header-shop-name']",
+        "._index_userName",
+        "[class*='_index_userName']",
+        ".index_userName",
+        "[class*='index_userName']",
     ),
     "pdd": (".mms-header__user-info .user-name-name .user-name-text",),
     "jd": (".shop-menu-accountV1__right-account-top-name",),
@@ -79,40 +79,6 @@ def normalize_platform(value: Any) -> str:
 def normalize_shop_name(value: Any) -> str:
     text = "" if value is None else str(value)
     return re.sub(r"\s+", " ", text.replace("\u00a0", " ")).strip()
-
-
-# Douyin's shop-name header renders as "<shopName> <storeType> <status>", e.g.
-# "方舟药品专营店 专营店 正常营业". Strip only the trailing store-type and
-# status labels so the value matches the backend shopName exactly. We remove
-# whole trailing whitespace-delimited tokens, which keeps a real shop name
-# like "方舟药品专营店" intact (its embedded "专营店" is not a separate token).
-_DOUYIN_STATUS_TOKENS = frozenset(
-    {
-        "正常营业", "暂停营业", "营业中", "已打烊", "休业中",
-        "已关闭", "开店中", "关店中", "休息中",
-    }
-)
-_DOUYIN_TYPE_TOKENS = frozenset(
-    {
-        "旗舰店", "专卖店", "专营店", "普通店", "官方店",
-        "卖场型旗舰店", "个体店", "企业店", "卖场店",
-    }
-)
-
-
-def clean_douyin_shop_name(value: Any) -> str:
-    """Keep only the real shop name from a Douyin header label."""
-    text = normalize_shop_name(value)
-    if not text:
-        return text
-    tokens = text.split(" ")
-    if (
-        len(tokens) >= 3
-        and tokens[-1] in _DOUYIN_STATUS_TOKENS
-        and tokens[-2] in _DOUYIN_TYPE_TOKENS
-    ):
-        return " ".join(tokens[:-2])
-    return text
 
 
 def parse_product_code(value: Any) -> int:
@@ -191,8 +157,6 @@ def read_shop_name(browser: Any, platform: Any, timeout: int = 30) -> str:
     value = WebDriverWait(browser, timeout).until(find_name)
     if not value:
         raise RuntimeError("登录后页面未获取到店铺名称")
-    if normalized_platform == "douyin":
-        return clean_douyin_shop_name(value)
     return normalize_shop_name(value)
 
 
