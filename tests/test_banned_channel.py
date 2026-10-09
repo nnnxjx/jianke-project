@@ -92,10 +92,19 @@ class _Browser:
 def test_platform_shop_name_selectors_cover_all_sales_channels():
     cases = {
         "tmall": "[class*='ShopInfo_name__']",
-        "douyin": ".headerShopName",
+        "douyin": "._index_userName",
         "pdd": ".mms-header__user-info .user-name-name .user-name-text",
         "jd": ".shop-menu-accountV1__right-account-top-name",
         "kuaishou": "#DropDownContainer .showCondition",
     }
     for platform, selector in cases.items():
         assert read_shop_name(_Browser(selector, f"{platform}-shop"), platform, timeout=1) == f"{platform}-shop"
+
+
+def test_douyin_shop_name_uses_precise_username_node():
+    assert (
+        read_shop_name(
+            _Browser("._index_userName", "方舟药品专营店"), "douyin", timeout=1
+        )
+        == "方舟药品专营店"
+    )
