@@ -1522,10 +1522,13 @@ class BasePDDSaleFlow:
 
     def submit_product(self, df):
         print("提交商品...")
+        self.run_type = "test"
         if self.run_type == "test":
             print("保存草稿...")
             if self.safe_click(
-                '//div[@class="goods-footer"]/button[contains(.,"保存草稿")]'
+                #'//div[@class="goods-footer"]/button[contains(.,"保存草稿")]'
+                '//div[@class="goods-footer"]//button[@data-tracking-viewid="save_draft"]'
+
             ):
                 time.sleep(1)
                 self.safe_click('//div[@data-testid="beast-core-modal-inner"]//button')

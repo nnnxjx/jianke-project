@@ -60,8 +60,8 @@ _SHOP_SELECTORS = {
         "[class*='sellerName']",
     ),
     "douyin": (
-        ".index_userName",
-        "[class*='index_userName']",
+        "._index_userName",
+        "[class*='_index_userName']",
         ".index_userName",
         "[class*='index_userName']",
     ),
