@@ -226,7 +226,7 @@ def get_specs(row, platform="pdd"):
     """
     从Excel行中提取所有规格
     :param row: Excel的一行数据
-    :param platform: 平台名（pdd/jd/ks/tmall）
+    :param platform: 平台名（pdd/jd/ks/tmall/douyin）
     """
     # 获取当前平台的列名配置
     config = PLATFORM_CONFIG.get(platform, PLATFORM_CONFIG["pdd"])
@@ -256,7 +256,7 @@ def get_specs(row, platform="pdd"):
             match = re.search(r'(\d+)', str(qty))
             qty_num = float(match.group(1)) if match else 1.0
         else:
-            # 京东/快手/天猫：直接是数字
+            # 京东/快手/天猫/抖音：直接是数字
             qty_num = float(qty)
 
         specs.append({
