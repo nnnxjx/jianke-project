@@ -25,79 +25,80 @@ def text(value):
     return str(value).strip()
 
 
-def number(value):
+def number(value, *, location="输入"):
     try:
         result = Decimal(text(value))
         if not result.is_finite():
             raise InvalidOperation
         return result
     except InvalidOperation as exc:
-        raise FlowError("INPUT_INVALID", "价格或库存不是有效数字") from exc
+        raise FlowError("EXCEL_DATA", f"{location}必须是有效数字，当前值={text(value) or '空'}") from exc
 
 
-def prices(row, pricing):
-    result = {}
-    for field, column, multiplier in [
-        ("groupPrice", "拼单价", "groupMultiplier"),
-        ("singlePrice", "单买价", "singleMultiplier"),
-        ("referencePrice", "商品参考价", "referenceMultiplier"),
-    ]:
-        value = row.get(column)
-        if not text(value):
-            if multiplier not in pricing:
-                raise FlowError("PRICING_REQUIRED", f"缺少{column}及 pricing.{multiplier}")
-            value = number(row.get("价格")) * number(pricing[multiplier])
-        amount = number(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        if amount <= 0:
-            raise FlowError("INPUT_INVALID", "售价必须大于零")
-        result[field] = str(amount)
-    if not number(result["groupPrice"]) < number(result["singlePrice"]) < number(result["referencePrice"]):
-        raise FlowError("INPUT_INVALID", "须满足拼单价 < 单买价 < 商品参考价")
-    return result
+def prices(row, *, sheet_name, excel_path, row_number):
+    column = "价格"
+    if column not in row:
+        raise FlowError("EXCEL_FORMAT", f"Excel格式错误：文件={excel_path}，工作表={sheet_name}，缺少字段：价格；请在表头增加该列")
+    location = f"Excel文件={excel_path}，工作表={sheet_name}，第{row_number}行，字段=价格"
+    amount = number(row.get(column), location=location).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if amount <= 0:
+        raise FlowError("EXCEL_DATA", f"{location}必须大于0，当前值={text(row.get(column)) or '空'}")
+    return {"groupPrice": str(amount), "singlePrice": str((amount + Decimal("5")).quantize(Decimal("0.01"))), "referencePrice": ""}
 
 
 def read_products(inputs):
     workbook = load_workbook(inputs["excelPath"], read_only=True, data_only=True)
     try:
-        sheet = workbook[inputs["sheetName"]] if inputs.get("sheetName") else workbook.active
+        requested_sheet = text(inputs.get("sheetName"))
+        if requested_sheet and requested_sheet in workbook.sheetnames:
+            sheet = workbook[requested_sheet]
+        else:
+            non_empty = [candidate for candidate in workbook.worksheets if candidate.max_row and candidate.max_column]
+            if not non_empty:
+                raise FlowError("EXCEL_FORMAT", f"Excel格式错误：文件={inputs['excelPath']}没有可用工作表")
+            sheet = non_empty[0]
         rows = iter(sheet.values)
-        headers = [text(v) for v in next(rows)]
-        if len(set(headers)) != len(headers):
-            raise FlowError("INPUT_INVALID", "Excel 表头存在空列或重复列")
+        try:
+            headers = [text(v) for v in next(rows)]
+        except StopIteration as exc:
+            raise FlowError("EXCEL_FORMAT", f"Excel格式错误：文件={inputs['excelPath']}，工作表={sheet.title}没有表头") from exc
+        if "" in headers or len(set(headers)) != len(headers):
+            raise FlowError("EXCEL_FORMAT", f"Excel格式错误：文件={inputs['excelPath']}，工作表={sheet.title}表头存在空列或重复列")
+        aliases = {"ID": "id", "产品ID": "id", "商品ID": "id"}
+        headers = [aliases.get(header, header) for header in headers]
+        required_headers = ("id", "价格")
+        missing_headers = [name for name in required_headers if name not in headers]
+        if missing_headers:
+            raise FlowError(
+                "EXCEL_FORMAT",
+                f"Excel格式错误：文件={inputs['excelPath']}，工作表={sheet.title}，缺少字段：{'、'.join(missing_headers)}；请在第一行表头增加这些列",
+            )
         selected = {text(x) for x in inputs.get("productIds", [])}
-        result, seen = [], set()
+        result = []
         for index, values in enumerate(rows, 2):
             row = dict(zip(headers, values))
             if not any(text(v) for v in values):
                 continue
-            product_id = text(row.get("产品ID") or row.get("id"))
+            product_id = text(row.get("id"))
             if selected and product_id not in selected:
                 continue
-            if not product_id.isdigit() or product_id in seen:
-                raise FlowError("INPUT_INVALID", f"第 {index} 行商品 ID 缺失、重复或非法")
-            seen.add(product_id)
-            kind = text(row.get("处方类型"))
-            if kind and kind != "非药品":
-                raise FlowError("NON_DRUG_REQUIRED", f"第 {index} 行不是非药品")
+            if not product_id.isdigit():
+                raise FlowError("EXCEL_DATA", f"Excel文件={inputs['excelPath']}，工作表={sheet.title}，第{index}行ID必须是数字")
             name = text(row.get("商品名称"))
             spec = text(row.get("规格"))
-            title = text(row.get("商品标题")) or f"{name} {spec}".strip()
-            # Long kit specifications can repeat the product name. Preserve the
-            # supplied name rather than silently truncating factual information.
-            if not text(row.get("商品标题")) and sum(2 if ord(c) > 127 else 1 for c in title) > 60:
-                title = name
-            if not name or sum(2 if ord(c) > 127 else 1 for c in title) > 60:
-                raise FlowError("INPUT_INVALID", f"第 {index} 行标题为空或超过 60 字符")
-            stock = number(row.get("库存"))
+            # The two-column source gets title/spec from the detail API later.
+            title = text(row.get("商品标题")) or f"{name} {spec}".strip() or product_id
+            stock = number(row.get("库存", 10), location=f"Excel文件={inputs['excelPath']}，工作表={sheet.title}，第{index}行，字段=库存")
             if stock < 0 or stock != stock.to_integral_value():
-                raise FlowError("INPUT_INVALID", f"第 {index} 行库存须为非负整数")
+                raise FlowError("EXCEL_DATA", f"Excel文件={inputs['excelPath']}，工作表={sheet.title}，第{index}行库存须为非负整数")
             result.append({"row": index, "productId": product_id, "title": title,
                            "searchName": text(row.get("通用名")) or name,
                            "stock": str(int(stock)), "spec": spec,
                            "skuCode": text(row.get("规格编码") or row.get("商家商品编号")) or product_id,
                            "brand": text(row.get("品牌")) or text(inputs.get("brand")),
-                           **prices(row, inputs.get("pricing", {}))})
-        if selected - seen:
+                           **prices(row, sheet_name=sheet.title, excel_path=inputs["excelPath"], row_number=index)})
+        selected_ids = {text(item["productId"]) for item in result}
+        if selected - selected_ids:
             raise FlowError("INPUT_INVALID", "指定的商品 ID 未全部出现在 Excel 中")
         if not result:
             raise FlowError("INPUT_INVALID", "Excel 无可处理商品")

@@ -20,6 +20,9 @@ def run():
             form = (ROOT / "tests/fixtures/form.html").read_text(encoding="utf-8")
             form += '''<script>
             const upload=document.querySelector('input[type=file]');
+            document.querySelector('.uploadImgEnter:not(.uploadImgEnterNew)').onclick=()=>{
+              document.querySelector('.uploadImgEnterNew').style.display='flex';
+            };
             upload.addEventListener('change',()=>{
               let el=upload.closest('div').parentElement;
               el.insertAdjacentHTML('afterbegin','<span id="count">已上传 '+upload.files.length+' /10张</span>');
@@ -62,6 +65,10 @@ def run():
                 },300);
               };document.body.append(option);
             },400);
+            document.querySelector('input').onclick=()=>{
+              const existing=document.querySelector('[role=option]');
+              if(existing) existing.style.display='block';
+            };
             document.querySelector('button').onclick=()=>location.href='form.html';
             </script>'''
             (work / "category.html").write_text(category, encoding="utf-8")

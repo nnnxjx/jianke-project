@@ -9,7 +9,19 @@ from pathlib import Path
 import time
 import math
 
-from rpa_sdk import browser, log
+# Prefer the process uv environment's installed wheel.  The fallback keeps
+# the repository source entrypoint runnable with plain `python src/main.py`
+# before the SDK is installed into the caller's interpreter.
+try:
+    from rpa_sdk import browser, log
+except ModuleNotFoundError as error:
+    _repo_root = Path(__file__).resolve().parents[3]
+    _sdk_source = _repo_root / "apps" / "rpa-sdk" / "src"
+    if not _sdk_source.is_dir():
+        raise error
+    import sys
+    sys.path.insert(0, str(_sdk_source))
+    from rpa_sdk import browser, log
 
 from modules.catalog import FlowError, fetch_product, number, read_products
 from modules.runtime import Runtime
@@ -23,6 +35,16 @@ def run(inputs, runtime, page_factory=None, fetch=fetch_product, workflow_factor
     timeout = float(inputs.get("timeoutSeconds", 40))
     if not math.isfinite(timeout) or not 1 <= timeout <= 300:
         raise FlowError("INPUT_INVALID", "timeoutSeconds 须在 1 至 300 之间")
+    upload_settle_seconds = float(inputs.get("uploadSettleSeconds", 3.0))
+    if not math.isfinite(upload_settle_seconds) or not 0.5 <= upload_settle_seconds <= 15:
+        raise FlowError("INPUT_INVALID", "uploadSettleSeconds 须在 0.5 至 15 秒之间")
+    page_settle_seconds = float(inputs.get("pageSettleSeconds", 3.0))
+    if not math.isfinite(page_settle_seconds) or not 1 <= page_settle_seconds <= 15:
+        raise FlowError("INPUT_INVALID", "pageSettleSeconds 须在 1 至 15 秒之间")
+    action_delay_min = float(inputs.get("actionDelayMinSeconds", 1.0))
+    action_delay_max = float(inputs.get("actionDelayMaxSeconds", 3.0))
+    if not math.isfinite(action_delay_min) or not math.isfinite(action_delay_max) or not 1 <= action_delay_min <= action_delay_max <= 3:
+        raise FlowError("INPUT_INVALID", "actionDelayMinSeconds/MaxSeconds 须在 1 至 3 秒之间且最小值不大于最大值")
     if inputs.get("discount") is not None and not 5 <= number(inputs["discount"]) <= 9.9:
         raise FlowError("INPUT_INVALID", "满件折扣须在 5.0 至 9.9 之间")
     with log.get_logger("excel", "SYSTEM").step("excel", "读取商品目录"):
@@ -37,18 +59,17 @@ def run(inputs, runtime, page_factory=None, fetch=fetch_product, workflow_factor
         for index, product in enumerate(products, 1):
             with log.context(productId=product["productId"], productName=product["title"], skuCode=product["skuCode"], excelRow=product["row"], itemIndex=index, itemTotal=len(products)):
                 started = time.monotonic()
-                item = {"productId": product["productId"], "row": product["row"], "status": "FAILED"}
+                item = {"productId": product["productId"], "row": product["row"], "status": "FAILED", "uploadStatus": "PENDING"}
                 phase = "input"
                 try:
                     previous = runtime.checkpoint(product)
                     if previous and previous["status"] == "SUCCEEDED":
                         item["status"] = "SKIPPED"
+                        item["uploadStatus"] = "SKIPPED"
                         runtime.log("product.skipped", "商品已有发布成功记录", "input", productId=product["productId"])
                         items.append(item)
                         runtime.complete(items)
                         continue
-                    if previous and previous["status"] in {"SUBMITTING", "SUBMIT_UNKNOWN"}:
-                        raise FlowError("SUBMIT_UNKNOWN", "该商品存在待核对的提交记录")
                     phase = "images"
                     runtime.log("product.started", "开始处理商品", phase, productId=product["productId"], row=product["row"])
                     with log.get_logger("catalog", "SYSTEM").step("download", "获取商品信息及图片"):
@@ -56,13 +77,29 @@ def run(inputs, runtime, page_factory=None, fetch=fetch_product, workflow_factor
                     product["brand"] = product["brand"] or metadata.get("brandName", "")
                     if not product["brand"]:
                         raise FlowError("PRODUCT_DATA_INVALID", "商品品牌缺失")
+                    common_title = str(metadata.get("commonTitle") or "").strip()
+                    if not common_title:
+                        raise FlowError("PRODUCT_DATA_INVALID", "商品详情接口缺少通用名")
+                    api_name = str(metadata.get("productName") or common_title).strip()
+                    api_spec = str(metadata.get("packing") or product.get("spec") or "").strip()
+                    product["title"] = f"{api_name} {api_spec}".strip()
+                    if sum(2 if ord(c) > 127 else 1 for c in product["title"]) > 60:
+                        product["title"] = api_name
+                    product["spec"] = api_spec
+                    product["approvalNumber"] = str(metadata.get("approvalNumber") or metadata.get("approverNumber") or "").strip()
+                    product["massDate"] = metadata.get("massDate")
+                    product["effectivePeriodDate"] = metadata.get("effectivePeriodDate")
+                    product["searchName"] = f"{product['brand']} {common_title}"
+                    runtime.log("category.search_keyword", "使用详情接口品牌和通用名搜索分类", "category", productId=product["productId"], keyword=product["searchName"])
                     if workflow is None:
-                        workflow = workflow_factory(page_factory() if page_factory else stack.enter_context(browser.open(inputs.get("browser", {}))).page, runtime, timeout=timeout, selectors=inputs.get("selectors"))
+                        workflow = workflow_factory(page_factory() if page_factory else stack.enter_context(browser.open(inputs.get("browser", {}))).page, runtime, timeout=timeout, selectors=inputs.get("selectors"), page_settle_seconds=page_settle_seconds, action_delay_min=action_delay_min, action_delay_max=action_delay_max)
                     phase = "category"
                     with runtime.logger.step("category", "选择分类和品牌"):
                         workflow.category(product)
+                    phase = "upload"
                     with runtime.logger.step("form", "填写商品信息"):
-                        workflow.form(product, images, inputs.get("discount"))
+                        workflow.form(product, images, inputs.get("discount"), upload_settle_seconds)
+                    item["uploadStatus"] = "SUCCEEDED"
                     if mode == "publish":
                         with runtime.logger.step("publish", "提交并确认商品上架"):
                             workflow.publish(product)
@@ -71,8 +108,17 @@ def run(inputs, runtime, page_factory=None, fetch=fetch_product, workflow_factor
                         item["status"] = "PREPARED"
                 except Exception as exc:
                     code = getattr(exc, "code", "PROCESS_FAILED")
-                    item.update(status="SUBMIT_UNKNOWN" if code == "SUBMIT_UNKNOWN" else "FAILED", errorCode=code,
+                    if code == "BRAND_NOT_FOUND":
+                        item.update(status="SKIPPED", uploadStatus="NOT_ATTEMPTED", errorCode=code, uploadErrorCode=code, uploadErrorMessage="品牌不存在，未进入商品表单")
+                        runtime.log("product.skipped", "品牌不存在，跳过当前商品并继续下一行", workflow.step if workflow else phase, level="INFO", productId=product["productId"], brand=product.get("brand", ""), errorCode=code)
+                        item["durationMs"] = round((time.monotonic() - started) * 1000)
+                        items.append(item)
+                        runtime.complete(items)
+                        continue
+                    item.update(status="FAILED", uploadStatus="FAILED" if phase in {"images", "upload"} else "NOT_ATTEMPTED", errorCode=code,
                                 message=str(exc) if isinstance(exc, FlowError) else "流程执行异常，请查看失败截图及异常类型")
+                    item["uploadErrorCode"] = code
+                    item["uploadErrorMessage"] = item["message"]
                     if workflow:
                         try:
                             item["screenshot"] = workflow.screenshot(product["productId"])
@@ -83,8 +129,10 @@ def run(inputs, runtime, page_factory=None, fetch=fetch_product, workflow_factor
                 items.append(item)
                 runtime.complete(items)
                 runtime.log("product.finished", "商品处理结束", "result", productId=product["productId"], status=item["status"], durationMs=item["durationMs"])
-                if item["status"] in {"FAILED", "SUBMIT_UNKNOWN"}:
-                    break
+                # A product-level error must not stop the batch. The next row
+                # gets its own detail request and page workflow; the final
+                # result remains FAILED if any row failed.
+                continue
         return runtime.complete(items)
 
 

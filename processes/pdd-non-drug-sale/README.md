@@ -14,7 +14,7 @@ uv run --locked python src/main.py --input input.example.json --login-only
 uv run --locked python src/main.py --input input.example.json --output result.json
 ```
 
-默认 mode=validate 且 pricing 为空，执行商品校验前需填写真实售价规则；--login-only 不需要 Excel 或价格规则。
+默认 mode=validate；Excel 只需提供“价格”列，拼单价使用该价格，单买价自动加 5 元，商品参考价不填写。默认处理 Excel 全部商品；调试单品时可增加 `limit: 1`。--login-only 不需要 Excel 或价格字段。
 
 从仓库根目录运行也可以：
 
@@ -48,15 +48,15 @@ mode=validate 只校验 Excel，不启动浏览器；prepare 需 limit=1 和 kee
 
 ## Excel 与价格
 
-一行独立单规格商品。id/产品ID、商品名称、库存、规格、商家商品编号；品牌依次取 Excel 品牌、输入 brand、接口 brandName。原工作簿只读。商品标题优先使用同名可选列，否则名称加规格；超过 60 字符时保留完整名称，不截断名称。
+一行独立单规格商品。Excel 只需要 ID 和价格两列；标题、规格、品牌、非药品属性由当前商品详情接口补齐，库存默认 10。工作表名称不存在时自动使用第一个非空工作表，重复 ID 按独立行处理。原工作簿只读。
 
-pricing.groupMultiplier/singleMultiplier/referenceMultiplier 分别乘 Excel “价格”，Decimal 四舍五入至分；或 Excel 提供拼单价、单买价、商品参考价。须满足拼单价 < 单买价 < 参考价。discount 可选，不传沿用页面值。售价规则尚需业务确认，示例不设置默认加价。
+Excel 必须提供“价格”列，程序按 Decimal 四舍五入至分：拼单价=价格，单买价=价格+5 元，商品参考价不读取、不填写、不拦截。缺少列时会提示文件路径、工作表和缺少的表头；单元格为空或非数字时会提示具体行和字段。`input.json` 不配置价格倍率。商品处理到当前行后才请求该商品详情接口，分类关键词使用接口返回的“品牌 brandName + 通用名 commonTitle”，不会预取整批详情。所有输入/点击动作默认随机等待 1 至 3 秒，可用 actionDelayMinSeconds/actionDelayMaxSeconds 调整。discount 可选，不传沿用页面值。分类进入商品编辑页后会等待页面 readyState、loading 控件消失和轮播图区域就绪，再额外等待 `pageSettleSeconds`（默认 3 秒）；图片按单张上传，`uploadSettleSeconds` 默认 3 秒，用于等待页面缩略图和上传计数稳定，单张最长等待 120 秒。
 
 ## 日志和重跑
 
 logging.level 支持 DEBUG/INFO/WARNING/ERROR/CRITICAL，format 为 text 或 json。当前只输出 stdout，不生成 logs.ndjson。系统日志包含 Excel、图片下载、浏览器生命周期；业务日志包含商品 ID、名称、规格编码、Excel 行号、批次位置、步骤开始/完成/失败及耗时。
 
-结果使用 logOutput=console、executionId、status、items；工作目录保留 images、失败截图、checkpoints.json。已有成功记录跳过；SUBMITTING/SUBMIT_UNKNOWN 需核对商家后台后再处理检查点，不自动重复点击提交。不要跨店铺共用工作目录。
+结果使用 logOutput=console、executionId、status、items；每个 item 都包含 `uploadStatus`（PENDING/SUCCEEDED/FAILED/SKIPPED/NOT_ATTEMPTED），失败时包含 `uploadErrorCode/uploadErrorMessage`，用于区分当前商品图片上传结果和整个批次结果。工作目录保留 images、失败截图、checkpoints.json。已有成功记录跳过；历史 SUBMITTING 检查点不再拦截重试，提交未确认统一记录为普通 FAILED/PAGE_TIMEOUT。不要跨店铺共用工作目录。
 
 异常退出可能保留流程 .run.lock，先确认旧进程结束再移除；浏览器目录采用 OS 文件锁，进程退出释放，但仍打开的浏览器会被占用检测拒绝。
 
@@ -68,3 +68,8 @@ uv run --locked python tests/browser_smoke.py
 ```
 
 仓库根目录：`python scripts/rpa-process.py validate processes/pdd-non-drug-sale/package.zip`。本地动态页面联调不代表真实上架；平台结构化日志采集和浏览器托管属于后续扩展。
+
+
+## 商品属性
+
+详情页若出现“保质期”“生产日期”“产地”“食品生产许可证编号”，流程会执行对应属性填充：保质期取详情 `massDate`（天）；生产日期按 `effectivePeriodDate - massDate天` 计算后通过日期选择器选择；批准文号中含 G 时产地选“中国大陆”，含 J 时选“其他海外地区”；许可证编号填写详情 `approvalNumber`。属性字段不存在时跳过，不新增猜测属性。

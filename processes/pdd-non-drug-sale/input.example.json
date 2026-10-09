@@ -1,12 +1,15 @@
 {
   "excelPath": "D:\\workspace\\mis\\py-rpa\\processes\\pdd-non-drug-sale\\data.xlsx",
-  "sheetName": "商品目录",
+  "sheetName": "Sheet1",
   "workDir": "D:\\rpa-work\\pdd-non-drug-sale\\shop-01",
-  "mode": "validate",
-  "limit": 1,
-  "pricing": {},
+  "mode": "publish",
+  "uploadSettleSeconds": 3,
+  "pageSettleSeconds": 3,
+  "actionDelayMinSeconds": 1,
+  "actionDelayMaxSeconds": 3,
   "browser": {
     "type": "sincerely",
+    "executablePath": "C:\\Users\\taohe\\AppData\\Local\\Chromium\\Application\\chrome.exe",
     "profileDir": "D:\\rpa-work\\browser-profiles\\pdd-shop-01",
     "headless": false,
     "keepOpen": true

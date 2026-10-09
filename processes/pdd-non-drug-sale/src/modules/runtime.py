@@ -55,7 +55,7 @@ class Runtime:
         return data.get(key)
 
     def complete(self, items, error=None):
-        failed = bool(error) or any(x["status"] in {"FAILED", "SUBMIT_UNKNOWN"} for x in items)
+        failed = bool(error) or any(x["status"] == "FAILED" for x in items)
         result = {"status": "FAILED" if failed else "SUCCEEDED", "items": items,
                   "errorCode": error or ("PROCESS_FAILED" if failed else None), "logOutput": "console", "executionId": self.execution_id}
         atomic_json(self.output, result)

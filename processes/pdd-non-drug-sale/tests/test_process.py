@@ -2,6 +2,7 @@ import importlib.util
 import json
 from pathlib import Path
 import sys
+from datetime import date
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -23,52 +24,68 @@ spec.loader.exec_module(main)
 def inputs(tmp_path):
     path = tmp_path / "products.xlsx"
     book = Workbook()
-    book.active.append(["id", "商家商品编号", "商品名称", "通用名", "规格", "处方类型", "库存", "价格"])
-    book.active.append(["888120", "000123", "芳香护理液(交悦)", "芳香护理液", "25毫升", "非药品", 99, 10.735])
+    book.active.append(["ID", "价格"])
+    book.active.append(["888120", 10.74])
     book.save(path)
-    return {"excelPath": str(path), "pricing": {"groupMultiplier": 1, "singleMultiplier": 1.1, "referenceMultiplier": 1.2}, "mode": "publish"}
+    return {"excelPath": str(path), "mode": "publish"}
 
 
 def test_excel_mapping_and_decimal_rounding(inputs):
     product, = read_products(inputs)
-    assert product["skuCode"] == "000123"
-    assert product["title"] == "芳香护理液(交悦) 25毫升"
+    assert product["skuCode"] == "888120"
+    assert product["title"] == "888120"
     assert product["groupPrice"] == "10.74"
-    assert product["singlePrice"] == "11.81"
-    assert product["referencePrice"] == "12.88"
+    assert product["singlePrice"] == "15.74"
+    assert product["referencePrice"] == ""
 
 
-def test_pricing_never_guessed(inputs):
-    inputs["pricing"] = {}
+def test_excel_missing_price_column_is_explicit(inputs):
+    from openpyxl import load_workbook
+    book = load_workbook(inputs["excelPath"])
+    book.active.delete_cols(2, 1)
+    book.save(inputs["excelPath"])
     with pytest.raises(FlowError) as error:
         read_products(inputs)
-    assert error.value.code == "PRICING_REQUIRED"
+    assert error.value.code == "EXCEL_FORMAT"
+    assert "价格" in str(error.value)
 
 
 def test_long_kit_title_preserves_full_name(inputs):
     from openpyxl import load_workbook
     book = load_workbook(inputs["excelPath"])
-    book.active["C2"] = "涨潮水护理液*活力护理液(套装)(交悦)"
-    book.active["E2"] = "涨潮护理液1.5ml*2支+活力护理液1.5ml*2支"
+    book.active["A2"] = "888145"
     book.save(inputs["excelPath"])
-    assert read_products(inputs)[0]["title"] == book.active["C2"].value
+    assert read_products(inputs)[0]["title"] == "888145"
     book.close()
 
 
-def test_explicit_prices_override_multipliers():
-    assert prices({"价格": 99, "拼单价": 10, "单买价": 11, "商品参考价": 12}, {})["groupPrice"] == "10.00"
+def test_excel_price_field_is_required():
+    with pytest.raises(FlowError) as error:
+        prices({}, sheet_name="商品目录", excel_path="data.xlsx", row_number=2)
+    assert error.value.code == "EXCEL_FORMAT"
+    assert "价格" in str(error.value)
 
 
 @pytest.mark.parametrize("value", [0, -1, "NaN", "Infinity", "oops"])
 def test_bad_price_rejected(value):
     with pytest.raises(FlowError):
-        prices({"拼单价": value, "单买价": 11, "商品参考价": 12}, {})
+        prices({"价格": value}, sheet_name="商品目录", excel_path="data.xlsx", row_number=2)
 
 
 @pytest.mark.parametrize("patch", [{"productIds": ["999"]}, {"limit": 0}])
 def test_missing_ids_and_invalid_limit(inputs, patch):
     with pytest.raises(FlowError):
         read_products({**inputs, **patch})
+
+
+def test_duplicate_ids_are_processed_as_rows(inputs):
+    from openpyxl import load_workbook
+    book = load_workbook(inputs["excelPath"])
+    book.active.append(["888120", 12.00])
+    book.save(inputs["excelPath"])
+    products = read_products(inputs)
+    assert [item["productId"] for item in products] == ["888120", "888120"]
+    book.close()
 
 
 def test_non_drug_and_invalid_stock_rejected(inputs):
@@ -142,32 +159,194 @@ def workflow_factory(events, runtime):
 
 def test_workflow_order_and_success_restart(inputs, tmp_path):
     events, runtime = [], Runtime(tmp_path / "work")
-    fetch = Mock(return_value=({"brandName": "交悦"}, ["one.jpg"]))
+    fetch = Mock(return_value=({"brandName": "交悦", "commonTitle": "芳香护理液"}, ["one.jpg"]))
     args = dict(page_factory=lambda: object(), fetch=fetch, workflow_factory=workflow_factory(events, runtime))
     result = main.run(inputs, runtime, **args)
     assert result["items"][0]["status"] == "SUCCEEDED"
     assert events == ["category", "form", "publish"]
-    inputs["pricing"]["groupMultiplier"] = 1.01
     result = main.run(inputs, runtime, **args)
     assert result["items"][0]["status"] == "SKIPPED"
     assert fetch.call_count == 1
 
 
-def test_unknown_submission_never_retried(inputs, tmp_path):
+def test_category_keyword_comes_from_each_product_detail(inputs, tmp_path):
+    events, calls = [], []
+    def fetch(product_id, directory):
+        calls.append(product_id)
+        return ({"brandName": "交悦", "commonTitle": "芳香护理液"}, ["one.jpg"])
+    result = main.run(inputs, Runtime(tmp_path / "work"), page_factory=lambda: object(), fetch=fetch,
+                      workflow_factory=workflow_factory(events, Runtime(tmp_path / "unused")))
+    assert result["status"] == "SUCCEEDED"
+    assert calls == ["888120"]
+
+
+def test_category_uses_brand_and_common_title_from_detail(inputs, tmp_path):
+    runtime = Runtime(tmp_path / "work")
+    observed = []
+    class Workflow:
+        step = "test"
+        def category(self, product):
+            observed.append(product["searchName"])
+        def form(self, *args):
+            pass
+        def publish(self, product):
+            runtime.checkpoint(product, "SUCCEEDED")
+        def screenshot(self, product_id):
+            return "failure.png"
+    result = main.run(
+        inputs,
+        runtime,
+        page_factory=lambda: object(),
+        fetch=lambda *args: ({"brandName": "交悦", "commonTitle": "芳香护理液"}, ["one.jpg"]),
+        workflow_factory=lambda *args, **kwargs: Workflow(),
+    )
+    assert result["status"] == "SUCCEEDED"
+    assert observed == ["交悦 芳香护理液"]
+
+
+def test_detail_maps_device_certificate_aliases(inputs, tmp_path):
+    runtime = Runtime(tmp_path / "work")
+    observed = []
+    class Workflow:
+        step = "category"
+        def category(self, product):
+            observed.append(product["approvalNumber"])
+        def form(self, *args): pass
+        def publish(self, product): pass
+    result = main.run(inputs, runtime, page_factory=lambda: object(),
+                      fetch=lambda *args: ({"brandName": "交悦", "commonTitle": "器械测试", "approverNumber": "苏械注准20212141227"}, ["one.jpg"]),
+                      workflow_factory=lambda *args, **kwargs: Workflow())
+    assert result["status"] == "SUCCEEDED"
+    assert observed == ["苏械注准20212141227"]
+
+
+def test_brand_match_ignores_english_case(tmp_path):
+    workflow = PddPage(SimpleNamespace(), Runtime(tmp_path))
+    assert workflow._brand_match("Acme Health", "acme health")
+    assert workflow._brand_match("  ACME  ", "acme")
+    assert not workflow._brand_match("Acme Health", "Acme Care")
+
+
+def test_supplement_attribute_date_and_origin_mapping(tmp_path):
+    workflow = PddPage(SimpleNamespace(), Runtime(tmp_path))
+    assert workflow._production_date(1848700800000, 730) == date(2026, 8, 2)
+    assert workflow._origin_from_approval("国食健注 G20130386") == "中国大陆"
+    assert workflow._origin_from_approval("国食健注 J20190001") == "其他海外地区"
+    with pytest.raises(FlowError) as error:
+        workflow._origin_from_approval("Q/WYY006")
+    assert error.value.code == "PRODUCT_DATA_INVALID"
+
+
+def test_product_attribute_writer_fills_only_present_fields(tmp_path):
+    workflow = PddPage(SimpleNamespace(), Runtime(tmp_path))
+    class Field:
+        def __init__(self):
+            self.value = ""
+        def run_js(self, script):
+            return None
+    fields = {name: Field() for name in ("保质期", "生产日期", "产地", "食品生产许可证编号")}
+    workflow._property_field = lambda name: fields.get(name)
+    written, selected, dates = [], [], []
+    workflow._input_element = lambda element, value, description, **kwargs: (setattr(element, "value", str(value)), written.append((description, str(value))))
+    workflow._select_property_option = lambda label, value: selected.append((label, value))
+    workflow._select_date = lambda label, value: dates.append((label, value))
+    workflow.fill_product_attributes({
+        "massDate": 730,
+        "effectivePeriodDate": 1848700800000,
+        "approvalNumber": "国食健注 G20130386",
+    })
+    assert written == [("保质期", "730"), ("食品生产许可证编号", "国食健注 G20130386")]
+    assert selected == [("产地", "中国大陆")]
+    assert dates == [("生产日期", date(2026, 8, 2))]
+
+
+@pytest.mark.parametrize("category,expected", [
+    ("保健食品/膳食营养补充食品 > 普通食品 > 维生素", True),
+    ("保健食品/膳食营养补充食品>蛋白粉", True),
+    ("医疗器械 > 家用医疗器械", False),
+    ("普通食品 > 饮料", False),
+])
+def test_nutrition_type_only_applies_to_matching_first_level(category, expected):
+    assert PddPage._needs_nutrition_type(category) is expected
+
+
+def test_nutrition_type_clicks_then_selects_exact_option(tmp_path):
+    class Element:
+        def __init__(self, value="", on_click=None):
+            self.value = value
+            self.states = SimpleNamespace(is_displayed=True)
+            self.on_click = on_click
+        def click(self):
+            if self.on_click:
+                self.on_click()
+            return True
+
+    field = Element()
+    option = Element(on_click=lambda: setattr(field, "value", "普通膳食营养食品"))
+    class Page:
+        def ele(self, selector, timeout=.1):
+            if "property-item" in selector:
+                return field
+            if "listbox" in selector:
+                return option
+            return None
+    workflow = PddPage(Page(), Runtime(tmp_path))
+    workflow._action_pause = lambda: None
+    assert workflow.nutrition_type() is True
+    assert field.value == "普通膳食营养食品"
+
+
+def test_missing_brand_is_skipped_and_batch_continues(inputs, tmp_path):
+    runtime = Runtime(tmp_path / "work")
+    events = []
+    class Workflow:
+        step = "category"
+        def category(self, product):
+            raise FlowError("BRAND_NOT_FOUND", "品牌不存在：不存在品牌")
+    result = main.run(inputs, runtime, page_factory=lambda: object(),
+                      fetch=lambda *args: ({"brandName": "不存在品牌", "commonTitle": "芳香护理液"}, ["one.jpg"]),
+                      workflow_factory=lambda *args, **kwargs: Workflow())
+    assert result["status"] == "SUCCEEDED"
+    assert result["items"][0]["status"] == "SKIPPED"
+    assert result["items"][0]["errorCode"] == "BRAND_NOT_FOUND"
+
+
+def test_product_error_does_not_stop_batch(inputs, tmp_path):
+    from openpyxl import load_workbook
+    book = load_workbook(inputs["excelPath"])
+    book.active.append(["999001", 20])
+    book.save(inputs["excelPath"])
+    runtime = Runtime(tmp_path / "work")
+    calls = []
+    def fetch(product_id, directory):
+        calls.append(product_id)
+        if product_id == "888120":
+            raise FlowError("PRODUCT_DATA_INVALID", "详情接口失败")
+        return ({"brandName": "交悦", "commonTitle": "芳香护理液"}, ["one.jpg"])
+    result = main.run(inputs, runtime, page_factory=lambda: object(), fetch=fetch,
+                      workflow_factory=lambda *args, **kwargs: workflow_factory([], runtime)())
+    assert result["status"] == "FAILED"
+    assert calls == ["888120", "999001"]
+    assert len(result["items"]) == 2
+    book.close()
+
+
+def test_previous_submission_checkpoint_does_not_block_retry(inputs, tmp_path):
     runtime = Runtime(tmp_path / "work")
     runtime.checkpoint(read_products(inputs)[0], "SUBMITTING")
-    factory, fetch = Mock(), Mock()
-    result = main.run(inputs, runtime, page_factory=factory, fetch=fetch)
-    assert result["status"] == "FAILED"
-    assert result["items"][0]["status"] == "SUBMIT_UNKNOWN"
-    factory.assert_not_called()
-    fetch.assert_not_called()
+    events, fetch = [], Mock(return_value=({"brandName": "交悦", "commonTitle": "芳香护理液"}, ["one.jpg"]))
+    result = main.run(inputs, runtime, page_factory=lambda: object(), fetch=fetch, workflow_factory=workflow_factory(events, runtime))
+    assert result["status"] == "SUCCEEDED"
+    assert result["items"][0]["status"] == "SUCCEEDED"
+    assert result["items"][0]["uploadStatus"] == "SUCCEEDED"
+    assert events == ["category", "form", "publish"]
+    fetch.assert_called_once()
 
 
 def test_prepare_does_not_publish(inputs, tmp_path):
     events, runtime = [], Runtime(tmp_path / "work")
     result = main.run({**inputs, "mode": "prepare"}, runtime, page_factory=lambda: object(),
-                      fetch=lambda *a: ({"brandName": "交悦"}, ["one.jpg"]), workflow_factory=workflow_factory(events, runtime))
+                      fetch=lambda *a: ({"brandName": "交悦", "commonTitle": "芳香护理液"}, ["one.jpg"]), workflow_factory=workflow_factory(events, runtime))
     assert events == ["category", "form"]
     assert result["items"][0]["status"] == "PREPARED"
 
@@ -179,7 +358,7 @@ def test_validation_never_opens_browser(inputs, tmp_path):
     factory.assert_not_called()
 
 
-def test_click_without_success_is_unknown(tmp_path):
+def test_click_without_success_is_page_timeout(tmp_path):
     runtime = Runtime(tmp_path)
     workflow = PddPage(Mock(), runtime)
     workflow.wait = Mock(side_effect=[True, FlowError("PAGE_TIMEOUT", "超时")])
@@ -187,8 +366,8 @@ def test_click_without_success_is_unknown(tmp_path):
     product = {"productId": "888120"}
     with pytest.raises(FlowError) as error:
         workflow.publish(product)
-    assert error.value.code == "SUBMIT_UNKNOWN"
-    assert runtime.checkpoint(product)["status"] == "SUBMITTING"
+    assert error.value.code == "PAGE_TIMEOUT"
+    assert runtime.checkpoint(product) is None
     workflow.click.assert_called_once_with("submit")
 
 
@@ -213,7 +392,7 @@ def test_xpath_literal_with_quotes():
 def test_real_snapshot_selectors():
     from lxml import html
     root = html.fromstring((ROOT / "tests/fixtures/form.html").read_text(encoding="utf-8"))
-    for key in ("title", "brand", "upload", "reference", "discount", "skuRows"):
+    for key in ("title", "brand", "uploadEntry", "upload", "reference", "discount", "skuRows"):
         assert len(root.cssselect(SELECTORS[key][4:])) == 1, key
     assert len(root.cssselect('[data-e2e-id="e2e-sku-table"] tbody tr td.sku-input input')) == 5
     assert root.xpath(SELECTORS["submit"][6:])
@@ -286,6 +465,6 @@ def test_sdk_browser_used_and_closed_by_runner(inputs, tmp_path, monkeypatch):
             events.append("close")
     monkeypatch.setattr(main.browser, "open", opened)
     runtime = Runtime(tmp_path / "work")
-    result = main.run(inputs, runtime, fetch=lambda *a: ({"brandName": "交悦"}, ["image.jpg"]), workflow_factory=workflow_factory(events, runtime))
+    result = main.run(inputs, runtime, fetch=lambda *a: ({"brandName": "交悦", "commonTitle": "芳香护理液"}, ["image.jpg"]), workflow_factory=workflow_factory(events, runtime))
     assert events == ["open", "category", "form", "publish", "close"]
     assert result["status"] == "SUCCEEDED"
