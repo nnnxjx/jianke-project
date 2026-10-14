@@ -102,7 +102,7 @@ class JDDrug:
             # 注入共享 client：禁售校验与控价查的是同一份店铺配置，
             # 共用实例后整轮上架只查一次（不注入则两条链路各查一次）
             self.banned_preflight = make_preflight(
-                self.browser, "jd", timeout=30, client=get_shared_client())
+                self.browser, "jd", timeout=600, client=get_shared_client())
             self.log("start", f"登录店铺已确认: {self.banned_preflight.shop_name}")
         except Exception as exc:
             self.error_message = f"禁售校验失败，禁止上架：无法读取店铺名称: {exc}"

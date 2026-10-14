@@ -595,6 +595,7 @@ class BasePDDSaleFlow:
             return False
 
         candidate_texts = [ele.text for ele in eles if ele.text]
+        print(f"[标品匹配] 页面候选数={len(candidate_texts)} 字符数={sum(len(t) for t in candidate_texts)}")
         if not candidate_texts:
             self.error_message = empty_error_message
             return False

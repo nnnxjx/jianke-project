@@ -270,7 +270,7 @@ class DyShelvesSelenium:
 
             self.browser.get("https://fxg.jinritemai.com/ffa/mshop/homepage/index")
             if not self.driver.wait_for_element(
-                '//div[@id="homepage-sub-app-provider"]', 120
+                '//div[@id="homepage-sub-app-provider"]', 300
             ):
                 print("请先登录抖音后台")
                 return
@@ -279,7 +279,7 @@ class DyShelvesSelenium:
                 # 注入共享 client：禁售校验与控价查的是同一份店铺配置，
                 # 共用实例后整轮上架只查一次（不注入则两条链路各查一次）
                 self.banned_preflight = make_preflight(
-                    self.browser, "douyin", timeout=30, client=get_shared_client())
+                    self.browser, "douyin", timeout=600, client=get_shared_client())
                 self.log_step("登录店铺已确认", self.banned_preflight.shop_name)
             except Exception as exc:
                 self.error_message = f"禁售校验失败，禁止上架：无法读取店铺名称: {exc}"

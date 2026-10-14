@@ -60,6 +60,9 @@ PLATFORM_CONFIG = {
         "price": "价格",
         "spec_is_text": False,
         "single_spec_only": True,  # 天猫只有单规格
+        # 规格列是"100mg*60片"这类描述文本，商品本身就是最小销售单位，
+        # 购买数量恒为 1；不可从文本里抠数字，否则单价与限价档位口径错配
+        "qty_is_fixed_one": True,
     },
     "douyin": {
         "product_id": "商品ID",  # 抖音的商品ID列名
@@ -251,12 +254,18 @@ def get_specs(row, platform="pdd"):
             break
 
         # 根据平台判断规格值格式
-        if config.get("spec_is_text"):
+        if config.get("qty_is_fixed_one"):
+            # 单规格平台（天猫）：规格列是"100mg*60片"这类描述文本，
+            # 商品本身就是最小销售单位，购买数量恒为 1。
+            # 不可从文本中提取数字：限价档位 minBuyQty 按"件"计，
+            # 抠出 60 会让单价缩小 60 倍，导致控价误判。
+            qty_num = 1.0
+        elif config.get("spec_is_text"):
             # 拼多多：从"1盒装【...】"提取数字1
             match = re.search(r'(\d+)', str(qty))
             qty_num = float(match.group(1)) if match else 1.0
         else:
-            # 京东/快手/天猫/抖音：直接是数字
+            # 京东/快手/抖音：直接是数字
             qty_num = float(qty)
 
         specs.append({
@@ -292,6 +301,8 @@ def check_one_product(row, platform, shop_name=None, channel_code=None):
     specs = get_specs(row, platform)
     if not specs:
         return False, "无规格信息"
+
+    print(f"[控价] 商品ID={product_id} 平台={platform} 规格={specs}")
 
     # 4. 调接口拿控价规则
     rule_data, err = fetch_price_rule(product_id)
