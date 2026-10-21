@@ -16,10 +16,10 @@ from common.service.banned_channel import BannedChannelClient
 
 # ============ 配置 ============
 # 最低限价查询接口地址
-API_URL = "http://jksoft-servicegateway-erp2.tst.jianke.com/api/v1/pms/controlled-sales/lowest-price-query"
+API_URL = "http://jksoft-servicegateway.internal.jianke.com/api/v1/pms/controlled-sales/lowest-price-query"
 # API_URL = "http://127.0.0.1:8000/api/v1/pms/controlled-sales/lowest-price-query/4"
 # 鉴权：mall_app:app_password 转Base64
-AUTH = base64.b64encode(b"mall_app:app_password").decode()
+AUTH = base64.b64encode(b"ofc_app:f9b2b1dcd9c928de").decode()
 # 请求头
 HEADERS = {
     "Authorization": f"Basic {AUTH}",
