@@ -45,7 +45,14 @@ HERE = Path(__file__).resolve().parent
 # 所以要向上两级（src/modules -> src -> 仓库根）才能命中。
 # 之前写成 HERE.parent / "probe"（即 src/probe）导致文件永远找不到，
 # load_category_fields 始终返回 None，整套「类目特有字段」适配层形同虚设。
-CATEGORY_FIELDS_JSON = HERE.parent.parent / "probe" / "required-fields-医疗保健-保健器械.json"
+# 不同一级类目用不同的采集 JSON（类目特有字段结构来源）。
+# 之前写死只认保健器械一份，导致营养保健的「剂型/是否保健食品」读不到，
+# 被当成 C 类（无值来源）跳过。按一级类目名选文件即可自动适配。
+CATEGORY_FIELDS_DIR = HERE.parent.parent / "probe"
+CATEGORY_FIELDS_FILES = {
+    "医疗保健": "required-fields-医疗保健-保健器械.json",
+    "营养保健": "required-fields-营养保健.json",
+}
 
 # 控件类型归一：采集 JSON 里的 control -> 本模块的 input / select。
 # 上传、开关、单选不在这里处理（各有专门流程）。
@@ -74,6 +81,8 @@ CATEGORY_VALUE_MAPPING = {
     "显示类型": "attributes.显示类型",
     "是否自动关闭": "attributes.是否自动关闭",
     "是否可水洗": "attributes.是否可水洗",
+    "剂型": "attributes.剂型",
+    "是否保健食品": "attributes.是否保健食品",
 }
 
 _category_cache = {}
@@ -89,11 +98,15 @@ def load_category_fields(category_path):
         return _category_cache[key]
     data = None
     try:
-        if CATEGORY_FIELDS_JSON.exists():
-            all_data = json.loads(CATEGORY_FIELDS_JSON.read_text(encoding="utf-8"))
-            fields = (all_data.get(key) or {}).get("fields") or []
-            if fields:
-                data = {f.get("label"): f for f in fields if f.get("label")}
+        first = (category_path or [None])[0]
+        fname = CATEGORY_FIELDS_FILES.get(first)
+        if fname:
+            fpath = CATEGORY_FIELDS_DIR / fname
+            if fpath.exists():
+                all_data = json.loads(fpath.read_text(encoding="utf-8"))
+                fields = (all_data.get(key) or {}).get("fields") or []
+                if fields:
+                    data = {f.get("label"): f for f in fields if f.get("label")}
     except Exception:  # noqa: BLE001
         data = None          # 采集文件缺失/损坏不影响主流程，退回纯静态配置
     _category_cache[key] = data
@@ -455,18 +468,18 @@ def _locate_field(page, label, kind, hint=None, product_id=None, scope=None):
     info = page.run_js(js)
     if not isinstance(info, dict) or info.get("state") != "ok":
         page.runtime.log("form.field_missing", f"页面无此字段: {label}", "form",
-                         level="WARNING", field=label, kind=kind,
+                         field=label, kind=kind,
                          state=(info or {}).get("state") if isinstance(info, dict) else info,
                          productId=product_id)
         return None, None
     element = page.ele(f'css:[data-form-field="{label}"]', timeout=2)
     if not element:
         page.runtime.log("form.field_missing", f"定位后取不到元素: {label}", "form",
-                         level="WARNING", field=label, productId=product_id)
+                         field=label, productId=product_id)
         return None, None
     if info.get("readOnly"):
         page.runtime.log("form.field_readonly", f"{label} 控件只读，将尝试点击激活",
-                         "form", level="WARNING", field=label, cls=info.get("cls"),
+                         "form", field=label, cls=info.get("cls"),
                          productId=product_id)
     return element, info.get("kind")
 
@@ -615,7 +628,19 @@ const want = __VALUES__;
 const trig = document.querySelector('[data-form-field="' + label + '"]');
 if (!trig) return {state: 'no-trigger'};
 const norm = s => (s || '').replace(/\\s+/g, '').trim();
-const raw = (trig.value !== undefined && trig.value !== null ? trig.value : trig.textContent) || '';
+// trig.value 仅在标准原生下拉里有值；自研下拉（shop-dynamic-component）选中值
+// 常写在触发框/父级显示节点，input.value 保持空 → 直接读会误报「未填」。
+// 先读 trig 自身，空了再向上取祖先文本兜底（覆盖字段容器即可）。
+const pickText = n => (n.value !== undefined && n.value !== null ? n.value : n.textContent) || '';
+let raw = pickText(trig);
+if (!norm(raw)) {
+  let p = trig.parentElement;
+  for (let i = 0; i < 4 && p; i++) {
+    const t = pickText(p);
+    if (norm(t)) { raw = t; break; }
+    p = p.parentElement;
+  }
+}
 const shown = norm(raw);
 // 页面常把值拆成多段显示：品牌名「复舒芬[1652476]」和「-公司名」是两个
 // 兄弟节点，触发框里只显示前一段。所以除完整匹配，也接受首段命中
@@ -803,7 +828,7 @@ def fill_basic_form(page, product, fields=None):
             if field_has_value(page, label):
                 page.runtime.log("form.field_skip",
                                  f"{label} 接口无数据且页面已有值，保留页面值",
-                                 page.step, level="WARNING", field=label,
+                                 page.step, field=label,
                                  productId=product.get("productId"))
                 continue
             # 接口与页面都无值：有登记默认值就用默认值兜底，否则不填
@@ -814,7 +839,7 @@ def fill_basic_form(page, product, fields=None):
                 # 即时打日志：静默 continue 事后只能从 skipped 汇总里猜，
                 # 排查困难（品牌没填就这样查过）
                 page.runtime.log("form.field_novalue", f"{label} 取不到值，且无默认值", "form",
-                                 level="WARNING", field=label, source=source,
+                                 field=label, source=source,
                                  productId=product.get("productId"))
                 continue
         value = str(value).strip()
@@ -829,7 +854,7 @@ def fill_basic_form(page, product, fields=None):
                 skipped.append(f"{label}(选项无「{value}」)")
                 page.runtime.log(
                     "form.field_skipped", f"{label} 的值不在该类目选项里", page.step,
-                    level="WARNING", productId=product.get("productId"),
+                    productId=product.get("productId"),
                     field=label, value=value, optionCount=len(opts))
                 continue
 
@@ -857,5 +882,5 @@ def fill_basic_form(page, product, fields=None):
             # 单个字段失败只记录，不中断整个上架
             skipped.append(f"{label}({exc})")
             page.runtime.log("form.field_skipped", f"{label} 填写失败: {exc}", page.step,
-                             level="WARNING", productId=product.get("productId"), field=label)
+                             productId=product.get("productId"), field=label)
     return filled, skipped

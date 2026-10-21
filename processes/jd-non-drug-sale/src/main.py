@@ -14,7 +14,7 @@ from rpa_sdk import browser, log
 from modules.catalog import (DRUG_MARKERS, FlowError, fetch_category_path,
                              fetch_product, read_products, write_results)
 from modules.runtime import Runtime
-from workflows.jd import HOME_URL, JdPage
+from workflows.jd import HOME_URL, JdPage, install_clean_console
 
 
 def _mock_fetch(mock):
@@ -110,7 +110,10 @@ def run(inputs, runtime, page_factory=None, fetch=fetch_product, workflow_factor
                                     f"强制重试，忽略待核对记录（原状态 {previous['status']}）",
                                     "input", level="WARNING", productId=product["productId"])
                     phase = "images"
-                    runtime.log("product.started", "开始处理商品", phase, productId=product["productId"], row=product["row"])
+                    runtime.log("product.started",
+                                f"开始处理商品：{product['title'] or product['productId']}"
+                                f"（ID={product['productId']}）",
+                                phase, productId=product["productId"], row=product["row"])
                     with log.get_logger("catalog", "SYSTEM").step("download", "获取商品信息及主图"):
                         metadata, images = fetch_fn(product["productId"], runtime.work / "images" / product["productId"])
                     product["brand"] = product["brand"] or (metadata.get("brandName") or "")
@@ -120,6 +123,9 @@ def run(inputs, runtime, page_factory=None, fetch=fetch_product, workflow_factor
                     # 「复舒芬[1652476]-湖南及正医药科技有限公司」这种脏数据，
                     # 直接拿去匹配必然选不中。允许 mock/接口单独给一个干净值。
                     product["healthBrand"] = (metadata.get("healthBrand") or "").strip()
+                    # 资质有效期：食品(蓝帽保健)申请表单的必填日期，器械表单没有此字段。
+                    # 格式 YYYY-MM-DD，mock/接口未给则留空（由 jd.py 判为必填缺失、不提交）。
+                    product["healthLicenseValidity"] = (metadata.get("healthLicenseValidity") or "").strip()
                     # 商品物流区取值：毛重、无理由退货、包装尺寸、包装清单。
                     # 由接口/mock 统一给（真实接口字段名待确认，先用 logistics 直传）。
                     product["logistics"] = metadata.get("logistics") or {}
@@ -173,7 +179,11 @@ def run(inputs, runtime, page_factory=None, fetch=fetch_product, workflow_factor
                     if any(marker in product["categories"][-1] for marker in DRUG_MARKERS):
                         raise FlowError("NON_DRUG_REQUIRED",
                                         f"末级类目为药品类目: {product['categories'][-1]}")
-                    with runtime.logger.step("category", "选择商品类目"):
+                    with runtime.logger.step(
+                        "category",
+                        f"选择商品类目：{' > '.join(product['categories'])}"
+                        f"（{product['title'] or product['productId']} ID={product['productId']}）",
+                    ):
                         workflow.category(product)
                     with runtime.logger.step("form", "填写商品信息"):
                         form_result = workflow.form(product, images, inputs.get("transportName")) or {}
@@ -250,6 +260,7 @@ def main(argv=None):
         browser_config.setdefault("profileDir", str(work / "browser-profile"))
         inputs["browser"] = browser_config
         runtime = Runtime(work, output=args.output)
+        install_clean_console()
         with runtime:
             try:
                 if args.login_only:

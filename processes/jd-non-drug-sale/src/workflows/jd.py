@@ -12,7 +12,70 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
+import os
+
 from modules.catalog import FlowError
+
+# ---- 用户日志过滤 ----
+# 控制台只输出「用户能看懂的里程碑」日志（白名单 INFO）+ 所有 WARNING/ERROR；
+# 其余（含 SYSTEM 的 excel/browser 日志、各类 started/completed 噪声）默认隐藏。
+# 需要排查时设环境变量 JD_DEBUG=1 即可恢复 SDK 全量结构化输出。
+_JD_DEBUG = os.environ.get("JD_DEBUG") == "1"
+
+# 极简白名单：只保留用户真正需要看到的少量状态。
+# WARNING/ERROR 不受白名单限制，始终打印（带「警告：/错误：」前缀）。
+_USER_LOG_EVENTS = frozenset({
+    "login.waiting", "login.detected", "login.opened",
+    "product.started", "product.finished",
+    "category.completed",
+    "form.filled",
+    "health.apply",
+})
+
+_CLEAN_INSTALLED = False
+
+
+def install_clean_console():
+    """接管 rpa_sdk 控制台输出：只打印白名单事件的「纯中文信息」，其余一律不打印。
+
+    rpa_sdk 的日志有两条出口——runtime.log 与 runtime.logger（SDK 的 Logger，
+    main.py 里 runtime.logger.step 就走这条）。二者最终都汇聚到
+    rpa_sdk.log._Console.emit，因此在这里统一过滤，比分别包裹两个出口更可靠。
+    JD_DEBUG=1 时跳过安装，保留 SDK 原始全量结构化输出，便于排查。
+    幂等，重复调用安全。
+    """
+    global _CLEAN_INSTALLED
+    if _CLEAN_INSTALLED:
+        return
+    _CLEAN_INSTALLED = True
+    if _JD_DEBUG:
+        return
+    import sys
+    from rpa_sdk import log as _rpa_log
+    # 平台若以 JSON 格式采集日志，保持原始结构化输出，不破坏采集。
+    if _rpa_log._config.get("format") == "json":
+        return
+    _Console = _rpa_log._Console
+    _events = _USER_LOG_EVENTS
+
+    def _emit(self, record):
+        entry = record.entry
+        level = entry.get("level")
+        if level in ("WARNING", "ERROR", "CRITICAL"):
+            prefix = "错误：" if level in ("ERROR", "CRITICAL") else "警告："
+            line = f"{prefix}{entry.get('message', '')}"
+        elif entry.get("event") in _events:
+            line = entry.get("message", "")
+        else:
+            return
+        stream = _rpa_log._config.get("stream") or sys.stdout
+        try:
+            stream.write(line + "\n")
+            stream.flush()
+        except (OSError, ValueError):
+            pass
+
+    _Console.emit = _emit
 
 CATEGORY_URL = "https://wares-jdm.jd.com/ware/categorySelectNew?source=1"
 HOME_URL = "https://shop.jd.com/jdm/home/"
@@ -168,6 +231,7 @@ def dropdown_option_xpath(value):
 class JdPage:
     def __init__(self, page, runtime, timeout=40, selectors=None):
         self.page, self.runtime = page, runtime
+        install_clean_console()
         self.timeout = timeout
         self.selectors = {**SELECTORS, **(selectors or {})}
         self.step = "category"
@@ -650,7 +714,9 @@ return {found: true,
                            return {w: Math.round(r.width), h: Math.round(r.height)}; })(),
         html: root.outerHTML.slice(0, 3500)};
 """)
-            self.runtime.log("images.dom_dump", f"主图区 DOM: {info}", self.step, level="WARNING")
+            self.runtime.log("images.dom_dump",
+                             f"主图区 DOM: found={info.get('found')} cls={info.get('rootCls')} "
+                             f"size={info.get('rootRect')}", self.step, level="INFO")
             return info
         except Exception as exc:  # noqa: BLE001
             self.runtime.log("images.dom_dump", f"失败: {exc}", self.step, level="WARNING")
@@ -684,7 +750,7 @@ return {found: true,
             check = self.run_js(self.IMAGE_CHECK_JS) or {}
             cdp_ok = check.get("maxCount", 0) >= len(files)
             self.runtime.log("images.cdp_try", "input()(backendNodeId)",
-                             self.step, level="WARNING", counts=check.get("counts"))
+                             self.step, level="INFO", counts=check.get("counts"))
         except Exception as exc:  # noqa: BLE001
             self.runtime.log("images.cdp_error", f"input() 异常: {exc}", self.step, level="WARNING")
 
@@ -705,7 +771,7 @@ return {found: true,
             # 方式四：模拟拖拽。京东主图区本身就是拖拽上传
             # （jd-upload-dragger），这是页面的主路径而非 hack。
             self.runtime.log("images.cdp_failed", "CDP 写入无效，降级为模拟拖拽",
-                             self.step, level="WARNING")
+                             self.step, level="INFO")
             dropped = self._drop_main_images(files)
             if not isinstance(dropped, dict) or not dropped.get("ok"):
                 self._dump_image_progress()
@@ -1042,7 +1108,7 @@ return {dialogStillOpen: dlgs.length > 0,
             self.page.run_cdp('DOM.setFileInputFiles', files=paths, nodeId=node_id)
             check = self.run_js(self.IMAGE_CHECK_JS) or {}
             self.runtime.log("images.cdp_try", "setFileInputFiles(nodeId)",
-                             self.step, level="WARNING", nodeId=node_id,
+                             self.step, level="INFO", nodeId=node_id,
                              counts=check.get("counts"))
             return check.get("maxCount", 0) >= len(files)
         except Exception as exc:  # noqa: BLE001
@@ -1260,6 +1326,89 @@ return {state: 'ok', cls: cls(input).slice(0, 60), id: forId || '',
         ph: (input.getAttribute('placeholder') || '').slice(0, 20)};
 """
 
+    # 日期选择器填充（如 资质有效期）。
+    # antd/类 antd DatePicker 的输入框是受控 + 常 readonly：用 DrissionPage 的
+    # input() 直接打字会被吞（value 仍为""，见「写入未生效」日志）。
+    # 这里用原生 setter 绕过 readonly 改值，再派发 input/change 触发 React
+    # 的 onChange，组件才会真正接收这个日期。
+    HEALTH_DATE_SET_JS = """
+const label = __LABEL__;
+const value = __VALUE__;
+const vis = n => { const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+const norm = s => (s || '').replace(/\\s+/g, '').trim();
+const dlg = document.querySelector('[data-health-dialog="1"]');
+if (!dlg || !vis(dlg)) return {state: 'no-dialog'};
+const labels = [...dlg.querySelectorAll('label')].filter(vis)
+  .filter(n => norm(n.textContent).startsWith(label));
+if (!labels.length) return {state: 'no-label',
+  allLabels: [...dlg.querySelectorAll('label')].filter(vis).map(n => norm(n.textContent)).slice(0,10)};
+const lab = labels[0];
+const forId = lab.getAttribute('for');
+let input = forId ? document.getElementById(forId) : null;
+if (!input) {
+  const col = lab.closest('[class*="fit-col"]') || lab.parentElement;
+  input = col ? col.querySelector('input') : null;
+}
+if (!input) return {state: 'no-input'};
+const proto = Object.getPrototypeOf(input);
+const desc = Object.getOwnPropertyDescriptor(proto, 'value')
+            || Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+const setter = desc && desc.set;
+if (setter) setter.call(input, value); else input.value = value;
+input.dispatchEvent(new Event('input', {bubbles: true}));
+input.dispatchEvent(new Event('change', {bubbles: true}));
+input.dispatchEvent(new KeyboardEvent('keyup', {bubbles: true}));
+input.focus(); input.blur();
+return {state: 'ok', value: input.value, readOnly: !!input.readOnly};
+"""
+
+    # 日历面板结构 dump：点开日期选择器后，把可见面板的关键信息返回，
+    # 便于适配具体组件（antd / 京东 fit-datepicker 等）。
+    HEALTH_DATEPANEL_JS = """
+const vis = n => { const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+const panels = [...document.querySelectorAll('.ant-picker-panel, .ant-picker-dropdown, [class*="picker-panel"], [class*="picker-dropdown"]')].filter(vis);
+if (!panels.length) return {state: 'no-panel'};
+const p = panels[0];
+const hdr = p.querySelector('.ant-picker-header-view, [class*="header-view"], [class*="header"]');
+const cells = [...p.querySelectorAll('*')].filter(n => n.children.length === 0 && /\\d/.test(n.textContent) && n.textContent.trim().length <= 6);
+return {state: 'ok', cls: (p.className||'').toString().slice(0,80),
+        header: (hdr ? hdr.textContent.replace(/\\s+/g,' ').trim().slice(0,40) : ''),
+        cells: cells.map(n => n.textContent.trim()).slice(0, 60)};
+"""
+
+    # 点日历面板抬头里的第 idx 个可点元素（antd v4 里：0=月，1=年），
+    # 用来在 年/月 选择面板间切换。
+    HEALTH_DATE_HEADER_CLICK_JS = """
+const pat = __PAT__;
+const vis = n => { const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+const panels = [...document.querySelectorAll('.ant-picker-panel, .ant-picker-dropdown, [class*="picker-panel"], [class*="picker-dropdown"]')].filter(vis);
+const p = panels[0];
+if (!p) return {ok:false, reason:'no-panel'};
+const view = p.querySelector('.ant-picker-header-view, [class*="header-view"], [class*="header"]');
+if (!view) return {ok:false, reason:'no-view'};
+const re = new RegExp(pat);
+const btns = [...view.querySelectorAll('button, span, a, div')].filter(n => n.textContent.trim() && vis(n) && re.test(n.textContent));
+if (!btns.length) return {ok:false, reason:'no-btn', pat};
+// 取文本最短的命中元素：整个抬头容器（「2026年10月」）也含「年」，点容器
+// 不会触发内层按钮的切面板事件，必须点最里层的「2026年」/「10月」。
+let best = btns[0];
+for (const b of btns) { if (b.textContent.trim().length < best.textContent.trim().length) best = b; }
+best.click();
+return {ok:true, text: best.textContent.trim()};
+"""
+
+    # 在可见日历面板里点文字严格等于 text 的叶子节点（年/月/日格子）。
+    HEALTH_DATE_CELL_CLICK_JS = """
+const text = __TEXT__;
+const vis = n => { const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+const panels = [...document.querySelectorAll('.ant-picker-panel, .ant-picker-dropdown, [class*="picker-panel"], [class*="picker-dropdown"]')].filter(vis);
+for (const p of panels) {
+  const cells = [...p.querySelectorAll('*')].filter(n => n.children.length === 0 && n.textContent.trim() === text && vis(n));
+  if (cells.length) { cells[0].click(); return {ok:true, text}; }
+}
+return {ok:false, text};
+"""
+
     HEALTH_BUTTON_JS = """
 const text = __TEXT__;
 const vis = n => { const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -1355,15 +1504,18 @@ return {state: 'ok',
 
     # 「一键申请新标品」弹出的申请表单检测。
     # 查询表单的标签是 品牌/注册证号/产品规格/生产企业/持有人/产品名称，
-    # 申请表单独有「医疗器械名称」——用它区分，避免填回已关闭的查询表单。
+    # 申请表单独有「医疗器械名称」（保健器械）——用它区分，避免填回已关闭的查询表单。
+    # 营养保健食品申请表单没有「医疗器械名称」，改用其专属标签（资质有效期/
+    # 保健食品注册证/备案凭证图/产品说明书）识别——这些在查询表单里不会出现。
     HEALTH_APPLY_DIALOG_JS = """
 const vis = n => { const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
 const cls = n => (n.className || '').toString();
 const norm = s => (s || '').replace(/\\s+/g, '').trim();
+const APPLY_SIGN = /医疗器械名称|资质有效期|保健食品注册证\/备案凭证图|产品说明书/;
 const cands = [...document.querySelectorAll('body *')].filter(vis)
   .filter(n => n.querySelectorAll('label').length >= 2)
   .filter(n => [...n.querySelectorAll('label')]
-    .some(l => /医疗器械名称/.test(norm(l.textContent))));
+    .some(l => APPLY_SIGN.test(norm(l.textContent))));
 if (!cands.length) return {found: false,
                            allLabels: [...document.querySelectorAll('label')].filter(vis)
                              .map(n => norm(n.textContent)).filter(Boolean).slice(0, 15)};
@@ -1454,7 +1606,7 @@ const pool = added.length ? added : [...document.querySelectorAll('body *')].fil
 // 「康护测试科技有限公司」），所以分三级兜底：精确 → 前缀 → 包含。
 // 仍要求文字较短，避免匹配到整段文案。
 const short = pool.filter(n => { const t = norm(n.textContent);
-  return t && t.length <= 30 && n.children.length <= 4; });
+  return t && t.length <= 60 && n.children.length <= 4; });
 // 注意是 norm(n.textContent) 不是 norm：map(norm) 会把 DOM 节点本身传给
 // norm，节点为真值，于是对节点调 .replace 直接 TypeError（实测崩过）。
 const texts = [...new Set(short.map(n => norm(n.textContent)))];
@@ -1550,7 +1702,7 @@ return {ok: true, count: dt.files.length, recheck: input.files ? input.files.len
                     self._health_frame_obj = frame
             except Exception as exc:  # noqa: BLE001
                 info.append({"error": str(exc)[:50]})
-        self.runtime.log("health.frame", f"iframe 列表: {info}", self.step, level="WARNING")
+        self.runtime.log("health.frame", f"iframe 列表: {info}", self.step, level="INFO")
         return self._health_frame_obj
 
     def _health_js(self, js):
@@ -1590,11 +1742,13 @@ return {ok: true, count: dt.files.length, recheck: input.files ? input.files.len
         time.sleep(0.6)
         return True
 
-    def _health_fill(self, label, value):
-        """填健康标品对话框里的一个输入框。"""
+    def _health_fill(self, label, value, silent=False):
+        """填健康标品对话框里的一个输入框。silent=True 时定位失败不刷日志
+        （用于「先试一个标签、失败再换」的兜底，避免刷一堆无谓 warning）。"""
         info = self._health_js(self.HEALTH_FIELD_JS.replace("__LABEL__", json.dumps(label)))
         if not isinstance(info, dict) or info.get("state") != "ok":
-            self.runtime.log("health.fill", f"{label} 定位失败: {info}", self.step, level="WARNING")
+            if not silent:
+                self.runtime.log("health.fill", f"{label} 定位失败: {info}", self.step, level="WARNING")
             return False
         frame = self._health_frame()
         el = (frame.ele(f'css:[data-health-field="{label}"]', timeout=2) if frame else None) \
@@ -1617,6 +1771,87 @@ return {ok: true, count: dt.files.length, recheck: input.files ? input.files.len
                          field=label, value=str(actual)[:40])
         return True
 
+    @staticmethod
+    def _clean_brand(brand):
+        """从接口的脏品牌名（如『复舒芬[1652476]-湖南及正医药科技有限公司』）
+        提取干净品牌词，用于匹配京东品牌库下拉（选项通常是干净的『复舒芬』）。
+        取『[』前、再取『 - 』/『-』前的内容。"""
+        if not brand:
+            return ""
+        s = str(brand).split("[")[0].strip()
+        s = s.split(" - ")[0].strip()
+        if "-" in s:
+            s = s.split("-")[0].strip()
+        return s
+
+    def _health_date_ok(self, js_template, text):
+        """在日历面板里点一个文字等于 text 的格子，返回是否点中。"""
+        out = self._health_js(js_template.replace("__TEXT__", json.dumps(text)))
+        return isinstance(out, dict) and bool(out.get("ok"))
+
+    def _health_fill_date(self, label, value):
+        """填健康标品申请表单里的日期选择器（如 资质有效期）。
+
+        antd/类 antd DatePicker 的输入框既不接受 el.input() 打字、也不认原生
+        setter（rc-picker 在 onInputChange 里把非法/非面板输入清空），必须点开
+        日历面板，按 年→月→日 真实点击选择。结构不确定时先 dump 面板便于适配。
+        """
+        m = re.match(r"(\d{4})[-/年.](\d{1,2})[-/月.](\d{1,2})", str(value))
+        if not m:
+            self.runtime.log("health.fill", f"{label} 日期格式无法解析: {value}", self.step, level="WARNING")
+            return False
+        y, mo, d = m.group(1), int(m.group(2)), int(m.group(3))
+        info = self._health_js(self.HEALTH_FIELD_JS.replace("__LABEL__", json.dumps(label)))
+        if not isinstance(info, dict) or info.get("state") != "ok":
+            self.runtime.log("health.fill", f"{label} 定位失败: {info}", self.step, level="WARNING")
+            return False
+        frame = self._health_frame()
+        el = (frame.ele(f'css:[data-health-field="{label}"]', timeout=2) if frame else None) \
+            or self.ele(f'css:[data-health-field="{label}"]', timeout=2)
+        if not el:
+            return False
+        try:
+            el.click()
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(0.6)
+        panel = self._health_js(self.HEALTH_DATEPANEL_JS)
+        ph = (panel or {}).get("header", "") if isinstance(panel, dict) else ""
+        self.runtime.log("health.fill", f"{label} 日历已打开(抬头:{ph})，目标 {y}-{mo:02d}-{d:02d}", self.step)
+        # 年面板：点抬头里含「年」的按钮（antd v4 里是「2026年」）切换
+        self._health_js(self.HEALTH_DATE_HEADER_CLICK_JS.replace("__PAT__", json.dumps("年")))
+        time.sleep(0.5)
+        if not self._health_date_ok(self.HEALTH_DATE_CELL_CLICK_JS, y):
+            self.runtime.log("health.fill", f"{label} 选年失败 {y}", self.step, level="WARNING")
+        time.sleep(0.5)
+        # 月面板：点抬头里含「月」的按钮切换
+        self._health_js(self.HEALTH_DATE_HEADER_CLICK_JS.replace("__PAT__", json.dumps("月")))
+        time.sleep(0.5)
+        if not self._health_date_ok(self.HEALTH_DATE_CELL_CLICK_JS, f"{mo}月"):
+            self.runtime.log("health.fill", f"{label} 选月失败 {mo}月", self.step, level="WARNING")
+        time.sleep(0.5)
+        # 点日前校验抬头已是目标年月：否则当前月里也有同号日（如 10 月的 31），
+        # 会填成 2026-10-31 这种假成功（本次日志 actual 正是它）。
+        hdr = self._health_js(self.HEALTH_DATEPANEL_JS)
+        hdr_text = (hdr or {}).get("header", "") if isinstance(hdr, dict) else ""
+        want = f"{y}年{mo}月"
+        if hdr_text != want and not (hdr_text.startswith(f"{y}年") and hdr_text.endswith(f"{mo}月")):
+            self.runtime.log("health.fill", f"{label} 抬头未切到目标年月，不点日", self.step,
+                             level="WARNING", field=label, header=hdr_text, want=want)
+            return False
+        # 日
+        if not self._health_date_ok(self.HEALTH_DATE_CELL_CLICK_JS, str(d)):
+            self.runtime.log("health.fill", f"{label} 选日失败 {d}", self.step, level="WARNING")
+        time.sleep(0.4)
+        actual = el.property("value") or ""
+        norm = f"{y}-{mo:02d}-{d:02d}"
+        if norm in actual or f"{y}/{mo:02d}/{d:02d}" in actual:
+            self.runtime.log("health.validity", f"已填 {label}", self.step, field=label, value=actual[:40])
+            return True
+        self.runtime.log("health.fill", f"{label} 日历选日期未生效", self.step, level="WARNING",
+                         field=label, value=value, actual=actual[:40])
+        return False
+
     def _health_click(self, text):
         """点健康标品对话框里的按钮。"""
         info = self._health_js(self.HEALTH_BUTTON_JS.replace("__TEXT__", json.dumps(text)))
@@ -1633,7 +1868,7 @@ return {ok: true, count: dt.files.length, recheck: input.files ? input.files.len
         time.sleep(1.0)
         return True
 
-    def health_standard(self, product, device_kind="医疗器械", files=None):
+    def health_standard(self, product, device_kind="医疗器械", files=None, variant=None):
         """健康标品：选类型 → 按 品牌+注册证号+规格 查询 → 有结果勾选，无结果申请新标品。
 
         device_kind: 「医疗器械」或「非医疗器械」。当前业务先全部走医疗器械，
@@ -1644,9 +1879,12 @@ return {ok: true, count: dt.files.length, recheck: input.files ? input.files.len
         return: True=已完成（勾选或已提交申请），False=失败（调用方记 skipped）
         """
         self.step = "health"
+        # 默认按一级类目判断走哪套标品流程：营养保健=食品标品，其余=医疗器械。
+        if variant is None:
+            variant = "food" if (product.get("categories") or [None])[0] == "营养保健" else "device"
         # 1. 点 SKU 表「健康标品」列下的「请设置」
         trig = self.run_js(self.HEALTH_TRIGGER_JS)
-        self.runtime.log("health.open", f"触发元素: {trig}", self.step, level="WARNING")
+        self.runtime.log("health.open", f"触发元素: {trig}", self.step, level="INFO")
         if not isinstance(trig, dict) or trig.get("state") != "ok":
             self.runtime.log("health.open", f"「请设置」定位失败: {trig}", self.step, level="WARNING")
             return False
@@ -1669,12 +1907,17 @@ return {ok: true, count: dt.files.length, recheck: input.files ? input.files.len
         if not isinstance(dlg, dict) or not dlg.get("found"):
             self.runtime.log("health.open", f"对话框未出现: {dlg}", self.step, level="WARNING")
             return False
-        self.runtime.log("health.open", "选择健康标品对话框已打开", self.step,
+        self.runtime.log("health.open_dialog", "选择健康标品对话框已打开", self.step,
                          text=dlg.get("text"), labelCount=dlg.get("labelCount"),
                          inputCount=dlg.get("inputCount"))
 
-        # 2. 选医疗器械 / 非医疗器械
-        self._health_pick_type(device_kind)
+        # 2. 选类型选项卡：医疗器械走「医疗器械/非医疗器械」，
+        #    营养保健走「蓝帽保健品/非蓝帽保健品」（按是否保健食品区分蓝帽）。
+        if variant == "food":
+            is_hf = (product.get("attributes") or {}).get("是否保健食品", "")
+            self._health_pick_type("蓝帽保健品" if "食健字" in is_hf else "非蓝帽保健品")
+        else:
+            self._health_pick_type(device_kind)
 
         # 3. 填查询条件。截图确认的四个字段：品牌、产品名称、批准文号、产品规格
         #    （不是「注册证号/备案凭证号」——实际页面文案是「批准文号」）
@@ -1720,7 +1963,7 @@ return {ok: true, count: dt.files.length, recheck: input.files ? input.files.len
             # 按无结果走一键申请新标品（与业务预期一致：查不到就申请新的）。
             # 同时把真实结构打全（topContainers/formChain），下一轮照事实补定位。
             self.runtime.log("health.result", f"结果区未定位到，按无结果处理: {res}",
-                             self.step, level="WARNING")
+                             self.step, level="INFO")
         # emptyish 优先于 rowCount：「暂无数据」也常渲染成一行 tr
         if ok and not res.get("emptyish") and row_count:
             if not self._health_pick_first_row():
@@ -1732,6 +1975,8 @@ return {ok: true, count: dt.files.length, recheck: input.files ? input.files.len
             return True
         # 无结果 → 一键申请新标品
         self.runtime.log("health.query", "未查到标品，转一键申请新标品", self.step, level="WARNING")
+        if variant == "food":
+            return self._apply_new_food_standard(product, brand, reg_no, spec, files=files)
         return self._apply_new_standard(product, brand, reg_no, spec, files=files)
 
     def _health_pick_first_row(self):
@@ -1814,9 +2059,13 @@ return {state: 'ok', hasBox: !!box,
         pick = self._health_js(
             self.HEALTH_SELECT_OPTION_JS.replace("__VALUE__", json.dumps(value)))
         if not isinstance(pick, dict) or not pick.get("ok"):
-            self.runtime.log("health.select", f"{label} 未找到选项「{value}」: {pick}",
-                             self.step, level="WARNING")
-            return False
+            # 远程搜索下拉（品牌 adv-select）展开时只渲染默认前几个选项，
+            # 目标值不一定在首批（截图实测：浮层默认只有「复舒芬/玛尚廷…」，
+            # 输入「万益蓝（WONDERLAB）」后选项才出现）——输入关键词再找一次。
+            if not self._health_type_and_pick(el, value):
+                self.runtime.log("health.select", f"{label} 未找到选项「{value}」: {pick}",
+                                 self.step, level="WARNING")
+                return False
         frame = self._health_frame()
         opt = (frame.ele('css:[data-health-option="1"]', timeout=2) if frame else None) \
             or self.ele('css:[data-health-option="1"]', timeout=2)
@@ -1826,6 +2075,29 @@ return {state: 'ok', hasBox: !!box,
         self.runtime.log("health.select", f"已选 {label}={value}", self.step)
         time.sleep(0.3)
         return True
+
+    def _health_type_and_pick(self, el, value):
+        """远程搜索下拉兜底：往触发框输入关键词，等搜索结果出来再标记选项。
+
+        与 basic_form._type_and_pick 同思路。关键词取首段——
+        「复舒芬[1652476] -湖南及正医药科技有限公司」这类合并字符串，
+        首段才是搜索词；无分隔符时原样输入。
+        """
+        keyword = re.split(r"[-\s]", str(value))[0].strip() or str(value)
+        try:
+            box = el if (el.tag or "").lower() == "input" else el.ele("tag:input", timeout=1)
+        except Exception:  # noqa: BLE001
+            return False
+        if not box:
+            return False
+        try:
+            box.input(keyword)
+        except Exception:  # noqa: BLE001
+            return False
+        time.sleep(1.2)                       # remote-method 防抖 + 接口往返
+        pick = self._health_js(
+            self.HEALTH_SELECT_OPTION_JS.replace("__VALUE__", json.dumps(value)))
+        return isinstance(pick, dict) and bool(pick.get("ok"))
 
     def _health_upload(self, label, paths, limit=None):
         """申请表单的图片上传：直接往 file input 里塞文件，不点「上传」按钮。
@@ -1997,6 +2269,21 @@ return {state: 'ok', cls: cls(clickable).slice(0, 60)};
         time.sleep(2.0)                   # 等保存请求返回
         return True
 
+    def _health_close_apply(self):
+        """关闭未提交成功的健康标品弹窗（申请表单「返回」/查询框「取消」）。
+
+        为什么必须关：申请表单是模态弹窗，失败直接 return 会把它留在页面
+        最上层；主流程后续填描述/物流用的是真实鼠标点击（按元素坐标落点），
+        落点被弹窗挡住就会点到弹窗上——实测点中了刚上传的凭证图缩略图
+        （a[target=_blank]），弹出图片新标签页；无理由退货/发货地的下拉
+        点击也被弹窗吞掉（浮层文案为空）。
+        """
+        for text in ("返回", "取消"):
+            if self._safe(self._health_click, text):
+                return
+        self.runtime.log("health.apply", "未能关闭申请弹窗（返回/取消都没点到）",
+                         self.step, level="WARNING")
+
     def _apply_new_standard(self, product, brand, reg_no, spec, files=None):
         """一键申请新标品：填表单 → 上传证书 + 外包装图 → 确认提交申请。
 
@@ -2020,11 +2307,11 @@ return {state: 'ok', cls: cls(clickable).slice(0, 60)};
         # 有了这份结构才能一次改对触发框定位
         dump = self._safe(self._health_js, self.HEALTH_FORM_DUMP_JS)
         if isinstance(dump, dict) and dump.get("state") == "ok":
-            self.runtime.log("health.apply_form", f"申请表单项: {dump.get('items')}", self.step)
+            self.runtime.log("health.apply_form", f"申请表单项: {[i.get('label') for i in dump.get('items', [])]}", self.step)
         # 品牌是自研下拉（显示「请选择」），不是输入框——必须走 _health_select。
         # 优先用接口/mock 单独给的 healthBrand（干净、能和品牌库对上），
         # 它常是「XX[编号]-XX公司」这种脏数据，直接匹配必然选不中。
-        apply_brand = (product.get("healthBrand") or brand or "").strip()
+        apply_brand = self._clean_brand(product.get("healthBrand") or brand).strip()
         brand_ok = self._safe(self._health_select, "品牌", apply_brand)
         title = (product.get("title") or product.get("productName") or "").strip()
         if title:
@@ -2035,7 +2322,9 @@ return {state: 'ok', cls: cls(clickable).slice(0, 60)};
                 if self._safe(self._health_fill, lab, reg_no):
                     break
         if spec:
-            self._safe(self._health_fill, "产品规格", spec)
+            for lab in ("规格", "产品规格"):
+                if self._safe(self._health_fill, lab, spec):
+                    break
         # 两张必传图，张数要求不同（截图确认）：
         #   器械注册证书 —— 最多 1 张
         #   外包装图片   —— 至少 1 张，最多 5 张
@@ -2059,12 +2348,76 @@ return {state: 'ok', cls: cls(clickable).slice(0, 60)};
             self.runtime.log("health.apply",
                              f"必填项未完成，不提交申请：{'、'.join(missing)}",
                              self.step, level="WARNING")
+            self._health_close_apply()
             return False
         if not self._health_click("确认提交申请"):
+            self._health_close_apply()
             return False
         self.runtime.log("health.apply", "新标品申请已提交", self.step)
         # 提交后还会弹出「标品设置」对话框，必须点「保存」才把标品绑到 SKU 上。
         # 保存失败不影响主流程（标题/价格/库存/主图都已填好），只记 skipped。
+        self._safe(self._health_save_binding)
+        return True
+
+    def _apply_new_food_standard(self, product, brand, reg_no, spec, files=None):
+        """一键申请新标品（营养保健食品）：填表单 → 上传三证图 → 确认提交申请。
+
+        必填项（按营养保健截图，文案以实际页面为准，不符则按真实文案微调）：
+        品牌(下拉)、产品名称、批准文号、产品规格、资质有效期(日期)、
+        产品外包装、产品说明书、保健食品注册证/备案凭证图。
+        """
+        if not self._health_click("一键申请新标品"):
+            return False
+        time.sleep(2.0)
+        dlg = self._health_js(self.HEALTH_APPLY_DIALOG_JS)
+        if not (isinstance(dlg, dict) and dlg.get("found")):
+            self.runtime.log("health.apply", f"申请表单未出现: {dlg}", self.step, level="WARNING")
+            return False
+        self.runtime.log("health.apply", "营养保健申请表单已打开", self.step,
+                         cls=dlg.get("cls"), labels=dlg.get("labels"))
+        dump = self._safe(self._health_js, self.HEALTH_FORM_DUMP_JS)
+        if isinstance(dump, dict) and dump.get("state") == "ok":
+            self.runtime.log("health.apply_form", f"申请表单项: {[i.get('label') for i in dump.get('items', [])]}", self.step)
+        apply_brand = self._clean_brand(product.get("healthBrand") or brand).strip()
+        brand_ok = self._safe(self._health_select, "品牌", apply_brand)
+        title = (product.get("title") or product.get("productName") or "").strip()
+        if title:
+            self._safe(self._health_fill, "产品名称", title)
+        if reg_no:
+            # 营养保健表单用「批准文号」；「注册证号」仅作静默兜底
+            if not self._safe(self._health_fill, "批准文号", reg_no):
+                self._safe(self._health_fill, "注册证号", reg_no, silent=True)
+        if spec:
+            # 同理：主用「产品规格」，兜底「规格」
+            if not self._safe(self._health_fill, "产品规格", spec):
+                self._safe(self._health_fill, "规格", spec, silent=True)
+        # 资质有效期是食品申请表单的必填日期（器械表单没有此字段，别往那边加）
+        validity = (product.get("healthLicenseValidity") or "").strip()
+        validity_ok = bool(self._safe(self._health_fill_date, "资质有效期", validity)) \
+            if validity else False
+        imgs = [str(p) for p in (files or [])]
+        if imgs:
+            # mock 测试：三张图都拿主图占位；真实场景应由接口另给各自图片
+            pack_ok = self._safe(self._health_upload, "产品外包装", imgs[:1], limit=1)
+            manual_ok = self._safe(self._health_upload, "产品说明书", imgs[:1], limit=1)
+            cert_ok = self._safe(self._health_upload, "保健食品注册证/备案凭证图", imgs[:1], limit=1)
+        else:
+            pack_ok = manual_ok = cert_ok = False
+        missing = [n for n, ok in (("品牌", brand_ok),
+                                   ("产品外包装", pack_ok),
+                                   ("产品说明书", manual_ok),
+                                   ("保健食品注册证/备案凭证图", cert_ok),
+                                   ("资质有效期", validity_ok)) if not ok]
+        if missing:
+            self.runtime.log("health.apply",
+                             f"必填项未完成，不提交申请：{'、'.join(missing)}",
+                             self.step, level="WARNING")
+            self._health_close_apply()
+            return False
+        if not self._health_click("确认提交申请"):
+            self._health_close_apply()
+            return False
+        self.runtime.log("health.apply", "营养保健新标品申请已提交", self.step)
         self._safe(self._health_save_binding)
         return True
 
@@ -2168,7 +2521,7 @@ return items.slice(0, 60).map(it => {
   };
 }).filter(x => x.label);
 """)
-            self.runtime.log("form.structure", f"表单项结构（{len(items)} 项）: {items}", self.step)
+            self.runtime.log("form.structure", f"表单项结构（{len(items)} 项）: {[i.get('label') for i in items]}", self.step)
         except Exception as exc:  # noqa: BLE001
             self.runtime.log("form.structure", f"诊断失败: {exc}", self.step, level="WARNING")
 
