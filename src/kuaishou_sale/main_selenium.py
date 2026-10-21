@@ -528,7 +528,9 @@ class KuaishouSaleSelenium:
         images = product.get("images") if isinstance(product, dict) else None
         if not images:
             return self.set_error("上传失败,缺少商品图片数据")
-        item_images = base.getItemImages(images)
+        item_images = base.getItemImages(
+            images, (product.get("product") or {}).get("isRX", False)
+        )
         usable_images = [
             str(image).strip()
             for image in (item_images or [])
@@ -554,7 +556,9 @@ class KuaishouSaleSelenium:
         images = product.get("images") if isinstance(product, dict) else None
         if not images:
             return self.set_error("上传失败,缺少商品图片数据")
-        item_images = base.getItemImages(images)
+        item_images = base.getItemImages(
+            images, (product.get("product") or {}).get("isRX", False)
+        )
         first_image = next(
             (
                 str(image).strip()

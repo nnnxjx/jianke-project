@@ -296,6 +296,108 @@ def test_nutrition_type_clicks_then_selects_exact_option(tmp_path):
     assert field.value == "普通膳食营养食品"
 
 
+def test_nutrition_type_accepts_a_non_empty_default_selection(tmp_path):
+    class Element:
+        def __init__(self, value):
+            self.value = value
+            self.states = SimpleNamespace(is_displayed=True)
+            self.clicked = False
+        def click(self):
+            self.clicked = True
+            return True
+
+    field = Element("营养食品类型默认值")
+    class Page:
+        def ele(self, selector, timeout=.1):
+            if "property-item" in selector:
+                return field
+            raise AssertionError("已有默认营养食品类型时不应打开选项列表")
+
+    workflow = PddPage(Page(), Runtime(tmp_path))
+    workflow._action_pause = lambda: None
+    assert workflow.nutrition_type() is True
+    assert field.clicked is False
+
+
+def test_health_approval_skips_absent_field_and_rejects_missing_metadata(tmp_path):
+    workflow = PddPage(object(), Runtime(tmp_path))
+    workflow._property_field = lambda label: None
+    assert workflow.health_approval("") is False
+    workflow._property_field = lambda label: SimpleNamespace(value="")
+    with pytest.raises(FlowError, match="接口缺少批准文号"):
+        workflow.health_approval("")
+
+
+def test_health_approval_matches_required_label_from_reported_html(tmp_path):
+    from lxml import html
+    document = html.fromstring((ROOT / "tests/fixtures/health-approval.html").read_text(encoding="utf-8"))
+    class Element:
+        states = SimpleNamespace(is_displayed=True)
+        def __init__(self, node):
+            self.node = node
+        @property
+        def value(self):
+            return self.node.get("value", "")
+        def ele(self, selector, timeout=.1):
+            matches = self.node.xpath('.//input')
+            return Element(matches[0]) if matches else None
+        def run_js(self, script):
+            assert script == "this.blur()"
+    class Page:
+        def ele(self, selector, timeout=.1):
+            matches = document.xpath(selector.removeprefix('xpath:'))
+            return Element(matches[0]) if matches else None
+    workflow = PddPage(Page(), Runtime(tmp_path))
+    writes = []
+    def fill(field, value, label, clear=False):
+        writes.append((label, value, clear))
+        field.node.set("value", value)
+    workflow._input_element = fill
+    assert workflow.health_approval("国食健字G20050001") is True
+    assert writes == [("保健品批准文号", "国食健字G20050001", True)]
+    assert document.xpath('.//input')[0].get('value') == "国食健字G20050001"
+
+
+def test_health_approval_reads_back_from_current_field(tmp_path):
+    workflow = PddPage(object(), Runtime(tmp_path), timeout=.01)
+    field = SimpleNamespace(value="页面旧值", run_js=lambda script: None)
+    workflow._property_field = lambda label: field
+    writes = []
+    def fill(element, value, label, clear=False):
+        writes.append((value, label, clear))
+        element.value = value
+    workflow._input_element = fill
+    assert workflow.health_approval("国食健注G20260001") is True
+    assert workflow.health_approval("国食健注G20260001") is True
+    assert writes == [("国食健注G20260001", "保健品批准文号", True)]
+    field.value = ""
+    workflow._input_element = lambda *a, **kw: None
+    with pytest.raises(FlowError, match="输入回读失败"):
+        workflow.health_approval("国食健注G20260001")
+
+
+def test_nutrition_type_accepts_default_that_appears_after_dropdown_open(tmp_path):
+    class Element:
+        def __init__(self):
+            self.value = ""
+            self.states = SimpleNamespace(is_displayed=True)
+        def click(self):
+            self.value = "营养食品类型默认值"
+            return True
+
+    field = Element()
+    class Page:
+        def ele(self, selector, timeout=.1):
+            if "property-item" in selector:
+                return field
+            return None
+
+    workflow = PddPage(Page(), Runtime(tmp_path))
+    workflow._action_pause = lambda: None
+    assert workflow.nutrition_type() is True
+    assert field.value == "营养食品类型默认值"
+
+
 def test_missing_brand_is_skipped_and_batch_continues(inputs, tmp_path):
     runtime = Runtime(tmp_path / "work")
     events = []
