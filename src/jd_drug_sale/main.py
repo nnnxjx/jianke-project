@@ -45,7 +45,7 @@ import requests
 PRODUCT_TAG_API_URL = "http://service-gateway.internal.jianke.com/products/"
 
 # 禁售名单检查关闭；控价预检由 price_precheck 单独执行。
-JD_PRECHECKS_ENABLED = False
+JD_PRECHECKS_ENABLED = True
 
 
 class JDDrug:
