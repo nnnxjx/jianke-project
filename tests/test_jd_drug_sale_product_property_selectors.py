@@ -1,6 +1,6 @@
 from lxml import html
 
-from src.jd_drug_sale.selectors import (
+from src.jd_drug_sale.jd_selectors import (
     product_property_content_xpath,
     product_property_dropdown_option_xpath,
     product_property_dropdown_trigger_xpath,

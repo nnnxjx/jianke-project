@@ -1,6 +1,6 @@
 from lxml import html
 
-from src.jd_drug_sale.selectors import (
+from src.jd_drug_sale.jd_selectors import (
     medical_sales_attribute_input_xpath,
     standard_product_drawer_xpath,
     standard_product_setting_input_xpath,

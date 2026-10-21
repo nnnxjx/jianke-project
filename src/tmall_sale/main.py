@@ -40,6 +40,7 @@ ACTIVE_LOADING_XPATH = RESULT_CONTAINER_XPATH + '//*[@aria-busy="true" or contai
 CATEGORY_SEARCH_TIMEOUT = 60
 MAIN_IMAGE_UPLOAD_INPUT_XPATH = '//form[@role="grid"]//input[@type="file"]'
 MAIN_IMAGE_UPLOAD_DONE_XPATH = '//form[@role="grid"]//button[.="完成"]'
+PRESCRIPTION_SALE_PROPERTY_PREFERRED = ("标准装", "1盒装")
 INSTALL_CATEGORY_SEARCH_OBSERVER_SCRIPT = """
 const stateKey = '__tmallCategorySearchState';
 const previousState = window[stateKey];
@@ -346,6 +347,72 @@ class TmallShelve():
     self.trace(f"sale_info: 盒数显示值={box_display_value}")
     return True
 
+  @staticmethod
+  def _sale_property_item_value(item):
+    """Read the selected value from either the old or new Tmall option row."""
+    for element in item.find_elements(By.XPATH, './/em[@title]'):
+      value = (element.get_attribute('title') or element.text or '').strip()
+      if value:
+        return value
+    for element in item.find_elements(By.XPATH, './/input[@value]'):
+      value = (element.get_attribute('value') or '').strip()
+      if value:
+        return value
+    text = (item.text or '').strip()
+    return text.splitlines()[0].strip() if text else ''
+
+  def prepare_prescription_sale_property(self):
+    """Keep one usable prescription SKU across Tmall's two sale-prop layouts.
+
+    Older pages render a single disabled row. Newer pages render several
+    removable rows; retain ``标准装`` when present, otherwise ``1盒装``.
+    """
+    item_xpath = (
+      '//div[@id="struct-saleProp"]'
+      '//li[contains(@class,"sell-component-common-sale-props-option-item")]'
+    )
+    items = self.browser.find_elements(By.XPATH, item_xpath)
+    if len(items) <= 1:
+      self.trace("sale_info: 检测到旧版单销售属性结构，无需删除规格")
+      return True
+
+    values = [(item, self._sale_property_item_value(item)) for item in items]
+    target = next(
+      (preferred for preferred in PRESCRIPTION_SALE_PROPERTY_PREFERRED
+       if any(value == preferred for _, value in values)),
+      '',
+    )
+    if not target:
+      raise RuntimeError("处方商品销售属性缺少标准装或1盒装，已中止填写价格")
+
+    self.trace(f"sale_info: 多销售属性结构，保留={target}并删除其他规格")
+    while True:
+      current_items = self.browser.find_elements(By.XPATH, item_xpath)
+      current_values = [
+        (item, self._sale_property_item_value(item)) for item in current_items
+      ]
+      removable = next(
+        ((item, value) for item, value in current_values if value != target),
+        None,
+      )
+      if removable is None:
+        break
+      item, value = removable
+      delete_buttons = item.find_elements(
+        By.XPATH,
+        './/button[contains(@class,"color-delete-icon") and not(@disabled)]',
+      )
+      if not delete_buttons:
+        raise RuntimeError(
+          f"处方商品销售属性 {value or '<空>'} 缺少可用删除按钮，已中止填写价格"
+        )
+      try:
+        delete_buttons[-1].click()
+      except Exception:
+        self.browser.execute_script("arguments[0].click();", delete_buttons[-1])
+      time.sleep(0.2)
+    return True
+
   def open_include_product_drawer(self):
     self.close_guide_overlay()
     row_xpath = '//tr[contains(@class,"sku-table-row")]'
@@ -468,6 +535,7 @@ class TmallShelve():
       self.trace("sale_info: 1盒已选择")
     else:
       self.trace("sale_info: 处方商品，跳过销售属性/盒数选择")
+      self.prepare_prescription_sale_property()
     time.sleep(1)
     self.trace("sale_info: 准备填写销售属性备注")
     self.safe_input('//div[@id="struct-saleProp"]//input[@placeholder="备注(可选)"]', '【正品保障】')
@@ -879,7 +947,12 @@ class TmallShelve():
     self.image_list = []
     images = productData['images']
     productCode = productData['product']['productCode']
-    itemImgs = base.getItemImages(images)
+    is_rx = productData.get('product', {}).get('isRX', False)
+    itemImgs = (
+        base.getItemImages(images, True)
+        if is_rx
+        else base.getItemImages(images)
+    )
     self.close_guide_overlay()
     self.trace("upload_images: 准备打开主图素材弹窗")
     self.driver.safe_click('//div[@class="image-list"]//div[@class="drag-item"]')

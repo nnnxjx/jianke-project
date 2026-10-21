@@ -477,7 +477,9 @@ class DyShelvesSelenium:
             self.browser.switch_to.window(self.browser.window_handles[-1])
             if not self.wait_for_xpath("//body", 10):
                 return self.set_error("商品提交失败,商品详情页未打开")
-            item_images = base.getItemImages(images)
+            item_images = base.getItemImages(
+                images, handbook.get("isRX", False)
+            )
             return self.detail(product_id, item_images, price)
         except Exception as e:
             self.log_step("异常", str(e))

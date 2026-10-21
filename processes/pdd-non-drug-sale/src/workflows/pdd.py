@@ -175,7 +175,7 @@ class PddPage:
     @staticmethod
     def _property_root(label):
         literal = xpath_literal(label)
-        return f'xpath:(//*[contains(concat(" ",normalize-space(@class)," ")," property-item ")][.//label[normalize-space(.)={literal}]])[1]'
+        return f'xpath:(//*[contains(concat(" ",normalize-space(@class)," ")," property-item ")][.//label[normalize-space(translate(.,"*＊",""))={literal}]])[1]'
 
     def _property_field(self, label):
         root = self.page.ele(self._property_root(label), timeout=.1)
@@ -312,20 +312,48 @@ class PddPage:
         time.sleep(1.5)
         self.runtime.log("standard.selected", "器械标品已选择", self.step, certificate=certificate)
 
+    def health_approval(self, approval):
+        """填写分类页实际存在的保健品批准文号，并回读确认。"""
+        label = "保健品批准文号"
+        field = self._property_field(label)
+        if not field:
+            return False
+        value = str(approval or "").strip()
+        if not value:
+            raise FlowError("PRODUCT_DATA_INVALID", "食品参考商品接口缺少批准文号，无法填写保健品批准文号")
+        if not self._value_matches(field.value, value):
+            self._input_element(field, value, label, clear=True)
+            field.run_js("this.blur()")
+        def applied():
+            current = self._property_field(label)
+            return current and self._value_matches(current.value, value)
+        self.wait(applied, "保健品批准文号输入回读失败")
+        self.runtime.log("health_approval.filled", "分类页保健品批准文号已填写", self.step, value=value)
+        return True
+
     def nutrition_type(self):
         field = self.find("nutritionType")
         if not field or not field.states.is_displayed:
             return False
-        if self._brand_match(field.value, "普通膳食营养食品"):
-            self.runtime.log("nutrition_type.already_selected", "营养食品类型已是目标值", self.step)
+        current = str(field.value or "").strip()
+        if current:
+            self.runtime.log("nutrition_type.already_selected", "营养食品类型已有默认值，保留页面选择", self.step, value=current)
             return True
         self._click_element(field, "nutrition type")
         wanted = "普通膳食营养食品"
         option_selector = f'xpath://ul[@role="listbox"]//li[@role="option" and normalize-space(.)={xpath_literal(wanted)}]'
-        option = self.wait(
-            lambda: (candidate if (candidate := self.page.ele(option_selector, timeout=.1)) and candidate.states.is_displayed else None),
-            "营养食品类型下拉未出现普通膳食营养食品",
-        )
+        def option_or_default():
+            current_value = str(self.find("nutritionType").value or "").strip()
+            if current_value:
+                return "DEFAULT_SELECTED"
+            candidate = self.page.ele(option_selector, timeout=.1)
+            return candidate if candidate and candidate.states.is_displayed else None
+
+        option = self.wait(option_or_default, "营养食品类型为空，且下拉未出现普通膳食营养食品")
+        if option == "DEFAULT_SELECTED":
+            current_value = str(self.find("nutritionType").value or "").strip()
+            self.runtime.log("nutrition_type.default_selected", "营养食品类型下拉已呈现默认值，保留页面选择", self.step, value=current_value)
+            return True
         self._click_element(option, "nutrition type option")
         self.wait(lambda: self._brand_match(self.find("nutritionType").value, wanted), "营养食品类型选择未生效")
         self.runtime.log("nutrition_type.selected", "营养食品类型已选择", self.step, value=wanted)
