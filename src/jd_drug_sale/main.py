@@ -36,6 +36,13 @@ from jd_drug_sale.jd_selectors import (
     standard_product_setting_input_xpath,
 )
 import random
+import base64
+
+import requests
+
+# 商品详情接口：取 productTag（空格分隔的简短关键词），填充商品发布页的
+# 「…关键描述」字段。与禁售校验同源——service-gateway + Basic 鉴权。
+PRODUCT_TAG_API_URL = "http://service-gateway.internal.jianke.com/products/"
 
 # 禁售名单检查关闭；控价预检由 price_precheck 单独执行。
 JD_PRECHECKS_ENABLED = False
@@ -775,6 +782,9 @@ class JDDrug:
         self.wait_random_time()
         self.driver.find_element('//div[@componentcode="WareItemnum"]//input').send_keys(product_id)
         self.wait_random_time()
+        self.log("handle_medical_process", "Step 9.5/10: 填写关键描述(productTag)")
+        self.fill_product_tag(product_id)
+        self.wait_random_time()
         self.log("handle_medical_process", "Step 10/10: 开始填写基础信息")
         if not self.fill_basic_info(df):
             self.log(
@@ -916,6 +926,76 @@ class JDDrug:
             )
             return False
         self.log("rx_goods_spec", "处方药销售规格处理完成")
+        return True
+
+    def fetch_product_tag(self, product_id):
+        """调商品详情接口取 productTag（空格分隔的简短关键词）。
+
+        GET http://service-gateway.internal.jianke.com/products/{productId}
+        鉴权 Authorization: Basic base64(mall_app:JKapp.123)，与禁售校验同源。
+        productTag 为顶层字符串，如 "Anchuyt 研春堂 氨甲环酸精华液"。
+        """
+        username = os.getenv("BANNED_CHANNEL_USERNAME", "mall_app")
+        password = os.getenv("BANNED_CHANNEL_PASSWORD", "JKapp.123")
+        credential = base64.b64encode(f"{username}:{password}".encode()).decode()
+        response = requests.get(
+            PRODUCT_TAG_API_URL + str(product_id),
+            headers={"Authorization": f"Basic {credential}"},
+            timeout=10,
+        )
+        response.raise_for_status()
+        tag = (response.json() or {}).get("productTag")
+        return str(tag).strip() if tag else ""
+
+    def _find_search_keyword_input(self, timeout=5):
+        """定位「…搜索关键词」输入框，找不到返回 None。
+
+        真实 DOM（截图确认）：label 内 <span title="…搜索关键词">，与输入框
+        同在 div.jd-form-item；外层容器 class 为 "shop-form-item tips"（空格分隔）。
+        多候选依次尝试：span 的 title 最稳，其次 shop-form-item 容器，最后占位符。
+        input 可能比相邻字段晚渲染（content 初始是 Vue 注释占位），故轮询等待，
+        避免瞬时检查漏判；字段本就不存在时最多等 timeout 秒再跳过。
+        """
+        candidate_xpaths = (
+            # 最稳：label 的 span 带 title="…搜索关键词"，上溯 jd-form-item 取 input
+            '//span[contains(@title,"搜索关键词")]/ancestor::div[contains(@class,"jd-form-item")][1]//input',
+            # 兜底1：shop-form-item(tips) 容器内含「搜索关键词」
+            '//div[contains(@class,"shop-form-item") and contains(.,"搜索关键词")]//input',
+            # 兜底2：渲染后 input 的占位符
+            '//input[contains(@placeholder,"完整标题")]',
+        )
+        deadline = time.monotonic() + timeout
+        while True:
+            for xpath in candidate_xpaths:
+                if self.driver.doesWebElementExist(xpath):
+                    return self.browser.find_element(By.XPATH, xpath)
+            if time.monotonic() >= deadline:
+                return None
+            time.sleep(0.5)
+
+    def fill_product_tag(self, product_id):
+        """把商品详情接口的 productTag 填进「…搜索关键词」输入框。
+
+        先看页面有没有这个输入框：没有（非药/某些类目不渲染）就直接跳过，
+        不请求接口；有才调接口取 productTag 回填。接口失败只告警不中断。
+        """
+        input_element = self._find_search_keyword_input()
+        if input_element is None:
+            self.log("fill_product_tag", "页面无「搜索关键词」字段，跳过")
+            return False
+        try:
+            tag = self.fetch_product_tag(product_id)
+        except Exception as exc:
+            self.log("fill_product_tag", f"获取 productTag 失败，跳过: {exc}")
+            return False
+        if not tag:
+            self.log("fill_product_tag", f"商品 {product_id} 无 productTag，跳过")
+            return False
+        input_element.clear()
+        self.wait_random_time()
+        input_element.send_keys(tag)
+        self.wait_random_time()
+        self.log("fill_product_tag", f"已填写搜索关键词: {tag}")
         return True
 
     def transport(self, df):
