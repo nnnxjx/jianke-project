@@ -24,13 +24,19 @@ def test_running_with_process_interpreter_and_locked_sdk():
     assert manifest["tool"]["uv"]["package"] is False
 
 
+def test_source_entrypoint_has_sdk_fallback():
+    source = (ROOT / "src/main.py").read_text(encoding="utf-8")
+    assert "_sdk_source" in source
+    assert "apps" in source and "rpa-sdk" in source
+
+
 @pytest.mark.skipif(os.name != "nt", reason="PowerShell launcher")
 def test_launcher_forwards_parameters_from_another_directory(tmp_path):
     if not shutil.which("uv"):
         pytest.skip("uv not installed")
     book = Workbook()
-    book.active.append(["id", "商品名称", "库存", "拼单价", "单买价", "商品参考价"])
-    book.active.append(["888120", "参数转发测试", 1, 10, 11, 12])
+    book.active.append(["ID", "价格"])
+    book.active.append(["888120", 10])
     book.save(tmp_path / "input.xlsx")
     input_path = tmp_path / "input with spaces.json"
     output = tmp_path / "output with spaces.json"
@@ -40,7 +46,8 @@ def test_launcher_forwards_parameters_from_another_directory(tmp_path):
     shell = shutil.which("pwsh") or "powershell.exe"
     result = subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "run-local.ps1"),
                              "-InputPath", str(input_path), "-OutputPath", str(output)],
-                            cwd=tmp_path, env=environment, capture_output=True, text=True, timeout=120)
+                            cwd=tmp_path, env=environment, capture_output=True, text=True,
+                            encoding="utf-8", errors="replace", timeout=120)
     assert result.returncode == 0, result.stdout + result.stderr
     data = json.loads(output.read_text(encoding="utf-8"))
     assert data["items"][0]["status"] == "VALIDATED"

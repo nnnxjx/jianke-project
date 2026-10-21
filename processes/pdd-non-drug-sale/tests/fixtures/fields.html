@@ -1,0 +1,35 @@
+<!doctype html><meta charset="utf-8">
+<section id="basic-info">
+<h2>基本信息</h2>
+<div class="property-item"><label class="property-item-label">*商品标题</label><input required data-tracking-click-viewid="title_input_area"></div>
+<div class="property-item"><label>已填品牌</label><input value="品牌甲"></div>
+<div class="property-item"><label>数值零</label><input value="0"></div>
+<div class="property-item" style="display:none"><label>隐藏字段</label><input></div>
+<div class="property-item"><label>产地</label><select><option value="">请选择</option><option value="001">中国大陆</option><option value="002" disabled>其他海外地区</option></select></div>
+<div class="property-item"><label>生产日期</label><div data-testid="beast-core-datePicker"><input readonly placeholder="请选择日期"><select><option value="day">日</option></select></div></div>
+<div class="property-item"><label>产品图片</label><input type="file" accept="image/png" style="display:none"></div>
+<div class="property-item"><label>是否无菌</label><label><input name="sterile" type="radio" value="yes">是</label><label><input name="sterile" type="radio" value="no">否</label></div>
+<div class="property-item"><label>适用人群</label><input role="combobox" readonly aria-controls="population" onclick="openPopulation()" placeholder="请选择"></div>
+<div class="property-item"><label>搜索品牌</label><input role="combobox" aria-controls="brands" onclick="openBrands()" placeholder="请输入品牌搜索"></div>
+<div class="property-item"><label>禁用下拉</label><input role="combobox" disabled placeholder="先选择上级"></div>
+</section>
+<section><h2>价格库存</h2><div class="property-item"><label>不应采集库存</label><input></div></section>
+<div role="listbox" style="display:none"><li role="option">不应采集隐藏选项</li></div>
+<button onclick="window.submitted=true">提交并上架</button><button onclick="window.saved=true">保存草稿</button>
+<script>
+window.submitted=false;window.saved=false;
+function openPopulation(){
+ document.querySelectorAll('#population,#brands').forEach(e=>e.remove());
+ const p=document.createElement('div');p.id='population';p.role='listbox';p.style='height:100px;overflow-y:auto';
+ // A virtualized list with a fixed-height spacer and recycled options.
+ p.innerHTML='<div style="height:2000px;position:relative"><ul style="position:sticky;top:0;margin:0;padding:0"></ul></div>';
+ document.body.append(p);
+ const render=()=>{const start=Math.floor(p.scrollTop/20);p.querySelector('ul').innerHTML=Array.from({length:Math.min(8,100-start)},(_,i)=>'<li role="option" data-value="'+(start+i)+'" style="height:20px">人群'+(start+i)+'</li>').join('')};
+ p.onscroll=render;render();
+}
+function openBrands(){
+ document.querySelectorAll('#population,#brands').forEach(e=>e.remove());
+ const p=document.createElement('ul');p.id='brands';p.role='listbox';p.innerHTML='<li role="option" data-value="a">品牌甲</li>';document.body.append(p);
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('#population,#brands').forEach(e=>e.remove())});
+</script>

@@ -27,7 +27,9 @@ class RedNote_Sale:
 
     def upload_images(self, productData):
         self.driver.find_element('//div[@class="d-drawer-content"]//button[contains(.,"上传本地图片")]').click()
-        itemimages = base.getItemImages(productData['images'])
+        itemimages = base.getItemImages(
+            productData['images'], productData.get('product', {}).get('isRX', False)
+        )
         for itemimage in itemimages:
             location_url = base.downloadImgByUrl(itemimage)
             self.browser.find_element(By.XPATH, '//input[@class="d-upload__input"]').send_keys(os.path.abspath(location_url))

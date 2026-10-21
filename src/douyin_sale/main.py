@@ -9,6 +9,7 @@ import sys
 import time
 
 from selenium.common.exceptions import NoSuchElementException, TimeoutException
+from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as EC
@@ -30,6 +31,11 @@ from common.service.banned_channel import make_preflight, product_code_from_row
 WRITE_BATCH_SIZE = 10
 MIN_MAIN_IMAGE_COUNT = 3
 MAX_MAIN_IMAGE_COUNT = 5
+AI_MATERIAL_TOOL_ROOT_XPATH = (
+    '//*[normalize-space()="AI素材工具"]'
+    '/ancestor::div[.//button[normalize-space()="上传" '
+    'or .//span[normalize-space()="上传"]]][1]'
+)
 
 
 class DyShelvesSelenium:
@@ -104,6 +110,33 @@ class DyShelvesSelenium:
             except Exception:
                 return False
 
+    def _reveal_image_delete_action(self, element):
+        """Hover an image card so Douyin renders its delete action."""
+        # Clicking the card opens the AI material editor for some products.
+        # Hovering alone reveals the delete layer without changing page state.
+        try:
+            self.browser.execute_script(
+                "arguments[0].scrollIntoView({block: 'center', inline: 'center'});",
+                element,
+            )
+            ActionChains(self.browser).move_to_element(element).pause(0.5).perform()
+            return True
+        except Exception:
+            try:
+                self.browser.execute_script(
+                    "arguments[0].scrollIntoView({block: 'center'});"
+                    "for (const type of ['mouseover', 'mouseenter', 'mousemove']) {"
+                    "  arguments[0].dispatchEvent(new MouseEvent(type, {"
+                    "    bubbles: true, view: window"
+                    "  }));"
+                    "}",
+                    element,
+                )
+                time.sleep(0.5)
+                return True
+            except Exception:
+                return False
+
     def _confirm_image_delete_if_needed(self):
         confirm_xpath = (
             '//div[contains(@class,"popover") or contains(@class,"popconfirm") '
@@ -117,11 +150,29 @@ class DyShelvesSelenium:
                 return True
         return False
 
-    def _delete_existing_images(self, label, preview_xpath, delete_xpath):
+    def _delete_existing_images(
+        self, label, preview_xpath, delete_xpath, reveal_xpath=None
+    ):
         preview_count = len(self.browser.find_elements(By.XPATH, preview_xpath))
         attempts = 0
         while preview_count > 0 and attempts < 60:
+            if reveal_xpath:
+                reveal_targets = self.browser.find_elements(By.XPATH, reveal_xpath)
+                if reveal_targets and not self._reveal_image_delete_action(
+                    reveal_targets[-1]
+                ):
+                    return self.set_error(f"商品提交失败,{label}操作按钮唤起失败")
+
             delete_buttons = self.browser.find_elements(By.XPATH, delete_xpath)
+            visible_buttons = []
+            for button in delete_buttons:
+                try:
+                    if button.is_displayed():
+                        visible_buttons.append(button)
+                except Exception:
+                    visible_buttons.append(button)
+            if visible_buttons:
+                delete_buttons = visible_buttons
             if not delete_buttons:
                 return self.set_error(f"商品提交失败,{label}删除按钮不存在")
 
@@ -147,13 +198,26 @@ class DyShelvesSelenium:
 
     def _delete_existing_main_images(self):
         preview_xpath = '//div[@attr-field-id="主图"]//picture'
-        delete_xpath = (
-            '//div[@attr-field-id="主图"]//div[contains(@class,"material-preview-button")]'
-            '[.//picture]//*[name()="use" and (contains(@href,"icon-shanchu") '
-            'or contains(@*[local-name()="href"],"icon-shanchu"))]'
-            '/ancestor::div[contains(@class,"index-module_actionAfter")][1]'
+        reveal_xpath = (
+            '//div[@attr-field-id="主图"]//div[@role="button"][.//picture]'
         )
-        return self._delete_existing_images("主图", preview_xpath, delete_xpath)
+        delete_xpath = (
+            '//div[contains(@data-b-relation-ship,"主图")]'
+            '//div[(contains(@class,"upload_actionAfter") '
+            'or contains(@class,"actionAfter")) and normalize-space(.)="删除"]'
+            ' | //div[@attr-field-id="主图"]//*[self::button or @role="button"]['
+            'contains(@aria-label,"删除") or contains(@title,"删除") '
+            'or normalize-space(.)="删除"]'
+            ' | //div[@attr-field-id="主图"]//*[name()="use" and '
+            '(contains(@href,"icon-shanchu") or contains(@href,"delete") '
+            'or contains(@*[local-name()="href"],"icon-shanchu") '
+            'or contains(@*[local-name()="href"],"delete"))]'
+            '/ancestor::*[self::button or @role="button" '
+            'or contains(@class,"actionAfter")][1]'
+        )
+        return self._delete_existing_images(
+            "主图", preview_xpath, delete_xpath, reveal_xpath=reveal_xpath
+        )
 
     def _delete_existing_detail_images(self):
         preview_xpath = (
@@ -433,7 +497,9 @@ class DyShelvesSelenium:
             self.browser.switch_to.window(self.browser.window_handles[-1])
             if not self.wait_for_xpath("//body", 10):
                 return self.set_error("商品提交失败,商品详情页未打开")
-            item_images = base.getItemImages(images)
+            item_images = base.getItemImages(
+                images, handbook.get("isRX", False)
+            )
             return self.detail(product_id, item_images, price)
         except Exception as e:
             self.log_step("异常", str(e))
@@ -643,39 +709,118 @@ class DyShelvesSelenium:
                 return self.set_error("商品提交失败,无法选择售后政策")
         return True
 
+    def _find_ai_material_tool_root(self):
+        for element in self.browser.find_elements(
+            By.XPATH, AI_MATERIAL_TOOL_ROOT_XPATH
+        ):
+            try:
+                if element.is_displayed():
+                    return element
+            except Exception:
+                continue
+        return None
+
+    def _ai_material_tool_visible(self):
+        return self._find_ai_material_tool_root() is not None
+
+    def _wait_for_ai_material_button(self, label, timeout):
+        button_xpath = (
+            f'.//button[normalize-space()="{label}" '
+            f'or .//span[normalize-space()="{label}"]]'
+        )
+
+        def find_button(_browser):
+            root = self._find_ai_material_tool_root()
+            if root is None:
+                return False
+            for button in root.find_elements(By.XPATH, button_xpath):
+                try:
+                    if button.is_displayed() and button.is_enabled():
+                        return button
+                except Exception:
+                    continue
+            return False
+
+        try:
+            return WebDriverWait(self.browser, timeout).until(find_button)
+        except TimeoutException:
+            return None
+
+    def _handle_ai_material_tool(self):
+        apply_button = self._wait_for_ai_material_button("应用", 5)
+        if not apply_button:
+            return self.set_error("商品提交失败,AI素材工具应用按钮不存在")
+        self.log_step("调整主图比例", "应用1:1调整")
+        if not self._click_with_script(apply_button):
+            return self.set_error("商品提交失败,AI素材工具应用失败")
+        self.wait_after_ui_action()
+
+        upload_button = self._wait_for_ai_material_button("上传", 10)
+        if not upload_button:
+            return self.set_error("商品提交失败,AI素材工具上传按钮不存在")
+        self.log_step("调整主图比例", "上传调整结果")
+        if not self._click_with_script(upload_button):
+            return self.set_error("商品提交失败,AI素材工具上传失败")
+
+        for _ in range(30):
+            if not self._ai_material_tool_visible():
+                self.wait_after_ui_action()
+                return True
+            time.sleep(1)
+        return self.set_error("商品提交失败,AI素材工具上传后未关闭")
+
     def submit_product(self):
         submit_xpath = (
             '//div[contains(@class,"footer")]//button[.="发布商品"]'
         )
-        if not self.try_click(submit_xpath):
-            return self.set_error("商品提交失败,无法点击发布商品")
-
         success_xpath = (
             '//div[contains(@class,"style_title") and contains(.,"商品提交成功")]'
         )
         publish_error_xpath = '//div[contains(@class,"index_publishErrorTextBottom")]'
         form_error_xpath = '//div[contains(@class,"style_errorInfo")]'
-        wait_time = 0
-        while wait_time <= 30:
-            if self.wait_for_xpath(success_xpath, 1):
-                return True
 
-            publish_error = self.wait_for_xpath(publish_error_xpath, 1)
-            if publish_error:
-                error_text = self._clean_text(publish_error.text)
-                if error_text:
-                    return self.set_error(f"商品提交失败,{error_text}")
-                return self.set_error("商品提交失败,标品部分必填属性缺失")
+        for submit_attempt in range(1, 4):
+            if not self.try_click(submit_xpath):
+                return self.set_error("商品提交失败,无法点击发布商品")
 
-            form_error = self.wait_for_xpath(form_error_xpath, 1)
-            if form_error:
-                error_text = self._clean_text(form_error.text)
-                if error_text:
-                    return self.set_error(f"商品提交失败,{error_text}")
+            adjusted_image = False
+            wait_time = 0
+            while wait_time <= 30:
+                if self.wait_for_xpath(success_xpath, 1):
+                    return True
 
-            time.sleep(1)
-            wait_time += 1
-        return self.set_error("商品提交失败,未收到提交通知")
+                # 长宽比校验会在表单之上打开图片编辑弹窗，先处理弹窗，
+                # 再读取弹窗后面的表单错误，避免把可自动修复的问题直接判为失败。
+                if self._ai_material_tool_visible():
+                    if not self._handle_ai_material_tool():
+                        return False
+                    if self.wait_for_xpath(success_xpath, 3):
+                        return True
+                    adjusted_image = True
+                    break
+
+                publish_error = self.wait_for_xpath(publish_error_xpath, 1)
+                if publish_error:
+                    error_text = self._clean_text(publish_error.text)
+                    if error_text:
+                        return self.set_error(f"商品提交失败,{error_text}")
+                    return self.set_error("商品提交失败,标品部分必填属性缺失")
+
+                form_error = self.wait_for_xpath(form_error_xpath, 1)
+                if form_error:
+                    error_text = self._clean_text(form_error.text)
+                    if error_text:
+                        return self.set_error(f"商品提交失败,{error_text}")
+
+                time.sleep(1)
+                wait_time += 1
+
+            if not adjusted_image:
+                return self.set_error("商品提交失败,未收到提交通知")
+            if submit_attempt < 3:
+                self.log_step("重新提交商品", f"第{submit_attempt + 1}次")
+
+        return self.set_error("商品提交失败,主图比例调整后仍无法提交")
 
 
 def main():

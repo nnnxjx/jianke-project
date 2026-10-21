@@ -1,3 +1,4 @@
+import pytest
 from selenium.common.exceptions import NoSuchElementException, TimeoutException
 from selenium.webdriver.common.keys import Keys
 
@@ -21,7 +22,7 @@ class FakeElement:
         self.value = str(value)
 
     def get_attribute(self, name):
-        return self.value if name == "value" else ""
+        return self.value if name in {"value", "title"} else ""
 
     def is_displayed(self):
         return self.displayed
@@ -270,3 +271,97 @@ def test_select_box_count_keeps_legacy_count_and_unit_editor(monkeypatch):
     assert any("next-select-single" in xpath for xpath in subject.driver.safe_clicks)
     assert any('@title="盒"' in xpath for xpath in subject.driver.safe_clicks)
     assert subject.driver.blank_clicks == 1
+
+
+class FakeSalePropertyItem:
+    def __init__(self, value, *, deletable=True):
+        self.value = value
+        self.delete_button = FakeElement()
+        self.deletable = deletable
+
+    @property
+    def text(self):
+        return self.value
+
+    def find_elements(self, _by, xpath):
+        if '@title' in xpath:
+            return [FakeElement(value=self.value)]
+        if 'color-delete-icon' in xpath and self.deletable:
+            return [self.delete_button]
+        return []
+
+
+class FakeSalePropertyBrowser:
+    def __init__(self, values):
+        self.items = [FakeSalePropertyItem(value) for value in values]
+        for item in self.items:
+            original_click = item.delete_button.click
+            def click(item=item, original_click=original_click):
+                original_click()
+                self.items.remove(item)
+            item.delete_button.click = click
+
+    def find_elements(self, _by, xpath):
+        if 'sell-component-common-sale-props-option-item' in xpath:
+            return self.items
+        return []
+
+    def execute_script(self, script, element):
+        element.click()
+
+
+def test_prescription_sale_property_keeps_standard_pack_and_deletes_other_specs():
+    subject = TmallShelve.__new__(TmallShelve)
+    browser = FakeSalePropertyBrowser(["5盒装", "标准装", "1盒装"])
+    deleted = {item.value: item.delete_button for item in browser.items}
+    subject.browser = browser
+    subject.trace = lambda _message: None
+
+    assert subject.prepare_prescription_sale_property() is True
+
+    assert deleted["5盒装"].click_calls == 1
+    assert deleted["标准装"].click_calls == 0
+    assert deleted["1盒装"].click_calls == 1
+
+
+def test_prescription_sale_property_keeps_single_legacy_specification():
+    subject = TmallShelve.__new__(TmallShelve)
+    subject.browser = FakeSalePropertyBrowser(["1盒装"])
+    subject.trace = lambda _message: None
+
+    assert subject.prepare_prescription_sale_property() is True
+
+    assert subject.browser.items[0].delete_button.click_calls == 0
+
+
+def test_prescription_sale_property_falls_back_to_one_box_pack():
+    subject = TmallShelve.__new__(TmallShelve)
+    browser = FakeSalePropertyBrowser(["5盒装", "1盒装", "3盒装"])
+    deleted = {item.value: item.delete_button for item in browser.items}
+    subject.browser = browser
+    subject.trace = lambda _message: None
+
+    assert subject.prepare_prescription_sale_property() is True
+
+    assert deleted["5盒装"].click_calls == 1
+    assert deleted["1盒装"].click_calls == 0
+    assert deleted["3盒装"].click_calls == 1
+
+
+def test_prescription_sale_property_rejects_unknown_multi_specification():
+    subject = TmallShelve.__new__(TmallShelve)
+    subject.browser = FakeSalePropertyBrowser(["5盒装", "3盒装"])
+    subject.trace = lambda _message: None
+
+    with pytest.raises(RuntimeError, match="标准装或1盒装"):
+        subject.prepare_prescription_sale_property()
+
+
+def test_prescription_sale_property_rejects_non_removable_extra_specification():
+    subject = TmallShelve.__new__(TmallShelve)
+    subject.browser = FakeSalePropertyBrowser(["标准装", "5盒装"])
+    subject.browser.items[1].deletable = False
+    subject.trace = lambda _message: None
+
+    with pytest.raises(RuntimeError, match="缺少可用删除按钮"):
+        subject.prepare_prescription_sale_property()

@@ -141,7 +141,9 @@ class BasePDDSaleFlow:
             print("上传区域未找到")
             return False
 
-        images = base.getItemImages(productData["images"])
+        images = base.getItemImages(
+            productData["images"], productData.get("product", {}).get("isRX", False)
+        )
         if not images:
             print("未获取到商品图片")
             return False
@@ -491,7 +493,9 @@ class BasePDDSaleFlow:
 
     def upload_ab_category_images(self, productData):
         self.firstimage = ""
-        images = base.getItemImages(productData["images"])
+        images = base.getItemImages(
+            productData["images"], productData.get("product", {}).get("isRX", False)
+        )
         if not images:
             print("未获取到商品图片")
             return False
