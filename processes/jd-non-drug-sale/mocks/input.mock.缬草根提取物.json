@@ -1,0 +1,81 @@
+{
+  "excelPath": "E:\\py-rpa\\processes\\jd-non-drug-sale\\data.xlsx",
+  "sheetName": "Sheet1",
+  "workDir": "D:\\rpa-work\\jd-non-drug-sale\\mock-test-nutrition",
+  "mode": "prepare",
+  "forceRetry": true,
+  "ignoreCheckpoints": true,
+  "limit": 1,
+  "productIds": [
+    910332
+  ],
+  "stock": 100,
+  "skipDuplicates": true,
+  "waitLoginSeconds": 600,
+  "healthStandardType": "food",
+  "pricing": {
+    "jdPriceMultiplier": 1
+  },
+  "fieldDefaults": {
+    "商品毛重(公斤)": "0.2",
+    "无理由退货": "支持7天无理由退货",
+    "发货地": "广东,广州",
+    "[包装]长(mm)": "100",
+    "[包装]宽(mm)": "100",
+    "[包装]高(mm)": "150",
+    "包装清单": "产品×1"
+  },
+  "mock": {
+    "categories": [
+      "营养保健",
+      "改善睡眠",
+      "缬草根提取物"
+    ],
+    "imageCount": 2,
+    "metadata": {
+      "brandName": "横力爽[1494450]-上海衡山药业有限公司",
+      "manufacturer": "深圳美丽营养科技有限公司",
+      "approvalNo": "国食健字G20130456",
+      "productUseCrowd": "通用",
+      "classCode": "营养保健-改善睡眠",
+      "formFields": {
+        "title": "缬草根提取物胶囊 改善睡眠",
+        "brand": "复舒芬[1652476]-湖南及正医药科技有限公司",
+        "model": "VTX-60",
+        "manufacturer": "深圳美丽营养科技有限公司",
+        "summary": "缬草根提取物，辅助改善睡眠",
+        "unit": "瓶"
+      },
+      "attributes": {
+        "品牌": "复舒芬[1652476]-湖南及正医药科技有限公司",
+        "剂型": "胶囊",
+        "是否保健食品": "保健食品（食健字）",
+        "产品规格": "60粒/瓶"
+      },
+      "healthBrand": "复舒芬[1652476]-湖南及正医药科技有限公司",
+      "healthLicenseValidity": "2027-12-31",
+      "spec": "60粒/瓶",
+      "productSpec": "60粒/瓶",
+      "logistics": {
+        "weight": "0.2",
+        "noReasonReturn": "支持7天无理由退货",
+        "provinceCity": "广东,广州市",
+        "length": "100",
+        "width": "100",
+        "height": "150",
+        "packingList": "产品×1、说明书×1"
+      }
+    }
+  },
+  "browser": {
+    "type": "sincerely",
+    "executablePath": "C:\\Users\\hwj\\AppData\\Local\\Chromium\\Application\\chrome.exe",
+    "profileDir": "D:\\rpa-work\\browser-profiles\\jd-shop-01",
+    "headless": false,
+    "keepOpen": true
+  },
+  "logging": {
+    "level": "INFO",
+    "format": "text"
+  }
+}
