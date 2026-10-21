@@ -6,6 +6,9 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
+# get_shared_client：与控价链路共用同一个店铺配置 client，避免重复查询
+from common.service.price_precheck import check_one_product, get_shared_client
+
 curPath = os.path.abspath(os.path.dirname(__file__))
 rootPath = os.path.split(curPath)[0]
 sys.path.append(rootPath)
@@ -162,16 +165,21 @@ class KuaishouSaleSelenium:
             # The shop header is rendered on the seller home, not the standard
             # product page used by the existing shelving flow.
             self.browser.get("https://syt.kwaixiaodian.com/zones/home")
-            if not self.wait_for_element('//div[@id="DropDownContainer"]', 120):
+            if not self.wait_for_element('//div[@id="DropDownContainer"]', 300):
                 print("请先登录快手小店后台")
                 return
             try:
-                self.banned_preflight = make_preflight(self.browser, "ks", timeout=30)
+                # 注入共享 client：禁售校验与控价查的是同一份店铺配置，
+                # 共用实例后整轮上架只查一次（不注入则两条链路各查一次）
+                self.banned_preflight = make_preflight(
+                    self.browser, "ks", timeout=600, client=get_shared_client())
                 self.log_step("登录店铺已确认", self.banned_preflight.shop_name)
             except Exception as exc:
                 self.error_message = f"禁售校验失败，禁止上架：无法读取店铺名称: {exc}"
                 self.log_step("前置校验失败", self.error_message)
                 return
+
+
 
             self.browser.get("https://s.kwaixiaodian.com/zone/standard/manage-spu-list")
             if not self.wait_for_element(
@@ -192,6 +200,20 @@ class KuaishouSaleSelenium:
                         self.log_step("商品禁售前置拦截", decision.message)
                         base.writeFiles(self.excel, df)
                         continue
+
+
+                    passed, msg = check_one_product(
+                        row,
+                        platform="ks",
+                        shop_name=self.banned_preflight.shop_name,
+                        channel_code=None
+                    )
+
+                    if not passed:
+                        df.at[index, "结果"] = msg
+                        base.writeFiles(self.excel, df)
+                        continue
+
                     self.error_message = ""
                     time.sleep(2)
                     self.current_item_summary = self._format_item_summary(row)

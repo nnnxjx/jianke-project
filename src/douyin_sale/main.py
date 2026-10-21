@@ -8,13 +8,15 @@ import os
 import sys
 import time
 
-import pandas as pd
 from selenium.common.exceptions import NoSuchElementException, TimeoutException
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
+
+# get_shared_client：与控价链路共用同一个店铺配置 client，避免重复查询
+from common.service.price_precheck import check_one_product, get_shared_client
 
 curPath = os.path.abspath(os.path.dirname(__file__))
 rootPath = os.path.split(curPath)[0]
@@ -332,18 +334,23 @@ class DyShelvesSelenium:
 
             self.browser.get("https://fxg.jinritemai.com/ffa/mshop/homepage/index")
             if not self.driver.wait_for_element(
-                '//div[@id="homepage-sub-app-provider"]', 120
+                '//div[@id="homepage-sub-app-provider"]', 300
             ):
                 print("请先登录抖音后台")
                 return
 
             try:
-                self.banned_preflight = make_preflight(self.browser, "douyin", timeout=30)
+                # 注入共享 client：禁售校验与控价查的是同一份店铺配置，
+                # 共用实例后整轮上架只查一次（不注入则两条链路各查一次）
+                self.banned_preflight = make_preflight(
+                    self.browser, "douyin", timeout=600, client=get_shared_client())
                 self.log_step("登录店铺已确认", self.banned_preflight.shop_name)
             except Exception as exc:
                 self.error_message = f"禁售校验失败，禁止上架：无法读取店铺名称: {exc}"
                 self.log_step("前置校验失败", self.error_message)
                 return
+
+
 
             if not self.prepare_platform_page():
                 print(self.error_message or "抖音标品页初始化失败")
@@ -361,6 +368,19 @@ class DyShelvesSelenium:
                         dfs.at[idx, "结果"] = decision.message
                         self.log_step("商品禁售前置拦截", decision.message)
                         pending_write_count += 1
+                        continue
+
+
+                    passed, msg = check_one_product(
+                        row,
+                        platform="douyin",
+                        shop_name=self.banned_preflight.shop_name,
+                        channel_code=None
+                    )
+
+                    if not passed:
+                        dfs.at[idx, "结果"] = msg
+                        base.writeFiles(self.excel_file, dfs)
                         continue
 
                     self.error_message = ""

@@ -376,11 +376,12 @@ class TestDouyinSaleSelenium(unittest.TestCase):
 
         bot.browser.quit.assert_called_once_with()
 
+    @patch("src.douyin_sale.main.check_one_product", return_value=(True, ""))
     @patch("src.douyin_sale.main.make_preflight")
     @patch("src.douyin_sale.main.base.writeFiles")
     @patch("src.douyin_sale.main.base.readFiles")
     def test_start_records_row_exception_and_flushes_results_in_single_batch(
-        self, read_files_mock, write_files_mock, make_preflight_mock
+        self, read_files_mock, write_files_mock, make_preflight_mock, check_one_product_mock
     ):
         bot = DyShelvesSelenium.__new__(DyShelvesSelenium)
         bot.browser = MagicMock()

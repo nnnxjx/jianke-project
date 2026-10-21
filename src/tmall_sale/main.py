@@ -22,6 +22,7 @@ from common.service.banned_channel import make_preflight, product_code_from_row
 import pandas as pd
 import random
 import pyautogui
+from common.service.price_precheck import check_one_product, get_shared_client
 
 try:
   from . import normalized_search
@@ -123,7 +124,9 @@ class TmallShelve():
     self.browser.get('https://myseller.taobao.com/home.htm/QnworkbenchHome/')
     WebDriverWait(self.browser, 60 * 5).until(EC.visibility_of_element_located((By.XPATH, '//div[@id="icestark-container"]')))
     try:
-        self.banned_preflight = make_preflight(self.browser, 'tmall', timeout=30)
+        self.banned_preflight = make_preflight(
+            self.browser, 'tmall', timeout=30, client=get_shared_client()
+        )
         self.trace(f"登录店铺已确认: {self.banned_preflight.shop_name}")
     except Exception as exc:
         self.error_message = f'禁售校验失败，禁止上架：无法读取店铺名称: {exc}'
@@ -142,6 +145,16 @@ class TmallShelve():
             dfs.at[index, '结果'] = decision.message
             dfs.to_excel(self.excel, index=False)
             self.trace(f"商品禁售前置拦截: {decision.message}")
+            continue
+        passed, msg = check_one_product(
+            df,
+            platform="tmall",
+            shop_name=self.banned_preflight.shop_name,
+            channel_code=None,
+        )
+        if not passed:
+            dfs.at[index, "结果"] = msg
+            dfs.to_excel(self.excel, index=False)
             continue
         if  self.single_handle(df):
                     dfs.at[index, '结果'] = '上传成功'

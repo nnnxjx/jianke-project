@@ -18,6 +18,7 @@ from common.utils.driver import Driver
 from common.utils.driver import sincerely_detection, undriver_detection
 from common.utils import crypto
 from common.service.banned_channel import make_preflight, product_code_from_row
+from common.service.price_precheck import check_one_product, get_shared_client
 from jd_drug_sale.jd_selectors import (
     medical_select_empty_xpath,
     medical_select_highlighted_option_xpath,
@@ -36,6 +37,7 @@ from jd_drug_sale.jd_selectors import (
 )
 import random
 
+# 禁售名单检查关闭；控价预检由 price_precheck 单独执行。
 JD_PRECHECKS_ENABLED = False
 
 
@@ -97,14 +99,16 @@ class JDDrug:
         if not self.driver.wait_for_element('//div[@id="app"]', 120):
             print("请先登录京东再操作rpa")
             return
-        if JD_PRECHECKS_ENABLED:
-            try:
-                self.banned_preflight = make_preflight(self.browser, "jd", timeout=30)
-                self.log("start", f"登录店铺已确认: {self.banned_preflight.shop_name}")
-            except Exception as exc:
-                self.error_message = f"禁售校验失败，禁止上架：无法读取店铺名称: {exc}"
-                self.log("start", self.error_message)
-                return
+        try:
+            # 价格预检与禁售校验共用店铺配置 client，避免重复查询。
+            self.banned_preflight = make_preflight(
+                self.browser, "jd", timeout=600, client=get_shared_client()
+            )
+            self.log("start", f"登录店铺已确认: {self.banned_preflight.shop_name}")
+        except Exception as exc:
+            self.error_message = f"禁售校验失败，禁止上架：无法读取店铺名称: {exc}"
+            self.log("start", self.error_message)
+            return
 
         self.log("start", f"开始读取Excel: {self.excel}")
         dfs = base.readFiles(self.excel)
@@ -136,6 +140,17 @@ class JDDrug:
                         self.log("start", decision.message)
                         dfs.to_excel(self.excel, index=False)
                         continue
+
+                passed, msg = check_one_product(
+                    df,
+                    platform="jd",
+                    shop_name=self.banned_preflight.shop_name,
+                    channel_code=None,
+                )
+                if not passed:
+                    dfs.at[index, "结果"] = msg
+                    dfs.to_excel(self.excel, index=False)
+                    continue
                 self.log(
                     "start",
                     f"开始处理第{index + 1}条: 商品ID={df.get('商品ID', '')}, 类目二={df.get('类目二', '')}",
