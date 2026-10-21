@@ -6,21 +6,46 @@ import sys
 
 sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
 
-from common.service.price_precheck import run_price_check
+from common.service.price_precheck import check_shop_scope
+
+class _ConfigClient:
+    def __init__(self, result):
+        self.result = result
+
+    def get_shop_configs(self, _platform, _shop_name):
+        return self.result
 
 
-def test_price_precheck():
-    excel_path = os.path.join(os.path.dirname(__file__), "..", "data", "pdd.xlsx")
+def test_check_shop_scope_accepts_current_config_list_contract():
+    scopes = [
+        {
+            "platform": "jd",
+            "selectAll": False,
+            "items": [{"channelCode": "channel-1", "shopName": "shop-1"}],
+        }
+    ]
 
-    # 调试：看看Excel里有什么列
-    df = pd.read_excel(excel_path, dtype=str)
-    print("所有列名:", df.columns.tolist())
-    print("第1行数据:", df.iloc[0].to_dict())
+    assert check_shop_scope(
+        scopes,
+        "jd",
+        shop_name="shop-1",
+        client=_ConfigClient(({"channelCode": "channel-1", "shopName": "shop-1"},)),
+    ) is True
 
-    df, pass_list = run_price_check(
-        excel_path=excel_path,
-        current_platform="pdd",
-        shop_name="启石大药房旗舰店123"
-    )
-    print(f"\n合格商品索引: {pass_list}")
-    assert len(pass_list) > 0
+
+def test_check_shop_scope_accepts_legacy_configs_and_channel_code_contract():
+    scopes = [
+        {
+            "platform": "jd",
+            "selectAll": False,
+            "items": [{"channelCode": "channel-1", "shopName": "shop-1"}],
+        }
+    ]
+
+    assert check_shop_scope(
+        scopes,
+        "jd",
+        shop_name="shop-1",
+        client=_ConfigClient((({"channelCode": "channel-1", "shopName": "shop-1"},), "channel-1")),
+    ) is True
+

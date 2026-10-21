@@ -10,4 +10,9 @@
 
 构建脚本默认使用现有 wheel，检查 uv.lock 并导出兼容文件。--rebuild-sdk 是源码开发的显式操作：使用 uv build 构建 SDK wheel 后刷新锁，不改动共享 wheel 目录。更新后的 uv.lock/requirements.lock/wheel 应一起发布。Python manifest 固定 3.12.4 为平台运行时要求，本地 .python-version=3.12 允许同 minor 的可用 patch。
 
-验证：过程解释器/SDK 导入路径、无系统包继承、启动器完整参数转发、更新锁强制校验、ZIP 无环境文件、脱离仓库解压同步和 validate 执行。全量平台测试只用于记录回归，不扩展此次修改范围。
+Excel 输入事实为两列 ID、价格，标题和规格由商品详情接口补齐：拼单价=价格，单买价=价格+5 元，商品参考价不读取、不填写、不作为校验条件；库存默认 10，品牌和非药品属性由当前商品详情接口校验。配置工作表不存在时使用第一个非空工作表。验证会输出 EXCEL_FORMAT（缺表头）或 EXCEL_DATA（具体行/字段/值）错误。过程解释器/SDK 导入路径、无系统包继承、启动器完整参数转发、更新锁强制校验、ZIP 无环境文件、脱离仓库解压同步和 validate 执行。全量平台测试只用于记录回归，不扩展此次修改范围。
+
+
+提交重试策略（2026-09-22）：移除 SUBMIT_UNKNOWN 拦截模块。历史 SUBMITTING 检查点允许再次运行；提交结果未确认统一按 PAGE_TIMEOUT/FAILED 记录，不生成或拦截 SUBMIT_UNKNOWN。
+
+商品详情页属性处理独立于通用表单步骤，仅在页面实际存在对应属性字段时填写。保质期取详情 `massDate` 天；生产日期取 UTC 毫秒时间戳 `effectivePeriodDate` 对应日期减 `massDate` 天，并通过日期选择器选择。产地按批准文号 `approvalNumber` 中 G/J 映射到中国大陆/其他海外地区；食品生产许可证编号填写完整 `approvalNumber`。缺少计算所需接口数据或批准文号无法映射时返回明确商品数据错误，不填入猜测值。

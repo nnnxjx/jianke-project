@@ -1,6 +1,6 @@
 from lxml import html
 
-from src.jd_drug_sale.selectors import (
+from src.jd_drug_sale.jd_selectors import (
     merchant_sku_checkbox_input_xpath,
     merchant_sku_checked_marker_xpath,
     merchant_sku_column_item_xpath,

@@ -231,7 +231,7 @@ def writeFiles(excel, dfs: pd.DataFrame):
         _release_write_lock(lock_path, token)
 
 
-def getItemImages(images):
+def getItemImages(images, is_rx=False):
     useimages = list(
         filter(
             lambda image: ("isAppDisplay" not in image or image["isAppDisplay"] != 1)
@@ -244,6 +244,10 @@ def getItemImages(images):
             images,
         )
     )
+    # 处方药有多张可用图片时，主图只用于展示，不作为详情图返回。
+    # 单张图片即使是主图也必须保留，避免调用方拿不到图片。
+    if is_rx and len(useimages) > 1:
+        useimages = [image for image in useimages if not image.get("isMain", False)]
     return list(
         map(
             lambda image: image["imageUrl"]

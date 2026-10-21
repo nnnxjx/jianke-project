@@ -16,10 +16,10 @@ from common.service.banned_channel import BannedChannelClient
 
 # ============ 配置 ============
 # 最低限价查询接口地址
-API_URL = "http://jksoft-servicegateway-erp2.tst.jianke.com/api/v1/pms/controlled-sales/lowest-price-query"
+API_URL = "http://jksoft-servicegateway.internal.jianke.com/api/v1/pms/controlled-sales/lowest-price-query"
 # API_URL = "http://127.0.0.1:8000/api/v1/pms/controlled-sales/lowest-price-query/4"
 # 鉴权：mall_app:app_password 转Base64
-AUTH = base64.b64encode(b"mall_app:app_password").decode()
+AUTH = base64.b64encode(b"ofc_app:f9b2b1dcd9c928de").decode()
 # 请求头
 HEADERS = {
     "Authorization": f"Basic {AUTH}",
@@ -165,9 +165,24 @@ def check_shop_scope(shop_scopes, current_platform, shop_name=None, channel_code
     # 每次新建会让缓存寿命缩短到一次函数调用，导致每行商品都真发一次 HTTP。
     client = client or get_shared_client()
 
-    # 从缓存中获取 channel_code（同一 client 下第二次起命中实例缓存，不再发请求）
+    # 支持两种共享客户端契约：旧版返回 (configs, channel_code)，
+    # 新版返回 configs；两者都复用同一份店铺配置缓存。
     if channel_code is None:
-        _, channel_code = client.get_shop_configs(current_platform, shop_name)
+        shop_config_result = client.get_shop_configs(current_platform, shop_name)
+        if (
+            isinstance(shop_config_result, tuple)
+            and len(shop_config_result) == 2
+            and isinstance(shop_config_result[0], (list, tuple))
+            and all(isinstance(item, dict) for item in shop_config_result[0])
+            and (
+                shop_config_result[1] is None
+                or isinstance(shop_config_result[1], str)
+            )
+        ):
+            configs, channel_code = shop_config_result
+        else:
+            configs = shop_config_result or ()
+            channel_code = configs[0].get("channelCode") if configs else None
 
     print(f"Channel Code: {channel_code}")
 

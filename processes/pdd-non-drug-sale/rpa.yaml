@@ -40,14 +40,12 @@ parameters:
     limit: {type: integer, minimum: 1}
     brand: {type: string}
     mode: {type: string, enum: [validate, prepare, publish], default: validate}
-    pricing:
-      type: object
-      properties:
-        groupMultiplier: {type: number, exclusiveMinimum: 0}
-        singleMultiplier: {type: number, exclusiveMinimum: 0}
-        referenceMultiplier: {type: number, exclusiveMinimum: 0}
     discount: {type: number, minimum: 5, maximum: 9.9}
     timeoutSeconds: {type: number, minimum: 1, maximum: 300, default: 40}
+    uploadSettleSeconds: {type: number, minimum: 0.5, maximum: 15, default: 3}
+    pageSettleSeconds: {type: number, minimum: 1, maximum: 15, default: 3}
+    actionDelayMinSeconds: {type: number, minimum: 1, maximum: 3, default: 1}
+    actionDelayMaxSeconds: {type: number, minimum: 1, maximum: 3, default: 3}
     selectors: {type: object, additionalProperties: {type: string}}
 outputs:
   resultSchema: schemas/result.json

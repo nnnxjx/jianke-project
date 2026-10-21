@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 
-_version = '1.6.2'
+_version = '1.6.3'
 a = Analysis(
     ['src\\kuaishou_sale\\main_selenium.py'],
     pathex=['./src'],

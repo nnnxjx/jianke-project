@@ -63,7 +63,9 @@ class DyShelves:
     self.tryclick('//div[@data-btm="c74711" and @style="display: block;"]//button[.="查询"]')
     product = service.getProduct(productId)
     images = product['images']
-    itemImgs = base.getItemImages(images)
+    itemImgs = base.getItemImages(
+      images, product.get('product', {}).get('isRX', False)
+    )
     handbook = product['product']
     commonTitle = handbook['commonTitle']
     brandDealerName = handbook['brandName']

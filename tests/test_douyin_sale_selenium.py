@@ -1,7 +1,7 @@
 import unittest
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pandas as pd
 
@@ -216,6 +216,45 @@ class TestDouyinSaleSelenium(unittest.TestCase):
         self.assertTrue(result)
         self.assertTrue(bot.browser.execute_script.called or delete_icon.click.called)
 
+    @patch("src.douyin_sale.main.time.sleep", return_value=None)
+    @patch("src.douyin_sale.main.ActionChains")
+    def test_reveal_main_image_action_hovers_without_clicking_card(
+        self, action_chains_mock, _sleep_mock
+    ):
+        bot = DyShelvesSelenium.__new__(DyShelvesSelenium)
+        bot.browser = MagicMock()
+        bot._click_with_script = MagicMock()
+        card = MagicMock()
+        actions = action_chains_mock.return_value
+        actions.move_to_element.return_value = actions
+        actions.pause.return_value = actions
+
+        result = bot._reveal_image_delete_action(card)
+
+        self.assertTrue(result)
+        bot._click_with_script.assert_not_called()
+        bot.browser.execute_script.assert_called_once()
+        actions.move_to_element.assert_called_once_with(card)
+        actions.perform.assert_called_once_with()
+
+    def test_main_image_delete_reveals_card_and_supports_legacy_delete_action(self):
+        bot = DyShelvesSelenium.__new__(DyShelvesSelenium)
+        bot._delete_existing_images = MagicMock(return_value=True)
+
+        result = bot._delete_existing_main_images()
+
+        self.assertTrue(result)
+        args = bot._delete_existing_images.call_args
+        self.assertEqual(args.args[0], "主图")
+        self.assertEqual(
+            args.kwargs["reveal_xpath"],
+            '//div[@attr-field-id="主图"]//div[@role="button"][.//picture]',
+        )
+        delete_xpath = args.args[2]
+        self.assertIn('data-b-relation-ship,"主图"', delete_xpath)
+        self.assertIn("upload_actionAfter", delete_xpath)
+        self.assertIn('normalize-space(.)="删除"', delete_xpath)
+
     def test_price_item_sets_explicit_error_when_price_input_missing(self):
         bot = DyShelvesSelenium.__new__(DyShelvesSelenium)
         bot.browser = MagicMock()
@@ -232,10 +271,88 @@ class TestDouyinSaleSelenium(unittest.TestCase):
         self.assertFalse(result)
         self.assertEqual(bot.error_message, "商品提交失败,价格输入框不存在")
 
+    @patch("src.douyin_sale.main.time.sleep", return_value=None)
+    def test_ai_material_tool_applies_and_uploads_ratio_adjustment(
+        self, _sleep_mock
+    ):
+        bot = DyShelvesSelenium.__new__(DyShelvesSelenium)
+        bot.browser = MagicMock()
+        bot.error_message = ""
+        bot.current_item_summary = ""
+        apply_button = MagicMock()
+        upload_button = MagicMock()
+        bot._wait_for_ai_material_button = MagicMock(
+            side_effect=[apply_button, upload_button]
+        )
+        bot._click_with_script = MagicMock(return_value=True)
+        bot._ai_material_tool_visible = MagicMock(return_value=False)
+        bot.wait_after_ui_action = MagicMock()
+
+        result = bot._handle_ai_material_tool()
+
+        self.assertTrue(result)
+        self.assertEqual(
+            bot._click_with_script.call_args_list,
+            [call(apply_button), call(upload_button)],
+        )
+        self.assertEqual(
+            bot._wait_for_ai_material_button.call_args_list,
+            [call("应用", 5), call("上传", 10)],
+        )
+        bot.wait_after_ui_action.assert_called()
+
+    def test_ai_material_button_lookup_is_scoped_to_visible_tool(self):
+        bot = DyShelvesSelenium.__new__(DyShelvesSelenium)
+        bot.browser = MagicMock()
+        tool_root = MagicMock()
+        tool_root.is_displayed.return_value = True
+        hidden_button = MagicMock()
+        hidden_button.is_displayed.return_value = False
+        visible_button = MagicMock()
+        visible_button.is_displayed.return_value = True
+        visible_button.is_enabled.return_value = True
+        bot.browser.find_elements.return_value = [tool_root]
+        tool_root.find_elements.return_value = [hidden_button, visible_button]
+
+        result = bot._wait_for_ai_material_button("上传", 1)
+
+        self.assertIs(result, visible_button)
+        root_call = bot.browser.find_elements.call_args
+        self.assertIn("AI素材工具", root_call.args[1])
+        button_call = tool_root.find_elements.call_args
+        self.assertTrue(button_call.args[1].startswith(".//button"))
+
+    @patch("src.douyin_sale.main.time.sleep", return_value=None)
+    def test_submit_retries_after_ai_material_tool_adjustment(self, _sleep_mock):
+        bot = DyShelvesSelenium.__new__(DyShelvesSelenium)
+        bot.browser = MagicMock()
+        bot.error_message = ""
+        bot.current_item_summary = ""
+        bot.try_click = MagicMock(return_value=True)
+        bot._ai_material_tool_visible = MagicMock(return_value=True)
+        bot._handle_ai_material_tool = MagicMock(return_value=True)
+        bot.log_step = MagicMock()
+        success_results = iter([None, None, object()])
+
+        def wait_for_xpath(xpath, _timeout):
+            if "商品提交成功" in xpath:
+                return next(success_results)
+            return None
+
+        bot.wait_for_xpath = MagicMock(side_effect=wait_for_xpath)
+
+        result = bot.submit_product()
+
+        self.assertTrue(result)
+        self.assertEqual(bot.try_click.call_count, 2)
+        bot._handle_ai_material_tool.assert_called_once_with()
+        bot.log_step.assert_called_once_with("重新提交商品", "第2次")
+
+    @patch("src.douyin_sale.main.make_preflight")
     @patch("src.douyin_sale.main.base.writeFiles")
     @patch("src.douyin_sale.main.base.readFiles")
     def test_start_quits_browser_when_exception_raised(
-        self, read_files_mock, _write_files_mock
+        self, read_files_mock, _write_files_mock, make_preflight_mock
     ):
         bot = DyShelvesSelenium.__new__(DyShelvesSelenium)
         bot.browser = MagicMock()
@@ -251,15 +368,20 @@ class TestDouyinSaleSelenium(unittest.TestCase):
             [{"结果": "", "SPU": "690123", "产品ID": "1001", "价格": "19.9"}]
         )
         bot.driver.wait_for_element.return_value = object()
+        preflight = MagicMock(shop_name="测试店铺")
+        preflight.check.return_value = MagicMock(allowed=True)
+        make_preflight_mock.return_value = preflight
 
         bot.start()
 
         bot.browser.quit.assert_called_once_with()
 
+    @patch("src.douyin_sale.main.check_one_product", return_value=(True, ""))
+    @patch("src.douyin_sale.main.make_preflight")
     @patch("src.douyin_sale.main.base.writeFiles")
     @patch("src.douyin_sale.main.base.readFiles")
     def test_start_records_row_exception_and_flushes_results_in_single_batch(
-        self, read_files_mock, write_files_mock
+        self, read_files_mock, write_files_mock, make_preflight_mock, check_one_product_mock
     ):
         bot = DyShelvesSelenium.__new__(DyShelvesSelenium)
         bot.browser = MagicMock()
@@ -278,6 +400,9 @@ class TestDouyinSaleSelenium(unittest.TestCase):
         )
         read_files_mock.return_value = df
         bot.driver.wait_for_element.return_value = object()
+        preflight = MagicMock(shop_name="测试店铺")
+        preflight.check.return_value = MagicMock(allowed=True)
+        make_preflight_mock.return_value = preflight
 
         def side_effect(spu, *_args):
             if spu == "690123":

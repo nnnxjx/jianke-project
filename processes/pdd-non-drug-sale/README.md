@@ -1,5 +1,45 @@
 # 拼多多非药类目上架（1.1.0）
 
+## 独立采集器械、食品类目基础字段
+
+只保留 Python 采集入口，不需要命令行参数或采集配置文件。直接执行：
+
+```powershell
+python D:\workspace\mis\py-rpa\processes\pdd-non-drug-sale\src\collect_fields.py
+```
+
+也可以在 IDE 直接运行该文件。脚本优先使用流程目录已有的 `.venv`；独立环境首次安装依赖使用 `uv sync --locked --project D:\workspace\mis\py-rpa\processes\pdd-non-drug-sale`。启动后自动打开分类页，登录未完成时最多等待 10 分钟；在浏览器完成登录后自动开始采集，无需关闭窗口重启。
+
+默认设置集中在脚本顶部 `CONFIG`，与上架参数分开。默认复用 Sincerely 浏览器和 `D:\rpa-work\browser-profiles\pdd-shop-01` 登录目录；运行前先关闭使用该目录的旧浏览器。默认 `roots: []` 匹配所有名称包含“器械”或“食品”的一级分类，逐层遍历全部末级子分类；如需调整店铺、品牌或采集范围，直接编辑 `CONFIG`。脚本只读取详情页，不填写详情字段、不保存、不提交商品。
+
+展开分类时沿当前页面继续点击下一级，不刷新分类页；切换兄弟类目时只点击变化的层级，进入详情前保留已选末级分类。从详情页采集完成后，才重新打开分类页恢复下一个目标路径。
+
+默认输出 `field-collector-output/器械食品-空白基础字段.xlsx` 和同名 JSON 检查点。Excel 三张表分别为“空白基础字段”（必填/选填、类型、提示、限制、options 采集状态）、“下拉选项”（逐个选项文本/值/禁用状态）和“采集状态”（逐类目状态）。只有空白字段会列入；默认值已填字段和隐藏字段跳过。选项值无法从页面取得时保持空白，不用文本伪造值。时间为 UTC ISO 8601。
+
+分类页自动使用食品商品 `906086` 的品牌、器械商品 `896138` 的注册证号和品牌，复用上架流程“匹配器械标品 → 选择品牌 → 选择营养食品类型 → 进入详情”的处理。参考信息从商品详情接口读取并在本次运行缓存，不下载参考商品图片；需要连通该内部接口。参考商品仅用于分类页前置验证，目标子分类仍逐个遍历。品牌或证书在某个类目下无匹配时，会记录该类目的失败原因。
+
+如果“营养食品类型”已经有默认选中值，采集器保留当前值继续；只有字段为空时才查找并选择“普通膳食营养食品”。
+
+分类页出现“保健品批准文号”时自动填写食品参考商品 `906086` 接口的 `approvalNumber`（兼容 `approverNumber`），回读确认后再进入详情；字段不存在时跳过，接口缺少批准文号时记录明确错误。
+
+支持标签前带必填星号 `*` 的输入框。选择品牌、营养食品类型后，在等待详情入口期间持续检查并填写延迟出现的批准文号输入框。
+
+如个别子分类需要其他品牌/证书，在脚本 `CONFIG["categoryDefaults"]` 里按完整类目路径覆盖前置值：
+
+```python
+CONFIG["categoryDefaults"] = {
+    "一级分类 > 二级分类 > 末级分类": {
+      "approvalNumber": "实际注册证号",
+      "brand": "实际品牌名称",
+      "nutritionType": "普通膳食营养食品"
+    }
+}
+```
+
+前置值缺失且详情入口不可用时记为 `BLOCKED`，不随意选择品牌/标品。字段列表和 options 取当前页面实际呈现；搜索下拉、级联选项和滚动未完成列表记为 `PARTIAL`。选项触发的条件字段不属于当前观测结果，未执行条件分支穷举。`SUCCEEDED` 仅表示当前可见表单和可枚举选项读取完成。退出码 0 表示目标遍历完成且记录全部成功，1 表示存在未完成或失败。
+
+每类目完成后刷新 JSON 和 Excel，重跑跳过成功类目并重试其他类目；修改 `CONFIG` 中的 `roots`、`selectors`、`categoryDefaults` 或店铺登录目录后须使用新输出路径。`"limit": 1` 可调试一个末级类目，达到限制时 JSON 标记 `LIMIT_REACHED`。遇到店铺页面结构差异可在 `CONFIG["selectors"]` 覆盖 `categoryColumns`、`categoryItems`、`basicRoot`、`fieldRows`（CSS），例如 `"basicRoot": "#basic-info"`；基本信息区域或类目列未识别时会报告错误，不将其当成空结果成功。运行产生的 JSON 仅用于断点续跑，不是输入参数文件。
+
 ## 本地直接运行
 
 无需平台、RPA_BROWSER_SPEC_FILE、cdpEndpoint 或手动调试端口。SDK 启动 Chrome，系统日志和业务日志统一输出控制台。
@@ -14,7 +54,7 @@ uv run --locked python src/main.py --input input.example.json --login-only
 uv run --locked python src/main.py --input input.example.json --output result.json
 ```
 
-默认 mode=validate 且 pricing 为空，执行商品校验前需填写真实售价规则；--login-only 不需要 Excel 或价格规则。
+默认 mode=validate；Excel 只需提供“价格”列，拼单价使用该价格，单买价自动加 5 元，商品参考价不填写。默认处理 Excel 全部商品；调试单品时可增加 `limit: 1`。--login-only 不需要 Excel 或价格字段。
 
 从仓库根目录运行也可以：
 
@@ -48,15 +88,15 @@ mode=validate 只校验 Excel，不启动浏览器；prepare 需 limit=1 和 kee
 
 ## Excel 与价格
 
-一行独立单规格商品。id/产品ID、商品名称、库存、规格、商家商品编号；品牌依次取 Excel 品牌、输入 brand、接口 brandName。原工作簿只读。商品标题优先使用同名可选列，否则名称加规格；超过 60 字符时保留完整名称，不截断名称。
+一行独立单规格商品。Excel 只需要 ID 和价格两列；标题、规格、品牌、非药品属性由当前商品详情接口补齐，库存默认 10。工作表名称不存在时自动使用第一个非空工作表，重复 ID 按独立行处理。原工作簿只读。
 
-pricing.groupMultiplier/singleMultiplier/referenceMultiplier 分别乘 Excel “价格”，Decimal 四舍五入至分；或 Excel 提供拼单价、单买价、商品参考价。须满足拼单价 < 单买价 < 参考价。discount 可选，不传沿用页面值。售价规则尚需业务确认，示例不设置默认加价。
+Excel 必须提供“价格”列，程序按 Decimal 四舍五入至分：拼单价=价格，单买价=价格+5 元，商品参考价不读取、不填写、不拦截。缺少列时会提示文件路径、工作表和缺少的表头；单元格为空或非数字时会提示具体行和字段。`input.json` 不配置价格倍率。商品处理到当前行后才请求该商品详情接口，分类关键词使用接口返回的“品牌 brandName + 通用名 commonTitle”，不会预取整批详情。所有输入/点击动作默认随机等待 1 至 3 秒，可用 actionDelayMinSeconds/actionDelayMaxSeconds 调整。discount 可选，不传沿用页面值。分类进入商品编辑页后会等待页面 readyState、loading 控件消失和轮播图区域就绪，再额外等待 `pageSettleSeconds`（默认 3 秒）；图片按单张上传，`uploadSettleSeconds` 默认 3 秒，用于等待页面缩略图和上传计数稳定，单张最长等待 120 秒。
 
 ## 日志和重跑
 
 logging.level 支持 DEBUG/INFO/WARNING/ERROR/CRITICAL，format 为 text 或 json。当前只输出 stdout，不生成 logs.ndjson。系统日志包含 Excel、图片下载、浏览器生命周期；业务日志包含商品 ID、名称、规格编码、Excel 行号、批次位置、步骤开始/完成/失败及耗时。
 
-结果使用 logOutput=console、executionId、status、items；工作目录保留 images、失败截图、checkpoints.json。已有成功记录跳过；SUBMITTING/SUBMIT_UNKNOWN 需核对商家后台后再处理检查点，不自动重复点击提交。不要跨店铺共用工作目录。
+结果使用 logOutput=console、executionId、status、items；每个 item 都包含 `uploadStatus`（PENDING/SUCCEEDED/FAILED/SKIPPED/NOT_ATTEMPTED），失败时包含 `uploadErrorCode/uploadErrorMessage`，用于区分当前商品图片上传结果和整个批次结果。工作目录保留 images、失败截图、checkpoints.json。已有成功记录跳过；历史 SUBMITTING 检查点不再拦截重试，提交未确认统一记录为普通 FAILED/PAGE_TIMEOUT。不要跨店铺共用工作目录。
 
 异常退出可能保留流程 .run.lock，先确认旧进程结束再移除；浏览器目录采用 OS 文件锁，进程退出释放，但仍打开的浏览器会被占用检测拒绝。
 
@@ -68,3 +108,8 @@ uv run --locked python tests/browser_smoke.py
 ```
 
 仓库根目录：`python scripts/rpa-process.py validate processes/pdd-non-drug-sale/package.zip`。本地动态页面联调不代表真实上架；平台结构化日志采集和浏览器托管属于后续扩展。
+
+
+## 商品属性
+
+详情页若出现“保质期”“生产日期”“产地”“食品生产许可证编号”，流程会执行对应属性填充：保质期取详情 `massDate`（天）；生产日期按 `effectivePeriodDate - massDate天` 计算后通过日期选择器选择；批准文号中含 G 时产地选“中国大陆”，含 J 时选“其他海外地区”；许可证编号填写详情 `approvalNumber`。属性字段不存在时跳过，不新增猜测属性。
