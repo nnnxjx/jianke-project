@@ -295,6 +295,26 @@ class TmallShelve():
       f'//div[contains(concat(" ",normalize-space(@class)," ")," options-item ") and @title="{combined_value}"]'
     )
 
+    def confirm_box_count():
+      def selected(_driver):
+        for element in self.browser.find_elements(By.XPATH, box_input_xpath):
+          try:
+            value = ''.join((element.get_attribute('value') or '').split())
+            if element.is_displayed() and value == combined_value:
+              return True
+          except StaleElementReferenceException:
+            continue
+        return False
+
+      try:
+        WebDriverWait(self.browser, 10).until(selected)
+      except TimeoutException as exc:
+        raise RuntimeError(
+          f"销售属性盒数未成功保存为{combined_value}，已中止当前商品上架"
+        ) from exc
+      self.trace(f"sale_info: 盒数已确认={combined_value}")
+      return True
+
     overlay = self.driver.wait_for_element(overlay_xpath, 5)
     if overlay:
       self.trace("sale_info: 检测到盒数覆盖层，点击覆盖层打开填写面板")
@@ -338,27 +358,36 @@ class TmallShelve():
       time.sleep(random.randint(1,3))
       self.driver.clickBlankArea()
       time.sleep(random.randint(1,3))
-      box_display_value = self.browser.find_element(By.XPATH, box_input_xpath).get_attribute('value')
-      self.trace(f"sale_info: 盒数显示值={box_display_value}")
-      return True
+      return confirm_box_count()
 
-    self.trace("sale_info: 盒数填写面板已打开，准备填写数量")
-    count_input = ui_element
+    self.trace(f"sale_info: 盒数填写面板已打开，先选择单位={unit_title}")
+    if not self.driver.safe_click(unit_selector_xpath):
+      raise RuntimeError("盒数单位下拉框未能打开，已中止当前商品上架")
+    time.sleep(random.randint(1,3))
+    if not self.driver.safe_click(unit_option_xpath):
+      raise RuntimeError(f"盒数单位{unit_title}未能选中，已中止当前商品上架")
+    time.sleep(random.randint(1,3))
+
+    # Selecting a unit may replace the input; do not reuse ui_element.
+    def available_count_input(_driver):
+      for element in self.browser.find_elements(By.XPATH, popup_input_xpath):
+        try:
+          if element.is_displayed() and element.is_enabled():
+            return element
+        except StaleElementReferenceException:
+          continue
+      return False
+
+    count_input = WebDriverWait(self.browser, 10).until(available_count_input)
+    self.trace(f"sale_info: 单位已选择，准备填写数量={count}")
     self.browser.execute_script("arguments[0].scrollIntoView({block: 'center', inline: 'center'});", count_input)
     count_input.send_keys(Keys.CONTROL + 'a')
     count_input.send_keys(str(count))
     count_input.send_keys(Keys.TAB)
     time.sleep(random.randint(1,3))
-    self.trace(f"sale_info: 数量已填写，准备选择单位={unit_title}")
-    self.driver.safe_click(unit_selector_xpath)
-    time.sleep(random.randint(1,3))
-    self.driver.safe_click(unit_option_xpath)
-    time.sleep(random.randint(1,3))
     self.driver.clickBlankArea()
     time.sleep(random.randint(1,3))
-    box_display_value = self.browser.find_element(By.XPATH, box_input_xpath).get_attribute('value')
-    self.trace(f"sale_info: 盒数显示值={box_display_value}")
-    return True
+    return confirm_box_count()
 
   @staticmethod
   def _sale_property_item_value(item):
