@@ -87,8 +87,8 @@ def _price_precheck():
         return None
 
 
-def run_row(page, row, index, total, logger):
-    """单条商品：建品 → 回列表 → 编辑页 → 规格/SKU/物流 → 保存。"""
+def run_row(page, row, index, total, logger, publish=True):
+    """单条商品：建品 → 回列表 → 编辑页 → 规格/SKU/物流 → 保存/上架。"""
     product_id = clean(row.get("商品ID"))
     logger.info("product.started", f"开始处理商品 ID={product_id or '-'}"
                                    f"（第{index + 1}/{total}条）")
@@ -111,8 +111,8 @@ def run_row(page, row, index, total, logger):
     with logger.step("logistics", "设置发货时效与运费模板"):
         page.select_dropdown("发货时效", "48小时内发货", scope="商品物流")
         page.select_dropdown("设置运费模版", "默认模板", scope="商品物流")
-    with logger.step("save", "保存草稿"):
-        page.save()
+    with logger.step("save", "保存/上架"):
+        page.save(publish=publish)
     logger.info("product.finished", f"商品 {product_id} 处理完成")
 
 
@@ -131,6 +131,8 @@ def main(argv=None):
     parser.add_argument("--timeout", type=float, default=40, help="单步定位超时（秒）")
     parser.add_argument("--limit", type=int, default=0,
                         help="只处理前 N 条，处理完即停（0 = 全部）；首跑建议 1")
+    parser.add_argument("--publish", action="store_true",
+                        help="最后一步点「提交并上架」直接上架（默认只保存草稿）")
     args = parser.parse_args(argv)
 
     log.configure(process_code="jd-health-create")
@@ -207,7 +209,8 @@ def main(argv=None):
                     if not passed:
                         raise FlowError("PRICE_BLOCKED", reason)
                 with log.context(productId=product_id, excelRow=index + 1):
-                    run_row(page, row, index, len(df), logger)
+                    run_row(page, row, index, len(df), logger,
+                            publish=True)
                 df.at[index, "结果"] = "上传成功"
             except KeyboardInterrupt:
                 write_results(excel_path, df)

@@ -31,7 +31,8 @@ from jd_selectors import (BOX_COUNT_JS, BUILD_JS, BUTTON_JS, CHECKBOX_JS,
                           PRODUCT_TAG_API_URL, QUERY_JS, RESULT_ROW_JS, SCROLL_JS,
                           SELECT_OPTION_JS, SET_VALUE_JS, SHOP_NAME_LOC,
                           SNAPSHOT_JS, SPEC_INPUT_JS, SPEC_STATE_JS, STD_LIB_URL,
-                          SKU_CELL_JS, SKU_INVENTORY_BTN_JS, TABLE_CELL_JS, TAB_JS,
+                          SKU_CELL_JS, SKU_INVENTORY_BTN_JS, AFTER_STOCK_JS,
+                          TABLE_CELL_JS, TAB_JS,
                           ROW_JS)
 
 _CLEAR = CLEAR_MARKS_JS.replace("__MARKS__", json.dumps(list(CLEAR_MARKS)))
@@ -977,26 +978,40 @@ class HealthPage:
         return True
 
     def _fill_sku_inventory(self, row_index, value):
-        """库存列：没有输入框时（页面只显示文本），先点「增减」把输入框召唤出来。
+        """库存：直接填「改后库存」列的输入框（最终值，非增量）。
 
-        库存列默认是「文本 + 增减按钮」，直接找 input 会扑空
-        （实测第 2、3 行显示 0，而 Excel 里是 10 / 6）。
+        shop-inventory 容器里只有「增减」按钮和文本、没有 input（实测），
+        点「增减」弹出的增量输入也不是我们要的口径；「改后库存」列直接写
+        Excel 的库存值最直接。
         """
-        if self._fill_sku_cell("shop-inventory", row_index, value):
-            return True
-        result = self._locate(SKU_INVENTORY_BTN_JS, attempts=4, row=row_index)
+        result = self._locate(AFTER_STOCK_JS, attempts=6, row=row_index)
         if result.get("state") != "ok":
-            self.log.warning("sku.inventory_skip",
-                             f"SKU 第{row_index}行 库存列无可填控件，跳过",
-                             info=json.dumps(result, ensure_ascii=False)[:400])
+            self.log.warning("sku.cell_miss",
+                             f"SKU 第{row_index}行 改后库存 未定位，跳过不填",
+                             info=json.dumps(result, ensure_ascii=False)[:600])
             return False
-        self._click_mark("btn", "增减")
-        self.sleep(0.8, 1.5)
-        ok = self._fill_sku_cell("shop-inventory", row_index, value)
-        # 不管成没成，收掉可能弹出的面板，别挡住后面的行
-        self.press_escape()
-        self.sleep(0.3, 0.6)
-        return ok
+        element = self._marked("cell", "改后库存")
+        if not element:
+            return False
+        try:
+            element.input(str(value), clear=True)
+            element.run_js("this.blur()")
+        except Exception:                                  # noqa: BLE001
+            pass
+        time.sleep(0.2)
+        actual = self._read_value(element)
+        if str(value) not in actual:
+            self._js_keep(SET_VALUE_JS, value=str(value))
+            time.sleep(0.2)
+            actual = self._read_value(element)
+        if str(value) not in actual:
+            self.log.warning("sku.cell_mismatch",
+                             f"SKU 第{row_index}行 改后库存 写入未生效",
+                             expected=str(value), actual=actual[:30])
+            return False
+        self.log.info("sku.cell_filled",
+                      f"已填 SKU 第{row_index}行 改后库存 = {value}")
+        return True
 
     def fill_sku_rows(self, specs):
         """SKU 详情逐行填 京东价 / 库存 / 商家SKU（老工程 fill_sku_detail 同口径）。
@@ -1087,12 +1102,16 @@ class HealthPage:
         self.sleep(0.4, 0.9)
         return True
 
-    def save(self):
-        """点「保存」：不点「提交并上架」，由人工确认后再提交。"""
-        self.log.info("form.saving", "点击「保存」")
-        # 保存按钮在页面最底部，同样要边滚边找
-        if not self._click_button_scrolled("保存"):
-            raise FlowError("SAVE_MISS", "未找到「保存」按钮")
+    def save(self, publish: bool = False):
+        """点底部按钮：publish=True 点「提交并上架」直接上架；默认只点「保存」存草稿。"""
+        target = "提交并上架" if publish else "保存"
+        self.log.info("form.saving", f"点击「{target}」")
+        # 按钮在页面最底部，同样要边滚边找
+        if not self._click_button_scrolled(target):
+            raise FlowError("SAVE_MISS", f"未找到「{target}」按钮")
         self.sleep(2, 4)
-        self.log.info("form.saved", "已保存（未提交并上架，请自行确认后提交）")
+        # 「提交并上架」可能再弹一次确认框，点掉「确定」
+        if publish and self._locate(BUTTON_JS, attempts=4, text="确定").get("state") == "ok":
+            self._click_button("确定")
+        self.log.info("form.saved", f"已{target}")
         return True

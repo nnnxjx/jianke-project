@@ -531,6 +531,31 @@ SKU_INVENTORY_BTN_JS = _iife(r"""
   return {state: 'ok'};
 """)
 
+# 「改后库存」列输入框：列头是文字，列本身没有可靠类名（日志里 cells 也看不出），
+# 用「表头中心 x 坐标对位数据行单元格」定位——比按列序号数可靠（非标准 th 网格）。
+AFTER_STOCK_JS = _iife(r"""
+  const idx = __ROW__ - 1;
+  const heads = [...document.querySelectorAll('div,th,span')]
+    .filter(vis).filter(n => norm(n.textContent) === '改后库存');
+  if (!heads.length) return {state: 'no-header'};
+  const head = heads[heads.length - 1];
+  const hr = head.getBoundingClientRect();
+  const cx = hr.left + hr.width / 2;
+  const rows = [...document.querySelectorAll('tr[data-index]')].filter(vis)
+    .filter(r => r.getAttribute('data-index') === String(idx));
+  if (!rows.length) return {state: 'no-row'};
+  const row = rows[0];
+  const cells = [...row.querySelectorAll('div,td')].filter(vis)
+    .filter(c => { const r = c.getBoundingClientRect();
+                   return r.left <= cx && r.right >= cx && r.height > 0; })
+    .sort((a, b) => a.getBoundingClientRect().width - b.getBoundingClientRect().width);
+  if (!cells.length) return {state: 'no-cell', rowText: text(row).slice(0, 40)};
+  const inp = [...cells[0].querySelectorAll('input,textarea')].filter(vis)[0];
+  if (!inp) return {state: 'no-input', rowText: text(row).slice(0, 40)};
+  inp.setAttribute('data-rpa-cell', '改后库存');
+  return {state: 'ok', rowText: text(row).slice(0, 40)};
+""")
+
 # ---------- 编辑页：下拉、勾选、表格 ----------
 # 按标签定位下拉触发器（取离标签最近的那个——同一行可能挨着多个下拉）
 DROPDOWN_JS = _iife(_DIALOG_HELPER + r"""
