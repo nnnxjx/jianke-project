@@ -1,0 +1,1098 @@
+# -*- coding: utf-8 -*-
+"""健康极致发品页面对象（DrissionPage 原生交互）。
+
+与 Selenium 版（src/jd_health_create）行为一致，交互方式换成 DrissionPage：
+  - 点击走 CDP 真实事件（JD 自研组件不认 JS 合成的 click/mousedown）；
+  - 输入走逐字符 input()（受控组件能收到），失败再用原生 setter + 事件兜底；
+  - 每次输入都回读 value，不生效就记警告并由调用方决定是否失败。
+
+步骤划分沿用原流程：
+  1-3 药品标品库查询 → 行内建品
+  4   建品页填价/库存 → 提交建品
+  5   回商品列表 → 切「已下架」→ 等 10 秒 + 刷新两次 → 第一行「修改商品」
+  6   编辑页填 搜索关键词 + 货号
+  7   销售属性规格 → SKU 详情 → 发货时效/运费模板 → 保存
+"""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import random
+import time
+
+import requests
+
+from jd_selectors import (BOX_COUNT_JS, BUILD_JS, BUTTON_JS, CHECKBOX_JS,
+                          CLEAR_MARKS, CLEAR_MARKS_JS, COL_FIELD_JS, DROPDOWN_JS,
+                          DROPDOWN_OPEN_JS, DUMP_JS, ERRORS_JS, FIELD_JS,
+                          FIRST_EDIT_JS, HOME_URL, HUOHAO_JS, KEYWORD_JS, KIND_JS,
+                       PRODUCT_LIST_URL,
+                          PRODUCT_TAG_API_URL, QUERY_JS, RESULT_ROW_JS, SCROLL_JS,
+                          SELECT_OPTION_JS, SET_VALUE_JS, SHOP_NAME_LOC,
+                          SNAPSHOT_JS, SPEC_INPUT_JS, SPEC_STATE_JS, STD_LIB_URL,
+                          SKU_CELL_JS, SKU_INVENTORY_BTN_JS, TABLE_CELL_JS, TAB_JS,
+                          ROW_JS)
+
+_CLEAR = CLEAR_MARKS_JS.replace("__MARKS__", json.dumps(list(CLEAR_MARKS)))
+
+
+class FlowError(Exception):
+    """流程错误：code 写进 Excel「结果」列，便于批量跑完统一看。"""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def clean(value) -> str:
+    """Excel 单元格 → 干净字符串（NaN/None 一律空串）。"""
+    text = "" if value is None else str(value).strip()
+    return "" if text.lower() in {"nan", "none", "null"} else text
+
+
+def fetch_product_tag(product_id) -> str:
+    """取商品详情接口的 productTag（空格分隔的搜索关键词）。"""
+    username = os.getenv("BANNED_CHANNEL_USERNAME", "mall_app")
+    password = os.getenv("BANNED_CHANNEL_PASSWORD", "JKapp.123")
+    credential = base64.b64encode(f"{username}:{password}".encode()).decode()
+    response = requests.get(PRODUCT_TAG_API_URL + str(product_id),
+                            headers={"Authorization": f"Basic {credential}"},
+                            timeout=15)
+    response.raise_for_status()
+    tag = (response.json() or {}).get("productTag")
+    return str(tag).strip() if tag else ""
+
+
+class HealthPage:
+    def __init__(self, page, logger, timeout=40, max_spec_num=1):
+        self.browser = page                 # ChromiumPage（浏览器级，用于切标签页）
+        self.page = page                    # 当前操作的标签页
+        self.log = logger
+        self.timeout = timeout
+        self.max_spec_num = max_spec_num    # Excel 里的最大规格组号
+
+    # ------------------------------------------------------------ 基础设施
+    def sleep(self, min_seconds=1, max_seconds=3):
+        time.sleep(random.uniform(min_seconds, max_seconds))
+
+    def _js(self, tpl, **kw):
+        """执行定位 JS：先把上轮标记清掉，再取返回值（run_js 直接拿 dict）。"""
+        script = tpl
+        for key, value in kw.items():
+            script = script.replace("__%s__" % key.upper(), json.dumps(value))
+        try:
+            self.page.run_js(_CLEAR)
+            result = self.page.run_js(script)
+        except Exception as exc:                       # DrissionPage 的 JS 运行时错误
+            return {"state": "js-error", "err": str(exc)[:200]}
+        return result if isinstance(result, dict) else {"state": "raw", "raw": str(result)[:200]}
+
+    def _js_keep(self, tpl, **kw):
+        """执行 JS 但**不清**标记：给依赖已有标记的脚本（如 SET_VALUE_JS）用。"""
+        script = tpl
+        for key, value in kw.items():
+            script = script.replace("__%s__" % key.upper(), json.dumps(value))
+        try:
+            result = self.page.run_js(script)
+        except Exception as exc:
+            return {"state": "js-error", "err": str(exc)[:200]}
+        return result if isinstance(result, dict) else {"state": "raw", "raw": str(result)[:200]}
+
+    def _marked(self, attr, value):
+        """按自定义标记取元素句柄（找不到返回 NoneElement，可直接判空）。"""
+        return self.page.ele('css:[data-rpa-%s="%s"]' % (attr, value), timeout=2)
+
+    def _click_mark(self, attr, value):
+        """真实点击标记元素；被遮挡时降级 JS 点击，元素失效则交给调用方重试。
+
+        页面一刷新，之前拿到的句柄就废了，DrissionPage 会抛 ElementLostError
+        （Selenium 里叫 StaleElementReference）。这里统一吞掉并返回 False，
+        让调用方重新定位再点——不能让它把整条商品流程打断。
+        """
+        element = self._marked(attr, value)
+        if not element:
+            return False
+        try:
+            if element.click() is False:
+                return element.click(by_js=True) is not False
+            return True
+        except Exception as exc:                       # ElementLostError / ElementNotFoundError …
+            self.log.warning("click.lost", f"点击标记[{attr}] 失败：{type(exc).__name__}")
+            return False
+
+    def _input_mark(self, label, value, exact=True):
+        """向标记输入框写入并回读校验；吞输入时用原生 setter 兜底。"""
+        element = self._marked("field", label)
+        if not element:
+            return False
+        wanted = str(value)
+        try:
+            element.input(wanted, clear=True)
+            element.run_js("this.blur()")
+        except Exception:
+            pass
+        time.sleep(0.2)
+        try:
+            actual = str(element.value or "")
+        except Exception:                              # 句柄失效：让调用方重新定位
+            return False
+        if wanted not in actual:
+            self._js_keep(SET_VALUE_JS, value=wanted)
+            time.sleep(0.2)
+            actual = str(element.value or "")
+        if exact:
+            ok = wanted.replace(" ", "") in actual.replace(" ", "")
+        else:
+            ok = actual.strip() != ""
+        if not ok:
+            self.log.warning("form.fill_mismatch", f"{label} 写入未生效",
+                             field=label, expected=wanted, actual=actual[:40])
+        return ok
+
+    def _locate(self, tpl, attempts=None, wait=0.5, **kw):
+        """轮询定位（页面区块懒渲染/晚渲染）：拿到 ok 就返回。
+
+        默认次数由 timeout 折算（40s → 20 次 × 0.5s ≈ 10s），
+        避免单次定位卡满整个超时。
+        """
+        attempts = max(6, int(self.timeout / 2)) if attempts is None else attempts
+        result = None
+        for _ in range(attempts):
+            result = self._js(tpl, **kw)
+            if result.get("state") == "ok":
+                return result
+            time.sleep(wait)
+        return result or {"state": "empty"}
+
+    def _kind(self):
+        return self._js(KIND_JS).get("kind", "none")
+
+    def _snapshot(self):
+        self.page.run_js(SNAPSHOT_JS)
+
+    def _wait_dialog_closed(self, timeout=6):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self._kind() in ("none", "other"):
+                return True
+            time.sleep(0.5)
+        return False
+
+    def _ensure_no_dialog(self, tag):
+        """有残留弹框就点 取消/关闭 —— 残留弹框会遮住下一个规格的输入框。"""
+        for attempt in range(3):
+            if self._kind() in ("none", "other"):
+                if attempt:
+                    self.log.info("dialog.closed", f"[{tag}] 残留弹框已关闭")
+                return True
+            self.log.warning("dialog.stuck", f"[{tag}] 有残留弹框，尝试关闭")
+            if not (self._click_button("取消") or self._click_button("关闭")):
+                break
+            self.sleep(1, 1.5)
+        if self._kind() not in ("none", "other"):
+            self.log.warning("dialog.stuck", f"[{tag}] 弹框未能关闭")
+            return False
+        return True
+
+    def _dump(self, tag):
+        result = self._js(DUMP_JS)
+        self.log.info("page.dump", f"[{tag}] {json.dumps(result, ensure_ascii=False)[:900]}")
+
+    def _errors(self, tag="错误提示"):
+        result = self._js(ERRORS_JS)
+        if result.get("msgs"):
+            self.log.info("page.errors", f"[{tag}] {json.dumps(result, ensure_ascii=False)[:600]}")
+
+    # ------------------------------------------------------------ 通用动作
+    def _fill_field(self, label, value, exact=True):
+        """按标签文字定位输入框并填写（弹框内优先，其次全页）。"""
+        result = self._locate(FIELD_JS, label=label)
+        if result.get("state") != "ok":
+            # 字段可能在页面下方懒渲染：滚一屏再找一轮
+            self._js(SCROLL_JS, text=label)
+            time.sleep(0.8)
+            result = self._locate(FIELD_JS, label=label)
+        if result.get("state") != "ok":
+            self.log.warning("field.miss", f"输入框[{label}] 定位失败",
+                             info=json.dumps(result, ensure_ascii=False)[:300])
+            return False
+        if not self._input_mark(label, value, exact=exact):
+            return False
+        self.log.info("field.filled", f"已填 {label}", field=label,
+                      value=str(value)[:40], via=result.get("via"))
+        return True
+
+    def _fill_col(self, label, value):
+        """按「表格列头 → 同列数据行」定位输入框（件数这类没有 label 的字段）。"""
+        result = self._locate(COL_FIELD_JS, label=label)
+        if result.get("state") != "ok":
+            self.log.warning("field.miss", f"列定位[{label}] 失败",
+                             info=json.dumps(result, ensure_ascii=False)[:300])
+            return False
+        if not self._input_mark(label, value):
+            return False
+        self.log.info("field.filled", f"已填 {label}", field=label,
+                      value=str(value)[:30], col=result.get("col"))
+        return True
+
+    def _click_button(self, text, attempts=4):
+        """按文字点按钮（弹框内优先，其次全页）。"""
+        result = self._locate(BUTTON_JS, attempts=attempts, text=text)
+        if result.get("state") != "ok":
+            self.log.warning("button.miss", f"按钮[{text}] 定位失败",
+                             info=json.dumps(result, ensure_ascii=False)[:300])
+            return False
+        if not self._click_mark("btn", text):
+            self.log.warning("button.click_failed", f"按钮[{text}] 点击失败")
+            return False
+        self.log.info("button.clicked", f"已点 {text}", button=text)
+        return True
+
+    def _click_button_scrolled(self, text, timeout=20):
+        """边滚边点：按钮在长页面下方且懒渲染，不滚过去 DOM 里根本没有。
+
+        编辑页的 SKU 表（含「其他信息」按钮）就在页面很下面，直接找会得到
+        notfound（实测 dlgBtns 为空、全页也匹配不到）。
+        """
+        result = None
+        scrolled = None
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            result = self._js(BUTTON_JS, text=text)
+            if result.get("state") == "ok":
+                if not self._click_mark("btn", text):
+                    self.log.warning("button.click_failed", f"按钮[{text}] 点击失败")
+                    return False
+                self.log.info("button.clicked", f"已点 {text}", button=text)
+                return True
+            # 滚一屏，把懒渲染的区块逼出来（滚动信息留着，失败时打出来）
+            scrolled = self._js(SCROLL_JS, text=text)
+            # 滚动时按文字找到了目标：直接点它，不必再靠精确匹配找一遍
+            if scrolled.get("state") == "found" and self._click_mark("doc", "1"):
+                self.log.info("button.clicked", f"已点 {text}", button=text,
+                              byScroll=scrolled.get("text"))
+                return True
+            time.sleep(0.6)
+        self.log.warning("button.miss", f"按钮[{text}] 滚动后仍未找到",
+                         info=json.dumps(result, ensure_ascii=False)[:400],
+                         scroll=json.dumps(scrolled, ensure_ascii=False)[:300])
+        return False
+
+    def _click_tab(self, label):
+        # 页面刷新后第一次点击常因句柄失效失败，重新定位再点
+        for _ in range(3):
+            result = self._locate(TAB_JS, label=label)
+            if result.get("state") != "ok":
+                continue
+            # 标记值是 JS 里写死的 '1'，不是页签文字
+            if self._click_mark("tab", "1"):
+                self.log.info("tab.clicked", f"已点击页签「{label}」")
+                return True
+        self.log.warning("tab.miss", f"页签「{label}」未点到")
+        return False
+
+    @staticmethod
+    def _is_edit_page(tab):
+        """标签页是否已经是编辑页（既不是商品列表页，也不是刚开的空白页）。"""
+        try:
+            url = tab.url or ""
+        except Exception:
+            return False
+        return bool(url) and "wareList" not in url and not url.startswith("about:")
+
+    def _activate(self, tab):
+        """把标签页切到前台。Chrome 的后台标签页不加载，URL 会一直停在 about:blank。"""
+        try:
+            tab.set.activate()
+        except Exception:
+            try:
+                tab.bring_to_front()
+            except Exception:
+                pass
+
+    def _scan_tabs(self):
+        """遍历所有标签页，返回 (编辑页标签, 还空白的新标签页)。
+
+        不能只盯 get_tab(-1)：它拿到的常常还是列表页。而且新开的标签页在后台，
+        URL 是 about:blank，必须切到前台它才会真正加载。
+        """
+        edit = blank = None
+        try:
+            ids = list(self.browser.tab_ids)
+        except Exception:
+            return None, None
+        for tid in ids:
+            try:
+                tab = self.browser.get_tab(tid)
+            except Exception:
+                continue
+            try:
+                url = tab.url or ""
+            except Exception:
+                url = ""
+            if not url or url.startswith("about:"):
+                blank = tab
+                continue
+            if "wareList" not in url:
+                edit = tab
+        return edit, blank
+
+    def close_other_tabs(self):
+        """关掉除当前标签页以外的标签页。
+
+        每处理一条商品就会新开一个编辑页标签，13 条攒 13 个，既吃内存又容易
+        让标签页遍历认错目标。处理完一条就清掉，只留当前这个继续导航。
+        """
+        keep_id = getattr(self.page, "tab_id", None)
+        closed = 0
+        try:
+            for tid in list(self.browser.tab_ids):
+                if tid == keep_id:
+                    continue
+                try:
+                    self.browser.get_tab(tid).close()
+                    closed += 1
+                except Exception:
+                    continue
+        except Exception:
+            pass
+        if closed:
+            self.log.info("tabs.closed", f"已关闭 {closed} 个遗留标签页")
+
+    def _all_tab_urls(self):
+        """诊断用：列出所有标签页的 URL。"""
+        urls = []
+        try:
+            for tid in list(self.browser.tab_ids):
+                try:
+                    urls.append(f"{tid}={(self.browser.get_tab(tid).url or '')[:60]}")
+                except Exception:
+                    urls.append(f"{tid}=?")
+        except Exception:
+            pass
+        return urls
+
+    def _switch_to_latest_tab(self, timeout=25):
+        """切到「修改商品」打开的编辑页标签页。
+
+        实测：只靠 get_tab(-1) 拿回的还是列表页，结果后面所有步骤都打在列表页上
+        （编辑页步骤却 dump 出商品列表内容）。而且京东的编辑页新标签是后台打开的，
+        不激活就一直停在 about:blank。所以这里遍历全部标签页 + 强制激活。
+        """
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            # 也可能就在本页打开（没新开标签页）
+            if self._is_edit_page(self.page):
+                return True
+            edit, blank = self._scan_tabs()
+            if edit is not None:
+                self.page = edit
+                self._activate(edit)
+                self.log.info("tab.switched", f"已切到编辑页: {(edit.url or '')[:90]}")
+                return True
+            # 新标签页还是空白：激活它，Chrome 才会真正去加载
+            if blank is not None:
+                self._activate(blank)
+            time.sleep(0.5)
+        self.log.warning("tab.switch_miss", "未切到编辑页；所有标签页: "
+                         + " | ".join(self._all_tab_urls()))
+        return False
+
+    def press_escape(self):
+        """真实 Escape：关浮层/弹窗（JS 合成点击京东组件不认）。"""
+        actions = self.page.actions
+        actions.key_down("Escape")
+        actions.key_up("Escape")
+
+    # ------------------------------------------------------------ 登录
+    def login(self, timeout=600):
+        """打开商家后台；未登录就等人工登录，登录后自动继续。"""
+        self.page.get(HOME_URL)
+        self.log.info("login.waiting", "请在浏览器完成店铺登录，登录后流程自动继续")
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            name = self.shop_name()
+            if name:
+                self.log.info("login.detected", f"登录店铺已确认: {name}")
+                return name
+            time.sleep(2)
+        raise FlowError("LOGIN_TIMEOUT", "等待店铺登录超时，请重新运行")
+
+    def shop_name(self):
+        element = self.page.ele(SHOP_NAME_LOC, timeout=1)
+        if not element:
+            return ""
+        return (element.text or "").strip()
+
+    # ------------------------------------------------------------ 步骤 1-3
+    def create_by_approval(self, row):
+        """药品标品库：四字段查询 → 行内「建品」。"""
+        approval = clean(row.get("批准文号"))
+        if not approval:
+            raise FlowError("APPROVAL_EMPTY", "批准文号为空")
+        brand = clean(row.get("品牌"))
+        generic = clean(row.get("通用名"))
+        spec = clean(row.get("商品规格"))
+        # 先清掉上一条商品留下的编辑页标签，再导航到标品库
+        self.close_other_tabs()
+        self.log.info("std.open", "直达健康极致发品·药品标品库")
+        self.page.get(STD_LIB_URL)
+        self.sleep(2, 4)
+        self.log.info("std.query", f"查询条件 品牌[{brand or '-'}] 通用名[{generic or '-'}] "
+                                   f"批准文号[{approval}] 规格[{spec or '-'}]")
+        for label, value in (("品牌", brand), ("药品通用名", generic),
+                             ("批准文号", approval), ("规格", spec)):
+            if not value:
+                continue
+            if not self._fill_field(label, value):
+                raise FlowError("STD_FORM_MISS", f"未定位到{label}查询框")
+            self.sleep(0.3, 0.8)
+        if not self._click_query():
+            # 兜底（老工程同款）：按钮迟迟不渲染时，在批准文号框按回车提交表单。
+            # 老工程用 JS 派发 KeyboardEvent，这里用 CDP 真实按键——
+            # 京东自研组件只认真实事件。
+            if self._enter_in_field("批准文号", approval):
+                self.log.info("std.query_by_enter", "查询按钮未命中，已用回车提交表单")
+            else:
+                raise FlowError("STD_QUERY_MISS", "未定位到「查询」按钮")
+        self.sleep(2, 4)
+        # 查询成功但结果 0 条 = 标品库没有该商品
+        if not self._wait_result_row(approval):
+            raise FlowError("STD_NOT_FOUND", f"标品库无批准文号 {approval} 的商品")
+        if not self._click_build(approval):
+            raise FlowError("STD_BUILD_MISS", f"未定位到批准文号 {approval} 的「建品」按钮")
+        self.sleep(2, 4)
+        self.log.info("std.built", "已点击建品，进入建品流程")
+        return True
+
+    def _click_query(self, timeout=20):
+        """点「查询」。
+
+        对齐老工程的 _click_query_button：查询按钮是**晚渲染**的（页面区块懒加载），
+        老工程轮询 30 秒、每次都重新注入 JS 找按钮。这里同样轮询等到 timeout，
+        中途遇到紧凑态（按钮还没渲染）就先点展开开关。
+        """
+        deadline = time.monotonic() + timeout
+        while True:
+            result = self._js(QUERY_JS)
+            if result.get("state") == "ok":
+                if not self._click_mark("query", "1"):
+                    self.log.warning("std.query_click_failed", "「查询」按钮点击失败")
+                    return False
+                self.log.info("std.query_clicked", "已点「查询」")
+                return True
+            if result.get("state") == "need-expand":
+                self.log.info("std.expand", "查询区为紧凑态，先展开筛选")
+                self._click_mark("expand", "1")
+                self.sleep(1, 2)
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(0.5)
+        self.log.warning("std.query_miss", "轮询后仍未定位到「查询」按钮")
+        return False
+
+    def _enter_in_field(self, label, value):
+        """在指定输入框里按回车（提交表单的兜底手段）。"""
+        if not self._fill_field(label, value):
+            return False
+        element = self._marked("field", label)
+        if not element:
+            return False
+        try:
+            element.click()
+            actions = self.page.actions
+            actions.key_down("Enter")
+            actions.key_up("Enter")
+            return True
+        except Exception:
+            return False
+
+    def _wait_result_row(self, approval, timeout=8):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self._js(RESULT_ROW_JS, approval=approval).get("found"):
+                return True
+            time.sleep(0.5)
+        return False
+
+    def _click_build(self, approval):
+        # 结果行与行内按钮都可能晚渲染：老工程是 _find_visible(build_btn, timeout=15)，
+        # 这里同样轮询等满 8 秒，不能只试两三次就放弃
+        result = self._locate(BUILD_JS, approval=approval, attempts=16)
+        if result.get("state") != "ok":
+            self.log.warning("std.build_miss", "行内「建品」定位失败",
+                             info=json.dumps(result, ensure_ascii=False)[:800])
+            self._dump("标品库-查询后")
+            return False
+        # 标记值是固定的 '1'（BUILD_JS 里写死的），不能用 approval 去找
+        if not self._click_mark("build", "1"):
+            self.log.warning("std.build_click_failed", "行内「建品」按钮点击失败",
+                             info=json.dumps(result, ensure_ascii=False)[:300])
+            return False
+        return True
+
+    # ------------------------------------------------------------ 步骤 4
+    def fill_create_price(self, row, specs):
+        """建品页：顶层京东价/市场价 + 规格表第一行京东价/库存 → 提交建品。"""
+        price = clean(row.get("京东价")) or clean(row.get("价格"))
+        market = clean(row.get("市场价")) or price
+        if not price:
+            raise FlowError("PRICE_EMPTY", "缺少价格（京东价/价格列）")
+        if self._locate(BUTTON_JS, attempts=8, text="提交建品").get("state") != "ok":
+            raise FlowError("CREATE_FORM_MISS", "建品表单未打开（未见到「提交建品」）")
+        self._fill_field("京东价", price, exact=False)
+        self.sleep(0.5, 1)
+        self._fill_field("市场价", market, exact=False)
+        self.sleep(0.5, 1)
+        if specs:
+            first = specs[0]
+            row_price = clean(first.get("价格")) or price
+            row_stock = clean(first.get("库存"))
+            if row_price:
+                self._fill_table_cell("京东价", 1, row_price)
+            if row_stock:
+                self._fill_table_cell("库存", 1, row_stock)
+            self.sleep(0.5, 1)
+        if not self._click_button("提交建品", attempts=4):
+            raise FlowError("CREATE_SUBMIT_MISS", "未定位到「提交建品」按钮")
+        self.sleep(3, 5)
+        self.log.info("create.submitted", "已提交建品")
+        return True
+
+    def _fill_table_cell(self, col, row_index, value):
+        """表格单元格：按「列头文字 + 行号」定位 → 输入 → 回读。"""
+        result = self._locate(TABLE_CELL_JS, attempts=5, col=col, row=row_index)
+        if result.get("state") != "ok":
+            # 表格可能在页面下方/懒渲染：滚一屏再试一轮
+            self._js(SCROLL_JS, text=col)
+            time.sleep(0.8)
+            result = self._locate(TABLE_CELL_JS, attempts=5, col=col, row=row_index)
+        if result.get("state") != "ok":
+            self.log.warning("cell.miss", f"表格{row_index}行/{col} 定位失败",
+                             info=json.dumps(result, ensure_ascii=False)[:1200])
+            return False
+        element = self._marked("cell", col)
+        if not element:
+            return False
+        try:
+            element.input(str(value), clear=True)
+            element.run_js("this.blur()")
+        except Exception:
+            pass
+        time.sleep(0.2)
+        actual = self._read_value(element)
+        if str(value) not in actual:
+            self._js_keep(SET_VALUE_JS, value=str(value))
+            time.sleep(0.2)
+            actual = self._read_value(element)
+        ok = str(value) in actual
+        if not ok:
+            self.log.warning("cell.fill_mismatch", f"表格{row_index}行/{col} 写入未生效",
+                             expected=str(value), actual=actual[:30])
+        return ok
+
+    @staticmethod
+    def _read_value(element):
+        """读输入框的值；句柄失效时返回空串而不是抛异常。"""
+        try:
+            return str(element.value or "")
+        except Exception:
+            return ""
+
+    # ------------------------------------------------------------ 步骤 5
+    def back_and_edit(self):
+        """回商品列表 → 切「已下架」→ 等 10 秒 + 刷新两次 → 第一行「修改商品」。"""
+        self.log.info("list.open", "打开商品列表")
+        self.page.get(PRODUCT_LIST_URL)
+        self.sleep(3, 5)
+        if not self._click_tab("已下架"):
+            self.log.warning("list.tab_miss", "未找到「已下架」页签，取当前页签第一行")
+        self.sleep(2, 4)
+        # 新建商品可能尚未入库：等 10 秒再刷新两次拉取最新数据
+        self.log.info("list.wait", "等 10 秒 + 刷新两次页面，确保新建商品已加载")
+        time.sleep(10)
+        for _ in range(2):
+            self.page.refresh()
+            self.sleep(2, 4)
+        # 刷新会重置页签，需重新切回「已下架」
+        if not self._click_tab("已下架"):
+            self.log.warning("list.tab_miss", "未找到「已下架」页签，取当前页签第一行")
+        self.sleep(2, 4)
+        result = self._locate(FIRST_EDIT_JS, attempts=8)
+        if result.get("state") != "ok":
+            raise FlowError("EDIT_BTN_MISS", "商品列表无「修改商品」操作")
+        if not self._click_mark("edit", "1"):
+            raise FlowError("EDIT_CLICK_FAILED", "点击「修改商品」失败")
+        self.sleep(3, 5)
+        # 切不过去就直接报错，别让后面的步骤在列表页上空转
+        if not self._switch_to_latest_tab():
+            raise FlowError("EDIT_PAGE_MISS", "点击「修改商品」后未进入编辑页")
+        # 关掉「填写规则/填写助手」这类引导浮层：它罩在页面上，会让后面
+        # 所有输入框的 topmost 判定失败（dump 里整列 input 都是"被遮挡"）
+        self.press_escape()
+        self.sleep(0.4, 0.8)
+        self.log.info("list.edited", "已进入修改商品(编辑页)")
+        return True
+
+    # ------------------------------------------------------------ 步骤 6
+    def fill_keyword_and_huohao(self, product_id):
+        """编辑页：处方药搜索关键词（接口 productTag）+ 货号（商品ID）。
+
+        搜索关键词**不再是硬性失败**：健康极致发品编辑页有这个字段，但京东会给
+        部分商品（如麦味地黄丸这类）分流到新版普通发品页 popPublish，
+        那个页面压根没有该字段——此时继续填货号比整条判失败更有意义。
+        """
+        if not self._fill_search_keyword(product_id):
+            self.log.warning("keyword.absent", "未找到「搜索关键词」输入框，跳过并继续填货号")
+        huohao = clean(product_id)
+        if not huohao:
+            raise FlowError("HUOHAO_EMPTY", "货号为空（商品ID 列为空）")
+        if not self._fill_huohao(huohao):
+            raise FlowError("HUOHAO_MISS", "未定位到货号输入框")
+        self.log.info("form.filled", f"已填货号: {huohao}")
+        return True
+
+    def _fill_huohao(self, huohao):
+        """货号：优先走老工程口径（文字=「货号」后面的第一个输入框），
+        不行再退回按标签/容器定位。"""
+        result = self._locate(HUOHAO_JS, attempts=6)
+        if result.get("state") == "ok" and self._input_mark("货号", huohao):
+            self.log.info("field.filled", "已填 货号（按文字定位）",
+                          value=huohao, via=result.get("cls"))
+            return True
+        return self._fill_field("货号", huohao)
+
+    def _fill_search_keyword(self, product_id, timeout=20):
+        """填「…搜索关键词」。
+
+        这个字段在很长的编辑页里且**懒渲染**，不滚到那一屏 DOM 里就没有它，
+        所以定位要「多候选 + 边滚边找」，不能只等 5 秒就放弃（老工程就是这么丢的）。
+        """
+        try:
+            tag = fetch_product_tag(product_id)
+        except Exception as exc:
+            self.log.warning("keyword.fetch_failed", f"获取 productTag 失败: {exc}")
+            return False
+        if not tag:
+            self.log.warning("keyword.empty", f"商品 {product_id} 无 productTag")
+            return False
+        element = None
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            # 1) 老工程用的选择器：placeholder 含「完整标题」
+            element = self.page.ele('css:input[placeholder*="完整标题"]', timeout=0.5)
+            # 2) 按标签文字含「搜索关键词」定位（label/容器 → 其内 input）
+            if not element:
+                if self._js(KEYWORD_JS).get("state") == "ok":
+                    element = self._marked("field", "搜索关键词")
+            if element:
+                break
+            # 3) 还找不到：往下滚一屏，逼出懒渲染的区块
+            self._js(SCROLL_JS, text="搜索关键词")
+            time.sleep(0.8)
+        if not element:
+            self._dump("编辑页-搜索关键词")
+            self.log.warning("keyword.skip", "页面无「搜索关键词」字段，跳过")
+            return False
+        element.input(tag, clear=True)
+        element.run_js("this.blur()")
+        self.sleep(0.3, 0.6)
+        actual = str(element.value or "")
+        if tag not in actual:
+            # 受控组件吞输入：打标记后走原生 setter 兜底
+            element.run_js("this.setAttribute('data-rpa-field','keyword');")
+            self._js_keep(SET_VALUE_JS, value=tag)
+            time.sleep(0.2)
+            actual = str(element.value or "")
+        if tag not in actual:
+            self.log.warning("keyword.fill_mismatch", "搜索关键词写入未生效", actual=actual[:40])
+            return False
+        self.log.info("keyword.filled", f"已填写搜索关键词: {tag}")
+        return True
+
+    # ------------------------------------------------------------ 步骤 7
+    def _spec_state(self):
+        return self._js(SPEC_STATE_JS)
+
+    @staticmethod
+    def _norm(value):
+        return "".join(str(value or "").split())
+
+    def _existing_spec_values(self):
+        result = self._spec_state()
+        return [str(v).strip() for v in (result.get("values") or []) if str(v).strip()]
+
+    @staticmethod
+    def _alt_count(guige):
+        """第一个规格先用的「别的件数」——只要和目标不同、能触发 SKU 图片渲染。
+
+        目标 >=2 时减回来（目标-1）；目标为 1 时没法减，才 +1。
+        """
+        text = str(guige).strip()
+        if text.isdigit():
+            number = int(text)
+            return str(number - 1) if number >= 2 else str(number + 1)
+        return text + "1"
+
+    def _click_spec_input(self, ordinal, prefer_empty):
+        result = self._locate(SPEC_INPUT_JS, attempts=3, ord=ordinal, prefer=prefer_empty)
+        if result.get("state") != "ok":
+            self.log.warning("spec.miss", f"第{ordinal}个规格输入框定位失败",
+                             info=json.dumps(result, ensure_ascii=False)[:300])
+            return False
+        if not self._click_mark("spec", "1"):
+            self.log.warning("spec.click_failed", f"第{ordinal}个规格输入框点击失败")
+            return False
+        self.log.info("spec.clicked", f"已点规格输入框(第{ordinal}个)",
+                      total=result.get("total"), empty=result.get("empty"))
+        return True
+
+    def _set_one_spec(self, approval, guige, count, manufacturer="", ordinal=1,
+                      product_spec="", prefer_empty=True):
+        """设置**一个**规格：点输入框 → 选标品/设件数 → 确定 → 确认弹框关闭。
+
+        严格一个一个来：弹框没关就绝不动下一个规格（残留弹框会遮住后面的输入框）。
+        """
+        self._ensure_no_dialog(f"规格{guige}-开工前")
+        self._snapshot()
+        if not self._click_spec_input(ordinal, prefer_empty):
+            raise FlowError("SPEC_INPUT_MISS", f"规格输入框定位失败（第{ordinal}个）")
+        self.sleep(1.5, 3)
+        kind = self._kind()
+        self.log.info("spec.dialog", f"弹出框类型: {kind}")
+        if kind == "select-std":
+            self._dump("选择标品-初始")
+            # 「规格」搜索框填商品规格（如 20mg*6粒）：Excel「规格」列是盒装数(1/3/5)，
+            # 拿它查同一批准文号会返回多条产品规格，选不出唯一一行
+            spec_query = product_spec or guige
+            self.log.info("std.search", f"搜索条件: 批准文号={approval} "
+                                        f"规格={spec_query} 生产厂家={manufacturer or '(空)'}")
+            if not self._fill_field("批准文号", approval):
+                raise FlowError("STD_SEARCH_MISS", "选择标品：批准文号搜索框未定位")
+            self.sleep(0.4, 0.9)
+            self._fill_field("规格", spec_query)
+            self.sleep(0.4, 0.9)
+            if manufacturer:
+                self._fill_field("生产厂家", manufacturer)
+                self.sleep(0.4, 0.9)
+            if not self._click_button("查询"):
+                raise FlowError("STD_SEARCH_MISS", "选择标品：未定位到「查询」按钮")
+            self.sleep(2.5, 4)
+            self._dump("选择标品-查询后")
+            if not self._click_row(approval, spec_query):
+                raise FlowError("STD_ROW_MISS", "选择标品：结果行未命中")
+            self.sleep(0.8, 1.5)
+            if not self._click_button("保存"):
+                raise FlowError("STD_SAVE_MISS", "选择标品：未定位到「保存」按钮")
+            self.sleep(1.5, 3)
+            kind = self._kind()
+            self.log.info("spec.dialog", f"保存后弹框类型: {kind}")
+        if kind != "std-setting":
+            self._dump("未进入标品设置")
+            self._ensure_no_dialog(f"规格{guige}-异常收尾")
+            raise FlowError("STD_SETTING_MISS", f"未进入标品设置弹框({kind})")
+        self._dump("标品设置-初始")
+        # 件数：表格列头定位 → 直接填；不行再按标签填 → 再不行点「修改」后重试 → 最后改规格文本
+        if not self._fill_col("件数", count):
+            if not self._fill_field("件数", count):
+                self._click_button("修改")
+                self.sleep(0.8, 1.5)
+                if not self._fill_col("件数", count):
+                    self._js(BOX_COUNT_JS, count=count)
+        self.sleep(0.3, 0.8)
+        if not self._click_button("确定"):
+            raise FlowError("STD_OK_MISS", "标品设置：未定位到「确定」按钮")
+        if not self._wait_dialog_closed(6):
+            self._errors("标品设置-错误提示")
+            self._dump("标品设置-确定后未关闭")
+            self._click_button("确定", attempts=2)
+            if not self._wait_dialog_closed(4):
+                self._dump("标品设置-兜底后仍未关闭")
+                self._ensure_no_dialog(f"规格{guige}-失败收尾")
+                raise FlowError("STD_DIALOG_STUCK", f"标品设置弹框未关闭（规格={count}）")
+        self.log.info("spec.done", f"规格{guige} 件数={count} 已完成，弹框已关闭")
+        self.sleep(1, 2)
+        return True
+
+    def _click_row(self, *keys):
+        result = self._locate(ROW_JS, keys=[str(k) for k in keys])
+        if result.get("state") != "ok":
+            self.log.warning("row.miss", "选结果行失败",
+                             info=json.dumps(result, ensure_ascii=False)[:300])
+            return False
+        if result.get("count", 1) > 1:
+            self.log.warning("row.multiple", f"匹配到 {result['count']} 行，取最深的一行")
+        if not self._click_mark("row", "1"):
+            self.log.warning("row.click_failed", "行点击失败")
+            return False
+        self.log.info("row.clicked", f"已点中行: {result.get('text', '')}")
+        return True
+
+    def _spec_input_ordinal(self, value):
+        """按规格值找它在所有「请设置」输入框里的序号（1-based），找不到返回 None。"""
+        values = [self._norm(v) for v in (self._spec_state().get("values") or [])]
+        key = self._norm(value)
+        for index, item in enumerate(values):
+            if item and item == key:
+                return index + 1
+        return None
+
+    def fill_specs(self, row, specs):
+        """销售属性：逐个规格设置（第一条要做「改值再改回」触发 SKU 图片渲染）。"""
+        approval = clean(row.get("批准文号"))
+        manufacturer = clean(row.get("生产厂家"))
+        product_spec = clean(row.get("商品规格"))
+        multi = len(specs) > 1
+        existing = [self._norm(v) for v in self._existing_spec_values()]
+        self.log.info("spec.existing", f"页面已有规格值 {len(existing)} 个: "
+                                       f"{[str(v) for v in self._existing_spec_values()]}")
+        # 第一条规格即使页面已有也要设：它虽然存在，但 SKU 图片不会自动渲染，
+        # 必须「件数改成别的值→确定→再改回」才能触发出来（与原 Selenium 版一致）
+        need = []
+        for index, spec in enumerate(specs):
+            guige = clean(spec.get("规格"))
+            if not guige:
+                continue
+            target = f"{product_spec} {guige}盒装" if product_spec else guige
+            target_norm = self._norm(target)
+            exists = bool(target_norm) and any(
+                target_norm == e or (len(target_norm) > 3 and target_norm in e) for e in existing)
+            workaround = (index == 0)
+            if exists and not workaround:
+                self.log.info("spec.skip", f"规格 {guige}（{target}）页面已有，跳过")
+                continue
+            if exists:
+                self.log.info("spec.rework", f"规格 {guige}（{target}）页面已有，需改值再改回触发图片")
+            need.append((guige, target, workaround))
+        self.log.info("spec.plan", f"需设置规格 {len(need)} 个",
+                      plan=[f"{t}{'[改值再改回]' if w else ''}" for _, t, w in need])
+        for position, (guige, target, workaround) in enumerate(need, 1):
+            self.log.info("spec.start", f"设置规格 {position}/{len(need)}: {guige} → {target}"
+                                        f"{' [改值再改回]' if workaround else ''}")
+            if not multi:
+                # 单规格：直接点第一个输入框，件数改值再改回
+                alt = self._alt_count(guige)
+                self._set_one_spec(approval, guige, alt, manufacturer, ordinal=1,
+                                   product_spec=product_spec, prefer_empty=False)
+                self.sleep(1.5, 3)
+                self._set_one_spec(approval, guige, guige, manufacturer, ordinal=1,
+                                   product_spec=product_spec, prefer_empty=False)
+                continue
+            if workaround:
+                # 改值再改回：件数先改成别的值 → 确定（SKU 图片这时才渲染）→ 再改回目标值
+                alt = self._alt_count(guige)
+                alt_target = f"{product_spec} {alt}盒装" if product_spec else alt
+                self.log.info("spec.rework", f"先设件数={alt} 触发 SKU 图片渲染，再改回 {guige}")
+                ordinal1 = self._spec_input_ordinal(target)
+                prefer_empty = ordinal1 is None
+                ordinal1 = ordinal1 or 1
+                self._set_one_spec(approval, guige, alt, manufacturer, ordinal=ordinal1,
+                                   product_spec=product_spec, prefer_empty=prefer_empty)
+                self.sleep(1.5, 3)
+                ordinal2 = self._spec_input_ordinal(alt_target) or ordinal1
+                self._set_one_spec(approval, guige, guige, manufacturer, ordinal=ordinal2,
+                                   product_spec=product_spec, prefer_empty=False)
+            else:
+                self._set_one_spec(approval, guige, guige, manufacturer, ordinal=position,
+                                   product_spec=product_spec)
+            self.log.info("spec.done", f"规格 {position}/{len(need)}({guige}) 已完成")
+        return True
+
+    def enable_merchant_sku(self):
+        """SKU 详情：确保「商家SKU」列已显示。
+
+        「其他信息」按钮和「商家SKU」勾选项都是**开关**：已开着/已勾选就别再点
+        （实测：已经勾选上又点一下，列反而关了，后面 SKU 全填不上）。
+        """
+        result = self._js(CHECKBOX_JS, label="商家SKU")
+        if result.get("state") != "ok":
+            # SKU 表在页面下方且懒渲染，必须边滚边找（老工程是直接按 #skuTable 下的 XPath 点）
+            if not self._click_button_scrolled("其他信息"):
+                raise FlowError("OTHER_INFO_MISS", "未找到「其他信息」按钮")
+            self.sleep(0.8, 1.5)
+            result = self._js(CHECKBOX_JS, label="商家SKU")
+        if result.get("state") != "ok":
+            raise FlowError("MERCHANT_SKU_MISS", "「其他信息」浮层里找不到「商家SKU」勾选项")
+        if result.get("checked"):
+            self.log.info("sku.column_on", "「商家SKU」列已勾选，跳过")
+        else:
+            element = self._marked("cb", "商家SKU")
+            if not element or element.click() is False:
+                if not element or element.click(by_js=True) is False:
+                    raise FlowError("MERCHANT_SKU_MISS", "「商家SKU」勾选项点击失败")
+            self.sleep(0.6, 1.2)
+            again = self._js(CHECKBOX_JS, label="商家SKU")
+            if not again.get("checked"):
+                self.log.warning("sku.column_off", "「商家SKU」点击后仍未勾选",
+                                 info=json.dumps(again, ensure_ascii=False)[:300])
+            else:
+                self.log.info("sku.column_on", "「商家SKU」列已勾选")
+        # 浮层会遮挡后续操作，必须收掉
+        self.press_escape()
+        self.sleep(0.5, 1)
+        return True
+
+    # SKU 表的列容器类名 → 列头文字（结构没命中时退回按列头定位）
+    _SKU_COLUMNS = {
+        "shop-jd-price": "京东价",
+        "shop-inventory": "库存",
+        "shop-sku": "商家SKU",
+    }
+
+    def _fill_sku_cell(self, cls, row_index, value):
+        """按老工程的结构填 SKU 表单元格；结构没命中再退回按列头定位。"""
+        # 勾过「商家SKU」列展示后，需要的列就都渲染出来了，直接定位即可——
+        # 不再横向滚动（滚走反而会让别的列移出视口）
+        result = self._locate(SKU_CELL_JS, attempts=6, row=row_index, cls=cls)
+        if result.get("state") != "ok":
+            # 这里刻意**不做**按列头兜底：SKU 表的行是按 div 网格排的，按列头算出的
+            # 列序号不可靠，实测把库存写进了「规格名」输入框。宁可不填也不能写错列——
+            # 与老工程一致（它的 XPath 不存在时直接跳过）。
+            self.log.warning("sku.cell_miss", f"SKU 第{row_index}行 {cls} 未定位，跳过不填",
+                             info=json.dumps(result, ensure_ascii=False)[:600])
+            return False
+        element = self._marked("cell", cls)
+        if not element:
+            return False
+        try:
+            element.input(str(value), clear=True)
+            element.run_js("this.blur()")
+        except Exception:
+            pass
+        time.sleep(0.2)
+        actual = self._read_value(element)
+        if str(value) not in actual:
+            # 受控组件吞输入：走原生 setter 兜底
+            self._js_keep(SET_VALUE_JS, value=str(value))
+            time.sleep(0.2)
+            actual = self._read_value(element)
+        if str(value) not in actual:
+            self.log.warning("sku.cell_mismatch", f"SKU 第{row_index}行 {cls} 写入未生效",
+                             expected=str(value), actual=actual[:30])
+            return False
+        # 日志说中文列名：shop-sku 看着像 SKU 编码，其实是「商家SKU」列
+        self.log.info("sku.cell_filled",
+                      f"已填 SKU 第{row_index}行 {self._SKU_COLUMNS.get(cls, cls)} = {value}")
+        return True
+
+    def _fill_sku_inventory(self, row_index, value):
+        """库存列：没有输入框时（页面只显示文本），先点「增减」把输入框召唤出来。
+
+        库存列默认是「文本 + 增减按钮」，直接找 input 会扑空
+        （实测第 2、3 行显示 0，而 Excel 里是 10 / 6）。
+        """
+        if self._fill_sku_cell("shop-inventory", row_index, value):
+            return True
+        result = self._locate(SKU_INVENTORY_BTN_JS, attempts=4, row=row_index)
+        if result.get("state") != "ok":
+            self.log.warning("sku.inventory_skip",
+                             f"SKU 第{row_index}行 库存列无可填控件，跳过",
+                             info=json.dumps(result, ensure_ascii=False)[:400])
+            return False
+        self._click_mark("btn", "增减")
+        self.sleep(0.8, 1.5)
+        ok = self._fill_sku_cell("shop-inventory", row_index, value)
+        # 不管成没成，收掉可能弹出的面板，别挡住后面的行
+        self.press_escape()
+        self.sleep(0.3, 0.6)
+        return ok
+
+    def fill_sku_rows(self, specs):
+        """SKU 详情逐行填 京东价 / 库存 / 商家SKU（老工程 fill_sku_detail 同口径）。
+
+        每行取该规格自己的数据；老工程三个字段都填，之前只填了京东价和商家SKU，
+        漏了库存。
+        """
+        base_sku = clean(specs[0].get("商家sku")) if specs else ""
+        for index, spec in enumerate(specs, 1):
+            guige = clean(spec.get("规格"))
+            price = clean(spec.get("价格"))
+            stock = clean(spec.get("库存"))
+            # 该行没有商家sku 时用首行 base 拼盒装数（如 901493-3）
+            sku_value = (clean(spec.get("商家sku"))
+                         or (f"{base_sku}-{guige}" if base_sku and guige else base_sku))
+            self.log.info("sku.row", f"SKU行 规格={guige} 京东价={price} 库存={stock} "
+                                     f"商家SKU={sku_value}")
+            if price:
+                self._fill_sku_cell("shop-jd-price", index, price)
+            if stock:
+                self._fill_sku_inventory(index, stock)
+            if sku_value:
+                self._fill_sku_cell("shop-sku", index, sku_value)
+            self.sleep(0.3, 0.6)
+        return True
+
+    @staticmethod
+    def _option_hints(option):
+        """选项文字的备用匹配词：精确/全称不中时用更短的关键词再试。"""
+        text = str(option).strip()
+        hints = []
+        for suffix in ("发货", "模板", "配送", "快递"):
+            if text.endswith(suffix) and len(text) > len(suffix) + 1:
+                hints.append(text[:-len(suffix)])
+        if len(text) > 4:
+            hints.append(text[:4])
+        return hints
+
+    def select_dropdown(self, label, option, scope=None):
+        """下拉框：按标签点开 → 选 option（已是目标值就跳过）。"""
+        result = None
+        for attempt in range(8):
+            result = self._js(DROPDOWN_JS, label=label, scope=scope or "")
+            if result.get("state") == "ok":
+                break
+            # 区块懒渲染（商品物流在页面很下面），往下滚一屏再试
+            scroll = self._js(SCROLL_JS, text=label)
+            self.log.warning("dropdown.miss", f"下拉[{label}] 第{attempt + 1}次未定位",
+                             state=result.get("state"), scroll=scroll.get("state"))
+            if scroll.get("bottom") and scroll.get("state") != "found":
+                break
+            self.sleep(0.6, 1.2)
+        if not result or result.get("state") != "ok":
+            self.log.warning("dropdown.miss", f"下拉[{label}] 定位失败",
+                             info=json.dumps(result, ensure_ascii=False)[:400])
+            return False
+        self.log.info("dropdown.found", f"下拉[{label}] 已定位",
+                      cls=result.get("cls"), scopeUsed=result.get("scopeUsed"))
+        if option in (result.get("trigText") or ""):
+            self.log.info("dropdown.skip", f"下拉[{label}] 已是 {option}，跳过")
+            return True
+        if not self._click_mark("dd", label):
+            self.log.warning("dropdown.open_failed", f"下拉[{label}] 点开失败")
+            return False
+        wants = [option]
+        for hint in self._option_hints(option):
+            if hint not in wants:
+                wants.append(hint)
+        found = None
+        for attempt in range(3):
+            self.sleep(0.8, 1.2)
+            found = self._js(SELECT_OPTION_JS, texts=wants)
+            if found.get("state") == "ok":
+                break
+            self.log.warning("dropdown.option_miss", f"选项[{option}] 第{attempt + 1}次未找到",
+                             info=json.dumps(found, ensure_ascii=False)[:400])
+            if attempt < 2:
+                # 面板可能没被点开：查 aria-expanded 后用 JS 派发鼠标事件补点开
+                opened = self._js(DROPDOWN_OPEN_JS, label=label)
+                self.log.info("dropdown.reopen", f"下拉[{label}] 补点开",
+                              state=opened.get("state"))
+        if not found or found.get("state") != "ok":
+            return False
+        if not self._click_mark("opt", found.get("via")):
+            self.log.warning("dropdown.option_click_failed", f"选项[{option}] 点击失败")
+            return False
+        self.log.info("dropdown.selected", f"已选 下拉[{label}] = {found.get('via')}")
+        self.sleep(0.4, 0.9)
+        return True
+
+    def save(self):
+        """点「保存」：不点「提交并上架」，由人工确认后再提交。"""
+        self.log.info("form.saving", "点击「保存」")
+        # 保存按钮在页面最底部，同样要边滚边找
+        if not self._click_button_scrolled("保存"):
+            raise FlowError("SAVE_MISS", "未找到「保存」按钮")
+        self.sleep(2, 4)
+        self.log.info("form.saved", "已保存（未提交并上架，请自行确认后提交）")
+        return True
