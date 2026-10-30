@@ -101,8 +101,8 @@ def run_row(page, row, index, total, logger, publish=True):
         page.fill_create_price(row, specs)
     with logger.step("edit", "回商品列表并进入编辑页"):
         page.back_and_edit()
-    with logger.step("basic", "填写搜索关键词与货号"):
-        page.fill_keyword_and_huohao(product_id)
+    with logger.step("basic", "填写标题/搜索关键词与货号"):
+        page.fill_keyword_and_huohao(product_id, row=row)
     with logger.step("spec", "设置销售属性规格"):
         page.fill_specs(row, specs)
     with logger.step("sku", "填写 SKU 详情"):
@@ -111,6 +111,7 @@ def run_row(page, row, index, total, logger, publish=True):
     with logger.step("logistics", "设置发货时效与运费模板"):
         page.select_dropdown("发货时效", "48小时内发货", scope="商品物流")
         page.select_dropdown("设置运费模版", "默认模板", scope="商品物流")
+        page.fill_package_size()
     with logger.step("save", "保存/上架"):
         page.save(publish=publish)
     logger.info("product.finished", f"商品 {product_id} 处理完成")

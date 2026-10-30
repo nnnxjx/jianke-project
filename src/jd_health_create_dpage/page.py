@@ -19,6 +19,7 @@ import base64
 import json
 import os
 import random
+import re
 import time
 
 import requests
@@ -28,11 +29,13 @@ from jd_selectors import (BOX_COUNT_JS, BUILD_JS, BUTTON_JS, CHECKBOX_JS,
                           DROPDOWN_OPEN_JS, DUMP_JS, ERRORS_JS, FIELD_JS,
                           FIRST_EDIT_JS, HOME_URL, HUOHAO_JS, KEYWORD_JS, KIND_JS,
                        PRODUCT_LIST_URL,
-                          PRODUCT_TAG_API_URL, QUERY_JS, RESULT_ROW_JS, SCROLL_JS,
+                       PRODUCT_TAG_API_URL, QUERY_JS, RESULT_ROW_JS, SAVE_SUCCESS_JS,
+                       SCROLL_JS,
                           SELECT_OPTION_JS, SET_VALUE_JS, SHOP_NAME_LOC,
-                          SNAPSHOT_JS, SPEC_INPUT_JS, SPEC_STATE_JS, STD_LIB_URL,
+                          SNAPSHOT_JS, SPEC_DELETE_JS, SPEC_INPUT_JS, SPEC_STATE_JS,
+                          STD_LIB_URL,
                           SKU_CELL_JS, SKU_INVENTORY_BTN_JS, AFTER_STOCK_JS,
-                          TABLE_CELL_JS, TAB_JS,
+                          TABLE_CELL_JS, TAB_JS, TITLE_JS,
                           ROW_JS)
 
 _CLEAR = CLEAR_MARKS_JS.replace("__MARKS__", json.dumps(list(CLEAR_MARKS)))
@@ -390,6 +393,9 @@ class HealthPage:
             if edit is not None:
                 self.page = edit
                 self._activate(edit)
+                # auto_handle_alert 是标签级设置，新 tab 不继承登录页的开关：
+                # 编辑页这种新标签必须重新开启，否则 beforeunload 原生弹框没人管
+                self._enable_auto_alert(edit)
                 self.log.info("tab.switched", f"已切到编辑页: {(edit.url or '')[:90]}")
                 return True
             # 新标签页还是空白：激活它，Chrome 才会真正去加载
@@ -407,9 +413,32 @@ class HealthPage:
         actions.key_up("Escape")
 
     # ------------------------------------------------------------ 登录
+    def _enable_auto_alert(self, tab=None):
+        """给指定标签页开启原生弹框自动处理（beforeunload 自动点「离开」）。
+
+        beforeunload「离开此网站?」是浏览器级对话框，JS 点不到，只能走 CDP 的
+        javascriptDialogOpening 事件。注意 DrissionPage 的 auto_handle_alert 是
+        **标签级**设置：编辑页在新标签打开时不继承登录页的开关，所以每次切 tab
+        后都要对本 tab 重新调用一遍。
+        """
+        tab = tab or self.page
+        try:
+            tab.set.auto_handle_alert(True, accept=True)
+            self.log.info("navigation", "已开启原生弹框自动处理（beforeunload 自动点离开）",
+                          tabId=getattr(tab, "tab_id", "?"))
+        except Exception as exc:
+            self.log.warning("navigation", f"开启原生弹框自动处理失败: {exc}")
+
     def login(self, timeout=600):
         """打开商家后台；未登录就等人工登录，登录后自动继续。"""
         self.page.get(HOME_URL)
+        # 原生对话框兜底开关：守卫拦注册 + 各导航点 handle_alert 之外的最后防线，
+        # 弹框一出现立即自动关，不会再卡流程。
+        self._enable_auto_alert()
+        # 早注入 beforeunload 守卫：在每个新文档（含之后打开的编辑标签页）脚本
+        # 执行前就拦掉 beforeunload/unload 注册，避免「提交并上架→切下一条」时
+        # 弹出原生「离开此页？更改可能未保存」确认框。须早于表单注册守卫。
+        self.clear_beforeunload_guard()
         self.log.info("login.waiting", "请在浏览器完成店铺登录，登录后流程自动继续")
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
@@ -437,7 +466,10 @@ class HealthPage:
         spec = clean(row.get("商品规格"))
         # 先清掉上一条商品留下的编辑页标签，再导航到标品库
         self.close_other_tabs()
+        self.dismiss_leave_modal()  # 先清可能存在的遗留确认框
         self.log.info("std.open", "直达健康极致发品·药品标品库")
+        self.page.get(STD_LIB_URL)
+        self.dismiss_leave_modal()  # get 触发离开确认时点掉
         self.page.get(STD_LIB_URL)
         self.sleep(2, 4)
         self.log.info("std.query", f"查询条件 品牌[{brand or '-'}] 通用名[{generic or '-'}] "
@@ -629,6 +661,9 @@ class HealthPage:
         # 切不过去就直接报错，别让后面的步骤在列表页上空转
         if not self._switch_to_latest_tab():
             raise FlowError("EDIT_PAGE_MISS", "点击「修改商品」后未进入编辑页")
+        # 兜底再注入一次 beforeunload 守卫：若 init script 未继承到新开标签，
+        # 这里补装（对当前文档的已注册 handler 无效，但能覆盖其后续导航）。
+        self.clear_beforeunload_guard()
         # 关掉「填写规则/填写助手」这类引导浮层：它罩在页面上，会让后面
         # 所有输入框的 topmost 判定失败（dump 里整列 input 都是"被遮挡"）
         self.press_escape()
@@ -637,35 +672,79 @@ class HealthPage:
         return True
 
     # ------------------------------------------------------------ 步骤 6
-    def fill_keyword_and_huohao(self, product_id):
-        """编辑页：处方药搜索关键词（接口 productTag）+ 货号（商品ID）。
+    def fill_keyword_and_huohao(self, product_id, row=None):
+        """编辑页基础信息：商品标题（OTC 页有）+ 搜索关键词（处方药页有）+ 货号。
 
-        搜索关键词**不再是硬性失败**：健康极致发品编辑页有这个字段，但京东会给
-        部分商品（如麦味地黄丸这类）分流到新版普通发品页 popPublish，
-        那个页面压根没有该字段——此时继续填货号比整条判失败更有意义。
+        京东按商品分流两种编辑页：
+        - 处方药页：有「搜索关键词」（接口 productTag），无「商品标题」；
+        - OTC/普通发品页（popPublish）：有「商品标题」（[品牌]通用名，34 字上限），
+          无「搜索关键词」。
+
+        规则：搜索关键词仅处方药页存在（OTC 页没有，会白等一轮边滚边找才返回
+        absent）；货号两种页面都有，先填货号、再找关键词，货号不被那轮滚动拖住。
         """
-        if not self._fill_search_keyword(product_id):
-            self.log.warning("keyword.absent", "未找到「搜索关键词」输入框，跳过并继续填货号")
+        title = self._build_title(row)
+        if title:
+            self._fill_title(title)
         huohao = clean(product_id)
         if not huohao:
             raise FlowError("HUOHAO_EMPTY", "货号为空（商品ID 列为空）")
         if not self._fill_huohao(huohao):
             raise FlowError("HUOHAO_MISS", "未定位到货号输入框")
         self.log.info("form.filled", f"已填货号: {huohao}")
+        self._fill_search_keyword(product_id)
+        return True
+
+    @staticmethod
+    def _build_title(row):
+        """商品标题：[品牌]通用名，34 字上限（OTC 编辑页规则，见截图原标题格式）。
+
+        row 来自 df.iterrows()，是 pandas Series（不是 dict），对它做 `if not row`
+        会触发 Series.__bool__ 抛 "truth value ambiguous"。所以只判 None，
+        row.get 拿到的是标量，再交给 clean() 转字符串。
+        """
+        if row is None:
+            return ""
+        brand = clean(row.get("品牌"))
+        name = clean(row.get("通用名"))
+        if not name:
+            return ""
+        title = f"[{brand}]{name}" if brand else name
+        return title[:34]
+
+    def _fill_title(self, title):
+        """填「商品标题」。处方药页没有该字段，定位不到就跳过（属正常）。"""
+        result = self._locate(TITLE_JS, attempts=4)
+        if result.get("state") != "ok":
+            self.log.info("title.absent", "页面无「商品标题」字段，跳过（处方药页属正常）")
+            return False
+        if not self._input_mark("商品标题", title):
+            if not self._fill_field("商品标题", title):
+                self.log.warning("title.fill_failed", f"商品标题写入未生效: {title}")
+                return False
+        self.log.info("field.filled", "已填 商品标题", value=title, via=result.get("cls"))
         return True
 
     def _fill_huohao(self, huohao):
-        """货号：优先走老工程口径（文字=「货号」后面的第一个输入框），
+        """货号：优先走老工程口径（定位「货号」字段后的输入框），
         不行再退回按标签/容器定位。"""
         result = self._locate(HUOHAO_JS, attempts=6)
         if result.get("state") == "ok" and self._input_mark("货号", huohao):
             self.log.info("field.filled", "已填 货号（按文字定位）",
-                          value=huohao, via=result.get("cls"))
+                          value=huohao, via=result.get("cls"),
+                          matched_label=result.get("label"))
             return True
+        self.log.warning("huohao.primary_miss", "货号主定位/写入未成，转通用字段定位",
+                         info=json.dumps(result, ensure_ascii=False)[:200])
         return self._fill_field("货号", huohao)
 
     def _fill_search_keyword(self, product_id, timeout=20):
-        """填「…搜索关键词」。
+        """填「…搜索关键词」（仅处方药页存在此字段）。
+
+        返回：
+          True    —— 已成功写入；
+          "absent"—— 页面根本没有「搜索关键词」字段（OTC/普通发品页，属正常）；
+          False   —— 字段存在但未写入成功（tag 获取失败 / 写入被吞等异常）。
 
         这个字段在很长的编辑页里且**懒渲染**，不滚到那一屏 DOM 里就没有它，
         所以定位要「多候选 + 边滚边找」，不能只等 5 秒就放弃（老工程就是这么丢的）。
@@ -695,7 +774,7 @@ class HealthPage:
         if not element:
             self._dump("编辑页-搜索关键词")
             self.log.warning("keyword.skip", "页面无「搜索关键词」字段，跳过")
-            return False
+            return "absent"
         element.input(tag, clear=True)
         element.run_js("this.blur()")
         self.sleep(0.3, 0.6)
@@ -713,6 +792,24 @@ class HealthPage:
         return True
 
     # ------------------------------------------------------------ 步骤 7
+    def fill_package_size(self, length="1"):
+        """填「包装长(mm)」等物流必填尺寸。
+
+        OTC/popPublish 编辑页的包装长/宽/高/毛重都是必填，页面默认只给了
+        宽/高/毛重=1，长为空（此前还曾被误填过货号）。这里兜底填包装长；
+        处方药页没有该字段时静默跳过。物流区块懒渲染，找不到就滚一屏再试。
+        """
+        if self._fill_field("包装长", length):
+            self.log.info("field.filled", "已填 包装长", value=length)
+            return True
+        self._js(SCROLL_JS, text="包装长")
+        self.sleep(0.5, 1.0)
+        if self._fill_field("包装长", length):
+            self.log.info("field.filled", "已填 包装长（滚动后）", value=length)
+            return True
+        self.log.info("package.absent", "页面无「包装长」字段，跳过")
+        return False
+
     def _spec_state(self):
         return self._js(SPEC_STATE_JS)
 
@@ -720,9 +817,84 @@ class HealthPage:
     def _norm(value):
         return "".join(str(value or "").split())
 
+    @staticmethod
+    def _spec_box_num(value):
+        """取规格文本里件数的 N（如 '20ml*2瓶 1盒装'/'20mg*30粒 3瓶装' → '1'/'3'），取不到返回空串。
+
+        单位无关：包装单位可能是 盒/瓶/板/袋…，按「数字 + 单位 + 装」提取件数，
+        避免「瓶装」被当成「未匹配」而误判为不同规格。
+        """
+        m = re.search(r"(\d+)\s*[^\d\s]*装", str(value or ""))
+        return m.group(1) if m else ""
+
     def _existing_spec_values(self):
         result = self._spec_state()
         return [str(v).strip() for v in (result.get("values") or []) if str(v).strip()]
+
+    def _delete_extra_specs(self, keep_values, keep_pfx="", max_delete=30):
+        """删除销售属性里 Excel 没有的规格：点规格输入框右侧的删除（垃圾桶）图标。
+
+        一次只删一个（删完 DOM 重排，序号全变），删完重扫，直到页面没有多余规格。
+        空的「请设置」输入框是「新增规格」入口（旁边没删除图标），不会被误删。
+        """
+        deleted = []
+        last_value, same_runs = "", 0
+        for _ in range(max_delete):
+            result = self._js(SPEC_DELETE_JS, keep=keep_values, keep_pfx=keep_pfx)
+            state = result.get("state")
+            if state not in ("ok", "ok-fallback"):
+                if deleted:
+                    self.log.info("spec.extra_deleted",
+                                  f"已删除多余规格 {len(deleted)} 个: {deleted}")
+                elif state == "no-icon":
+                    self.log.warning("spec.icon_miss",
+                                     "找到多余规格但未定位到删除图标，跳过（见 html/diag 据真实 DOM 收紧）",
+                                     delValue=result.get("delValue"),
+                                     keepNums=result.get("keepNums"),
+                                     html=result.get("html"),
+                                     diag=result.get("diag"))
+                else:
+                    self.log.info("spec.extra_none", "页面无多余规格，跳过删除",
+                                  info=json.dumps(result, ensure_ascii=False)[:200])
+                return deleted
+            if state == "ok-fallback":
+                self.log.warning("spec.icon_fallback",
+                                 "删除图标按兜底规则定位（非图标级判据），请核对是否点中垃圾桶",
+                                 tag=result.get("tag"), cls=result.get("c"))
+            value = str(result.get("delValue", ""))
+            # 防死循环：同一规格连续删 3 次仍在，说明确认没提交（或删的是复制品），停止
+            if value == last_value:
+                same_runs += 1
+                if same_runs >= 3:
+                    self.log.error("spec.delete_stuck",
+                                   f"规格[{value}] 连续删除 {same_runs} 次仍在，确认可能未生效，停止",
+                                   cls=result.get("c"), via=result.get("via"))
+                    return deleted
+            else:
+                same_runs = 0
+            last_value = value
+            if not self._click_mark("btn", "1"):
+                self.log.warning("spec.delete_failed",
+                                 f"规格[{value}] 删除图标点击失败，停止删除")
+                return deleted
+            self.sleep(0.8, 1.5)
+            # 删除会弹「规格调整提醒」确认框（原SKU及信息将会清除…），确认按钮是
+            # 「继续操作」（蓝色主按钮 jd-button-primary；另一个是「终止操作」，绝不能点）。
+            # 注意：该弹框 kind=other（只有 继续操作/终止操作，无 确定/保存/查询），
+            # 之前条件排除了 other 导致确认从未点击、同一规格反复"删除"（实测 14 次）。
+            kind = self._kind()
+            if kind != "none":
+                self.log.info("spec.confirm", f"删除规格[{value}] 出现确认框(kind={kind})，点继续操作")
+                if not self._click_button("继续操作", attempts=3):
+                    self._click_button("确定", attempts=2)
+                self._ensure_no_dialog("删除规格确认后")
+            deleted.append(value)
+            self.log.info("spec.deleted", f"已删除多余规格: {value}",
+                          tag=result.get("tag"), cls=result.get("c"),
+                          via=result.get("via"))
+        self.log.warning("spec.delete_overflow",
+                         f"删除次数达到上限 {max_delete}，停止（页面可能有异常）")
+        return deleted
 
     @staticmethod
     def _alt_count(guige):
@@ -750,7 +922,7 @@ class HealthPage:
         return True
 
     def _set_one_spec(self, approval, guige, count, manufacturer="", ordinal=1,
-                      product_spec="", prefer_empty=True):
+                      product_spec="", prefer_empty=True, spec_query=None):
         """设置**一个**规格：点输入框 → 选标品/设件数 → 确定 → 确认弹框关闭。
 
         严格一个一个来：弹框没关就绝不动下一个规格（残留弹框会遮住后面的输入框）。
@@ -765,8 +937,9 @@ class HealthPage:
         if kind == "select-std":
             self._dump("选择标品-初始")
             # 「规格」搜索框填商品规格（如 20mg*6粒）：Excel「规格」列是盒装数(1/3/5)，
-            # 拿它查同一批准文号会返回多条产品规格，选不出唯一一行
-            spec_query = product_spec or guige
+            # 拿它查同一批准文号会返回多条产品规格，选不出唯一一行。
+            # rework 时若已算出精确变体（如 20ml*2瓶）优先用它，避免 3 条里取最深一行选错。
+            spec_query = spec_query or product_spec or guige
             self.log.info("std.search", f"搜索条件: 批准文号={approval} "
                                         f"规格={spec_query} 生产厂家={manufacturer or '(空)'}")
             if not self._fill_field("批准文号", approval):
@@ -781,8 +954,22 @@ class HealthPage:
                 raise FlowError("STD_SEARCH_MISS", "选择标品：未定位到「查询」按钮")
             self.sleep(2.5, 4)
             self._dump("选择标品-查询后")
-            if not self._click_row(approval, spec_query):
-                raise FlowError("STD_ROW_MISS", "选择标品：结果行未命中")
+            # 严格唯一：0 条 / 多条都报具体错误（写进结果列后由 main 继续下一条），
+            # 只有恰好 1 条才点选继续后面流程。多条常见于规格查询词太宽
+            # （如查 20ml 命中 20ml*2瓶 / 20ml*3瓶 两条产品规格）。
+            # 注意：_click_row 返回的 count 是「结果行命中数」，与「件数」count 同名会覆盖，
+            # 故另用 row_count 接住，保住下面的件数填充值。
+            row_ok, row_count, _row_text = self._click_row(approval, spec_query)
+            if not row_ok:
+                if row_count == 0:
+                    raise FlowError("STD_ROW_NONE",
+                                    f"选择标品：查询无结果（批准文号={approval} "
+                                    f"规格={spec_query}）——标品库无匹配数据，需人工核对")
+                if row_count > 1:
+                    raise FlowError("STD_ROW_AMBIGUOUS",
+                                    f"选择标品：查询出 {row_count} 条结果，不唯一"
+                                    f"（批准文号={approval} 规格={spec_query}）——需人工甄别")
+                raise FlowError("STD_ROW_MISS", "选择标品：结果行点击失败")
             self.sleep(0.8, 1.5)
             if not self._click_button("保存"):
                 raise FlowError("STD_SAVE_MISS", "选择标品：未定位到「保存」按钮")
@@ -817,18 +1004,28 @@ class HealthPage:
         return True
 
     def _click_row(self, *keys):
+        """点唯一命中的结果行。严格唯一口径：0 条 / 多条都不点，由调用方报具体错误。
+
+        返回 (ok, count, text)：count=最内层命中行数（ROW_JS 已滤掉容器行）；
+        定位异常时 count=-1。
+        """
         result = self._locate(ROW_JS, keys=[str(k) for k in keys])
-        if result.get("state") != "ok":
+        state = result.get("state")
+        if state == "no-row":
+            return False, 0, ""
+        if state != "ok":
             self.log.warning("row.miss", "选结果行失败",
                              info=json.dumps(result, ensure_ascii=False)[:300])
-            return False
-        if result.get("count", 1) > 1:
-            self.log.warning("row.multiple", f"匹配到 {result['count']} 行，取最深的一行")
+            return False, -1, ""
+        count = int(result.get("count", 1) or 1)
+        text = result.get("text", "")
+        if count > 1:
+            return False, count, text
         if not self._click_mark("row", "1"):
             self.log.warning("row.click_failed", "行点击失败")
-            return False
-        self.log.info("row.clicked", f"已点中行: {result.get('text', '')}")
-        return True
+            return False, count, text
+        self.log.info("row.clicked", f"已点中行: {text}")
+        return True, count, text
 
     def _spec_input_ordinal(self, value):
         """按规格值找它在所有「请设置」输入框里的序号（1-based），找不到返回 None。"""
@@ -845,6 +1042,13 @@ class HealthPage:
         manufacturer = clean(row.get("生产厂家"))
         product_spec = clean(row.get("商品规格"))
         multi = len(specs) > 1
+        # 先删掉页面上 Excel 没有的规格（如上一条商品留下的规格），
+        # 之后再判断「已存在就跳过」才是干净状态
+        # keep 只存 Excel 的盒装数字（1/3/5），匹配时按「数字 + 商品规格前缀」判定，
+        # 不写死「盒装」——标品库包装单位可能是 瓶/板/袋…，页面实际是「X瓶装」而非「X盒装」。
+        keep_nums = [clean(s.get("规格")) for s in specs if clean(s.get("规格"))]
+        if keep_nums:
+            self._delete_extra_specs(keep_nums, keep_pfx=product_spec)
         existing = [self._norm(v) for v in self._existing_spec_values()]
         self.log.info("spec.existing", f"页面已有规格值 {len(existing)} 个: "
                                        f"{[str(v) for v in self._existing_spec_values()]}")
@@ -857,8 +1061,11 @@ class HealthPage:
                 continue
             target = f"{product_spec} {guige}盒装" if product_spec else guige
             target_norm = self._norm(target)
+            target_num = self._spec_box_num(target)
             exists = bool(target_norm) and any(
-                target_norm == e or (len(target_norm) > 3 and target_norm in e) for e in existing)
+                target_norm == e or (len(target_norm) > 3 and target_norm in e)
+                or (target_num and target_num == self._spec_box_num(e))
+                for e in existing)
             workaround = (index == 0)
             if exists and not workaround:
                 self.log.info("spec.skip", f"规格 {guige}（{target}）页面已有，跳过")
@@ -884,20 +1091,35 @@ class HealthPage:
                 # 改值再改回：件数先改成别的值 → 确定（SKU 图片这时才渲染）→ 再改回目标值
                 alt = self._alt_count(guige)
                 alt_target = f"{product_spec} {alt}盒装" if product_spec else alt
-                self.log.info("spec.rework", f"先设件数={alt} 触发 SKU 图片渲染，再改回 {guige}")
+                # 已有规格反推精确产品变体：页面现有「20ml*2瓶 1盒装」→ 搜索条件用
+                # 「20ml*2瓶」，避免 选择标品 里 2/3/6 瓶 3 条都用 20ml 搜出、取最深选错变体
+                precise = ""
+                for e in existing:
+                    if target_num and target_num == self._spec_box_num(e):
+                        precise = re.sub(r'\s*\d+\s*盒装\s*$', '', e).strip()
+                        if precise:
+                            break
+                self.log.info("spec.rework", f"先设件数={alt} 触发 SKU 图片渲染，再改回 {guige}",
+                              precise=precise or None)
                 ordinal1 = self._spec_input_ordinal(target)
                 prefer_empty = ordinal1 is None
                 ordinal1 = ordinal1 or 1
                 self._set_one_spec(approval, guige, alt, manufacturer, ordinal=ordinal1,
-                                   product_spec=product_spec, prefer_empty=prefer_empty)
+                                   product_spec=product_spec, prefer_empty=prefer_empty,
+                                   spec_query=precise or None)
                 self.sleep(1.5, 3)
                 ordinal2 = self._spec_input_ordinal(alt_target) or ordinal1
                 self._set_one_spec(approval, guige, guige, manufacturer, ordinal=ordinal2,
-                                   product_spec=product_spec, prefer_empty=False)
+                                   product_spec=product_spec, prefer_empty=False,
+                                   spec_query=precise or None)
             else:
                 self._set_one_spec(approval, guige, guige, manufacturer, ordinal=position,
                                    product_spec=product_spec)
             self.log.info("spec.done", f"规格 {position}/{len(need)}({guige}) 已完成")
+        # 收尾再清一遍：第一条规格「改值再改回」会临时造出 Excel 没有的规格
+        # （如 alt=2 盒装 → 页面多出 20ml*3瓶 2盒装），这里统一删掉
+        if keep_nums:
+            self._delete_extra_specs(keep_nums, keep_pfx=product_spec)
         return True
 
     def enable_merchant_sku(self):
@@ -1102,8 +1324,58 @@ class HealthPage:
         self.sleep(0.4, 0.9)
         return True
 
+    def _verify_publish(self, publish):
+        """点击保存/提交并上架后，**必须进入成功页才算成功**。
+
+        成功判据（唯一）：
+          1) 跳到发布成功页（URL 含 publish-success，页面「商品提交成功」）；或
+          2) 页面出现成功提示（商品提交成功/发布成功/上架成功/保存成功…）。
+        其余一律不算成功：
+          - 数据不合格弹错误提示（必填/不能为空/失败/违规…）→ 失败；
+          - 跳到其它页（如 popPublish）但仍未到成功页 → 失败（未确认成功）；
+          - 超时无明确成功也无错误 → 失败。
+        """
+        deadline = time.monotonic() + 12
+        while time.monotonic() < deadline:
+            # 1) 错误提示优先（数据不合格会停在编辑页并弹错误，不会跳转）
+            errs = self._js(ERRORS_JS).get("msgs") or []
+            if errs:
+                return False, {"reason": "京东拦截: " + "；".join(errs[:5]),
+                               "errors": errs[:5]}
+            url = (self.page.url or "")
+            # 2) 成功页 URL（DevTools 实测：wares.jdmjd.com/ware/publish-success?wareId=…）
+            if publish and "publish-success" in url:
+                return True, self._pub_evidence(url, "发布成功页(确证)")
+            # 3) 成功提示文字（商品提交成功/发布成功/上架成功/保存成功…）
+            oks = self._js(SAVE_SUCCESS_JS).get("msgs") or []
+            if oks:
+                return True, {"toast": oks[0], "url": url[:80]}
+            time.sleep(0.6)
+        self._errors("提交后错误提示")
+        return False, {"reason": "提交后未见成功页(publish-success)或成功提示，未确认上架成功"}
+
+    def _pub_evidence(self, url, kind):
+        """抓取页面标题与主标题作为成功判据证据（写进日志便于核对是否真上架）。"""
+        try:
+            title = (self.page.title or "")[:60]
+        except Exception:
+            title = ""
+        heading = self._js(r"""(function(){
+          const c = [...document.querySelectorAll('h1,h2,h3,.title,.success-title')]
+            .filter(n => { const r = n.getBoundingClientRect();
+              return r.width > 0 && r.height > 0; })
+            .map(n => (n.innerText || n.textContent || '').replace(/\s+/g, ' ').trim())
+            .filter(t => t && t.length <= 40);
+          return {h: c[0] || ''};
+        })()""").get("h") or ""
+        return {"kind": kind, "url": url[:80], "title": title, "heading": heading}
+
     def save(self, publish: bool = False):
-        """点底部按钮：publish=True 点「提交并上架」直接上架；默认只点「保存」存草稿。"""
+        """点底部按钮：publish=True 点「提交并上架」直接上架；默认只点「保存」存草稿。
+
+        点完会校验是否真的成功：京东若因数据不合格弹错误提示（仍停在编辑页），
+        则抛 FlowError，由 main 记成「上传失败」，而不是误记成功往下走。
+        """
         target = "提交并上架" if publish else "保存"
         self.log.info("form.saving", f"点击「{target}」")
         # 按钮在页面最底部，同样要边滚边找
@@ -1113,5 +1385,60 @@ class HealthPage:
         # 「提交并上架」可能再弹一次确认框，点掉「确定」
         if publish and self._locate(BUTTON_JS, attempts=4, text="确定").get("state") == "ok":
             self._click_button("确定")
-        self.log.info("form.saved", f"已{target}")
+        ok, info = self._verify_publish(publish)
+        if not ok:
+            raise FlowError("PUBLISH_FAILED", info.get("reason", "提交未确认成功"))
+        self.log.info("form.saved", f"已{target}",
+                      **{k: str(v)[:80] for k, v in info.items()})
         return True
+
+
+    def dismiss_leave_modal(self):
+        """尽力点掉可能存在的原生离开确认框（beforeunload 弹出的浏览器对话框）。
+
+        正常情况 clear_beforeunload_guard 已在登录时阻止守卫注册，这里只是兜底：
+        handle_alert 默认 timeout=None 不等待，无弹框时直接返回不报错。
+        """
+        try:
+            self.page.handle_alert(accept=True)
+        except Exception:
+            pass
+
+
+    def clear_beforeunload_guard(self):
+        """Clear JD's form navigation guard before returning to categories.
+
+        JD 用 addEventListener('beforeunload'/'unload')（React useBeforeUnload /
+        Prompt）挂「离开此页」确认，window.onbeforeunload=null 清不掉它。这里覆盖
+        window.addEventListener 让这类监听器根本注册不进去，并注入到每个新文档
+        （含新开标签页），须在表单注册守卫【之前】调用才有效。
+        """
+        override = r"""
+        (function () {
+          var patch = function (target) {
+            var _add = target.addEventListener;
+            target.addEventListener = function (type, listener, options) {
+              if (type === 'beforeunload' || type === 'unload') return;
+              return _add.apply(this, arguments);
+            };
+          };
+          patch(window);
+          try { patch(document); } catch (e) {}
+          try { window.onbeforeunload = null; } catch (e) {}
+          try { document.onbeforeunload = null; } catch (e) {}
+        })();
+        """
+        try:
+            # 当前文档：直接覆盖（属性式 handler 立刻失效；已用 addEventListener
+            # 注册的旧 handler 不在本次范围，靠下面的注入防未来的）
+            self.page.run_js(override)
+        except Exception as exc:
+            self.log.warning('navigation', f'clear beforeunload failed, continuing: {exc}')
+        # 注入到之后加载的每个新文档/新标签页，在京东脚本执行前就拦掉注册。
+        # 用 DrissionPage 的 add_init_js（内部走 Page.addScriptToEvaluateOnNewDocument，
+        # 参数名为 source），避免手写 scriptSource 触发 CDP 参数校验报错。
+        try:
+            self.page.add_init_js(override)
+        except Exception as exc:
+            self.log.warning('navigation', f'inject beforeunload guard failed: {exc}')
+

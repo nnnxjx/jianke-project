@@ -336,6 +336,129 @@ SPEC_STATE_JS = _iife(r"""
           values: all.map(i => (i.value || '').trim()).slice(0, 20)};
 """)
 
+# 删除「销售属性/规格」里 Excel 没有的多余规格：
+# 找值不在 keep 清单里的「请设置」输入框 → 删除（垃圾桶）控件打 btn 标记。
+# 匹配口径：按「N盒装」里的 **数字** 比较——标品库的产品规格（如 20ml*2瓶）常比
+# Excel 的商品规格（如 20ml）多一截，整串比对会把本该保留的误判成多余。
+# 删除控件定位（京东销售属性页 DevTools 实测结构）：
+#   div.shop-dimensional-card > .content > form > .jd-form-item > …
+#     > div.shop-dimensional-container-complex-component
+#       > div.del > jd-icon.icon > svg(≈16×16)
+#   删除按钮宿主是 div.del。此前从输入框逐层向上走 8 层找不到（diag 全空），是因为
+#   输入框被 jd-input 逐层包裹嵌套极深，8 层没走到 .del 所在容器——
+#   所以第 0 层改用 closest 精确定位（不再数层数），逐层搜索只做兜底。
+SPEC_DELETE_JS = _iife(r"""
+  // 单位无关：包装单位可能是 盒/瓶/板/袋…，按「数字 + 单位(任意非数字字符) + 装」提取件数
+  const boxNum = s => { const m = norm(s).match(/(\d+)\s*[^\d\s]*装/); return m ? m[1] : ''; };
+  const keep = (__KEEP__ || []);
+  const keepPrefix = (__KEEP_PFX__ || '');
+  // keep 本身是 Excel 的盒装数字（1/3/5），直接当 keepNums 用
+  const keepNums = keep.map(x => norm(x)).filter(Boolean);
+  const kept = v => {
+    const t = norm(v), n = boxNum(t);
+    if (n && keepNums.length)
+      return keepNums.indexOf(n) >= 0 && (!keepPrefix || t.indexOf(keepPrefix) >= 0);
+    return keep.some(k => { const kn = norm(k);
+      return kn && (kn === t || (kn.length > 3 &&
+        (t.indexOf(kn) >= 0 || kn.indexOf(t) >= 0))); });
+  };
+  const inputs = [...document.querySelectorAll('input')]
+    .filter(i => norm(i.getAttribute('placeholder')).indexOf('请设置') >= 0)
+    .filter(vis);
+  const extra = inputs.filter(i => (i.value || '').trim() && !kept(i.value));
+  if (!extra.length) return {state: 'none', total: inputs.length,
+    values: inputs.map(i => (i.value || '').trim()).slice(0, 20)};
+  const inp = extra[0], ri = inp.getBoundingClientRect();
+  const sameRow = n => { const r = n.getBoundingClientRect();
+    return Math.abs((r.top + r.height / 2) - (ri.top + ri.height / 2)) < ri.height; };
+  const bg = n => { try { const c = getComputedStyle(n);
+    return c.backgroundImage !== 'none' || c.maskImage !== 'none' || c.webkitMaskImage !== 'none';
+  } catch (e) { return false; } };
+  const iconish = n => {
+    const tn = n.tagName.toLowerCase();
+    if (tn === 'svg' || tn === 'img' || tn === 'use') return true;
+    if (/del|remove|close|trash|icon|delete|clear/i.test(cls(n))) return true;
+    if (n.querySelector('svg,img')) return true;
+    return bg(n);
+  };
+  const small = n => { const r = n.getBoundingClientRect();
+    return r.width >= 10 && r.width <= 60 && r.height >= 10 && r.height <= 60; };
+  const pickFirst = pool => { pool.sort((a, b) =>
+    (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1);
+    return pool[0]; };
+  // 0) 精确：closest 到京东真实容器，取其中的 .del / jd-icon.icon
+  //    （排除上传主图区的删除角标：在其 upload/img 容器里的一律不要）
+  let icon = null, via = '', fallback = false;
+  const scopes = [];
+  const comp = inp.closest('[class*="complex-component"]');
+  if (comp) scopes.push([comp, 'complex-component']);
+  const cardEl = inp.closest('[class*="dimensional-card"]');
+  if (cardEl && cardEl !== comp) scopes.push([cardEl, 'card']);
+  for (const [sc, name] of scopes) {
+    const dels = [...sc.querySelectorAll('.del, jd-icon.icon')]
+      .filter(vis).filter(small)
+      .filter(n => !n.contains(inp) && !inp.contains(n))
+      .filter(n => !n.closest('[class*="upload"],[class*="img"],[class*="pic"],[class*="image"]'));
+    if (!dels.length) continue;
+    const row = dels.filter(sameRow);
+    icon = pickFirst(row.length ? row : dels);
+    via = name;
+    break;
+  }
+  // 1) 兜底：从输入框逐层向上找图标级元素（嵌套深，放宽到 12 层）
+  if (!icon) {
+    let scope = inp.parentElement;
+    for (let hop = 0; hop < 12 && scope && !icon; hop++, scope = scope.parentElement) {
+      const cands = [...scope.querySelectorAll('svg,i,span,button,div,a,em,img,use,jd-icon')]
+        .filter(vis).filter(iconish).filter(sameRow).filter(small)
+        .filter(n => n !== inp && !n.contains(inp) && !inp.contains(n))
+        .filter(n => inp.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (!cands.length) continue;
+      icon = pickFirst(cands);
+    }
+  }
+  if (!icon) {
+    // 2) 再兜底：同位置小元素，放宽图标判据（emoji / 文本图标等）
+    fallback = true;
+    let scope = inp.parentElement;
+    for (let hop = 0; hop < 12 && scope && !icon; hop++, scope = scope.parentElement) {
+      const cands = [...scope.querySelectorAll('*')]
+        .filter(vis).filter(sameRow).filter(small)
+        .filter(n => n !== inp && !n.contains(inp) && !inp.contains(n))
+        .filter(n => inp.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (!cands.length) continue;
+      icon = pickFirst(cands);
+    }
+  }
+  if (!icon) {
+    // 3) 诊断：把该规格卡片的 outerHTML + 所有小元素列出来，便于据真实 DOM 钉死删除控件
+    let card = inp.closest('[class*="dimensional-card"]');
+    let s3 = inp.parentElement;
+    for (let h = 0; h < 12 && !card && s3; h++, s3 = s3.parentElement) {
+      const c = cls(s3).toLowerCase();
+      if (/card|item|spec|sku|row|col|cell/.test(c)) { card = s3; break; }
+    }
+    const html = card ? card.outerHTML.replace(/\s+/g, ' ').slice(0, 1800) : '(no card)';
+    const diag = [];
+    const root = card || inp.parentElement;
+    if (root) [...root.querySelectorAll('*')].forEach(n => {
+      if (diag.length >= 20) return;
+      const r = n.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0 || r.width > 80 || r.height > 80) return;
+      if (n === inp || n.contains(inp) || inp.contains(n)) return;
+      const rel = (inp.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING) ? 'after' : 'before';
+      let b = ''; try { b = bg(n) ? 'bg' : ''; } catch (e) {}
+      diag.push({tag: n.tagName, cls: cls(n).slice(0, 40), w: Math.round(r.width),
+                 h: Math.round(r.height), rel: rel, b: b});
+    });
+    return {state: 'no-icon', delValue: (inp.value || '').trim(), keepNums: keepNums,
+            html: html, diag: diag};
+  }
+  icon.setAttribute('data-rpa-btn', '1');
+  return {state: fallback ? 'ok-fallback' : 'ok', delValue: (inp.value || '').trim(),
+          tag: icon.tagName, c: cls(icon).slice(0, 60), via: via};
+""")
+
 # 受控组件吞输入时的兜底：原生 setter 置值 + 派发 React 能感知的事件。
 # 依赖已有的 field/cell 标记，所以调用它时**不能**先清标记。
 SET_VALUE_JS = _iife(r"""
@@ -496,22 +619,82 @@ SKU_CELL_JS = _iife(r"""
   return {state: 'ok', rowText: text(row).slice(0, 40)};
 """)
 
-# 货号：完全照老工程的口径
-#   HUOHAO_INPUT = '//*[normalize-space()="货号"]/following::input[1]'
-# 即「文字等于『货号』的元素，文档顺序上排在它后面的第一个输入框」。
-# 不能只按 label 找——编辑页的字段标题是 span[title]，不是 <label>。
-HUOHAO_JS = _iife(r"""
-  const hosts = [...document.querySelectorAll('span,label,div,th,td,p,em')].filter(vis)
-    .filter(n => norm(n.textContent) === '货号');
-  if (!hosts.length) return {state: 'notfound'};
-  const host = hosts[0];
-  const after = n => host.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING;
-  let inp = [...document.querySelectorAll('input,textarea')].filter(vis).filter(topmost).find(after);
-  // 退一步：不要求 topmost（可能被「填写规则」这类引导浮层挡着）
-  if (!inp) inp = [...document.querySelectorAll('input,textarea')].filter(vis).find(after);
-  if (!inp) return {state: 'no-input'};
-  inp.setAttribute('data-rpa-field', '货号');
+# OTC/普通发品编辑页的「商品标题」（必填，34 字上限）。处方药页没有这个字段。
+# 标签文字是「商品标题」（可能带红星 *），照货号口径：文字以「商品标题」开头的
+# 元素，文档顺序其后的第一个输入框；兜底 placeholder 含「商品标题」。
+TITLE_JS = _iife(r"""
+  let host = [...document.querySelectorAll('span,label,div,th,td,p,em')].filter(vis)
+    .find(n => { const t = norm(n.textContent);
+                 return t.startsWith('商品标题') && t.length <= 8; });
+  let inp = null;
+  if (host) {
+    const after = n => host.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING;
+    inp = [...document.querySelectorAll('input,textarea')].filter(vis).filter(topmost).find(after)
+       || [...document.querySelectorAll('input,textarea')].filter(vis).find(after);
+  }
+  if (!inp) {
+    inp = [...document.querySelectorAll('input,textarea')].filter(vis)
+      .find(n => (n.placeholder || '').includes('商品标题'));
+  }
+  if (!inp) return {state: 'notfound'};
+  inp.setAttribute('data-rpa-field', '商品标题');
   return {state: 'ok', cls: cls(inp).slice(0, 50)};
+""")
+
+# 货号：老工程口径的加固版（v4）
+#   v3 教训：单纯按文字匹配会命中页面后方物流/SKU 区同名元素，把货号填进「包装长」，
+#   于是加了「输入框侧反查容器含货号字样」的确认。
+#   v4 教训：OTC/popPublish 页的表单项容器会嵌套——「货号」的容器套在「型号」的
+#   大容器里，两层 class 都含 form-item；「型号」输入框的 form-item 祖先里同样有
+#   「货号」字样，v3 的确认照样误过，把货号填进了型号框（实测）。v4 改从 label 侧
+#   找「恰好 1 个可见输入框且容器含货号字样」的最近容器：型号大容器有 2 个输入框
+#   会被跳过，货号小容器只有 1 个，正好命中。v3 的邻居+确认逻辑保留作处方药页
+#   兜底（处方药页 jd-input 包裹极深，label 不在输入框的包裹链里，v4 找不到）。
+HUOHAO_JS = _iife(r"""
+  const want = n => { const t = norm(n.textContent);
+                      return t.startsWith('货号') && t.length <= 6; };
+  const hasLabel = node => [...node.querySelectorAll('span,label,div,p,em,th,td')]
+    .some(n => { const t = norm(n.textContent);
+                 return t.startsWith('货号') && t.length <= 6; });
+  const hosts = [...document.querySelectorAll('span,label,div,th,td,p,em')].filter(vis).filter(want);
+  if (!hosts.length) return {state: 'notfound'};
+  // v4：从 label 侧向上找「恰好 1 个可见输入框」的最近容器
+  for (const host of hosts) {
+    let node = host.parentElement;
+    for (let up = 0; node && node !== document.body && up < 8; up++, node = node.parentElement) {
+      const ins = [...node.querySelectorAll('input,textarea')].filter(vis);
+      if (!ins.length) continue;                // 还没到字段容器，继续向上
+      if (ins.length > 1) break;                // 嵌套外层大容器（如型号容器），换下一个 host
+      if (hasLabel(node)) {
+        ins[0].setAttribute('data-rpa-field', '货号');
+        return {state: 'ok', cls: cls(ins[0]).slice(0, 50), label: '货号'};
+      }
+      // 该层只有输入框没 label（处方药页 jd-input 深包裹），继续向上找带 label 的层
+    }
+  }
+  // v3 兜底：label 前/后邻居输入框 + 容器含「货号」字样确认
+  const neighbors = host => {
+    const after  = n => host.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING;
+    const before = n => host.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_PRECEDING;
+    const all = [...document.querySelectorAll('input,textarea')].filter(vis);
+    // 应对「label 在 input 之后」的布局：同时看后续与前驱输入框
+    return [all.filter(after)[0], all.filter(before).slice(-1)[0]].filter(Boolean);
+  };
+  const confirm = inp => {
+    if (!inp) return null;
+    const box = inp.closest('[class*="form-item"],[class*="FormItem"]') || inp.parentElement;
+    const labs = [...box.querySelectorAll('span,label,div,p,em')].map(n => norm(n.textContent));
+    return labs.find(t => t.startsWith('货号') && t.length <= 6) || null;
+  };
+  for (const host of hosts) {
+    for (const inp of neighbors(host)) {
+      if (confirm(inp)) {
+        inp.setAttribute('data-rpa-field', '货号');
+        return {state: 'ok', cls: cls(inp).slice(0, 50), label: '货号', via: 'neighbor'};
+      }
+    }
+  }
+  return {state: 'no-input'};
 """)
 
 # SKU 行的「增减」按钮（库存列）。库存列默认只显示文本（如 31），要改它得先点
@@ -848,6 +1031,16 @@ ERRORS_JS = _iife(r"""
     .filter(t => t && t.length <= 80
       && /请选择|请输入|必填|不能为空|错误|失败|不允许|有效期|违规|至少|需填写/.test(t));
   return {msgs: [...new Set(msgs)].slice(0, 10)};
+""")
+
+# 提交/保存成功的提示：京东受理后会弹 toast（发布成功/上架成功/保存成功…），
+# 或跳离编辑页。供提交后校验用，避免「数据不合格被拦截却误记成功」。
+SAVE_SUCCESS_JS = _iife(r"""
+  const kw = /发布成功|上架成功|提交成功|创建成功|操作成功|已上架|提交并上架成功|保存成功/;
+  const msgs = [...document.querySelectorAll('*')].filter(n => n.children.length === 0)
+    .filter(vis).filter(topmost).map(n => norm(n.textContent))
+    .filter(t => t && t.length <= 40 && kw.test(t));
+  return {msgs: [...new Set(msgs)].slice(0, 5)};
 """)
 
 # 建品页/标品库：各搜索框的可见性与中心命中元素（查「填错框/被遮挡」）
