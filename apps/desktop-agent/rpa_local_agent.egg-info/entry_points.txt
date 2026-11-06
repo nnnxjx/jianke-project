@@ -1,0 +1,2 @@
+[console_scripts]
+rpa-agent = agent_service_cli:main

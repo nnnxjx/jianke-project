@@ -1,5 +1,7 @@
 # 03. 服务端详细设计
 
+当前结果策略（2026-11-03）：outputs.enabled 缺省 false，包校验只在 true 时读取 Schema。inspect/version/claim 使用 resultEnabled 表示开关，关闭时结果 Schema 为 null。完成入库只在版本显式 true 时保留 output，非零退出不能报告 SUCCEEDED；取消/失联/结果契约失败等维持对应原因。日志采集不受开关影响。
+
 ## 1. 模块结构
 
 ```text
@@ -83,9 +85,9 @@ flowchart TD
     C -->|LATEST| E[锁定读取最新 published_sequence]
     D --> F{版本可用?}
     E --> F
-    F -->|否| G[VERSION_UNAVAILABLE]
+    F -->|否| G[返回 VERSION_UNAVAILABLE 错误码]
     F -->|是| H[按解析 Schema 校验参数]
-    H -->|失败| I[CONFIGURATION_ERROR]
+    H -->|失败| I[返回 PARAMETERS_INVALID 错误码]
     H -->|成功| J[固化版本/参数/浏览器/计划快照]
     J --> K[创建 QUEUED execution]
     K --> L[发布 Agent 唤醒事件]
@@ -122,34 +124,27 @@ score = predicted_wait_seconds * 10
 ```mermaid
 stateDiagram-v2
     [*] --> QUEUED
-    QUEUED --> LEASED
-    LEASED --> WAITING_LOCAL_CAPACITY
-    LEASED --> PREPARING
-    WAITING_LOCAL_CAPACITY --> PREPARING
-    PREPARING --> RUNNING
+    QUEUED --> RUNNING: Agent claim 成功
     RUNNING --> SUCCEEDED
     RUNNING --> FAILED
-    RUNNING --> CANCELLING
-    CANCELLING --> CANCELLED
     QUEUED --> CANCELLED
-    LEASED --> QUEUED: 租约过期可重试
-    PREPARING --> LOST: 心跳超时
-    RUNNING --> LOST: 心跳超时
-    [*] --> CONFIGURATION_ERROR
-    [*] --> VERSION_UNAVAILABLE
+    RUNNING --> FAILED: 租约过期
+    RUNNING --> CANCELLED: 收到取消并终止
 ```
 
-领取事务使用 `SELECT ... FOR UPDATE SKIP LOCKED` 或原子更新。返回 `lease_token`、递增 `lease_generation` 和 `lease_until`。续租、日志、状态、完成都校验三者。
+领取事务使用数据库行锁和条件更新原子取得任务、递增 lease_generation、保存租约，并将执行状态在同一事务中更新为 RUNNING。续租、日志、状态和完成都校验 Agent、token hash、generation 与租约截止时间。
 
-取消策略：服务端写 `cancel_requested_at` 并推送；Agent 收到后先优雅终止，超时后 Job Object 强制结束；最后确认 `CANCELLED`。Agent 失联则保持 `CANCELLING`，由超时 Worker 转 `LOST`。
+Agent claim 成功即将状态改为 `RUNNING`，租约标识当前执行所有权；本机下载、venv 准备和流程子进程运行都保持 `RUNNING`。准备/启动失败转为 `FAILED` 并记录错误与 `PLATFORM` 日志。已领取租约过期转为 `FAILED/AGENT_LEASE_EXPIRED`，不回队列、不自动重放。取消由 `cancel_requested_at` 标记，Agent 终止执行后确认 `CANCELLED`。
 
 ## 6. 日志与附件
 
-- 批量日志最大 500 条或 512KB。
-- 唯一键 `(execution_id, attempt, seq)`。
-- 服务端返回最高连续 `acked_seq`。
-- Web 日志 SSE 支持 `Last-Event-ID=seq`。
-- 小规模日志存 MySQL 按月分表；完整 NDJSON 定期归档 COS。
+MVP 执行日志以 `apps/api/migrations/007_rpa_mvp_schema.sql` + `008_execution_log_reliability.sql` 为准：Agent 用 HTTP 批量上报 eventId，服务端幂等写入，Web 按 seq 游标轮询。SSE 和按 attempt 分区为后续目标态设计，不属于当前 MVP。
+
+- MVP 批量日志最大 100 条或 512KB。
+- `(execution_id, seq)` 为展示序号；`(execution_id, event_id)` 为重传幂等键。
+- 服务端响应 `acknowledgedEventIds`，只有确认的本地缓存日志可删除。
+- MVP Web 使用 HTTP `afterSeq/nextCursor` 轮询分页；SSE 是后续目标态。
+- MVP 热日志写 MySQL；COS 日志归档和保留清理为后续任务。
 - 截图、HTML 和下载文件直传 COS，服务端只保存 metadata。
 
 ## 7. OTP 模块
@@ -185,7 +180,7 @@ RBAC 在路由层和应用模块双重校验。对象访问始终带 `tenant_id`
 | Worker | 周期/触发 | 作用 |
 |---|---|---|
 | Cron scanner | 10 秒 | 找出到期计划并生成执行 |
-| Lease reaper | 10 秒 | 回收过期租约，重排或标记 LOST |
+| Lease reaper | 10 秒 | 已领取任务租约过期后标记 `FAILED`；排队且未领取任务不受影响 |
 | Offline detector | 15 秒 | 根据心跳更新 Agent 在线状态 |
 | Log archiver | 每小时 | 合并 NDJSON 上传 COS |
 | OTP expirer | 30 秒 | 标记过期消息和 wait |
@@ -200,3 +195,57 @@ RBAC 在路由层和应用模块双重校验。对象访问始终带 `tenant_id`
 - 自动 Agent 只选择满足硬条件的在线设备。
 - OTP 并发消费只有一个执行成功。
 - 所有敏感操作产生审计事件和 `trace_id`。
+
+
+## 中文用户名传输修复（2026-11-03）
+
+RPA 写接口统一读取 X-Username-UTF8 并严格执行 UTF-8 百分号解码一次；优先于旧 X-Username。非法百分号/UTF-8 返回 422 / USERNAME_ENCODING_INVALID；空白用户名为 422 / USERNAME_REQUIRED。legacy X-Username 不解码。
+
+
+## 从流程创建任务与入参校验（2026-11-03）
+
+流程列表和流程详情提供“创建任务”，禁用流程禁止创建。复用任务计划页面的创建弹窗，并预选流程；主菜单仍保持四个。
+创建时读取最新 PUBLISHED 版本的 parameterSchema，展示版本号、必填标记、中文说明、默认值。基础类型使用表单控件；对象/数组使用 JSON 编辑。服务端按最终绑定版本再次校验 JSON Schema（required/type/enum/范围/嵌套等），失败时不写入计划或执行，返回 422 PARAMETERS_INVALID 和 details（path/message）。Schema 无效返回 PARAMETER_SCHEMA_INVALID。
+客户端提交 expectedVersionId，服务端在创建事务中选择最新 PUBLISHED；若预览版本已变化，返回 409 TASK_PLAN_VERSION_CHANGED，要求重载并核对参数。创建成功固定绑定版本，后续发布不改变该计划。
+立即一次性任务使用 IMMEDIATE，创建后只生成一次执行；周期定时任务使用 CRON，Cron 必填并校验，固定北京时间，展示下次触发时间。一次性任务不展示暂停/恢复周期调度操作。参数文件路径指向执行 Agent 机器，平台不验证本机文件存在。
+用户已确认：一次性任务可立即执行（IMMEDIATE）或指定时间执行一次（SCHEDULED）；周期任务使用 CRON。SCHEDULED 使用 scheduledAt（必须带时区且晚于当前时间），前端按北京时间解释所选时间，后端转 UTC 存储 scheduled_at DATETIME(6)。非 SCHEDULED 禁止 scheduledAt；非 CRON 禁止 cronExpression。Scheduler 到期只生成一次执行，并原子完成已触发状态/next_fire_at 清空，暂停与恢复保留原定时间，已触发后禁止恢复。任务列表展示中文类型、原定时间、下次触发时间；创建后版本固定。数据库迁移 009 扩展类型枚举、增加 scheduled_at 中文描述并更新 CHECK，保留无外键及索引规范。
+
+
+## 带类型参数与 Excel 输入（2026-11-03）
+
+参数使用 JSON Schema 标准类型 string/integer/number/boolean/object/array，properties 的命名字段须声明 type（或 $ref/组合 Schema）。Excel 字段定义为 type:string + format:excel，不使用非标准 type:excel；Web 显示类型并提供上传控件，仍兼容手填 Agent 本地路径。旧已发布版本的 string excelPath 视为 Excel 字段，保留原版本快照不改写。
+上传链路：Web multipart POST /api/v1/task-input-files（processId、expectedVersionId、parameterName、file）；校验真实 XLSX/XLS 工作簿、扩展名、20 MiB 限制后上传 COS，保存 task_input_file 元数据，返回 reference=rpa-file://ID。计划/执行参数快照保存引用字符串，服务端核对文件所属版本、参数名和上传用户名，不接收任意 COS key/URL；定时任务重复使用相同不可变文件。
+Agent claim 返回 inputFiles 元数据；下载使用 POST /api/v1/executions/{executionId}/input-files/{fileId}/download，携带 agentId/leaseToken/leaseGeneration。服务器校验当前租约及执行快照实际引用该文件。Agent 下载并核对 SHA-256/字节数，保存到本次执行 input-files 目录；仅运行 input.json 将引用替换为绝对本地路径，数据库快照仍保留引用。失败记录 FAILED、错误码及 PLATFORM 日志，业务脚本不启动。
+COS 使用原 execution_prefix 下的 inputs/{id}/file.xlsx 或 file.xls；新增 task_input_file 表，26 位应用 ID、UTC DATETIME(6)、中文 COMMENT、无物理外键，长度超过 64 的列不建立索引。上传/删除写审计；已绑定计划的输入文件保留，禁止删除；未使用文件可由同一上传用户删除，Web 取消/替换草稿时清理。
+原流程仍以 excelPath 本地路径读取 Excel，无需理解 COS 或文件引用。新增/上传版本先验证参数类型；原已发布版本不批量重写。所有日期和展示时区按北京时间。
+
+`input_files.py` 校验 JSON Schema 参数定义及 Excel 工作簿；Web 上传写 COS 和 `task_input_file`，对象键在 `execution_prefix/inputs/`。输入下载接口在每次请求中校验 execution 租约、文件引用与 SHA-256；不得让 Web 或 Agent 指定任意对象键。取消/替换只能清理未被计划/执行引用的上传文件。
+
+
+## 任务参数表单与平台执行模式（2026-11-04）
+
+任务执行来源通过 Agent 设置 `RPA_EXECUTION_SOURCE=platform` 传给子进程。PDD 在平台来源下固定使用正式 publish 动作，忽略客户端业务 mode；本地 CLI 在无此标记时允许 validate/prepare/publish 开发参数，缺省 validate。发布模式不是任务可编辑参数。
+
+
+## 流程创建任务表单精简（2026-11-04）
+
+Agent 启动平台领取的流程时设置 `RPA_EXECUTION_SOURCE=platform`。PDD entrypoint 按该来源固定 mode=publish，客户端参数中的 mode 不得覆盖。没有平台来源标记的本地开发运行保留 mode=validate 默认及显式 validate/prepare/publish。
+
+
+
+## Agent 在线状态与租约恢复（2026-11-04）
+
+Agent 默认每 5 秒在 run_cycle 起始处向中心发送心跳。`agent_device.status` 是最后一次上报状态，不代表实时在线；有效在线以 `last_seen_at` 距服务端 UTC 当前时间不超过 30 秒计算。Agent 列表 API 返回过期 ONLINE 为 OFFLINE，领取接口也必须拒绝过期心跳，避免孤儿 Agent 接新任务。Web Agent 页面每 5 秒刷新机器列表。
+
+`rpa-agent run` 是当前登录 Windows 用户交互会话中的前台常驻进程，以支持可见浏览器自动化；不是 Session 0 服务。`rpa-agent install-autostart` 注册当前用户登录时启动，需用户登录才能启动可见浏览器；它不是进程崩溃即重启的 watchdog。用户登出、关机或进程退出后停止心跳。
+
+Agent claim 时即将执行转为 RUNNING。Scheduler/claim 检查过期租约时，将该执行转为 FAILED/AGENT_LEASE_EXPIRED 并释放租约，不自动重放；平台日志记录领取者和回收原因。
+
+Windows 关闭进程后的自动恢复当前通过用户登录自启和中心租约安全回收实现；进程崩溃且用户仍登录时的即时重启需 Windows Task Scheduler 监控任务或后续 supervisor/watchdog 能力。
+
+
+## 执行状态最小集合（2026-11-04）
+
+当前状态只有 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。新执行为 `QUEUED`；claim 成功时置 `RUNNING` 并写 `started_at`。下载、venv 和流程启动失败均置 `FAILED`。领取后租约过期置 `FAILED/AGENT_LEASE_EXPIRED`，不重新排队。取消请求由 `cancel_requested_at` 表达，确认停止后置 `CANCELLED`。
+已领取执行租约/心跳过期转为 FAILED/AGENT_LEASE_EXPIRED 并清除租约，不回队列；版本不可用通过错误响应表示，不是执行状态。
+当前数据库/API/Agent/Web 执行状态只有 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。Migration 011 将历史记录映射到这五种状态；当前业务错误以 `error_code` 或 HTTP 错误响应表示。

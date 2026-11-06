@@ -32,7 +32,8 @@ def test_context_step_redaction_and_exception(output):
                 raise RuntimeError("password=private")
     business.info("end", "结束")
     values = records(output)
-    assert values[1]["category"] == "SYSTEM"
+    assert values[1]["logSource"] == "PROCESS"
+    assert "category" not in values[1]
     assert values[1]["fields"]["skuCode"] == "00001"
     assert values[1]["fields"]["errorCode"] == "HTTP_ERROR"
     assert values[1]["step"] == "upload"
@@ -63,6 +64,18 @@ def test_configure_is_idempotent_and_levels(output):
     logger.warning("visible", "显示")
     assert len(records(output)) == 1
     assert records(output)[0]["seq"] == 1
+
+
+def test_all_sdk_loggers_are_process_logs_in_json_and_text(output):
+    for category in (None, "SYSTEM", "BUSINESS"):
+        logger = log.get_logger("test") if category is None else log.get_logger("test", category=category)
+        logger.info("test.event", "测试")
+    assert all(row["logSource"] == "PROCESS" and "category" not in row for row in records(output))
+    output.seek(0); output.truncate()
+    log.configure(format="text", stream=output)
+    log.get_logger("test", "SYSTEM").info("ready", "准备完成")
+    assert "PROCESS" in output.getvalue()
+    assert "SYSTEM" not in output.getvalue()
 
 
 def test_closed_stream_does_not_replace_exception():

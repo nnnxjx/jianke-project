@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rpa-local-agent"
+version = "0.1.0"
+description = "UI-less Windows local execution service for the RPA platform"
+requires-python = ">=3.12"
+dependencies = ["fastapi>=0.115,<1", "uvicorn>=0.30,<1", "pydantic>=2,<3", "uv>=0.5,<1"]
+
+[project.scripts]
+rpa-agent = "agent_service_cli:main"
+
+[tool.setuptools]
+py-modules = ["agent_service_cli", "agent_service", "agent_supervisor", "agent_client", "agent_runtime", "artifact_manager", "input_file_manager", "browser_manager", "credential_store", "local_api", "log_pipeline", "spool"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["env_manager*"]

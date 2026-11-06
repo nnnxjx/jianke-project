@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "拼多多非药流程执行结果（1.2.0）",
+  "type": "object",
+  "required": ["status", "items", "errorCode", "logOutput", "executionId"],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": ["SUCCEEDED", "FAILED"]
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["productId", "row", "status"],
+        "properties": {
+          "productId": {"type": "string"},
+          "row": {"type": "integer", "minimum": 2},
+          "status": {
+            "type": "string",
+            "enum": ["VALIDATED", "PREPARED", "SUCCEEDED", "SKIPPED", "FAILED"]
+          },
+          "uploadStatus": {
+            "type": "string",
+            "enum": ["PENDING", "SUCCEEDED", "FAILED", "SKIPPED", "NOT_ATTEMPTED"]
+          },
+          "uploadErrorCode": {"type": "string"},
+          "uploadErrorMessage": {"type": "string"},
+          "errorCode": {"type": "string"},
+          "message": {"type": "string"},
+          "screenshot": {"type": "string"},
+          "durationMs": {"type": "integer", "minimum": 0}
+        }
+      }
+    },
+    "errorCode": {"type": ["string", "null"]},
+    "logOutput": {"const": "console"},
+    "executionId": {"type": "string"}
+  }
+}

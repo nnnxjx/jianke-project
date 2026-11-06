@@ -125,7 +125,7 @@ flowchart LR
 
 1. `FIXED + IMMEDIATE + SPECIFIED + SERIAL`：最小主链路。
 2. `LATEST_PUBLISHED + CRON + AUTO + PARALLEL`：完整调度链路。
-3. 发布不兼容 Schema：计划触发产生 `CONFIGURATION_ERROR`。
+3. 发布不兼容 Schema：计划触发返回 `PARAMETERS_INVALID` 错误码，不创建执行。
 4. Agent 离线、恢复、lease 过期、旧 Agent 上报被 fencing。
 5. 串行任务等待时后到并行任务不能插队。
 6. Android 断网上报恢复，两个执行竞争同一 channel_id 时第二个执行进入 `CHANNEL_BUSY`。

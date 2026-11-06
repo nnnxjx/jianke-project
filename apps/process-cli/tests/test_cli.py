@@ -1,6 +1,12 @@
 import io
 import json
+import os
+from pathlib import Path
+import subprocess
+import sys
 from zipfile import ZipFile
+
+import pytest
 
 from rpa_process_cli.__main__ import cmd_create, read_package
 
@@ -35,14 +41,33 @@ def test_create_submits_manifest_metadata_without_override_flags(tmp_path, monke
         def json(self):
             return {"process": {"code": "demo"}}
 
-    def fake_post(url, *, data, files, headers, timeout):
-        captured.update(url=url, data=data, headers=headers, timeout=timeout)
+    def fake_post(url, *, params, data, files, timeout):
+        captured.update(url=url, params=params, data=data, files=files, timeout=timeout)
         return Response()
 
     monkeypatch.setattr("rpa_process_cli.__main__.requests.post", fake_post)
     args = type("Args", (), {"package": package, "api": "http://api/", "username": "alice", "timeout": 3})()
     assert cmd_create(args) == 0
     assert captured["url"] == "http://api/api/v1/processes/with-version"
+    assert captured["params"] == {"username": "alice"}
     assert captured["data"]["code"] == "demo"
     assert captured["data"]["version"] == "1.0.0"
     assert "--name" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('working_directory', ['repository', 'project', 'external'])
+def test_source_launcher_validates_package_without_install_or_pythonpath(tmp_path, working_directory):
+    project = Path(__file__).resolve().parents[1]
+    package = tmp_path / 'demo.zip'
+    make_package(package)
+    cwd = {'repository': project.parents[1], 'project': project, 'external': tmp_path}[working_directory]
+    environment = {k: v for k, v in os.environ.items() if k not in {'PYTHONPATH', 'PYTHONHOME'}}
+    result = subprocess.run([sys.executable, str(project / 'rpa-process.py'), 'validate', str(package)],
+                            cwd=cwd, env={**environment, 'PYTHONIOENCODING': 'utf-8'},
+                            capture_output=True, text=True, encoding='utf-8', timeout=20)
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload['code'] == 'demo'
+    assert payload['version'] == '1.0.0'
+    assert payload['name'] == '演示流程'
+    assert payload['size'] == package.stat().st_size

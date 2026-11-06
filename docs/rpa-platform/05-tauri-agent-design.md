@@ -1,5 +1,7 @@
 # 05. Tauri Windows Agent 详细设计
 
+> 当前 MVP 交付决策已更新：不实现 Tauri 桌面 UI。每台执行机部署无 UI 本机常驻 API/执行服务，运行于已登录的 Windows 用户交互会话；本分册中的 Tauri UI、托盘和 Tauri updater 仅为历史目标态参考，不属于当前执行清单。逐任务计划见 [23-log-module-tasks.md](23-log-module-tasks.md) 的 S0-S8。
+
 ## 1. 定位
 
 Tauri Agent 是 Windows 用户会话中的执行面。它构建为签名 EXE/MSI，不依赖系统 Python，也不使用 PyInstaller 打包业务流程。业务流程由 Agent 调用 `uv` 准备独立 venv 后启动。
@@ -218,3 +220,15 @@ SDK 到 Agent 只提供：`log.append`、`progress.update`、`artifact.prepare_u
 - 断网恢复后日志 seq 连续，结果只提交一次。
 - UI 关闭不影响后台任务；退出前明确处理任务。
 - Agent 无 OTP 权限，脚本 `rpa_sdk` 可独立完成 OTP 流程。
+
+
+
+## Agent 在线状态与租约恢复（2026-11-04）
+
+Agent 默认每 5 秒在 run_cycle 起始处向中心发送心跳。`agent_device.status` 是最后一次上报状态，不代表实时在线；有效在线以 `last_seen_at` 距服务端 UTC 当前时间不超过 30 秒计算。Agent 列表 API 返回过期 ONLINE 为 OFFLINE，领取接口也必须拒绝过期心跳，避免孤儿 Agent 接新任务。Web Agent 页面每 5 秒刷新机器列表。
+
+`rpa-agent run` 是当前登录 Windows 用户交互会话中的前台常驻进程，以支持可见浏览器自动化；不是 Session 0 服务。`rpa-agent install-autostart` 注册当前用户登录时启动，需用户登录才能启动可见浏览器；它不是进程崩溃即重启的 watchdog。用户登出、关机或进程退出后停止心跳。
+
+Agent claim 成功即进入 `RUNNING`；已领取租约过期转 `FAILED/AGENT_LEASE_EXPIRED`，不重新排队、不自动重领。只有未领取的 `QUEUED` 执行可以再次 claim。claim 和回收写 `PLATFORM` 日志。
+
+Windows 关闭进程后的自动恢复当前通过用户登录自启和中心租约安全回收实现；进程崩溃且用户仍登录时的即时重启需 Windows Task Scheduler 监控任务或后续 supervisor/watchdog 能力。
