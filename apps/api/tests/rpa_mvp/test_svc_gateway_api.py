@@ -19,10 +19,11 @@ def test_svc_create_task_uses_latest_version_and_requires_no_auth_header():
     code = client.post('/api/v1/agents/bind-codes?username=gateway-operator').json()['code']
     agent = client.post('/api/v1/agents/bind/complete', json={
         'code': code, 'name': 'gateway-agent', 'fingerprint': 'svc-gateway-fingerprint',
+        'browsers': {'sincerely': {'version': '1.0'}},
     }).json()
 
     response = client.post(f'/svc/processes/{process_id}/tasks', json={
-        'agentId': agent['agentId'], 'username': '网关操作员',
+        'username': '网关操作员',
         'requestId': 'gateway-request-001', 'parameters': {},
     })
 
@@ -35,8 +36,13 @@ def test_svc_create_task_uses_latest_version_and_requires_no_auth_header():
     execution = client.get(f"/api/v1/executions/{body['executionId']}").json()
     plan = client.get(f"/api/v1/task-plans/{body['taskPlanId']}").json()
     assert execution['status'] == 'QUEUED'
-    assert plan['agentId'] == agent['agentId']
+    assert body['agentId'] == plan['agentId'] == agent['agentId']
+    assert body['taskName'].startswith('svc-create-')
     assert plan['createdBy'] == '网关操作员'
+    assert plan['browser'] == {
+        'type': 'sincerely', 'headless': False, 'profileMode': 'named',
+        'profileName': 'default', 'downloadPolicy': 'task_directory',
+    }
 
 
 def test_svc_create_task_rejects_invalid_parameters_without_creating_plan():
@@ -45,10 +51,11 @@ def test_svc_create_task_rejects_invalid_parameters_without_creating_plan():
     code = client.post('/api/v1/agents/bind-codes?username=operator').json()['code']
     agent = client.post('/api/v1/agents/bind/complete', json={
         'code': code, 'name': 'gateway-agent', 'fingerprint': 'svc-invalid-fingerprint',
+        'browsers': {'sincerely': {'version': '1.0'}},
     }).json()
 
     response = client.post(f'/svc/processes/{process_id}/tasks', json={
-        'agentId': agent['agentId'], 'username': 'operator',
+        'username': 'operator',
         'expectedVersionId': 'stale-version', 'parameters': {},
     })
 
@@ -63,9 +70,10 @@ def test_svc_create_task_request_id_is_idempotent():
     code = client.post('/api/v1/agents/bind-codes?username=operator').json()['code']
     agent = client.post('/api/v1/agents/bind/complete', json={
         'code': code, 'name': 'gateway-agent', 'fingerprint': 'svc-idempotent-fingerprint',
+        'browsers': {'sincerely': {'version': '1.0'}},
     }).json()
     url = f'/svc/processes/{process_id}/tasks'
-    request = {'agentId': agent['agentId'], 'username': 'operator',
+    request = {'username': 'operator',
                'requestId': 'gateway-idempotent-request', 'parameters': {}}
 
     first = client.post(url, json=request)
@@ -83,12 +91,87 @@ def test_svc_create_task_defaults_username_to_system():
     code = client.post('/api/v1/agents/bind-codes?username=operator').json()['code']
     agent = client.post('/api/v1/agents/bind/complete', json={
         'code': code, 'name': 'gateway-agent', 'fingerprint': 'svc-system-user-fingerprint',
+        'browsers': {'sincerely': {'version': '1.0'}},
     }).json()
 
     response = client.post(f'/svc/processes/{process_id}/tasks', json={
-        'agentId': agent['agentId'], 'parameters': {},
+        'parameters': {},
     })
 
     assert response.status_code == 201, response.text
     plan = client.get(f"/api/v1/task-plans/{response.json()['taskPlanId']}").json()
     assert plan['createdBy'] == 'system'
+
+
+def test_svc_assigns_agent_with_smallest_current_task_load():
+    client = make_client()
+    process_id = create_process_with_package(client, 'svc-agent-balance')
+    params = {'username': 'operator'}
+
+    def bind(name, fingerprint):
+        code = client.post('/api/v1/agents/bind-codes', params=params).json()['code']
+        return client.post('/api/v1/agents/bind/complete', json={
+            'code': code, 'name': name, 'fingerprint': fingerprint,
+            'browsers': {'sincerely': {'version': '1.0'}},
+        }).json()['agentId']
+
+    busy_agent = bind('busy', 'svc-busy-agent')
+    least_loaded_agent = bind('least-loaded', 'svc-least-agent')
+    queued_agent = bind('queued-agent', 'svc-queued-agent')
+    repo = client.app.state.rpa_repository
+    plan_id, version_id = repo.create_task_plan(
+        process_id=process_id, agent_id=busy_agent, name='running-plan',
+        trigger_type='IMMEDIATE', created_by='operator')
+    version = repo.get_version(version_id)
+    running, _ = repo.create_execution(
+        plan_id=plan_id, request_id='svc-balance-running', process_version_id=version_id,
+        artifact_sha256=version['artifact_sha256'], input_snapshot={}, actor_id='operator')
+    claimed = repo.claim_execution(agent_id=busy_agent)
+    assert claimed[0]['id'] == running['id']
+    plan_id, version_id = repo.create_task_plan(
+        process_id=process_id, agent_id=queued_agent, name='queued-plan',
+        trigger_type='IMMEDIATE', created_by='operator')
+    version = repo.get_version(version_id)
+    repo.create_execution(
+        plan_id=plan_id, request_id='svc-balance-queued', process_version_id=version_id,
+        artifact_sha256=version['artifact_sha256'], input_snapshot={}, actor_id='operator')
+
+    response = client.post(f'/svc/processes/{process_id}/tasks', json={'parameters': {}})
+
+    assert response.status_code == 201, response.text
+    assert response.json()['agentId'] == least_loaded_agent
+
+
+def test_svc_queues_new_task_when_only_eligible_agent_is_busy():
+    client = make_client()
+    process_id = create_process_with_package(client, 'svc-no-idle')
+    code = client.post('/api/v1/agents/bind-codes?username=operator').json()['code']
+    agent = client.post('/api/v1/agents/bind/complete', json={
+        'code': code, 'name': 'busy-gateway-agent', 'fingerprint': 'svc-only-busy-fingerprint',
+        'browsers': {'sincerely': {'version': '1.0'}},
+    }).json()
+    repo = client.app.state.rpa_repository
+    plan_id, version_id = repo.create_task_plan(
+        process_id=process_id, agent_id=agent['agentId'], name='already-running',
+        trigger_type='IMMEDIATE', created_by='operator')
+    version = repo.get_version(version_id)
+    current, _ = repo.create_execution(
+        plan_id=plan_id, request_id='svc-busy-current', process_version_id=version_id,
+        artifact_sha256=version['artifact_sha256'], input_snapshot={}, actor_id='operator')
+    assert repo.claim_execution(agent_id=agent['agentId'])[0]['id'] == current['id']
+
+    response = client.post(f'/svc/processes/{process_id}/tasks', json={'parameters': {}})
+
+    assert response.status_code == 201, response.text
+    assert response.json()['agentId'] == agent['agentId']
+    assert repo.get_execution(response.json()['executionId'])['status'] == 'QUEUED'
+
+
+def test_svc_returns_error_when_no_eligible_sincerely_agent_exists():
+    client = make_client()
+    process_id = create_process_with_package(client, 'svc-no-agent')
+
+    response = client.post(f'/svc/processes/{process_id}/tasks', json={'parameters': {}})
+
+    assert response.status_code == 409
+    assert response.json()['code'] == 'NO_AVAILABLE_AGENT'
