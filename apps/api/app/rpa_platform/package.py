@@ -9,6 +9,9 @@ from zipfile import ZipFile, ZipInfo
 
 import yaml
 
+from .output_policy import result_enabled
+from .parameters import validate_parameter_schema
+
 
 MAX_PACKAGE_BYTES = 200 * 1024 * 1024
 MAX_FILES = 2000
@@ -21,7 +24,7 @@ class ValidatedPackage:
     size: int
     manifest: dict
     parameter_schema: dict
-    result_schema: dict
+    result_schema: dict | None
     entrypoint: str
 
 
@@ -67,19 +70,22 @@ def validate_package(raw: bytes, *, expected_code: str | None = None, expected_v
         lockfile = str(runtime.get("lockfile", ""))
         if not entrypoint or entrypoint not in files or not lockfile or lockfile not in files:
             raise ValueError("PACKAGE_RUNTIME_FILE_MISSING")
-        outputs = manifest.get("outputs") or {}
-        result_path = str(outputs.get("resultSchema", "schemas/result.json"))
-        if result_path not in files:
-            raise ValueError("RESULT_SCHEMA_REQUIRED")
-        try:
-            result_schema = json.loads(archive.read(result_path).decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise ValueError("RESULT_SCHEMA_INVALID") from exc
-        if not isinstance(result_schema, dict):
-            raise ValueError("RESULT_SCHEMA_INVALID")
+        result_schema = None
+        if result_enabled(manifest):
+            outputs = manifest['outputs']
+            result_path = str(outputs.get("resultSchema", "schemas/result.json"))
+            if result_path not in files:
+                raise ValueError("RESULT_SCHEMA_REQUIRED")
+            try:
+                result_schema = json.loads(archive.read(result_path).decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise ValueError("RESULT_SCHEMA_INVALID") from exc
+            if not isinstance(result_schema, dict):
+                raise ValueError("RESULT_SCHEMA_INVALID")
         parameters = manifest.get("parameters", {"type": "object"})
         if not isinstance(parameters, dict):
             raise ValueError("PARAMETER_SCHEMA_INVALID")
+        validate_parameter_schema(parameters)
         return ValidatedPackage(raw, digest, len(raw), manifest, parameters, result_schema, entrypoint)
     except ValueError:
         raise

@@ -1,10 +1,14 @@
 # RPA Platform Design Documents
 
-这是一套面向评审、拆分开发和联调的 RPA 平台详细设计文档。平台由服务端、React Web 管理端、Tauri Windows Agent、Android OTP Agent 和 `rpa_sdk` 组成。
+这是一套面向评审、拆分开发和联调的 RPA 平台详细设计文档。当前 MVP 由 FastAPI 服务端、React Web 管理端、Windows 无 UI 本机执行服务和 `rpa_sdk` 组成；Android OTP 与 Tauri 桌面 UI 属于独立专题/后续能力，不是当前 MVP 的运行前提。
 
 OTP 模块进入开发阶段时，先阅读 [OTP 开发项目结构](../rpa-platform-otp-project-structure.md)，其中明确 API、Web、Android、`rpa_sdk` 和完整平台 venv 管理的边界。
 
 ## 文档目录
+
+当前 MVP 的完整设计入口：[当前 MVP 完整设计](25-current-mvp-design.md)。本文包含范围、架构、流程接入、任务计划、Agent、本地执行、日志、数据库、API、配置和验收设计；各专题文档提供更细的实现契约。
+
+默认流程只记录退出状态和日志，需要业务结果时在 manifest 设置 outputs.enabled:true。编写结果契约时，阅读 [流程输出规范 v1](../../apps/process-cli/docs/result-schema.md)，并从 `apps/process-cli/templates/result-contract/` 复制 Schema 及成功/失败样例。
 
 | 文档 | 内容 | 主要读者 |
 |---|---|---|
@@ -22,6 +26,8 @@ OTP 模块进入开发阶段时，先阅读 [OTP 开发项目结构](../rpa-plat
 | [11-process-onboarding-and-agent-review.md](11-process-onboarding-and-agent-review.md) | 流程接入主链路、桌面 Agent 控制补充和设计遗漏评审 | 产品、架构、RPA、桌面端、运维 |
 | [12-mvp-process-plan-agent-design.md](12-mvp-process-plan-agent-design.md) | MVP：流程管理、简单计划配置和 Windows 桌面 Agent | 产品、后端、Web、桌面端、RPA、QA |
 | [22-mvp-implementation-plan.md](22-mvp-implementation-plan.md) | MVP 开发任务拆分、测试分层和里程碑 | Tech Lead、后端、Agent、Web、QA |
+| [24-task-creation-tasks.md](24-task-creation-tasks.md) | 类型参数、Excel 上传、Agent 下载和真实执行验证任务 | 后端、Web、Agent、QA、DBA |
+| [25-current-mvp-design.md](25-current-mvp-design.md) | 当前 MVP 完整设计基线与相对早期设计的变化 | 全体开发、测试、运维 |
 | [mvp_platform_schema.sql](mvp_platform_schema.sql) | MVP MySQL 初始化建表语句（字段含 COMMENT） | 后端、DBA |
 
 ## 设计基线

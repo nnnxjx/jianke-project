@@ -2,7 +2,11 @@
 
 ## 1. 设计原则
 
-> **当前 MVP 数据库基线**：仓库实际迁移以 `migrations/007_rpa_mvp_schema.sql` 和 `mvp_platform_schema.sql` 为准。MVP 不创建物理外键；本文件中旧的目标态 SQL 外键仅作为历史设计草案，不得照此执行。新字段必须带中文 COMMENT，长度大于 64 的字符串不直接建索引。
+可选结果采集（2026-11-03）：开关位于 process_version.manifest_json 的 outputs.enabled，缺省 false；result_schema_json 和 task_execution.output_snapshot_json 现有字段均可空，无新增列、索引、外键或数据迁移。关闭采集的新版执行 output_snapshot_json 为空；历史快照不回写。启用时失败执行也可保存合法输出用于诊断，执行状态与退出码独立记录。
+
+> **当前 MVP 数据库基线**：仓库实际迁移以 `migrations/007_rpa_mvp_schema.sql`、`008_execution_log_reliability.sql` 和 `mvp_platform_schema.sql` 为准。MVP 不创建物理外键；本文件中旧的目标态 SQL 外键仅作为历史设计草案，不得照此执行。新字段必须带中文 COMMENT，长度大于 64 的字符串不直接建索引。
+
+任务 Excel 输入表由 `apps/api/migrations/010_task_input_file.sql` 创建。没有物理外键；仅对长度 26 的 `process_version_id` 创建普通索引。
 
 - 生产基线为 MySQL 8.0+，当前开发库使用 MariaDB 10.2 兼容验证。
 - 所有业务表带 `tenant_id`；MySQL 不使用 PostgreSQL RLS，租户条件由 Repository 和 API 依赖统一注入。
@@ -21,7 +25,7 @@
 
 ## 2. 核心表关系
 
-以下通用平台 SQL 是历史目标态示例，包含物理外键，不能直接用于当前 MVP。当前可执行基线是 `migrations/007_rpa_mvp_schema.sql` 和 `mvp_platform_schema.sql`，其关联约束全部由应用层实现。
+以下通用平台 SQL 是历史目标态示例，包含物理外键，不能直接用于当前 MVP。当前可执行基线是 `migrations/007_rpa_mvp_schema.sql`、`008_execution_log_reliability.sql` 和 `mvp_platform_schema.sql`，其关联约束全部由应用层实现。
 
 ```mermaid
 erDiagram
@@ -29,9 +33,34 @@ erDiagram
     tenant ||--o{ process : owns
     process ||--o{ process_version : has
     process ||--o{ task_plan : schedules
+    process_version ||--o{ task_input_file : accepts
     task_plan ||--o{ task_execution : creates
     agent_device ||--o{ task_execution : runs
     task_execution ||--o{ execution_log : emits
+    execution_log {
+      string execution_id PK
+      bigint seq PK
+      string event_id UK
+      string payload_hash
+      string log_source
+      datetime event_time
+      string level
+      string event
+      string message
+      json fields_json
+    }
+    task_input_file {
+      string id PK
+      string process_version_id
+      string parameter_name
+      string file_name
+      string object_key
+      string sha256
+      bigint size_bytes
+      string content_type
+      string created_by
+      datetime created_at
+    }
     otp_queue ||--o{ otp_channel : authorizes
     otp_channel ||--o{ otp_message : receives
     otp_channel ||--o{ otp_session : locks
@@ -148,6 +177,7 @@ CREATE TABLE task_plan (
   fixed_version_id VARCHAR(26),
   trigger_type VARCHAR(16) NOT NULL,
   cron_expression VARCHAR(128),
+  scheduled_at DATETIME(6) NULL COMMENT '指定时间单次执行的原定时间 UTC',
   timezone VARCHAR(64) NOT NULL DEFAULT 'Asia/Shanghai',
   agent_mode VARCHAR(16) NOT NULL,
   specified_agent_id VARCHAR(26),
@@ -199,17 +229,22 @@ Agent 领取任务使用 `SELECT ... FOR UPDATE` 后更新 lease。MySQL 8.0 可
 ```sql
 CREATE TABLE execution_log (
   execution_id VARCHAR(26) NOT NULL,
-  attempt INT NOT NULL,
   seq BIGINT NOT NULL,
+  event_id VARCHAR(64) NULL,
+  payload_hash CHAR(64) NULL,
   event_time DATETIME(6) NOT NULL,
+  log_source VARCHAR(16) NOT NULL DEFAULT 'PROCESS',
   level VARCHAR(16) NOT NULL,
   event VARCHAR(128) NOT NULL,
   message TEXT NOT NULL,
   step VARCHAR(128),
   fields JSON NOT NULL,
-  PRIMARY KEY (execution_id, attempt, seq),
-  FOREIGN KEY (execution_id) REFERENCES task_execution(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='执行日志表';
+  ingested_at DATETIME(6) NOT NULL,
+  PRIMARY KEY (execution_id, seq),
+  UNIQUE KEY uk_execution_log_event (execution_id, event_id),
+  KEY ix_execution_log_time (execution_id, event_time),
+  CHECK (log_source IN ('PLATFORM','PROCESS'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='执行日志表';
 
 CREATE TABLE audit_event (
   id VARCHAR(26) PRIMARY KEY,
@@ -347,3 +382,59 @@ CREATE TABLE otp_active_session (
 - 消息幂等键、任务请求号和计划触发时间重复写入安全失败。
 - 两个执行竞争同一 `channel_id` 时只有一个活动 Session，第二个返回 `CHANNEL_BUSY`。
 - MySQL 主库、备份恢复、binlog 回放和 Redis 重启需要定期演练。
+
+
+## 中文用户名传输修复（2026-11-03）
+
+本次无需数据库迁移。created_by 等字段按既有 utf8mb4 字符集存储解码后的用户名原文；不得存储百分号编码串。版本/计划 createdBy 通过 API 回读用于验证。
+
+
+## 从流程创建任务与入参校验（2026-11-03）
+
+流程列表和流程详情提供“创建任务”，禁用流程禁止创建。复用任务计划页面的创建弹窗，并预选流程；主菜单仍保持四个。
+创建时读取最新 PUBLISHED 版本的 parameterSchema，展示版本号、必填标记、中文说明、默认值。基础类型使用表单控件；对象/数组使用 JSON 编辑。服务端按最终绑定版本再次校验 JSON Schema（required/type/enum/范围/嵌套等），失败时不写入计划或执行，返回 422 PARAMETERS_INVALID 和 details（path/message）。Schema 无效返回 PARAMETER_SCHEMA_INVALID。
+客户端提交 expectedVersionId，服务端在创建事务中选择最新 PUBLISHED；若预览版本已变化，返回 409 TASK_PLAN_VERSION_CHANGED，要求重载并核对参数。创建成功固定绑定版本，后续发布不改变该计划。
+立即一次性任务使用 IMMEDIATE，创建后只生成一次执行；周期定时任务使用 CRON，Cron 必填并校验，固定北京时间，展示下次触发时间。一次性任务不展示暂停/恢复周期调度操作。参数文件路径指向执行 Agent 机器，平台不验证本机文件存在。
+用户已确认：一次性任务可立即执行（IMMEDIATE）或指定时间执行一次（SCHEDULED）；周期任务使用 CRON。SCHEDULED 使用 scheduledAt（必须带时区且晚于当前时间），前端按北京时间解释所选时间，后端转 UTC 存储 scheduled_at DATETIME(6)。非 SCHEDULED 禁止 scheduledAt；非 CRON 禁止 cronExpression。Scheduler 到期只生成一次执行，并原子完成已触发状态/next_fire_at 清空，暂停与恢复保留原定时间，已触发后禁止恢复。任务列表展示中文类型、原定时间、下次触发时间；创建后版本固定。数据库迁移 009 扩展类型枚举、增加 scheduled_at 中文描述并更新 CHECK，保留无外键及索引规范。
+
+
+### 任务计划触发字段（当前 MVP）
+
+| 字段 | 类型 | 中文说明 |
+|---|---|---|
+| trigger_type | ENUM(IMMEDIATE,SCHEDULED,CRON) | 立即执行、指定时间单次、周期任务 |
+| scheduled_at | DATETIME(6) NULL | 指定时间单次执行的原定时间 UTC，触发后保留 |
+| next_fire_at | DATETIME(6) NULL | 下次调度时间 UTC，单次执行触发后清空 |
+| last_fire_at | DATETIME(6) NULL | 上次实际调度时间 UTC |
+
+```mermaid
+erDiagram
+    PROCESS_VERSION ||--o{ TASK_PLAN : binds
+    TASK_PLAN ||--o{ TASK_EXECUTION : creates
+    TASK_PLAN {
+        string id PK
+        string trigger_type
+        datetime scheduled_at
+        datetime next_fire_at
+        datetime last_fire_at
+        boolean enabled
+    }
+```
+
+ER 连线只表达逻辑关联，不创建物理外键。完整当前建表 SQL 以 apps/api/migrations/007_rpa_mvp_schema.sql 和 MVP 分册为准；已部署数据库执行 009_task_plan_scheduled.sql（通过迁移脚本，兼容 MariaDB/MySQL CHECK 删除语法并重复执行）。无新增字符串索引。
+
+
+## 带类型参数与 Excel 输入（2026-11-03）
+
+参数使用 JSON Schema 标准类型 string/integer/number/boolean/object/array，properties 的命名字段须声明 type（或 $ref/组合 Schema）。Excel 字段定义为 type:string + format:excel，不使用非标准 type:excel；Web 显示类型并提供上传控件，仍兼容手填 Agent 本地路径。旧已发布版本的 string excelPath 视为 Excel 字段，保留原版本快照不改写。
+上传链路：Web multipart POST /api/v1/task-input-files（processId、expectedVersionId、parameterName、file）；校验真实 XLSX/XLS 工作簿、扩展名、20 MiB 限制后上传 COS，保存 task_input_file 元数据，返回 reference=rpa-file://ID。计划/执行参数快照保存引用字符串，服务端核对文件所属版本、参数名和上传用户名，不接收任意 COS key/URL；定时任务重复使用相同不可变文件。
+Agent claim 返回 inputFiles 元数据；下载使用 POST /api/v1/executions/{executionId}/input-files/{fileId}/download，携带 agentId/leaseToken/leaseGeneration。服务器校验当前租约及执行快照实际引用该文件。Agent 下载并核对 SHA-256/字节数，保存到本次执行 input-files 目录；仅运行 input.json 将引用替换为绝对本地路径，数据库快照仍保留引用。失败记录 FAILED、错误码及 PLATFORM 日志，业务脚本不启动。
+COS 使用原 execution_prefix 下的 inputs/{id}/file.xlsx 或 file.xls；新增 task_input_file 表，26 位应用 ID、UTC DATETIME(6)、中文 COMMENT、无物理外键，长度超过 64 的列不建立索引。上传/删除写审计；已绑定计划的输入文件保留，禁止删除；未使用文件可由同一上传用户删除，Web 取消/替换草稿时清理。
+原流程仍以 excelPath 本地路径读取 Excel，无需理解 COS 或文件引用。新增/上传版本先验证参数类型；原已发布版本不批量重写。所有日期和展示时区按北京时间。
+
+
+## 执行状态（2026-11-05）
+
+TaskExecution.status 仅有 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。claim 成功即转为 `RUNNING` 并写 `started_at`；本机输入、制品及 venv 准备阶段均保持 `RUNNING`。Agent 进程启动后的状态上报是幂等确认。取消通过 `cancel_requested_at` 表达，Agent 停止执行后置为 `CANCELLED`。
+已领取执行的租约/心跳过期统一转为 `FAILED/AGENT_LEASE_EXPIRED`，清除租约且不回队列；只有从未领取的 `QUEUED` 执行可以被 claim。取消中的已领取执行租约过期转为 `CANCELLED`。
+当前数据库/API/Agent/Web 执行状态统一为 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`；旧值仅在 Migration 011 中作为迁移输入，不属于当前状态枚举。

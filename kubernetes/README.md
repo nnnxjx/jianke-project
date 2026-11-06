@@ -4,7 +4,7 @@
 
 - `rpa-platform-api.yaml`: API Deployment、Service 和 Ingress。
 - `rpa-platform-web.yaml`: Web Deployment、Service 和 Ingress。
-- `../Dockerfile`: API 镜像构建文件。
+- `../apps/api/Dockerfile`: API 镜像构建文件；构建上下文使用 `apps/api/`。
 - `../apps/web/Dockerfile`: Web 镜像构建文件。
 - `../Jenkinsfile`: 使用公司共享库并行构建两个镜像、发布镜像并应用 Kubernetes 清单。
 

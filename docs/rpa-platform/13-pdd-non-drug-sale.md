@@ -4,7 +4,7 @@
 
 包 `pdd-non-drug-sale` 使用 Python 3.12、DrissionPage 4.1.1.4；SERIAL，同一 Agent 单实例。每行 Excel 为独立单规格商品，规格拼入商品标题，不合并多 SKU。原工作簿只读。
 
-输入：`excelPath`、可选 `sheetName`、`productIds`、`limit`、`brand`、`pricing`、`discount`、`workDir`、`mode`（validate/prepare/publish）、`timeoutSeconds`、`selectors`。`pricing` 必须指定缺失售价的 groupMultiplier/singleMultiplier/referenceMultiplier，按 Excel 价格计算并四舍五入两位；Excel 显式拼单价/单买价/商品参考价优先。单买价须大于拼单价，参考价须大于单买价。缺失规则时停止，不自动猜测商业价格。折扣不传时保留页面值。
+平台任务唯一入参为 `excelPath`（JSON Schema `type: string, format: excel`；Web 可上传 `.xlsx/.xls`）。`limit`、`sheetName`、`productIds`、`brand`、`discount`、`workDir`、selectors 和等待设置由流程默认值处理，不在平台任务参数中开放。平台执行固定 `publish`；本地默认同样 publish，如需验证可用 JSON mode 显式选择 validate，亦可选 prepare。
 
 字段：id/产品ID → 商品接口 ID；商品名称 → 标题及分类搜索（通用名优先）；规格 → 标题后缀；组合标题超过 60 字符时保留完整商品名称，可选列“商品标题”可显式指定；库存 → 非负整数；商家商品编号/规格编码 → SKU 编码；品牌优先取 Excel，再取输入 brand，再取接口 product.brandName。仅接受非药品行，药品分类结果阻断。
 
@@ -22,6 +22,10 @@
 
 离线测试覆盖 Excel 映射、Decimal 价格、接口格式、图片过滤、日志脱敏、检查点、提交未知状态、页面步骤顺序及快照选择器。真实 Excel 和读取接口用于只读联调。保存页面不包含搜索弹窗和选品牌后的动态 DOM；真实发布需使用已登录浏览器及完整售价规则，以发布成功页为最终验收证据。
 
+
+## 目录发布结果契约修复（2026-11-02）
+
+`rpa.yaml` 引用的 `schemas/result.json` 必须随源码提交，不能只存在于历史 ZIP 中。源码目录现补齐 1.1.0 结果契约（status/items/errorCode/logOutput/executionId 及逐商品 uploadStatus）；忽略规则只忽略根部运行产物 `/result.json`，不忽略 `schemas/result.json`。发布 CLI 在发请求前按角色列出具体缺失路径；恢复契约不运行商品上架或改变流程执行语义。
 
 ## SDK 本地运行更新（2026-09-20）
 
@@ -44,3 +48,13 @@
 下拉只打开、不选值；枚举原生选项及当前下拉浮层的滚动选项，按值和文本去重。搜索型、级联、未到底或达到上限的列表标为 PARTIAL，并注明原因；当前页面缺少父级值才出现的条件字段属于未观测项，不宣称全量覆盖。采集期间不填写详情字段、不保存草稿、不提交商品。
 
 Excel 输出“空白基础字段”“下拉选项”“采集状态”：字段与选项通过类目路径和字段序号关联，选项逐行保存，防止超过单元格上限。每个类目完成后原子保存 JSON 检查点并刷新 Excel；重跑跳过成功类目，重试 BLOCKED/FAILED/PARTIAL 类目。`limit` 限制调试数量并在结果标记 LIMIT_REACHED，不能等同全量完成。当前工具不新增平台 Web 页面、HTTP API、数据库字段或 MVP 平台能力；平台托管和条件分支穷举为后续扩展。
+
+
+## 任务参数表单与平台执行模式（2026-11-04）
+
+平台任务的唯一输入是 `excelPath`（Excel 上传引用或 Agent 本地路径）；筛选、限量、等待、选择器等通过流程内部默认值处理。本地开发 JSON 可额外提供 mode=validate/prepare/publish；该字段不是平台任务参数，平台任务始终执行 publish。
+
+
+## 流程创建任务表单精简（2026-11-04）
+
+平台任务的唯一参数为 excelPath。平台执行来源会固定进入 publish 正式上架；mode 不属于 Web/计划参数。开发者可通过本地 JSON/命令指定 validate、prepare 或 publish；本地缺省 publish，需要校验时显式选择 validate。limit、sheetName、productIds、等待时间等仅为可选本地开发配置，平台任务不展示。

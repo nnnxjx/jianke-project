@@ -56,7 +56,7 @@ class _Console(logging.Handler):
         else:
             fields = json.dumps(entry["fields"], ensure_ascii=False)
             error = " " + json.dumps(entry["error"], ensure_ascii=False) if "error" in entry else ""
-            line = (f'{entry["timestamp"]} {entry["level"]:<7} {entry["category"]} '
+            line = (f'{entry["timestamp"]} {entry["level"]:<7} {entry["logSource"]} '
                     f'{entry["component"]} [{entry["execution_id"]} #{entry["seq"]}] '
                     f'{entry["event"]} step={entry["step"] or "-"} {entry["message"]} {fields}{error}')
         stream = _config["stream"] or sys.stdout
@@ -110,10 +110,10 @@ def context(**fields):
 
 
 class Logger:
-    def __init__(self, component, category):
-        if category not in {"SYSTEM", "BUSINESS"}:
+    def __init__(self, component, category=None):
+        if category not in {None, "SYSTEM", "BUSINESS"}:
             raise ValueError("LOG_CONFIG_INVALID: category 须为 SYSTEM 或 BUSINESS")
-        self.component, self.category = component, category
+        self.component = component
 
     def emit(self, level, event, message, *, step=None, error=None, **fields):
         global _seq
@@ -127,7 +127,7 @@ class Logger:
             values = {**_context.get(), **fields}
             active_step = step if step is not None else values.pop("step", None)
             entry = {"schema_version": 1, "timestamp": datetime.now(timezone.utc).isoformat(),
-                     "level": level, "category": self.category, "component": _text(self.component),
+                     "level": level, "logSource": "PROCESS", "component": _text(self.component),
                      "process_code": _text(_config["process_code"]), "execution_id": _config["execution_id"],
                      "attempt": _config["attempt"], "seq": _seq, "event": _text(event),
                      "message": _text(message), "step": redact(active_step), "fields": redact(values)}
@@ -160,7 +160,7 @@ class Logger:
                           durationMs=round((time.monotonic() - started) * 1000))
 
 
-def get_logger(component, category="BUSINESS"):
+def get_logger(component, category=None):
     return Logger(component, category)
 
 

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "流程输出模板 v1（新流程推荐）",
+  "description": "复制后按业务扩充 data；平台兼容已有流程的不同结果结构。",
+  "type": "object",
+  "required": ["status", "errorCode", "message", "data"],
+  "properties": {
+    "status": {"type": "string", "enum": ["SUCCEEDED", "FAILED"], "description": "业务最终状态，须与进程退出码一致"},
+    "errorCode": {"type": "string", "description": "成功为空字符串；失败使用稳定业务错误码"},
+    "message": {"type": "string", "description": "简短结果摘要，详细过程写日志"},
+    "data": {
+      "type": "object",
+      "description": "流程特定业务结果，无业务输出时为对象 {}",
+      "properties": {
+        "processed": {"type": "integer", "minimum": 0, "description": "示例字段：实际处理完成数，非通用必填"},
+        "failed": {"type": "integer", "minimum": 0, "description": "示例字段：实际失败数，非通用必填"}
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": false
+}

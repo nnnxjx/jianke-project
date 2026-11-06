@@ -1,11 +1,79 @@
-import { render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { RpaMvpPage } from "../src/RpaMvpPage";
 
 describe("RPA MVP console", () => {
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+  it("sends Chinese username as a query parameter and displays Chinese plan creator", async () => {
+    const fetcher = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      const path = url.pathname;
+      expect(url.searchParams.get("username")).toBe("陶森");
+      expect(new Headers(init?.headers).has("X-Username")).toBe(false);
+      const payload = path.endsWith("/bind-codes") ? { code: "CN-CODE", expiresAt: "2026-11-03T00:00:00Z" }
+        : path.endsWith("/task-plans") ? { items: [{ id: "plan-cn", name: "中文计划", createdBy: "陶森", enabled: true }] }
+        : { items: [] };
+      return Promise.resolve(new Response(JSON.stringify(payload), { status: 200 }));
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const { unmount } = render(<RpaMvpPage section="plans" username="陶森" />);
+    await waitFor(() => expect(screen.getByText("陶森")).toBeInTheDocument());
+    unmount();
+    render(<RpaMvpPage section="agents" username="陶森" />);
+    fireEvent.click(screen.getByRole("button", { name: "生成绑定码" }));
+    await waitFor(() => expect(screen.getByText("CN-CODE")).toBeInTheDocument());
+    expect(fetcher.mock.calls.some(([path, init]) => new URL(String(path), "http://localhost").pathname.endsWith("/bind-codes") && init?.method === "POST")).toBe(true);
+  });
+
+  it("shows the Chinese publisher in the process version list", async () => {
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
+      const path = new URL(String(input), "http://localhost").pathname;
+      const payload = path.endsWith("/versions") ? { items: [{ id: "v1", version: "1.0.0", status: "PUBLISHED", createdBy: "陶森" }] }
+        : path.endsWith("/processes") ? { items: [{ id: "p1", code: "demo", name: "中文流程", enabled: true }] } : { items: [] };
+      return Promise.resolve(new Response(JSON.stringify(payload), { status: 200 }));
+    }));
+    render(<RpaMvpPage section="processes" />);
+    await waitFor(() => expect(screen.getByText("中文流程")).toBeInTheDocument());
+    fireEvent.click(screen.getByText("详情"));
+    await waitFor(() => expect(screen.getByText("陶森")).toBeInTheDocument());
+  });
+
+  it("uses the same Chinese username transport for package creation and version upload", async () => {
+    const writes: string[] = [];
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      const path = url.pathname;
+      let payload: unknown = { items: [] };
+      if (path === "/api/v1/processes" && !init?.method) payload = { items: [{ id: "p1", code: "demo", name: "中文流程", enabled: true }] };
+      if (path.endsWith("/inspect")) payload = { code: "demo", name: "中文流程", version: "1.0.0", owner: "陶森", manifest: { name: "中文流程", owner: "陶森" } };
+      if (path.endsWith("/with-version") || path.includes("/versions/upload")) {
+        expect(url.searchParams.get("username")).toBe("陶森");
+        expect(new Headers(init?.headers).has("X-Username-UTF8")).toBe(false);
+        expect(init?.body).toBeInstanceOf(FormData);
+        writes.push(String(input));
+        payload = { process: { id: "p1" } };
+      }
+      return Promise.resolve(new Response(JSON.stringify(payload), { status: 200 }));
+    }));
+    render(<RpaMvpPage section="processes" username="陶森" />);
+    await waitFor(() => expect(screen.getByText("中文流程")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "新增流程" }));
+    const file = new File(["fixture"], "flow.zip", { type: "application/zip" });
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [file] } });
+    await waitFor(() => expect(screen.getByDisplayValue("陶森")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "创 建" }));
+    await waitFor(() => expect(writes.some((path) => path.startsWith("/api/v1/processes/with-version?") && path.includes("username=%E9%99%B6%E6%A3%AE"))).toBe(true));
+    fireEvent.click(screen.getByText("详情"));
+    const versionInput = await screen.findByPlaceholderText("1.0.0");
+    fireEvent.change(versionInput, { target: { value: "2.0.0" } });
+    const upload = versionInput.closest("form")!.querySelector('input[type="file"]')!;
+    fireEvent.change(upload, { target: { files: [file] } });
+    fireEvent.click(screen.getByRole("button", { name: "上传并发布" }));
+    await waitFor(() => expect(writes.some((path) => path.startsWith("/api/v1/processes/p1/versions/upload?") && path.includes("version=2.0.0") && path.includes("username=%E9%99%B6%E6%A3%AE"))).toBe(true));
+  });
   it("shows process, plan, execution and agent tabs", async () => {
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
-      const path = String(input);
+      const path = new URL(String(input), "http://localhost").pathname;
       const payload = path.includes("/processes") ? { items: [{ id: "p1", code: "demo", name: "Demo", enabled: true }] } : { items: [] };
       return Promise.resolve(new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } }));
     }));
@@ -19,7 +87,7 @@ describe("RPA MVP console", () => {
 
   it("supports the four menu sections with section-specific headings", async () => {
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
-      const path = String(input);
+      const path = new URL(String(input), "http://localhost").pathname;
       const payload = path.includes("/processes") ? { items: [] } : { items: [] };
       return Promise.resolve(new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } }));
     }));
@@ -30,6 +98,71 @@ describe("RPA MVP console", () => {
     render(<RpaMvpPage section="agents" />);
     await waitFor(() => expect(screen.getByText("Agent 管理")).toBeInTheDocument());
     expect(screen.getByText("在线 Agent")).toBeInTheDocument();
+  });
+
+  it("refreshes the Agent list and online count while the Agent page is open", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 })));
+    vi.stubGlobal('fetch', fetcher);
+    const { unmount } = render(<RpaMvpPage section="agents" />);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(fetcher).toHaveBeenCalled();
+    const initialCalls = fetcher.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); await Promise.resolve(); });
+    expect(fetcher.mock.calls.length).toBeGreaterThan(initialCalls);
+    unmount();
+    vi.useRealTimers();
+  });
+
+  it("renders an expired Agent heartbeat as offline after the next page refresh", async () => {
+    vi.useFakeTimers();
+    let stale = false;
+    const fetcher = vi.fn((input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      const path = url.pathname;
+      const payload = path.endsWith('/agents') ? { items: [{ id: 'agent-old', name: '执行机器01', status: stale ? 'OFFLINE' : 'ONLINE', last_seen_at: '2026-11-02T08:27:45.673896Z', receive_enabled: true }] } : { items: [] };
+      return Promise.resolve(new Response(JSON.stringify(payload), { status: 200 }));
+    });
+    vi.stubGlobal('fetch', fetcher);
+    render(<RpaMvpPage section="agents" />);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(screen.getByText('ONLINE')).toBeInTheDocument();
+    stale = true;
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); await Promise.resolve(); });
+    expect(screen.getByText('OFFLINE')).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
+  it("shows paged execution logs and loads the next cursor", async () => {
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      const path = url.pathname;
+      let payload: unknown = { items: [] };
+      if (path === "/api/v1/executions") payload = { items: [{ id: "e1", processVersionId: "v1", status: "RUNNING" }] };
+      if (path === "/api/v1/executions/e1") payload = { id: "e1", processVersionId: "v1", status: "RUNNING" };
+      if (path.includes("/logs")) payload = url.searchParams.get("afterSeq") === "1"
+        ? { items: [{ seq: 2, logSource: "PROCESS", level: "INFO", event: "second", message: "第二条", eventTime: "2026-10-30T00:00:02Z" }], nextCursor: 2, hasMore: false }
+        : { items: [{ seq: 1, logSource: "PLATFORM", level: "INFO", event: "execution.running", message: "运行中", eventTime: "2026-10-30T00:00:01Z" }], nextCursor: 1, hasMore: true };
+      return Promise.resolve(new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } }));
+    }));
+    render(<RpaMvpPage section="executions" />);
+    await waitFor(() => expect(screen.getByText("e1")).toBeInTheDocument());
+    fireEvent.click(screen.getByText("详情"));
+    await waitFor(() => expect(screen.getByText("运行中")).toBeInTheDocument());
+    expect(screen.getByText("暂无业务结果，请查看状态和日志")).toBeInTheDocument();
+    expect(screen.getByText("加载更多日志")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("加载更多日志"));
+    await waitFor(() => expect(screen.getByText("第二条")).toBeInTheDocument());
+  });
+
+  it.each(["2026-11-02T07:33:59", "2026-11-02T07:33:59Z", "2026-11-02T15:33:59+08:00"])("shows bind expiry in Shanghai time for API timestamp %s", async (expiresAt) => {
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => Promise.resolve(new Response(JSON.stringify(
+      new URL(String(input), "http://localhost").pathname.endsWith("/bind-codes") ? { code: "TEST-CODE", expiresAt } : { items: [] }
+    ), { status: 200, headers: { "Content-Type": "application/json" } }))));
+    render(<RpaMvpPage section="agents" />);
+    fireEvent.click(screen.getByRole("button", { name: "生成绑定码" }));
+    await waitFor(() => expect(screen.getByText("过期时间（北京时间）：2026/11/2 15:33:59")).toBeInTheDocument());
+    expect(screen.getByText("请在本机执行服务中使用此一次性绑定码：")).toBeInTheDocument();
   });
 
 });
