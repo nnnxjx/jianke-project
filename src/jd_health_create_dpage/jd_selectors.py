@@ -559,6 +559,108 @@ RESULT_ROW_JS = _iife(r"""
     .filter(n => n.children.length === 0 && norm(n.textContent) === a).length > 0};
 """)
 
+# 采集标品库查询后的**全部**结果行（纯只读，不点击、不打标记）。
+# 京东 fit-table：thead.fit-table-head > th.fit-table-cell，
+# 数据行只在 tbody > tr，分页是 div.fit-pagination > ul > li，都不会混入。
+# 固定右列若被渲染成独立 table，也按整行文本去重。
+# fields 按表头列下标取「品牌/通用名/规格」，供 Python 拼成与 Excel 基准
+# 同格式的完整文本（hash 对象是完整文本，格式不一致会命中不了缓存）。
+SEARCH_ROWS_JS = _iife(r"""
+  const approval = String(__APPROVAL__ || '');
+  const btnSel = 'a,button,span,div,li,i,em,[role="button"]';
+  const isBuild = n => norm(n.textContent) === '建品';
+  const hasBuild = n => [...n.querySelectorAll(btnSel)].some(isBuild);
+  const sized = n => {
+    if (!vis(n)) return false;
+    const r = n.getBoundingClientRect();
+    return r.width > 150 && r.height >= 18;
+  };
+  let rows = [], scope = 'none';
+  for (const body of [...document.querySelectorAll('tbody')].filter(vis)) {
+    rows.push(...[...body.querySelectorAll('tr')].filter(sized));
+  }
+  rows = rows.filter(n => text(n).length >= 8);
+  const seen = new Set();
+  rows = rows.filter(n => { const k = norm(text(n));
+    if (seen.has(k)) return false; seen.add(k); return true; });
+  if (rows.length) scope = 'tbody';
+  if (!rows.length) {
+    const anchors = [...document.querySelectorAll('[class*="table-row"],[class*="data-row"],li')]
+      .filter(sized).filter(hasBuild);
+    const inner = anchors.filter(n => !anchors.some(o => o !== n && n.contains(o)));
+    if (inner.length) {
+      const parent = inner[0].parentElement;
+      const sibs = parent ? [...parent.children].filter(sized).filter(n => text(n).length > 2) : [];
+      rows = sibs.length ? sibs : inner;
+      scope = 'grid';
+    }
+  }
+  const table = rows.length ? rows[0].closest('table') : null;
+  const heads = table ? [...table.querySelectorAll('thead th')].filter(vis).map(h => text(h)) : [];
+  // 表头实测：通用名列叫「药品通用名」（查询表单也是这个 label）。
+  // 多候选 + 精确相等优先，避免误命中其它含同字样的列；再退回包含匹配。
+  const colOf = keys => {
+    for (const key of keys) {
+      const exact = heads.findIndex(h => h === key);
+      if (exact >= 0) return exact;
+    }
+    for (const key of keys) {
+      const hit = heads.findIndex(h => h.indexOf(key) >= 0);
+      if (hit >= 0) return hit;
+    }
+    return -1;
+  };
+  const iBrand = colOf(['品牌', '商品品牌', '商标']);
+  const iName = colOf(['药品通用名', '通用名', '药品名称']);
+  const iSpec = colOf(['规格', '商品规格', '包装规格']);
+  const out = rows.map((n, i) => {
+    const t = text(n);
+    const tds = [...n.querySelectorAll('td,th')].filter(vis)
+      .filter(c => !c.querySelector('td,th'));
+    const cellText = c => text(c);
+    const cells = tds.map(cellText).filter(s => s && s.length <= 100);
+    const dataCells = tds.filter(c => !hasBuild(c)
+      && !/fix-right|operation|action/i.test(cls(c)))
+      .map(cellText).filter(s => s && s.length <= 100);
+    const val = idx => idx >= 0 && tds[idx] ? cellText(tds[idx]) : '';
+    return {
+      index: i + 1,
+      text: t.slice(0, 500),
+      dataText: [...new Set(dataCells)].join(' ').slice(0, 500),
+      cells: [...new Set(cells)].slice(0, 30),
+      fields: {brand: val(iBrand), commonName: val(iName), spec: val(iSpec)},
+      hasBuild: hasBuild(n),
+      matchesApproval: !!approval && norm(t).indexOf(norm(approval)) >= 0
+    };
+  });
+  return {state: out.length ? 'ok' : 'empty', scope: scope,
+          headers: heads, count: out.length, rows: out};
+""")
+
+# 分页状态：返回当前页/是否有下一页/是否禁用，并给「下一页」打标记供真实点击。
+# 每次执行先清掉自己的标记，避免点到上一轮失效的元素。
+PAGINATION_JS = _iife(r"""
+  document.querySelectorAll('[data-rpa-pg]').forEach(e => e.removeAttribute('data-rpa-pg'));
+  const root = [...document.querySelectorAll('div[class*="pagination"],ul[class*="pagination"]')]
+    .filter(vis).filter(n => n.querySelector('li'))[0] || document;
+  const li = [...root.querySelectorAll('li')].filter(vis);
+  const active = li.find(n => /item-active|active/i.test(cls(n)))
+    || li.find(n => n.getAttribute('aria-current') === 'page');
+  const page = active ? (norm(active.textContent) || active.getAttribute('title') || '') : '';
+  const nextLi = li.find(n => /pagination-next|next/i.test(cls(n)))
+    || li.find(n => (n.getAttribute('title') || '').indexOf('下一页') >= 0)
+    || li.find(n => /下一页/.test(n.textContent));
+  const ctrl = nextLi ? (nextLi.querySelector('button,a') || nextLi) : null;
+  const disabled = !nextLi || !ctrl || ctrl.disabled === true
+    || ctrl.getAttribute('aria-disabled') === 'true'
+    || /disabled/i.test(cls(nextLi)) || /disabled/i.test(cls(ctrl));
+  if (ctrl && !disabled) ctrl.setAttribute('data-rpa-pg', 'next');
+  const nums = li.map(n => n.getAttribute('title') || norm(n.textContent))
+    .filter(t => /^\d+$/.test(t)).map(Number);
+  return {state: 'ok', page: page, hasNext: !!nextLi, disabled: disabled,
+          total: nums.length ? Math.max(...nums) : 0};
+""")
+
 # 行内「建品」按钮。
 # 从批准文号文字**向上找第一个含「建品」按钮的祖先容器**——不能只认 tr
 # （有些列表是 div 网格），按钮标签也可能是 div/li，不能只查 a/button/span。
@@ -566,22 +668,38 @@ RESULT_ROW_JS = _iife(r"""
 BUILD_JS = _iife(r"""
   const a = __APPROVAL__;
   const sel = 'a,button,span,div,li,i,em,[role="button"]';
-  const hits = [...document.querySelectorAll('*')]
+  const isBuild = n => norm(n.textContent) === '建品';
+  const hits = [...document.querySelectorAll('*')].filter(vis)
     .filter(n => n.children.length === 0 && norm(n.textContent) === a);
   if (!hits.length) return {state: 'notfound'};
+  // 按「含批准文号的最内层行」统计结果条数：同一行里多个同名叶子节点只算一条。
+  // 固定右列若是独立 table，一般不含批准文号文本，不会被计入。
+  const rowOf = n => {
+    const tr = n.closest('tr');
+    if (tr) return tr;
+    for (let p = n.parentElement; p && p !== document.body; p = p.parentElement) {
+      const r = p.getBoundingClientRect();
+      if (r.width > 300 && [...p.querySelectorAll(sel)].some(isBuild)) return p;
+    }
+    return n;
+  };
+  const rowSet = new Set();
+  for (const h of hits) rowSet.add(rowOf(h));
+  const count = rowSet.size;
+  const rows = [...rowSet].map(r => text(r).slice(0, 80));
   let row = null, btns = [];
   for (let p = hits[0].parentElement; p && p !== document.body; p = p.parentElement) {
-    const found = [...p.querySelectorAll(sel)].filter(vis)
-      .filter(n => norm(n.textContent) === '建品');
+    const found = [...p.querySelectorAll(sel)].filter(vis).filter(isBuild);
     if (found.length) { row = p; btns = found; break; }
   }
-  if (!row) return {state: 'no-btn',
+  if (!row) return {state: 'no-btn', count: count, rows: rows,
     near: [...document.querySelectorAll(sel)].filter(vis)
       .map(n => norm(n.textContent)).filter(t => t && t.length <= 10).slice(0, 30)};
   const c = btns.reduce((x, y) => (x.contains(y) ? y : x));
   const clickable = c.closest('a,button,[role="button"]') || c;
   clickable.setAttribute('data-rpa-build', '1');
-  return {state: 'ok', tag: clickable.tagName, text: text(row).slice(0, 60)};
+  return {state: 'ok', count: count, rows: rows,
+          tag: clickable.tagName, text: text(row).slice(0, 60)};
 """)
 
 # SKU 详情表（老工程 fill_sku_detail 验证过的结构）：

@@ -6,6 +6,15 @@
   python main.py --excel 数据.xlsx
   python main.py --login-only             # 只开登录窗口，登录后关掉窗口再正式跑
 
+商品规格归一化：采集阶段只填批准文号（国药准字），跨页采集该批准文号下的
+全部标品结果行，再调
+POST /api/rpa/normalize。text 数组第 0 条是「品牌 通用名 商品规格」（唯一使用），
+其后是采集行按同格式拼好的文本（只为写进服务端缓存做预热，结果一概不解析）。
+取 results[index=0].normalized.spec 覆盖写回 Excel「商品规格」列，再用归一化
+规格重查标品库并点「建品」。
+服务地址由 --normalize-base-url 或 PRICE_PULSE_BASE_URL 指定，
+默认 http://127.0.0.1:8000；基准归一化失败则该行不建品，结果写入「结果」列。
+
 与 Selenium 版（src/jd_health_create）的差异：
   - 浏览器由 rpa_sdk.browser.open 独占式拉起（独立 profile + 调试端口），
     不再依赖 chromedriver；
@@ -45,6 +54,9 @@ except ImportError as exc:                            # noqa: E402
 from excel import get_specs, max_spec_num, read_rows, write_results   # noqa: E402
 from page import FlowError, HealthPage, clean                         # noqa: E402
 from jd_selectors import HOME_URL                                     # noqa: E402
+from spec_normalize import (BASE_URL_ENV, DEFAULT_BASE_URL, NORMALIZE_PATH,  # noqa: E402
+                            NormalizeError, build_normalize_text,
+                            normalize_with_warmup, with_normalized_spec)
 
 DEFAULT_EXCEL = os.path.join(os.getcwd(), "data", "jd.xlsx")
 
@@ -87,11 +99,52 @@ def _price_precheck():
         return None
 
 
-def run_row(page, row, index, total, logger, publish=True):
-    """单条商品：建品 → 回列表 → 编辑页 → 规格/SKU/物流 → 保存/上架。"""
+def _banned_preflight(shop_name):
+    """禁售预检（与公共模块同源）；导入或构造失败就返回 None，不阻断建品。
+
+    复用 common.service.banned_channel 的 BannedChannelPreflight；其内部会自行
+    构造带进程内缓存的 BannedChannelClient（与 price_precheck 的共享缓存思路一致，
+    但两者客户端类型不同，不能共用实例）。
+    """
+    try:
+        from common.service.banned_channel import BannedChannelPreflight  # noqa: E402
+        return BannedChannelPreflight("jd", shop_name)
+    except Exception:                                  # noqa: BLE001
+        return None
+
+
+def _writeback_spec(df, index):
+    """返回把归一化规格直接覆盖写回该行的回调（lambda 里不能写赋值语句）。"""
+    def writeback(spec):
+        df.at[index, "商品规格"] = spec
+    return writeback
+
+
+def run_row(page, row, index, total, logger, publish=True,
+            normalize_base_url=None, on_normalized=None):
+    """单条商品：采集 → 归一化(含预热) → 写回 → 建品 → … → 保存/上架。"""
     product_id = clean(row.get("商品ID"))
     logger.info("product.started", f"开始处理商品 ID={product_id or '-'}"
                                    f"（第{index + 1}/{total}条）")
+    with logger.step("collect", "采集标品库全部结果行"):
+        page.collect_std_candidates(row)
+    with logger.step("normalize", "归一化基准规格并预热采集文本"):
+        try:
+            source_text = build_normalize_text(row)
+            normalized = normalize_with_warmup(
+                source_text, page.search_results,
+                base_url=normalize_base_url, logger=logger)
+        except NormalizeError as exc:
+            raise FlowError(exc.code, str(exc)) from exc
+        raw_spec = clean(row.get("商品规格"))
+        logger.info("spec.normalized",
+                    f"商品 {product_id} 规格归一化: {raw_spec or '-'} → {normalized.spec}",
+                    productId=product_id, sourceText=source_text, rawSpec=raw_spec,
+                    normalizedSpec=normalized.spec, cacheHit=normalized.cache_hit)
+        # 归一化成功即覆盖写回；后续建品失败也保留该值
+        if on_normalized:
+            on_normalized(normalized.spec)
+        row = with_normalized_spec(row, normalized)
     with logger.step("create", "药品标品库查询并建品"):
         page.create_by_approval(row)
     specs = get_specs(row, page.max_spec_num)
@@ -134,10 +187,17 @@ def main(argv=None):
                         help="只处理前 N 条，处理完即停（0 = 全部）；首跑建议 1")
     parser.add_argument("--publish", action="store_true",
                         help="最后一步点「提交并上架」直接上架（默认只保存草稿）")
+    parser.add_argument("--normalize-base-url", default=None,
+                        help="商品规格归一化服务地址（默认取环境变量 "
+                             "PRICE_PULSE_BASE_URL，否则 http://127.0.0.1:8000）")
     args = parser.parse_args(argv)
 
     log.configure(process_code="jd-health-create")
     logger = log.get_logger("health_create")
+    logger.info("normalize.config",
+                f"商品规格归一化服务: "
+                f"{args.normalize_base_url or os.getenv(BASE_URL_ENV) or DEFAULT_BASE_URL}"
+                f"（文本归一化接口 {NORMALIZE_PATH}）")
 
     excel_path = os.path.abspath(args.excel)
     if not os.path.isfile(excel_path):
@@ -177,6 +237,9 @@ def main(argv=None):
         "startupTimeoutSeconds": 60,
     }
     check_one_product = _price_precheck()
+    if check_one_product is None:
+        logger.warning("precheck.price.skip",
+                       "控价预检不可用（模块导入失败），本轮跳过控价检查")
     status = 0
     with browser.open(browser_config) as session:
         page = HealthPage(session.page, logger, timeout=args.timeout,
@@ -190,6 +253,10 @@ def main(argv=None):
         except FlowError as exc:
             logger.error("login.failed", str(exc))
             return 1
+        preflight = _banned_preflight(shop_name)
+        if preflight is None:
+            logger.warning("precheck.banned.skip",
+                           "禁售预检不可用（模块导入/构造失败），本轮跳过禁售检查")
         processed = 0
         for index, row in df.iterrows():
             # 只统计实际处理的条数：已有结果的跳过行不占额度
@@ -204,22 +271,51 @@ def main(argv=None):
             product_id = clean(row.get("商品ID"))
             message = ""
             try:
+                if preflight is not None:
+                    decision = preflight.check(product_id)
+                    if decision.allowed:
+                        logger.info("precheck.banned.ok",
+                                    f"商品 {product_id} 禁售校验通过",
+                                    productId=product_id)
+                    else:
+                        logger.info("precheck.banned.blocked",
+                                    f"商品 {product_id} 禁售校验未通过: "
+                                    f"{decision.message or '未知原因'}",
+                                    productId=product_id)
+                        raise FlowError("BANNED_BLOCKED",
+                                        decision.message or "禁售校验未通过")
                 if check_one_product is not None:
                     passed, reason = check_one_product(row, platform="jd",
                                                        shop_name=shop_name)
-                    if not passed:
+                    if passed:
+                        logger.info("precheck.price.ok",
+                                    f"商品 {product_id} 控价校验通过",
+                                    productId=product_id)
+                    else:
+                        logger.info("precheck.price.blocked",
+                                    f"商品 {product_id} 控价校验未通过: {reason}",
+                                    productId=product_id)
                         raise FlowError("PRICE_BLOCKED", reason)
                 with log.context(productId=product_id, excelRow=index + 1):
-                    run_row(page, row, index, len(df), logger,
-                            publish=True)
+                    run_row(page, row, index, len(df), logger, publish=True,
+                            normalize_base_url=args.normalize_base_url,
+                            on_normalized=_writeback_spec(df, index))
                 df.at[index, "结果"] = "上传成功"
             except KeyboardInterrupt:
                 write_results(excel_path, df)
                 raise
             except Exception as exc:                   # noqa: BLE001
                 code = getattr(exc, "code", "PROCESS_FAILED")
-                text = "上传失败, " + (str(exc) if isinstance(exc, FlowError)
-                                     else f"{type(exc).__name__}: {exc}")
+                if isinstance(exc, FlowError):
+                    detail = str(exc) or code
+                    if code == "BANNED_BLOCKED":
+                        text = f"禁售未通过: {detail}"
+                    elif code == "PRICE_BLOCKED":
+                        text = f"控价未通过: {detail}"
+                    else:
+                        text = f"失败({code}): {detail}"
+                else:
+                    text = f"{type(exc).__name__}: {exc}"
                 df.at[index, "结果"] = text
                 message = text
                 logger.error("product.failed", message,

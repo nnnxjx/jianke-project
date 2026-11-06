@@ -30,7 +30,7 @@ from jd_selectors import (BOX_COUNT_JS, BUILD_JS, BUTTON_JS, CHECKBOX_JS,
                           FIRST_EDIT_JS, HOME_URL, HUOHAO_JS, KEYWORD_JS, KIND_JS,
                        PRODUCT_LIST_URL,
                        PRODUCT_TAG_API_URL, QUERY_JS, RESULT_ROW_JS, SAVE_SUCCESS_JS,
-                       SCROLL_JS,
+                       SCROLL_JS, SEARCH_ROWS_JS, PAGINATION_JS,
                           SELECT_OPTION_JS, SET_VALUE_JS, SHOP_NAME_LOC,
                           SNAPSHOT_JS, SPEC_DELETE_JS, SPEC_INPUT_JS, SPEC_STATE_JS,
                           STD_LIB_URL,
@@ -75,6 +75,7 @@ class HealthPage:
         self.log = logger
         self.timeout = timeout
         self.max_spec_num = max_spec_num    # Excel 里的最大规格组号
+        self.search_results = []            # 最近一次标品库查询跨页采集的全部结果行
 
     # ------------------------------------------------------------ 基础设施
     def sleep(self, min_seconds=1, max_seconds=3):
@@ -456,26 +457,38 @@ class HealthPage:
         return (element.text or "").strip()
 
     # ------------------------------------------------------------ 步骤 1-3
-    def create_by_approval(self, row):
-        """药品标品库：四字段查询 → 行内「建品」。"""
+    def _open_and_query(self, row, navigate=True, approval_only=False):
+        """填查询条件 → 点「查询」→ 等结果行；返回批准文号。
+
+        navigate=True        清标签页并重新打开标品库（采集阶段）；
+        navigate=False       复用当前页重填重查（建品阶段），避免重复导航；
+        approval_only=True   采集阶段**只填批准文号（国药准字）**，品牌、通用名、
+                             规格全部留空，把同批准文号下所有标品都查出来采集；
+        approval_only=False  建品阶段填四字段，其中规格是归一化后的值。
+        """
         approval = clean(row.get("批准文号"))
         if not approval:
             raise FlowError("APPROVAL_EMPTY", "批准文号为空")
         brand = clean(row.get("品牌"))
         generic = clean(row.get("通用名"))
         spec = clean(row.get("商品规格"))
-        # 先清掉上一条商品留下的编辑页标签，再导航到标品库
-        self.close_other_tabs()
-        self.dismiss_leave_modal()  # 先清可能存在的遗留确认框
-        self.log.info("std.open", "直达健康极致发品·药品标品库")
-        self.page.get(STD_LIB_URL)
-        self.dismiss_leave_modal()  # get 触发离开确认时点掉
-        self.page.get(STD_LIB_URL)
-        self.sleep(2, 4)
-        self.log.info("std.query", f"查询条件 品牌[{brand or '-'}] 通用名[{generic or '-'}] "
-                                   f"批准文号[{approval}] 规格[{spec or '-'}]")
-        for label, value in (("品牌", brand), ("药品通用名", generic),
-                             ("批准文号", approval), ("规格", spec)):
+        if navigate:
+            self.close_other_tabs()
+            self.dismiss_leave_modal()  # 先清可能存在的遗留确认框
+            self.log.info("std.open", "直达健康极致发品·药品标品库")
+            self.page.get(STD_LIB_URL)
+            self.dismiss_leave_modal()  # get 触发离开确认时点掉
+            self.page.get(STD_LIB_URL)
+            self.sleep(2, 4)
+        if approval_only:
+            fields = [("批准文号", approval)]
+            self.log.info("std.query", f"采集阶段仅按批准文号查询: {approval}")
+        else:
+            fields = [("品牌", brand), ("药品通用名", generic),
+                      ("批准文号", approval), ("规格", spec)]
+            self.log.info("std.query", f"查询条件 品牌[{brand or '-'}] 通用名[{generic or '-'}] "
+                                       f"批准文号[{approval}] 规格[{spec or '-'}]")
+        for label, value in fields:
             if not value:
                 continue
             if not self._fill_field(label, value):
@@ -493,6 +506,23 @@ class HealthPage:
         # 查询成功但结果 0 条 = 标品库没有该商品
         if not self._wait_result_row(approval):
             raise FlowError("STD_NOT_FOUND", f"标品库无批准文号 {approval} 的商品")
+        return approval
+
+    def collect_std_candidates(self, row):
+        """**只填批准文号（国药准字）**查询，跨页采集全部结果行。
+
+        品牌 / 药品通用名 / 规格全部留空，才能把同批准文号下所有标品都采回来，
+        把这些完整文本送进归一化服务预热缓存；结果留在 self.search_results，
+        不写表、不落盘、不参与选行。
+        """
+        self.search_results = []
+        approval = self._open_and_query(row, navigate=True, approval_only=True)
+        self.collect_search_results(approval)
+        return self.search_results
+
+    def create_by_approval(self, row):
+        """药品标品库：用**归一化后**的规格重填四字段重查 → 行内「建品」。"""
+        approval = self._open_and_query(row, navigate=False)
         if not self._click_build(approval):
             raise FlowError("STD_BUILD_MISS", f"未定位到批准文号 {approval} 的「建品」按钮")
         self.sleep(2, 4)
@@ -549,6 +579,82 @@ class HealthPage:
             time.sleep(0.5)
         return False
 
+    # ------------------------------------------------ 标品库结果采集（跨页）
+    def _collect_current_page(self, approval, page_no):
+        """只读采集当前页结果行；采集 JS 不点击、不打标记。"""
+        result = self._js_keep(SEARCH_ROWS_JS, approval=approval or "")
+        rows = []
+        for position, item in enumerate(result.get("rows") or [], 1):
+            if not isinstance(item, dict):
+                continue
+            line = clean(item.get("text"))
+            if not line:
+                continue
+            fields = item.get("fields") or {}
+            rows.append({
+                "page": page_no,
+                "rowInPage": position,
+                "text": line,
+                "dataText": clean(item.get("dataText")) or line,
+                "cells": [clean(c) for c in (item.get("cells") or []) if clean(c)],
+                "fields": {
+                    "brand": clean(fields.get("brand")),
+                    "commonName": clean(fields.get("commonName")),
+                    "spec": clean(fields.get("spec")),
+                },
+                "hasBuild": bool(item.get("hasBuild")),
+                "matchesApproval": bool(item.get("matchesApproval")),
+            })
+        return rows
+
+    def _wait_page_changed(self, fingerprint, before_page, timeout=12):
+        """点完「下一页」等表格真正换页：行指纹变化或当前页码变化。"""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            time.sleep(0.5)
+            state = self._js(PAGINATION_JS)
+            rows = self._collect_current_page("", 0)
+            current = "|".join(row["text"] for row in rows[:3])
+            if (current and current != fingerprint) or (
+                    state.get("page") and state.get("page") != before_page):
+                return True
+        return False
+
+    def _reset_to_first_page(self, approval):
+        """翻页采集后复位：重新点「查询」最稳（筛选条件还在，分页回第 1 页）。"""
+        self._click_query()
+        self.sleep(2, 4)
+        return self._wait_result_row(approval, timeout=10)
+
+    def collect_search_results(self, approval="", max_pages=100):
+        """跨页采集本次查询的全部结果行，保存在 self.search_results 并返回。
+
+        采集阶段只按批准文号查，结果可能很多页，默认上限放宽到 100 页；
+        逐页点「下一页」直到不可用 / 页内容重复 / 达到 max_pages，最后复位到
+        第 1 页，保证后续 create_by_approval 重查后能点到目标「建品」按钮。
+        """
+        collected, seen = [], set()
+        for page_no in range(1, max_pages + 1):
+            rows = self._collect_current_page(approval, page_no)
+            fingerprint = "|".join(row["text"] for row in rows[:3])
+            if fingerprint and fingerprint in seen:
+                break
+            if fingerprint:
+                seen.add(fingerprint)
+            collected.extend(rows)
+            state = self._js(PAGINATION_JS)
+            if not state.get("hasNext") or state.get("disabled"):
+                break
+            if not self._click_mark("pg", "next"):
+                break
+            if not self._wait_page_changed(fingerprint, state.get("page", "")):
+                break
+        for position, item in enumerate(collected, 1):
+            item["index"] = position
+        self.search_results = collected
+        self._reset_to_first_page(approval)
+        return collected
+
     def _click_build(self, approval):
         # 结果行与行内按钮都可能晚渲染：老工程是 _find_visible(build_btn, timeout=15)，
         # 这里同样轮询等满 8 秒，不能只试两三次就放弃
@@ -558,6 +664,18 @@ class HealthPage:
                              info=json.dumps(result, ensure_ascii=False)[:800])
             self._dump("标品库-查询后")
             return False
+        # 与「选择标品」弹框的 STD_ROW_AMBIGUOUS 同口径：只有唯一一条才建品，
+        # 多条由 main 写进「结果」列，附候选行文本供人工核对。
+        count = int(result.get("count", 1) or 1)
+        rows = result.get("rows") or []
+        if count > 1:
+            self.log.warning("std.build_ambiguous",
+                             f"标品库查询出 {count} 条结果，不唯一，不建品",
+                             approval=approval, count=count, rows=rows[:5])
+            raise FlowError("STD_BUILD_AMBIGUOUS",
+                            f"标品库查询出 {count} 条结果，不唯一"
+                            f"（批准文号={approval}）——需人工核对；"
+                            f"候选行: {' | '.join(str(r) for r in rows[:5])}")
         # 标记值是固定的 '1'（BUILD_JS 里写死的），不能用 approval 去找
         if not self._click_mark("build", "1"):
             self.log.warning("std.build_click_failed", "行内「建品」按钮点击失败",
