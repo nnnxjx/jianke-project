@@ -32,7 +32,7 @@ try:
 except Exception:                                     # 没装也能生成 spec
     pass
 
-_version = '1.0.4'
+_version = '1.0.7'
 a = Analysis(
     ['src\\jd_health_create_dpage\\main.py'],
     pathex=[
