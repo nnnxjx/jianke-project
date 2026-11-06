@@ -21,6 +21,7 @@ OTP 模块进入开发阶段时，先阅读 [OTP 开发项目结构](../rpa-plat
 | [06-android-otp-design.md](06-android-otp-design.md) | Android 短信采集、队列、权限、outbox 和交互 | Android、后端、安全 |
 | [07-rpa-sdk-and-script-contract.md](07-rpa-sdk-and-script-contract.md) | Python SDK、脚本包、参数、日志、OTP 核心接口 | RPA 脚本、SDK、Agent |
 | [08-api-contracts.md](08-api-contracts.md) | REST/WebSocket/SSE、错误码、幂等和示例 | 全端联调、测试 |
+| [svc-gateway-integration.md](svc-gateway-integration.md) | 外部网关对接 SVC 流程查询与立即任务创建接口，含逐字段说明和错误处理 | 外部系统、网关开发、联调 |
 | [09-operations-security-testing.md](09-operations-security-testing.md) | 部署、监控、安全、备份、灰度、测试和验收 | 运维、QA、安全 |
 | [10-project-breakdown.md](10-project-breakdown.md) | 项目目录、团队分工、依赖、里程碑和联调计划 | 项目经理、Tech Lead、全体开发 |
 | [11-process-onboarding-and-agent-review.md](11-process-onboarding-and-agent-review.md) | 流程接入主链路、桌面 Agent 控制补充和设计遗漏评审 | 产品、架构、RPA、桌面端、运维 |
