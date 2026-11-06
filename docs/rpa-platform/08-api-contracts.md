@@ -252,7 +252,7 @@ POST /api/v1/otp/device/messages
 
 ## 外部网关 SVC 接口
 
-SVC 路由供外部统一认证网关查询可用流程并创建绑定指定 Agent 的立即任务。外部网关负责认证；这两个路由不要求 RPA 专用认证头。请求和响应使用 JSON（GET 无请求体），字段使用 camelCase。
+SVC 路由供外部统一认证网关查询可用流程并创建立即任务。外部网关负责认证；这两个路由不要求 RPA 专用认证头。请求和响应使用 JSON（GET 无请求体），字段使用 camelCase。任务由平台自动分配给兼容 Agent 中活动任务总量最少者；Agent 正在执行时仍可分配，新任务在该 Agent 队列中等待。
 
 ### 查询可用流程
 
@@ -299,25 +299,24 @@ Content-Type: application/json
 
 | 字段 | 类型 | 必填 | 约束与默认值 |
 |---|---|---:|---|
-| `agentId` | string | 是 | 1 至 26 字符；指定执行 Agent。 |
+| `agentId` | string | 否 | 兼容字段；省略时按活动任务总量将任务分配给负载最少的兼容 Agent。 |
 | `username` | string | 否 | 最长 128 字符；省略或去除首尾空白后为空时，`createdBy` 使用 `system`。 |
 | `requestId` | string | 否 | 最长 128 字符；用于逻辑请求幂等。省略或空白时服务端生成。重试同一逻辑操作应复用同一值。 |
 | `expectedVersionId` | string | 否 | 客户端基于某版参数 Schema 构造请求时传入；若最新发布版本已变化，返回版本冲突。 |
-| `name` | string | 否 | 1 至 128 字符；省略时默认为“流程名称 - 网关任务”。 |
+| `name` | string | 否 | 1 至 128 字符；省略时按 `流程名称-北京时间YYYYMMDD-HHmmss-六位标识` 生成。 |
 | `parameters` | object | 否 | 默认 `{}`；按最终绑定版本的 `parameterSchema` 校验。 |
-| `browser` | object | 否 | 默认 `{}`；保存到任务计划。 |
+| `browser` | object | 否 | 缺省为 `{type: sincerely, headless: false, profileMode: named, profileName: default, downloadPolicy: task_directory}`。 |
 
 示例：
 
 ```json
 {
-  "agentId": "01AGENT...",
   "username": "网关操作员",
   "requestId": "gateway-inventory-audit-20261106-001",
   "expectedVersionId": "01VERSION...",
   "name": "广州店库存审核",
   "parameters": {"shopName": "广州店"},
-  "browser": {"type": "chrome", "profile": "shop-a"}
+  "browser": {"type": "chrome", "profileMode": "named", "profileName": "shop-a"}
 }
 ```
 
@@ -329,11 +328,23 @@ Content-Type: application/json
   "processVersionId": "01VERSION...",
   "taskPlanId": "01PLAN...",
   "executionId": "01EXECUTION...",
+  "agentId": "01AGENT...",
+  "taskName": "库存审核-20261106-103012-ABC123",
   "status": "QUEUED"
 }
 ```
 
-服务端选择请求处理时最新的 `PUBLISHED` 版本，在同一创建事务中校验 `expectedVersionId`、参数 Schema 及输入文件引用，然后创建 `IMMEDIATE` 计划和唯一一次 `QUEUED` 执行；计划固定该版本及 `agentId`。创建者用户名按前述规则写入审计和 `createdBy`。相同 `requestId` 的重试返回已创建的计划/执行标识，不重复创建。该接口不提供版本、Agent 自动选择或周期调度参数。
+Agent 自动分配规则：候选机器必须 `ONLINE`、允许接收、交互会话有效、心跳在 30 秒内且上报了 Sincerely 浏览器；不排除有 `RUNNING` 执行的 Agent。候选按分配给该机器的 `QUEUED + RUNNING` 执行数升序选择，数量相同按最近心跳优先，再按 Agent ID 稳定排序。新任务可以分配给忙碌机器并以 `QUEUED` 排队。无在线兼容 Agent 时返回 `409 NO_AVAILABLE_AGENT`，不创建计划或执行。
+
+服务端选择请求处理时最新的 `PUBLISHED` 版本，在同一创建事务中校验 `expectedVersionId`、参数 Schema 及输入文件引用，然后创建 `IMMEDIATE` 计划和唯一一次 `QUEUED` 执行；计划固定该版本及选中的 `agentId`。创建者用户名按前述规则写入审计和 `createdBy`。相同 `requestId` 的重试返回已创建的计划/执行标识，不重复创建。该接口不提供周期调度参数。
+
+任务名称候选格式：
+
+| 候选 | 示例 | 说明 |
+|---|---|---|
+| **流程名 + 北京时间 + 短标识（当前默认）** | `库存审核-20261106-103012-ABC123` | 易读且可区分同秒请求 |
+| 流程名 + 网关请求编号 | `库存审核-gateway-001` | 需网关传 `requestId`，便于按调用方追踪 |
+| 流程名 + Agent 名 + 时间 | `库存审核-执行机器01-20261106-103012` | 适合人工按机器筛查 |
 
 错误响应使用稳定 `code`；参数 Schema 错误响应另含 `details`：
 

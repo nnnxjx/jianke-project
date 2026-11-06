@@ -6,7 +6,7 @@ import hashlib
 import secrets
 from uuid import uuid4
 
-from sqlalchemy import Engine, delete, insert, select, update
+from sqlalchemy import Engine, and_, delete, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from .schema import agent_bind_code, agent_device, audit_event, execution_artifact, execution_log, process, process_version, scheduler_lock, task_execution, task_plan, task_input_file
@@ -381,7 +381,7 @@ class RpaPlatformRepository:
             self._audit(conn, "TASK_PLAN_CREATED", "TASK_PLAN", plan_id, created_by, None, {"process_version_id": process_version_id, "trigger_type": trigger_type})
         return plan_id, process_version_id
 
-    def create_immediate_task(self, *, process_id: str, agent_id: str, request_id: str,
+    def create_immediate_task(self, *, process_id: str, agent_id: str | None, request_id: str,
                               created_by: str, name: str, expected_version_id: str | None = None,
                               parameters: dict | None = None, browser: dict | None = None):
         request_hash = sha256(request_id)
@@ -404,11 +404,40 @@ class RpaPlatformRepository:
                 raise ValueError("PUBLISHED_VERSION_NOT_FOUND")
             if expected_version_id is not None and expected_version_id != version["id"]:
                 raise ValueError("TASK_PLAN_VERSION_CHANGED")
-            agent = conn.execute(select(agent_device.c.status).where(
-                agent_device.c.id == agent_id
-            )).first()
-            if agent is None or agent[0] == "REVOKED":
-                raise ValueError("AGENT_NOT_FOUND")
+            if agent_id is None:
+                heartbeat_cutoff = utc_now() - timedelta(seconds=AGENT_HEARTBEAT_TIMEOUT_SECONDS)
+                candidates = conn.execute(select(agent_device).where(
+                    agent_device.c.status == "ONLINE",
+                    agent_device.c.receive_enabled == True,
+                    agent_device.c.interactive_session == True,
+                    agent_device.c.token_hash.is_not(None),
+                    agent_device.c.last_seen_at > heartbeat_cutoff,
+                ).order_by(agent_device.c.last_seen_at.desc(), agent_device.c.id).with_for_update()).mappings().all()  # noqa: E712
+                eligible = [row for row in candidates
+                            if isinstance(row["browsers_json"], dict)
+                            and "sincerely" in row["browsers_json"]]
+                loads = []
+                for candidate in eligible:
+                    rows = conn.execute(select(task_execution.c.status).select_from(
+                        task_execution.outerjoin(task_plan, task_execution.c.plan_id == task_plan.c.id)
+                    ).where(
+                        or_(
+                            task_execution.c.agent_id == candidate["id"],
+                            and_(task_execution.c.agent_id.is_(None), task_plan.c.agent_id == candidate["id"]),
+                        ),
+                        task_execution.c.status.in_(("QUEUED", "RUNNING")),
+                    )).scalars().all()
+                    loads.append((len(rows), candidate["last_seen_at"], candidate["id"]))
+                if not loads:
+                    raise ValueError("NO_AVAILABLE_AGENT")
+                loads.sort(key=lambda item: (item[0], -(item[1].timestamp() if item[1] else 0), item[2]))
+                agent_id = loads[0][2]
+            else:
+                agent = conn.execute(select(agent_device.c.status).where(
+                    agent_device.c.id == agent_id
+                )).first()
+                if agent is None or agent[0] == "REVOKED":
+                    raise ValueError("AGENT_NOT_FOUND")
             validate_parameters(version["parameter_schema_json"], parameters)
             self._input_files(conn, version, parameters, created_by)
 

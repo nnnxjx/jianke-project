@@ -58,7 +58,6 @@ class TaskPlanCreateRequest(BaseModel):
 
 
 class SvcTaskCreateRequest(BaseModel):
-    agentId: str = Field(min_length=1, max_length=26)
     username: str | None = Field(default=None, max_length=128)
     requestId: str | None = Field(default=None, max_length=128)
     expectedVersionId: str | None = None
@@ -266,25 +265,36 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
         if not process_row["enabled"]:
             return _error("PROCESS_DISABLED", 409)
         username = (request.username or "").strip() or "system"
+        from zoneinfo import ZoneInfo
+        now_bj = datetime.now(ZoneInfo("Asia/Shanghai"))
+        generated_name = f"{process_row['name']}-{now_bj:%Y%m%d-%H%M%S}-{new_id()[-6:]}"
+        browser = {
+            "type": "sincerely", "headless": False,
+            "profileMode": "named", "profileName": "default",
+            "downloadPolicy": "task_directory",
+            **request.browser,
+        }
         try:
             plan_id, version_id, execution, _ = repository.create_immediate_task(
                 process_id=process_id,
-                agent_id=request.agentId,
+                agent_id=None,
                 request_id=(request.requestId or "").strip() or new_id(),
                 created_by=username,
-                name=request.name or f"{process_row['name']} - 网关任务",
+                name=(request.name or "").strip() or generated_name,
                 expected_version_id=request.expectedVersionId,
                 parameters=request.parameters,
-                browser=request.browser,
+                browser=browser,
             )
+            plan = repository.get_task_plan(plan_id)
             return {"processId": process_id, "processVersionId": version_id,
                     "taskPlanId": plan_id, "executionId": execution["id"],
+                    "agentId": plan["agent_id"], "taskName": plan["name"],
                     "status": execution["status"]}
         except ParameterValidationError as exc:
             return JSONResponse(status_code=422, content={"code": str(exc), "details": exc.details})
         except ValueError as exc:
             code = str(exc)
-            return _error(code, 404 if code in {"AGENT_NOT_FOUND", "PROCESS_NOT_FOUND"} else 409 if code == "TASK_PLAN_VERSION_CHANGED" else 422)
+            return _error(code, 404 if code in {"AGENT_NOT_FOUND", "PROCESS_NOT_FOUND"} else 409 if code in {"TASK_PLAN_VERSION_CHANGED", "NO_AVAILABLE_AGENT"} else 422)
 
     @app.get("/api/v1/processes/{process_id}")
     def get_process(process_id: str):
