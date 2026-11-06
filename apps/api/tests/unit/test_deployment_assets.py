@@ -22,7 +22,8 @@ def test_jenkinsfile_uses_shared_multi_image_cd_pipeline() -> None:
     assert "rpa-platform-api" in jenkinsfile
     assert "rpa-platform-web" in jenkinsfile
     assert "context: 'apps/api'" in jenkinsfile
-    assert "context: 'apps/api', dockerfile: 'Dockerfile'" in jenkinsfile
+    assert "context: 'apps/api'" in jenkinsfile
+    assert "dockerfile: 'apps/api/Dockerfile'" in jenkinsfile
     assert "apps/web/Dockerfile" in jenkinsfile
 
 
