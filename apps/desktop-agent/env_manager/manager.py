@@ -46,7 +46,13 @@ class EnvironmentManager:
         try:
             self.runner([self.uv, "venv", "--python", spec.python_version, str(staging)], check=True, capture_output=True, text=True)
             python = staging / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-            self.runner([self.uv, "pip", "sync", "--allow-empty-requirements", "--python", str(python), str(lockfile)], check=True, capture_output=True, text=True)
+            self.runner(
+                [self.uv, "pip", "sync", "--allow-empty-requirements", "--python", str(python), str(lockfile)],
+                check=True,
+                capture_output=True,
+                text=True,
+                cwd=str(lockfile.parent),
+            )
             if venv.exists():
                 shutil.rmtree(venv)
             staging.replace(venv)

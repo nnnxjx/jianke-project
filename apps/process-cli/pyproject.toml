@@ -3,7 +3,7 @@ name = "rpa-process-cli"
 version = "0.1.0"
 description = "RPA process package validation and publishing CLI"
 requires-python = ">=3.12"
-dependencies = ["PyYAML>=6.0", "requests>=2.31"]
+dependencies = ["PyYAML>=6.0", "requests>=2.31", "jsonschema>=4.23,<5"]
 
 [project.scripts]
 rpa-process = "rpa_process_cli.__main__:main"

@@ -21,4 +21,4 @@ configure 每次执行调用一次；既有 Logger 随新配置更新，不重�
 
 浏览器由 SDK 本地启动，不读取 RPA_BROWSER_SPEC_FILE。profileDir 持久化且独占；keepOpen 默认 true，保留窗口后下次运行需先关闭。headless 默认 false；executablePath 可选。SDK 仅关闭本次拥有的浏览器；启动失败释放资源，保留登录目录。
 
-API 输入/业务字段不要包含原始密码、请求头或完整响应。日志递归脱敏常见敏感字段；异常仅输出类型及调用帧位置。当前没有自动接管第三方根日志器或日志持久化；远程采集属于后续扩展。
+API 输入/业务字段不要包含原始密码、请求头或完整响应。SDK 目前保留已有的递归脱敏和异常摘要行为。日志 `category` 可暂时兼容传入 `SYSTEM/BUSINESS`，但已不输出来源分类；SDK 产生的所有日志统一输出 `logSource=PROCESS`。当前没有自动接管第三方根日志器或日志持久化；执行服务负责采集 stdout/stderr 并上传。

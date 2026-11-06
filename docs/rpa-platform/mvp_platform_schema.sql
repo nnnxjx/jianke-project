@@ -102,7 +102,7 @@ CREATE TABLE IF NOT EXISTS task_execution (
   process_version_id VARCHAR(26) NOT NULL COMMENT '本次实际使用的流程版本 ID',
   artifact_sha256 CHAR(64) NOT NULL COMMENT '本次实际使用流程包的 SHA-256 指纹',
   agent_id VARCHAR(26) NULL COMMENT '领取并执行该任务的 Agent ID',
-  status ENUM('QUEUED','LEASED','PREPARING','RUNNING','CANCELLING','SUCCEEDED','FAILED','CANCELLED','LOST','VERSION_UNAVAILABLE') NOT NULL DEFAULT 'QUEUED' COMMENT '任务执行状态',
+  status ENUM('QUEUED','RUNNING','SUCCEEDED','FAILED','CANCELLED') NOT NULL DEFAULT 'QUEUED' COMMENT '任务执行状态：排队、运行中、成功、失败、取消',
   attempt INT UNSIGNED NOT NULL DEFAULT 1 COMMENT '执行尝试次数，MVP 固定为 1',
   lease_token_hash CHAR(64) NULL COMMENT '当前租约 Token 的 SHA-256 哈希',
   lease_generation BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '租约 fencing 递增版本',

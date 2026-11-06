@@ -14,8 +14,12 @@ class Scheduler:
 
     def tick(self, now: datetime | None = None) -> int:
         now = now or utc_now()
+        self.repository.recover_expired_leases(now)
         created = 0
         for plan in self.repository.list_due_plans(now):
+            if plan["trigger_type"] == "SCHEDULED":
+                created += int(self.repository.fire_scheduled_plan(plan["id"], now))
+                continue
             version = self.repository.get_version(plan["process_version_id"])
             if version is not None and version["status"] == "PUBLISHED" and self.repository.active_execution_for_plan(plan["id"]) is None:
                 request_id = f"cron:{plan['id']}:{plan['next_fire_at'].isoformat()}"

@@ -34,6 +34,10 @@ GET  /api/v1/agents?status=ONLINE
 
 ## 3. 流程和版本
 
+可选结果采集（2026-11-03）：manifest.outputs.enabled 缺省 false，只接受 YAML boolean；非对象 outputs 或非布尔 enabled 返回 OUTPUTS_CONFIG_INVALID。显式 true 才要求 resultSchema 文件并校验 JSON；false/缺省忽略遗留 Schema。inspect/version/claim 返回 resultEnabled；关闭时 resultSchema 为 null。complete 的 output 可空，按绑定版本开关决定保存或忽略；TaskExecution.outputSnapshot 可空。非零 exitCode 不能以 SUCCEEDED 完成；已启用结果的 FAILED 执行可保留合法 output 供诊断。既有版本不批量改写，旧的仅 resultSchema 配置不隐式启用。
+
+时间契约补充（2026-11-02）：Agent 绑定码 `expiresAt` 使用带 `Z` 的 UTC ISO 8601 字符串，有效期保持 10 分钟；不得将 UTC 数据库值直接序列化为无时区字符串。Web 固定以 `Asia/Shanghai` 展示并标注北京时间，兼容读取历史无时区 UTC 响应。
+
 MVP 的流程创建必须带首个版本包。流程状态由版本状态派生，不提供流程级启停接口；版本详情负责状态编辑和删除。
 
 ```text
@@ -66,6 +70,8 @@ GET  /api/v1/process-versions/{id}/plan-impact-preview
 ```text
 GET  /api/v1/task-plans
 POST /api/v1/task-plans
+POST /api/v1/task-input-files
+DELETE /api/v1/task-input-files/{fileId}
 GET  /api/v1/task-plans/{id}
 PATCH /api/v1/task-plans/{id}
 POST /api/v1/task-plans/{id}/trigger
@@ -75,6 +81,7 @@ GET  /api/v1/executions
 GET  /api/v1/executions/{id}
 POST /api/v1/executions/{id}/cancel
 POST /api/v1/executions/{id}/retry
+POST /api/v1/executions/{executionId}/input-files/{fileId}/download
 ```
 
 ### 创建计划请求
@@ -131,6 +138,10 @@ POST /api/v1/executions/{id}/cancel-ack
 ```
 
 返回 `ackedSeq`，重复批次返回同一确认。
+
+当前 MVP 契约：批量请求为 `{agentId, leaseToken, leaseGeneration, entries}`，每批最多 100 条、512 KiB。日志条目使用 camelCase：`eventId/eventTime/logSource/level/event/message/step/fields`；单条 message 上限 16,000 字符，fields JSON 上限 32 KiB。脚本输出统一为 `PROCESS`，平台和执行服务自身事件为 `PLATFORM`。eventId 最长 64 字符；相同 ID/内容是幂等重试并被确认，ID 相同而内容不同时返回 `LOG_EVENT_CONFLICT`。旧的 snake_case 字段及无 eventId 请求继续兼容，但无 ID 不保证重试幂等。响应返回 `acknowledgedEventIds`。
+
+日志查询支持 `afterSeq`、`limit`（默认 100、最大 500）、`logSource`、`level`、`keyword`、`event`、`fromTime`、`toTime`，返回 `nextCursor/hasMore`。终态后 24 小时允许原 Agent 使用原 token/generation 补报；已撤销设备或无效凭证不允许补报。本期不新增服务端日志脱敏处理。
 
 ## 6. SDK OTP 接口
 
@@ -195,8 +206,14 @@ POST /api/v1/otp/device/messages
 | 404 | `RESOURCE_NOT_FOUND` | 资源不存在 | 刷新页面 |
 | 409 | `IDEMPOTENCY_CONFLICT` | 幂等键内容不同 | 显示并人工处理 |
 | 409 | `LEASE_FENCED` | lease 已过期 | 停止写入，重新查询 |
+| 409 | `LOG_EVENT_CONFLICT` | 相同 eventId 的规范化内容不一致 | 保留本地记录并报告协议冲突 |
+| 409 | `LOG_REPLAY_EXPIRED` | 终态日志补报超过 24 小时 | 停止重试并保留本地诊断数据 |
+| 422 | `LOG_BATCH_TOO_LARGE` | 日志批次数量或字节数超限 | 拆分批次 |
+| 422 | `LOG_ENTRY_INVALID` | 日志字段或 message 超限 | 修正单条日志 |
+| 422 | `LOG_FIELDS_INVALID` | fields 不是 JSON 对象或超过 32 KiB | 缩减结构化上下文 |
+| 422 | `LOG_QUERY_INVALID` | 游标、筛选或 limit 不合法 | 修正查询参数 |
 | 409 | `OTP_ALREADY_CONSUMED` | 验证码已消费 | 业务决定重发 |
-| 422 | `CONFIGURATION_ERROR` | 参数不兼容 | 修复计划 |
+| 422 | `PARAMETERS_INVALID` | 参数不符合固定流程版本 Schema | 修复计划参数 |
 | 422 | `PACKAGE_REQUIRED` | 新流程必须提交 ZIP 首版本包 | 使用 `with-version` 提交包 |
 | 422 | `PACKAGE_ZIP_INVALID` | ZIP 无法读取或包含不安全路径 | 重新构建流程包 |
 | 422 | `MANIFEST_IDENTITY_REQUIRED` | `rpa.yaml` 缺少 code/version | 补齐 manifest 后重新打包 |
@@ -204,6 +221,7 @@ POST /api/v1/otp/device/messages
 | 422 | `MANIFEST_METADATA_MISMATCH` | 外部可选元数据与包内值不一致 | 删除覆盖字段或修正 manifest |
 | 422 | `PACKAGE_RUNTIME_FILE_MISSING` | 入口或 lock 文件缺失 | 按 manifest 补齐文件 |
 | 422 | `RESULT_SCHEMA_REQUIRED` | 缺少 schemas/result.json | 添加结果 Schema |
+| 422 | `OUTPUTS_CONFIG_INVALID` | outputs 非对象或 enabled 非布尔值 | 配置 enabled: true/false，或省略 outputs |
 | 423 | `VERSION_UNAVAILABLE` | 版本不可用 | 修改指定版本 |
 | 429 | `RATE_LIMITED` | 请求过多 | 按 Retry-After 退避 |
 | 500 | `INTERNAL_ERROR` | 服务端错误 | 有边界地重试并带 request_id |
@@ -226,3 +244,195 @@ POST /api/v1/otp/device/messages
 ## SDK 本地运行更新（2026-09-20）
 
 以 [14-sdk-local-runtime.md](14-sdk-local-runtime.md) 为本地运行、控制台日志与浏览器启动的现行契约。PDD 1.1.0 使用 SDK 本地直启，无需 RPA_BROWSER_SPEC_FILE。控制台日志包含系统/业务分类与商品上下文；结果改为 logOutput=console 和 executionId。旧文中的日志文件及强制 CDP 配置仅描述 1.0.0。平台托管、日志补报为后续扩展；本次 Web、HTTP API 与数据库表结构不变。
+
+
+## 中文用户名传输修复（2026-11-03）
+
+操作者用户名不使用 HTTP Header，统一通过 URL query 参数 `username` 传递。客户端按 UTF-8 URL 编码，服务端框架解码后保存用户名原文。缺失或空白返回 `USERNAME_REQUIRED`。外部网关负责统一认证，RPA API 不增加 SVC 专用认证。
+
+## 外部网关 SVC 接口
+
+SVC 路由供外部统一认证网关查询可用流程并创建绑定指定 Agent 的立即任务。外部网关负责认证；这两个路由不要求 RPA 专用认证头。请求和响应使用 JSON（GET 无请求体），字段使用 camelCase。
+
+### 查询可用流程
+
+```text
+GET /svc/processes
+```
+
+成功响应为 `200`：
+
+```json
+{
+  "items": [
+    {
+      "id": "01PROCESS...",
+      "code": "inventory-audit",
+      "name": "库存审核",
+      "description": "每日库存检查",
+      "owner": "运营组",
+      "latestVersionId": "01VERSION...",
+      "latestVersion": "1.2.0",
+      "parameterSchema": {
+        "type": "object",
+        "required": ["shopName"],
+        "properties": {"shopName": {"type": "string", "title": "店铺名称"}}
+      },
+      "resultEnabled": false
+    }
+  ]
+}
+```
+
+仅返回启用且存在 `PUBLISHED` 版本的流程；`latestVersionId`、`latestVersion` 和 `parameterSchema` 均来自最新已发布版本。`parameterSchema` 为 JSON 对象，`resultEnabled` 表示该版本是否启用结果采集。响应不包含 COS object key、上传地址或凭证。无可用流程时返回 `{"items": []}`。
+
+### 创建立即任务
+
+```text
+POST /svc/processes/{processId}/tasks
+Content-Type: application/json
+```
+
+所有字段（包括可选的 `username` 和 `requestId`）均放在 JSON body，不从 query 或用户名 Header 读取。外部网关认证信息按网关部署约定传递，RPA SVC 路由本身不校验额外认证头。
+
+请求字段：
+
+| 字段 | 类型 | 必填 | 约束与默认值 |
+|---|---|---:|---|
+| `agentId` | string | 是 | 1 至 26 字符；指定执行 Agent。 |
+| `username` | string | 否 | 最长 128 字符；省略或去除首尾空白后为空时，`createdBy` 使用 `system`。 |
+| `requestId` | string | 否 | 最长 128 字符；用于逻辑请求幂等。省略或空白时服务端生成。重试同一逻辑操作应复用同一值。 |
+| `expectedVersionId` | string | 否 | 客户端基于某版参数 Schema 构造请求时传入；若最新发布版本已变化，返回版本冲突。 |
+| `name` | string | 否 | 1 至 128 字符；省略时默认为“流程名称 - 网关任务”。 |
+| `parameters` | object | 否 | 默认 `{}`；按最终绑定版本的 `parameterSchema` 校验。 |
+| `browser` | object | 否 | 默认 `{}`；保存到任务计划。 |
+
+示例：
+
+```json
+{
+  "agentId": "01AGENT...",
+  "username": "网关操作员",
+  "requestId": "gateway-inventory-audit-20261106-001",
+  "expectedVersionId": "01VERSION...",
+  "name": "广州店库存审核",
+  "parameters": {"shopName": "广州店"},
+  "browser": {"type": "chrome", "profile": "shop-a"}
+}
+```
+
+成功返回 `201 Created`：
+
+```json
+{
+  "processId": "01PROCESS...",
+  "processVersionId": "01VERSION...",
+  "taskPlanId": "01PLAN...",
+  "executionId": "01EXECUTION...",
+  "status": "QUEUED"
+}
+```
+
+服务端选择请求处理时最新的 `PUBLISHED` 版本，在同一创建事务中校验 `expectedVersionId`、参数 Schema 及输入文件引用，然后创建 `IMMEDIATE` 计划和唯一一次 `QUEUED` 执行；计划固定该版本及 `agentId`。创建者用户名按前述规则写入审计和 `createdBy`。相同 `requestId` 的重试返回已创建的计划/执行标识，不重复创建。该接口不提供版本、Agent 自动选择或周期调度参数。
+
+错误响应使用稳定 `code`；参数 Schema 错误响应另含 `details`：
+
+| HTTP | code | 触发条件 |
+|---:|---|---|
+| 404 | `PROCESS_NOT_FOUND` | 路径中的流程不存在。 |
+| 404 | `AGENT_NOT_FOUND` | Agent 不存在或已撤销。 |
+| 409 | `PROCESS_DISABLED` | 流程已禁用。 |
+| 409 | `TASK_PLAN_VERSION_CHANGED` | 提交的 `expectedVersionId` 与当前最新已发布版本不一致。 |
+| 422 | `PUBLISHED_VERSION_NOT_FOUND` | 流程没有可用的已发布版本。 |
+| 422 | `PARAMETERS_INVALID` | `parameters` 不符合绑定版本 Schema；响应 `details` 包含错误路径和原因。 |
+| 422 | `PARAMETER_SCHEMA_INVALID` | 绑定版本的参数 Schema 无效。 |
+| 409 / 422 | `INPUT_FILE_*` | 输入文件引用、归属或绑定校验失败；具体错误码及状态码见“带类型参数与 Excel 输入”。 |
+| 422 | FastAPI 请求校验错误 | JSON 结构或字段长度/类型不符合请求模型；当前响应使用 FastAPI 的 `detail` 格式，未统一包装为 `code`。 |
+
+`GET /svc/processes` 仅返回 `200`。`POST` 成功为 `201`；错误响应不创建计划或执行。无效或撤销 Agent 返回 `AGENT_NOT_FOUND`；本接口指定了 Agent，但 Agent 在线状态由运行时领取约束处理。
+
+
+## 从流程创建任务与入参校验（2026-11-03）
+
+流程列表和流程详情提供“创建任务”，禁用流程禁止创建。复用任务计划页面的创建弹窗，并预选流程；主菜单仍保持四个。
+创建时读取最新 PUBLISHED 版本的 parameterSchema，展示版本号、必填标记、中文说明、默认值。基础类型使用表单控件；对象/数组使用 JSON 编辑。服务端按最终绑定版本再次校验 JSON Schema（required/type/enum/范围/嵌套等），失败时不写入计划或执行，返回 422 PARAMETERS_INVALID 和 details（path/message）。Schema 无效返回 PARAMETER_SCHEMA_INVALID。
+客户端提交 expectedVersionId，服务端在创建事务中选择最新 PUBLISHED；若预览版本已变化，返回 409 TASK_PLAN_VERSION_CHANGED，要求重载并核对参数。创建成功固定绑定版本，后续发布不改变该计划。
+立即一次性任务使用 IMMEDIATE，创建后只生成一次执行；周期定时任务使用 CRON，Cron 必填并校验，固定北京时间，展示下次触发时间。一次性任务不展示暂停/恢复周期调度操作。参数文件路径指向执行 Agent 机器，平台不验证本机文件存在。
+用户已确认：一次性任务可立即执行（IMMEDIATE）或指定时间执行一次（SCHEDULED）；周期任务使用 CRON。SCHEDULED 使用 scheduledAt（必须带时区且晚于当前时间），前端按北京时间解释所选时间，后端转 UTC 存储 scheduled_at DATETIME(6)。非 SCHEDULED 禁止 scheduledAt；非 CRON 禁止 cronExpression。Scheduler 到期只生成一次执行，并原子完成已触发状态/next_fire_at 清空，暂停与恢复保留原定时间，已触发后禁止恢复。任务列表展示中文类型、原定时间、下次触发时间；创建后版本固定。数据库迁移 009 扩展类型枚举、增加 scheduled_at 中文描述并更新 CHECK，保留无外键及索引规范。
+
+
+### 创建任务错误码
+
+| HTTP | code | 含义 |
+|---|---|---|
+| 422 | PARAMETERS_INVALID | 入参不符合绑定版本 Schema，details 返回 path/message |
+| 422 | PARAMETER_SCHEMA_INVALID | 版本参数定义无效 |
+| 409 | TASK_PLAN_VERSION_CHANGED | 预览版本已变化，重载并核对参数 |
+| 422 | SCHEDULED_TIME_INVALID | 单次指定执行时间缺失、无时区或不晚于当前时间 |
+| 422 | SCHEDULED_TIME_FORBIDDEN | 非 SCHEDULED 却传入 scheduledAt |
+| 422 | CRON_EXPRESSION_REQUIRED_OR_FORBIDDEN | Cron 字段与触发类型不匹配 |
+| 422 | CRON_EXPRESSION_INVALID | Cron 格式或取值无效，要求五段 |
+| 409 | TASK_PLAN_ALREADY_TRIGGERED | 已触发的单次任务禁止恢复 |
+| 409 | TASK_PLAN_NOT_SCHEDULABLE | 立即任务没有周期调度可暂停/恢复 |
+
+POST /api/v1/task-plans 字段为 processId、expectedVersionId（可选预览并发校验）、agentId、name、triggerType、cronExpression、scheduledAt、parameters、browser。SCHEDULED 的 scheduledAt 必须为带时区的 ISO 8601；响应返回 scheduledAt/nextFireAt/lastFireAt（可空，非空为带 Z 的 UTC）。立即任务返回 executionId；延期任务创建时不生成执行。
+
+
+## 带类型参数与 Excel 输入（2026-11-03）
+
+参数使用 JSON Schema 标准类型 string/integer/number/boolean/object/array，properties 的命名字段须声明 type（或 $ref/组合 Schema）。Excel 字段定义为 type:string + format:excel，不使用非标准 type:excel；Web 显示类型并提供上传控件，仍兼容手填 Agent 本地路径。旧已发布版本的 string excelPath 视为 Excel 字段，保留原版本快照不改写。
+
+例如流程 manifest 的参数契约：
+
+```yaml
+parameters:
+  type: object
+  required: [excelPath, limit]
+  properties:
+    excelPath:
+      type: string
+      format: excel
+      title: 商品 Excel
+    limit:
+      type: integer
+      minimum: 1
+```
+
+CLI、发布 API 和任务 API 均拒绝 properties 中缺少 type 的字段，或非 JSON Schema 的自定义 type。Web 按 Schema 类型显示表单并在提交前验证；API 按版本快照再次验证，JSON parameters 必须为对象。
+上传链路：Web multipart POST /api/v1/task-input-files（processId、expectedVersionId、parameterName、file）；校验真实 XLSX/XLS 工作簿、扩展名、20 MiB 限制后上传 COS，保存 task_input_file 元数据，返回 reference=rpa-file://ID。计划/执行参数快照保存引用字符串，服务端核对文件所属版本、参数名和上传用户名，不接收任意 COS key/URL；定时任务重复使用相同不可变文件。
+Agent claim 返回 inputFiles 元数据；下载使用 POST /api/v1/executions/{executionId}/input-files/{fileId}/download，携带 agentId/leaseToken/leaseGeneration。服务器校验当前租约及执行快照实际引用该文件。Agent 下载并核对 SHA-256/字节数，保存到本次执行 input-files 目录；仅运行 input.json 将引用替换为绝对本地路径，数据库快照仍保留引用。失败记录 FAILED、错误码及 PLATFORM 日志，业务脚本不启动。
+COS 使用原 execution_prefix 下的 inputs/{id}/file.xlsx 或 file.xls；新增 task_input_file 表，26 位应用 ID、UTC DATETIME(6)、中文 COMMENT、无物理外键，长度超过 64 的列不建立索引。上传/删除写审计；已绑定计划的输入文件保留，禁止删除；未使用文件可由同一上传用户删除，Web 取消/替换草稿时清理。
+原流程仍以 excelPath 本地路径读取 Excel，无需理解 COS 或文件引用。新增/上传版本先验证参数类型；原已发布版本不批量重写。所有日期和展示时区按北京时间。
+
+Excel 端点返回 `{id, reference, fileName, sha256, sizeBytes, contentType}`。multipart 字段为 `processId/expectedVersionId/parameterName/file`。claim 仅返回被输入快照引用的 `inputFiles` 元数据；Agent 下载 JSON 为 `{agentId, leaseToken, leaseGeneration}`，下载必须处于该 execution 的有效 lease。
+
+类型及文件错误：422 `PARAMETER_TYPE_REQUIRED`、`PARAMETER_SCHEMA_INVALID`、`INPUT_FILE_TYPE_INVALID`、`INPUT_FILE_SIZE_INVALID`、`INPUT_FILE_CONTENT_INVALID`、`INPUT_FILE_PARAMETER_INVALID`；409 `INPUT_FILE_NOT_FOUND`、`INPUT_FILE_BINDING_INVALID`、`INPUT_FILE_OWNER_MISMATCH`、`INPUT_FILE_IN_USE`、`INPUT_FILE_NOT_REFERENCED`、`INPUT_FILE_HASH_MISMATCH`。COS 上传/读取基础设施失败分别返回 `INPUT_FILE_UPLOAD_FAILED` 和 `INPUT_FILE_DOWNLOAD_FAILED`。
+
+
+## 任务参数表单与平台执行模式（2026-11-04）
+
+Web 只提交 required 或显式 `x-task-visible: true` 参数。PDD `mode` 不属于平台任务请求；Agent 标记来源为 platform，流程按正式 publish 执行。本地调试的 mode 不改变平台执行的 publish 决策。
+
+
+## 流程创建任务表单精简（2026-11-04）
+
+当前 PDD Web 任务 parameters 仅含 excelPath 文件引用/本地路径。mode、limit 等留给流程内部默认值或本地开发配置。Agent 传入 RPA_EXECUTION_SOURCE=platform 后 PDD 强制 publish；Web/API 参数不能切换为 validate/prepare。
+
+
+
+## Agent 在线状态与租约恢复（2026-11-04）
+
+Agent 默认每 5 秒在 run_cycle 起始处向中心发送心跳。`agent_device.status` 是最后一次上报状态，不代表实时在线；有效在线以 `last_seen_at` 距服务端 UTC 当前时间不超过 30 秒计算。Agent 列表 API 返回过期 ONLINE 为 OFFLINE，领取接口也必须拒绝过期心跳，避免孤儿 Agent 接新任务。Web Agent 页面每 5 秒刷新机器列表。
+
+`rpa-agent run` 是当前登录 Windows 用户交互会话中的前台常驻进程，以支持可见浏览器自动化；不是 Session 0 服务。`rpa-agent install-autostart` 注册当前用户登录时启动，需用户登录才能启动可见浏览器；它不是进程崩溃即重启的 watchdog。用户登出、关机或进程退出后停止心跳。
+
+Agent claim 成功即进入 `RUNNING`；已领取租约过期转 `FAILED/AGENT_LEASE_EXPIRED`，不重新排队、不自动重领。只有未领取的 `QUEUED` 执行可以再次 claim。claim 和回收写 `PLATFORM` 日志。
+
+Windows 关闭进程后的自动恢复当前通过用户登录自启和中心租约安全回收实现；进程崩溃且用户仍登录时的即时重启需 Windows Task Scheduler 监控任务或后续 supervisor/watchdog 能力。
+
+
+## 执行状态最小集合（2026-11-04）
+
+TaskExecution.status 仅有 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。claim 事务立即置 `RUNNING` 并写 `started_at`；本机包/输入下载和 venv 准备阶段均为运行中。Agent 进程启动后的 `RUNNING` 上报是幂等确认。取消通过 `cancel_requested_at` 表达，Agent 停止执行后完成为 `CANCELLED`。
+已领取执行租约/心跳过期转为 FAILED/AGENT_LEASE_EXPIRED 并清除租约，不回队列；版本不可用通过错误响应表示，不是执行状态。
+当前 API 执行状态只有 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。`VERSION_UNAVAILABLE` 是版本不可用错误码，不是执行状态；Migration 011 只在兼容迁移时读取并归并旧状态值。

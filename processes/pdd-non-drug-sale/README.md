@@ -1,4 +1,8 @@
-# 拼多多非药类目上架（1.1.0）
+# 拼多多非药类目上架（1.2.0）
+
+## 平台目录发布
+
+在仓库根目录执行 `python apps/process-cli/rpa-process.py validate processes/pdd-non-drug-sale` 验证目录；平台已有流程升级时，在流程详情上传构建得到的 `package.zip` 发布 1.2.0。不要为已有编码再次执行 create。结果契约 `schemas/result.json` 必须保留在源码目录并随 Git 提交；`.gitignore` 仅用 `/result.json` 忽略根部运行结果，不能用 `result.json` 误忽略结果 Schema。CLI 会输出具体缺失文件路径。
 
 ## 独立采集器械、食品类目基础字段
 
@@ -54,7 +58,7 @@ uv run --locked python src/main.py --input input.example.json --login-only
 uv run --locked python src/main.py --input input.example.json --output result.json
 ```
 
-默认 mode=validate；Excel 只需提供“价格”列，拼单价使用该价格，单买价自动加 5 元，商品参考价不填写。默认处理 Excel 全部商品；调试单品时可增加 `limit: 1`。--login-only 不需要 Excel 或价格字段。
+本地运行默认 mode=publish；验证 Excel 时可显式设置 mode=validate，开发时也可选择 prepare；Excel 只需提供“价格”列，拼单价使用该价格，单买价自动加 5 元，商品参考价不填写。开发者调试单品可在本地 JSON 增加 `limit: 1`。平台任务参数只有 Excel；平台启动时设置 `RPA_EXECUTION_SOURCE=platform`，流程强制 mode=publish，任务页不提供校验模式，确保提交任务即执行真实上架。--login-only 不需要 Excel 或价格字段。
 
 从仓库根目录运行也可以：
 
@@ -82,7 +86,7 @@ uv sync --locked
 
 browser.profileDir 是固定店铺登录目录，不同店铺使用不同目录。默认自动发现 Chrome，可用 executablePath 指定位置。keepOpen=true 保留浏览器供检查；下次运行前关闭该窗口。keepOpen=false 执行结束关闭本次启动的浏览器。首次登录、登录过期时使用 --login-only。headless=true 不适用于人工登录。
 
-mode=validate 只校验 Excel，不启动浏览器；prepare 需 limit=1 和 keepOpen=true，填写后保留表单；publish 才执行真实上架。示例默认 validate。移除 limit 可处理整表，首个失败后停止。validate 的成功不代表已上架。
+本地运行和平台任务都默认 mode=publish，执行真实上架；验证 Excel 时，在本地 JSON 显式设置 mode=validate；mode=prepare 需 limit=1 和 keepOpen=true，填写后保留表单。平台来源会强制 publish，忽略客户端传入的 mode。移除 limit 可处理整表，首个失败后停止。validate 的成功不代表已上架。
 
 --input 优先于 RPA_INPUT_FILE，--output 优先于 RPA_OUTPUT_FILE；参数文件里的相对 excelPath/workDir/profileDir/executablePath 相对该参数文件。默认工作目录为参数文件旁 pdd-non-drug-work。登录配置和检查点均按店铺独占。
 
@@ -107,9 +111,22 @@ uv run --locked python -m pytest tests -q
 uv run --locked python tests/browser_smoke.py
 ```
 
-仓库根目录：`python scripts/rpa-process.py validate processes/pdd-non-drug-sale/package.zip`。本地动态页面联调不代表真实上架；平台结构化日志采集和浏览器托管属于后续扩展。
+仓库根目录：`python apps/process-cli/rpa-process.py validate processes/pdd-non-drug-sale/package.zip`。本地动态页面联调不代表真实上架；平台结构化日志采集和浏览器托管属于后续扩展。
 
 
 ## 商品属性
 
 详情页若出现“保质期”“生产日期”“产地”“食品生产许可证编号”，流程会执行对应属性填充：保质期取详情 `massDate`（天）；生产日期按 `effectivePeriodDate - massDate天` 计算后通过日期选择器选择；批准文号中含 G 时产地选“中国大陆”，含 J 时选“其他海外地区”；许可证编号填写详情 `approvalNumber`。属性字段不存在时跳过，不新增猜测属性。
+## 平台任务 Excel 参数
+
+`excelPath` 在 `rpa.yaml` 中声明为 `type: string` + `format: excel`。平台创建任务时可上传 `.xlsx/.xls`，执行服务会下载到本次执行工作目录，并把绝对路径写入 `RPA_INPUT_FILE` 对应的 JSON 参数对象；流程现有 `excelPath` 读取方式保持不变。也可切换为手动填写 Agent 机器本地路径。首次使用新上传控件时需发布该 manifest 版本；平台会兼容旧版仅声明 string 的 `excelPath`。
+
+
+## 任务参数表单与平台执行模式（2026-11-04）
+
+Web 创建的任务只需提供商品 Excel；过滤、调试数量和等待等参数使用流程默认值。平台执行固定正式发布。`mode=validate/prepare/publish` 是本地开发 JSON 的可选设置，不通过平台任务界面传递。
+
+
+## 流程创建任务表单精简（2026-11-04）
+
+Web 平台任务只需 Excel 并将执行固定为正式 publish 上架；mode/limit/filter/等待参数不在任务表单中。开发时仍可通过本地 JSON 可传 mode=validate/prepare/publish，缺省 publish；验证时显式指定 mode=validate，借助 limit 等参数小批量试跑。

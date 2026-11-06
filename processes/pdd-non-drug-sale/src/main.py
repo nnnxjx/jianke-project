@@ -136,6 +136,16 @@ def run(inputs, runtime, page_factory=None, fetch=fetch_product, workflow_factor
         return runtime.complete(items)
 
 
+def execution_inputs(inputs, source):
+    """Platform and local runs default to publish; explicit local modes support verification."""
+    result = dict(inputs)
+    if source == "platform":
+        result["mode"] = "publish"
+    else:
+        result.setdefault("mode", "publish")
+    return result
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="拼多多非药上架，本地 SDK 运行")
     parser.add_argument("--input", help="参数 JSON，优先于 RPA_INPUT_FILE")
@@ -152,6 +162,7 @@ def main(argv=None):
         inputs = json.loads(path.read_text(encoding="utf-8-sig"))
         if not isinstance(inputs, dict):
             raise FlowError("INPUT_INVALID", "参数须为 JSON 对象")
+        inputs = execution_inputs(inputs, os.getenv("RPA_EXECUTION_SOURCE"))
         log.configure(process_code="pdd-non-drug-sale", **inputs.get("logging", {}))
         for key in ("excelPath", "workDir"):
             if inputs.get(key):

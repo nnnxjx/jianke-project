@@ -54,7 +54,7 @@ flowchart LR
 2. 把硬编码 URL、账号、店铺和文件路径迁移为 manifest 参数；密码、Cookie、Token 标记 `x-secret: true`。
 3. 把 `print()` 作为 `legacy.stdout/stderr` 兼容输入，关键节点再迁移到 `rpa_sdk.log` 和 `progress`。
 4. 脚本不得下载或选择 driver；由 Agent 根据浏览器能力注入 `RPA_BROWSER_SPEC_FILE`。
-5. 脚本必须调用 `context.complete()` 或 `context.fail()`，并按结果 Schema 原子写入输出。
+5. 默认用退出码表示成功/失败、stdout/stderr 输出日志；仅 manifest.outputs.enabled:true 时按版本 Schema 原子写入 RPA_OUTPUT_FILE。SDK context.complete/fail 属于历史目标态，不是现有 SDK 接口要求。
 6. 明确“可安全重试”的业务边界。提交订单、审核、发货等副作用步骤必须使用业务幂等键或配置为不自动重试。
 7. 每个流程独立维护 lock 和 smoke test；禁止依赖仓库根环境或复制 Agent/API 内部代码。
 
@@ -83,7 +83,7 @@ Agent 同时维护服务端期望状态和本机观测状态，UI 只展示二�
 | 命令 | 服务端动作 | Agent 行为 | 最终状态 |
 |---|---|---|---|
 | `PAUSE_RECEIVE` / `RESUME_RECEIVE` | 更新 Agent 领取开关 | 停止/恢复 claim，不影响运行中任务 | 心跳确认期望与观测一致 |
-| `CANCEL_EXECUTION` | 写 `cancel_requested_at` | 优雅停止，超时后结束 Job Object | `CANCELLED` 或 `LOST` |
+| `CANCEL_EXECUTION` | 写 `cancel_requested_at` | 优雅停止，超时后结束 Job Object | `CANCELLED` 或 `FAILED/AGENT_LEASE_EXPIRED` |
 | `RETRY_EXECUTION` | 复制参数快照生成新 execution | 只领取新 execution | 原执行不变，新执行带 `retry_of` |
 | `RESTART_AGENT` | 记录维护命令 | 先暂停领取，等待可取消任务处理，再重启 | 新 Agent session 上线 |
 | `UPGRADE_AGENT` | 指定签名版本和发布通道 | 下载校验，空闲安装，失败回滚 | `UP_TO_DATE` 或 `UPDATE_FAILED` |

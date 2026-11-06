@@ -5,9 +5,10 @@ ROOT = Path(__file__).resolve().parents[4]
 
 
 def test_dockerfile_runs_api_and_exposes_healthcheck() -> None:
-    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    dockerfile = (ROOT / "apps" / "api" / "Dockerfile").read_text(encoding="utf-8")
 
-    assert "COPY apps/api/requirements.txt" in dockerfile
+    assert "COPY requirements.txt" in dockerfile
+    assert "COPY app ./app" in dockerfile
     assert '"app.main:app"' in dockerfile
     assert "http://localhost:8000/health" in dockerfile
 
@@ -20,6 +21,9 @@ def test_jenkinsfile_uses_shared_multi_image_cd_pipeline() -> None:
     assert "multiImageCD map" in jenkinsfile
     assert "rpa-platform-api" in jenkinsfile
     assert "rpa-platform-web" in jenkinsfile
+    assert "context: 'apps/api'" in jenkinsfile
+    assert "context: 'apps/api'" in jenkinsfile
+    assert "dockerfile: 'apps/api/Dockerfile'" in jenkinsfile
     assert "apps/web/Dockerfile" in jenkinsfile
 
 
