@@ -252,16 +252,104 @@ POST /api/v1/otp/device/messages
 
 ## 外部网关 SVC 接口
 
-SVC 路由供外部统一认证网关查询可用流程并创建立即任务：
+SVC 路由供外部统一认证网关查询可用流程并创建绑定指定 Agent 的立即任务。外部网关负责认证；这两个路由不要求 RPA 专用认证头。请求和响应使用 JSON（GET 无请求体），字段使用 camelCase。
+
+### 查询可用流程
 
 ```text
-GET  /svc/processes
-POST /svc/processes/{processId}/tasks
+GET /svc/processes
 ```
 
-流程查询仅返回启用且存在 `PUBLISHED` 版本的流程，字段包括流程标识、编码、名称、最新版本和该版本的 `parameterSchema`，不返回 COS object key 或凭证。
+成功响应为 `200`：
 
-创建请求 JSON：`{agentId, username?, requestId?, expectedVersionId?, name?, parameters?, browser?}`。所有业务参数和用户名都在 body；接口不要求额外认证头。`username` 可省略，省略/空白时 `created_by` 写 `system`。`requestId` 可选，用于幂等；未提供时服务端生成。服务端校验流程、Agent、最新已发布版本和参数 Schema，创建固定版本/Agent 的立即计划及执行。响应包含 `processId/processVersionId/taskPlanId/executionId/status`。
+```json
+{
+  "items": [
+    {
+      "id": "01PROCESS...",
+      "code": "inventory-audit",
+      "name": "库存审核",
+      "description": "每日库存检查",
+      "owner": "运营组",
+      "latestVersionId": "01VERSION...",
+      "latestVersion": "1.2.0",
+      "parameterSchema": {
+        "type": "object",
+        "required": ["shopName"],
+        "properties": {"shopName": {"type": "string", "title": "店铺名称"}}
+      },
+      "resultEnabled": false
+    }
+  ]
+}
+```
+
+仅返回启用且存在 `PUBLISHED` 版本的流程；`latestVersionId`、`latestVersion` 和 `parameterSchema` 均来自最新已发布版本。`parameterSchema` 为 JSON 对象，`resultEnabled` 表示该版本是否启用结果采集。响应不包含 COS object key、上传地址或凭证。无可用流程时返回 `{"items": []}`。
+
+### 创建立即任务
+
+```text
+POST /svc/processes/{processId}/tasks
+Content-Type: application/json
+```
+
+所有字段（包括可选的 `username` 和 `requestId`）均放在 JSON body，不从 query 或用户名 Header 读取。外部网关认证信息按网关部署约定传递，RPA SVC 路由本身不校验额外认证头。
+
+请求字段：
+
+| 字段 | 类型 | 必填 | 约束与默认值 |
+|---|---|---:|---|
+| `agentId` | string | 是 | 1 至 26 字符；指定执行 Agent。 |
+| `username` | string | 否 | 最长 128 字符；省略或去除首尾空白后为空时，`createdBy` 使用 `system`。 |
+| `requestId` | string | 否 | 最长 128 字符；用于逻辑请求幂等。省略或空白时服务端生成。重试同一逻辑操作应复用同一值。 |
+| `expectedVersionId` | string | 否 | 客户端基于某版参数 Schema 构造请求时传入；若最新发布版本已变化，返回版本冲突。 |
+| `name` | string | 否 | 1 至 128 字符；省略时默认为“流程名称 - 网关任务”。 |
+| `parameters` | object | 否 | 默认 `{}`；按最终绑定版本的 `parameterSchema` 校验。 |
+| `browser` | object | 否 | 默认 `{}`；保存到任务计划。 |
+
+示例：
+
+```json
+{
+  "agentId": "01AGENT...",
+  "username": "网关操作员",
+  "requestId": "gateway-inventory-audit-20261106-001",
+  "expectedVersionId": "01VERSION...",
+  "name": "广州店库存审核",
+  "parameters": {"shopName": "广州店"},
+  "browser": {"type": "chrome", "profile": "shop-a"}
+}
+```
+
+成功返回 `201 Created`：
+
+```json
+{
+  "processId": "01PROCESS...",
+  "processVersionId": "01VERSION...",
+  "taskPlanId": "01PLAN...",
+  "executionId": "01EXECUTION...",
+  "status": "QUEUED"
+}
+```
+
+服务端选择请求处理时最新的 `PUBLISHED` 版本，在同一创建事务中校验 `expectedVersionId`、参数 Schema 及输入文件引用，然后创建 `IMMEDIATE` 计划和唯一一次 `QUEUED` 执行；计划固定该版本及 `agentId`。创建者用户名按前述规则写入审计和 `createdBy`。相同 `requestId` 的重试返回已创建的计划/执行标识，不重复创建。该接口不提供版本、Agent 自动选择或周期调度参数。
+
+错误响应使用稳定 `code`；参数 Schema 错误响应另含 `details`：
+
+| HTTP | code | 触发条件 |
+|---:|---|---|
+| 404 | `PROCESS_NOT_FOUND` | 路径中的流程不存在。 |
+| 404 | `AGENT_NOT_FOUND` | Agent 不存在或已撤销。 |
+| 409 | `PROCESS_DISABLED` | 流程已禁用。 |
+| 409 | `TASK_PLAN_VERSION_CHANGED` | 提交的 `expectedVersionId` 与当前最新已发布版本不一致。 |
+| 422 | `PUBLISHED_VERSION_NOT_FOUND` | 流程没有可用的已发布版本。 |
+| 422 | `PARAMETERS_INVALID` | `parameters` 不符合绑定版本 Schema；响应 `details` 包含错误路径和原因。 |
+| 422 | `PARAMETER_SCHEMA_INVALID` | 绑定版本的参数 Schema 无效。 |
+| 409 / 422 | `INPUT_FILE_*` | 输入文件引用、归属或绑定校验失败；具体错误码及状态码见“带类型参数与 Excel 输入”。 |
+| 422 | FastAPI 请求校验错误 | JSON 结构或字段长度/类型不符合请求模型；当前响应使用 FastAPI 的 `detail` 格式，未统一包装为 `code`。 |
+
+`GET /svc/processes` 仅返回 `200`。`POST` 成功为 `201`；错误响应不创建计划或执行。无效或撤销 Agent 返回 `AGENT_NOT_FOUND`；本接口指定了 Agent，但 Agent 在线状态由运行时领取约束处理。
 
 
 ## 从流程创建任务与入参校验（2026-11-03）

@@ -1,0 +1,25 @@
+SVC contract documentation verification
+
+Modified file: docs/rpa-platform/08-api-contracts.md
+Changed section: 外部网关 SVC 接口; GET /svc/processes and POST /svc/processes/{processId}/tasks
+Diff artifact: docs/rpa-platform/08-api-contracts-svc.diff
+Rollback artifact: docs/rpa-platform/ROLLBACK.sh
+
+BASELINE
+Command: python -m pytest tests/rpa_mvp/test_svc_gateway_api.py -q
+Input: existing SVC gateway API tests, run from apps/api
+Literal output: ..... [100%] ; 5 passed in 0.72s
+Exit status: 0
+
+MODIFIED
+Command: python -m pytest tests/rpa_mvp/test_svc_gateway_api.py -q
+Input: same SVC gateway API tests, run from apps/api after documentation update
+Literal output: ..... [100%] ; 5 passed in 0.59s
+Exit status: 0
+
+ROLLBACK
+Command: & 'D:\Program Files\Git\bin\bash.exe' docs/rpa-platform/ROLLBACK.sh $env:TEMP/svc-contract-rollback-test D:\workspace\mis\py-rpa\docs\rpa-platform\08-api-contracts-svc.diff
+Input: temporary Git copy containing the modified API contract document
+Literal output: actual=d75f837173baea37b77cd1571f2be4a0f99029b7; baseline=d75f837173baea37b77cd1571f2be4a0f99029b7
+Exit status: 0
+Restored behavior/status: the temporary copy's API contract document returned byte-for-byte to its baseline; the working document remains modified.
