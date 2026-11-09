@@ -67,6 +67,7 @@ class DyShelves:
       images, product.get('product', {}).get('isRX', False)
     )
     handbook = product['product']
+    is_rx = handbook.get('isRX', False)
     commonTitle = handbook['commonTitle']
     brandDealerName = handbook['brandName']
     packing = packing if packing!= '' else handbook['packing']
@@ -86,7 +87,7 @@ class DyShelves:
       r.click('//div[@style="display: block;"]//tbody[@class="ecom-g-table-tbody"]//tr[1]//td//span[.="发布商品"]/a')
       r.wait(4)
       r.popup('https://fxg.jinritemai.com/ffa/g/create?fast_publish')
-      result = self.detail(productId, title, itemImgs, price)
+      result = self.detail(productId, title, itemImgs, price, is_rx)
       if result == '':
         time = 0
         while True:
@@ -115,7 +116,7 @@ class DyShelves:
     if r.present('//div[contains(@class,"index_bg")]//div[contains(@class,"index_union")]'):
       r.click('//div[contains(@class,"index_bg")]//div[contains(@class,"index_union")]')
 
-  def detail(self, id, title, itemImgs, price):
+  def detail(self, id, title, itemImgs, price, is_rx=False):
     # eleCount = r.count('//div[@attr-field-id="主图"]//picture')
     if len(itemImgs) < 3:
       return '图片不够3个'
@@ -126,6 +127,11 @@ class DyShelves:
     self.closeModal()
     r.type('//div[@attr-field-id="商品标题"]//input', title)
     time.sleep(1)
+    if not is_rx:
+      tag = service.get_product_tag(id)
+      if tag:
+        r.type('//div[@attr-field-id="导购短标题"]//input', '[clear]' + base.truncate_to_width(tag, 24))
+        r.wait(1)
     self.uploadImgs(itemImgs)
     self.priceItem(id, price)
     self.delivery()
