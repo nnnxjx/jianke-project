@@ -1400,7 +1400,7 @@ return !!(el && /is-checked/.test(el.className || ''));
 
         # 5) 第二轮：主图2/3/4（暂沿用图片空间弹框，多图直写待后续验证）
         try:
-            self._add_images_via_image_space(["主图2", "3].png", "4.png"])
+            self._add_images_via_image_space(["主图2", "3].png"])
         except Exception as exc:  # noqa: BLE001
             self.runtime.log("image.add_error", f"第二轮多选失败: {exc}", "images",
                              level="WARNING")
