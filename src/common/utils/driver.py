@@ -19,7 +19,11 @@ from selenium.webdriver.chrome.service import Service as ChromeService
 from selenium.webdriver.edge.service import Service as EdgeService
 from webdriver_manager.chrome import ChromeDriverManager
 from webdriver_manager.core.os_manager import OperationSystemManager
-from selenium.common.exceptions import TimeoutException, NoSuchElementException
+from selenium.common.exceptions import (
+    TimeoutException,
+    NoSuchElementException,
+    StaleElementReferenceException,
+)
 import shutil
 import re
 import platform
@@ -925,33 +929,53 @@ class Driver:
             return None
 
     def safe_click(self, xpath, timeout=10):
-        """安全点击元素"""
-        element = self.wait_for_element(xpath, timeout)
-        if element:
+        """安全点击元素，遇到 stale element 自动按 xpath 重新定位重试。"""
+        for _ in range(3):
+            element = self.wait_for_element(xpath, timeout)
+            if not element:
+                return False
             self.browser.execute_script(
                 "arguments[0].scrollIntoView({block: 'center',behavior: 'smooth' , inline: 'center'});",
                 element,
             )
-            time.sleep(1)  # 等待滚动动画完成
+            time.sleep(0.3)  # 等待滚动与可能的重渲染稳定
             try:
                 element.click()
                 return True
+            except StaleElementReferenceException:
+                time.sleep(0.5)
+                continue
             except Exception:
                 # 如果普通点击失败，尝试JS点击
-                self.browser.execute_script("arguments[0].click();", element)
-                return True
+                try:
+                    self.browser.execute_script("arguments[0].click();", element)
+                    return True
+                except StaleElementReferenceException:
+                    time.sleep(0.5)
+                    continue
+                except Exception:
+                    return False
         return False
 
     def safe_type(self, xpath, text, clear=True, timeout=10):
-        """安全输入文本"""
-        element = self.wait_for_element(xpath, timeout)
-        if element:
+        """安全输入文本，遇到 stale element 自动重新定位重试。"""
+        for _ in range(3):
+            element = self.wait_for_element(xpath, timeout)
+            if not element:
+                return False
             self.browser.execute_script(
                 "arguments[0].scrollIntoView({block: 'center',behavior: 'smooth' , inline: 'center'});",
                 element,
             )
-            if clear:
-                element.clear()
-            element.send_keys(text)
-            return True
+            time.sleep(0.3)
+            try:
+                if clear:
+                    element.clear()
+                element.send_keys(text)
+                return True
+            except StaleElementReferenceException:
+                time.sleep(0.5)
+                continue
+            except Exception:
+                return False
         return False

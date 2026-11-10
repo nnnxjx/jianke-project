@@ -50,7 +50,7 @@ PLATFORM_CONFIG = {
         "product_name": "通用名",
         "spec_name": "规格",
         "price": "价格",
-        "spec_is_text": False,
+        "spec_is_text": True,
         "single_spec_only": False,
     },
     "tmall": {
