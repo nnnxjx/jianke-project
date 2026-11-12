@@ -1,6 +1,6 @@
 # 05. Tauri Windows Agent 详细设计
 
-> 当前 MVP 交付决策已更新：不实现 Tauri 桌面 UI。每台执行机部署无 UI 本机常驻 API/执行服务，运行于已登录的 Windows 用户交互会话；本分册中的 Tauri UI、托盘和 Tauri updater 仅为历史目标态参考，不属于当前执行清单。逐任务计划见 [23-log-module-tasks.md](23-log-module-tasks.md) 的 S0-S8。
+> 当前交付决策（2026-11-11）：桌面 Agent 全面采用 Tauri 2 + Rust 重构。桌面应用拥有 Agent 生命周期、中心 API 通信、任务调度、租约、执行监管、环境准备、浏览器发现、日志/结果 spool 和更新；React/TypeScript UI 仅通过受限 Tauri commands 操作 Rust 状态。Python 仅作为流程包声明的业务脚本运行时，不再承载 Agent 服务或管理核心。迁移以本分册和 [23-log-module-tasks.md](23-log-module-tasks.md) 新增的 Rust/Tauri 任务为准。
 
 ## 1. 定位
 
@@ -12,7 +12,7 @@ Agent 的职责：登录/绑定、心跳、领取任务、执行准入、环境�
 
 - Tauri 2、Rust stable、React、TypeScript、Vite。
 - `tauri-plugin-updater` 负责签名更新。
-- `reqwest`/`tokio` 负责 HTTPS、轮询和后台任务。
+- `reqwest`/`tokio` 负责 HTTPS、轮询和后台任务；Rust 是 Agent 核心唯一事实源。
 - Windows Job Object 管理 Python、driver、浏览器进程树。
 - Named Pipe 或 loopback localhost 仅提供给本机流程 SDK 的日志/进度/附件通道。
 
@@ -26,7 +26,8 @@ desktop-agent/
     components/TaskRow.tsx
   src-tauri/
     src/main.rs
-    src/commands.rs             # 最小 Tauri commands
+    src/commands.rs             # DTO 校验后的受限 Tauri commands
+    src/agent/                   # 生命周期、状态机和事件
     src/auth/
     src/api_client/
     src/supervisor/
@@ -36,9 +37,13 @@ desktop-agent/
     src/log_spool/
     src/ipc/
     src/updater/
+  package.json
+  vite.config.ts
   capabilities/default.json
   tauri.conf.json
 ```
+
+当前 `apps/desktop-agent/*.py` 是迁移参考实现。Rust 覆盖对应职责并通过同一 API/进程契约验收后，旧 Python Agent 宿主、调度、HTTP 客户端、凭证、本机 API、spool 和环境管理模块从交付包移除；`apps/rpa-sdk` 与流程包 Python 代码保持不变。Agent EXE/MSI 不依赖系统 Python，受控下载/缓存 manifest 指定的 Python runtime 并启动流程子进程。
 
 ## 3. 运行结构
 
@@ -59,7 +64,7 @@ flowchart TB
     Core --> COS["COS signed URL"]
 ```
 
-React UI 不启动 shell，不读取 Token，不直接操作任务进程。所有命令由 Rust 校验当前用户、任务 ID 和状态后执行。
+React UI 不启动 shell，不读取 Token，不直接操作任务进程。所有命令由 Rust 校验当前用户、任务 ID 和状态后执行。中心 API token 由 Rust 使用 Windows DPAPI/Credential Manager 保存；UI 不获得凭据或任意文件/命令权限。
 
 ## 4. 首次绑定与登录交互
 
@@ -106,7 +111,7 @@ React UI 不启动 shell，不读取 Token，不直接操作任务进程。所�
 |---|---|---|---|
 | 暂停领取 | `set_receive_enabled(false)` | 开关进入加载 | 心跳确认后显示已暂停 |
 | 取消任务 | `request_cancel(execution_id)` | 状态变为正在取消 | Job 结束并收到服务端确认 |
-| 清理缓存 | `clean_idle_cache(scope)` | 显示扫描结果 | 返回释放空间和跳过的占用环境 |
+| 清理缓存 | `clean_idle_cache(scope)` | 显示扫描结果 | Agent 空闲时清理本地流程包/环境缓存并返回释放空间；运行中拒绝清理 |
 | 检查更新 | `check_update()` | 显示检查中 | 无新版/可下载/签名失败 |
 | 打开目录 | `open_allowed_path(kind,id)` | 无 | 系统文件管理器打开白名单路径 |
 
@@ -177,7 +182,7 @@ stateDiagram-v2
 - 设置工作目录、环境变量、超时、最大输出和临时文件位置。
 - 任务完成先读取结果文件并校验 JSON Schema，再上传结果。
 - 优雅取消：发送停止信号/本机取消文件，等待 `gracefulShutdownSeconds`，再结束 Job。
-- Agent 崩溃后由 Tauri 重启机制拉起；旧 Job 由 Windows 自动回收，服务端由 lease worker 判定结果。
+- 自动启动开启时由当前用户 Run 项启动 Agent watchdog。Watchdog 在登录后启动桌面进程，并在异常退出后重启；正常退出后 watchdog 结束。旧 Job 由 Windows 回收，服务端由 lease worker 判定结果。
 
 ## 9. SDK 本机通道
 
@@ -209,6 +214,7 @@ SDK 到 Agent 只提供：`log.append`、`progress.update`、`artifact.prepare_u
 - Tauri capability 白名单只允许必要 command。
 - 禁止 `shell:allow-execute` 任意命令；uv、浏览器和 Python 路径由 Rust 白名单解析。
 - Token 使用 Windows Credential Manager/DPAPI 保存，日志不打印。
+- Agent 默认接受 HTTP 和 HTTPS 中心地址。HTTP 下绑定码、设备 Token 及后续 Agent 通信均以明文传输；生产部署建议使用 HTTPS，Agent 不绕过 HTTPS 证书校验。
 - 下载的包、更新包和 driver 均校验哈希/签名。
 - UI 展示的服务错误只含 trace ID，不暴露本地路径和凭据。
 
@@ -227,8 +233,8 @@ SDK 到 Agent 只提供：`log.append`、`progress.update`、`artifact.prepare_u
 
 Agent 默认每 5 秒在 run_cycle 起始处向中心发送心跳。`agent_device.status` 是最后一次上报状态，不代表实时在线；有效在线以 `last_seen_at` 距服务端 UTC 当前时间不超过 30 秒计算。Agent 列表 API 返回过期 ONLINE 为 OFFLINE，领取接口也必须拒绝过期心跳，避免孤儿 Agent 接新任务。Web Agent 页面每 5 秒刷新机器列表。
 
-`rpa-agent run` 是当前登录 Windows 用户交互会话中的前台常驻进程，以支持可见浏览器自动化；不是 Session 0 服务。`rpa-agent install-autostart` 注册当前用户登录时启动，需用户登录才能启动可见浏览器；它不是进程崩溃即重启的 watchdog。用户登出、关机或进程退出后停止心跳。
+Tauri Agent 是当前登录 Windows 用户交互会话中的桌面进程，以支持可见浏览器自动化；不是 Session 0 服务。开启“登录时自动启动”后，当前用户 Run 项启动 watchdog，由 watchdog 在崩溃后重启桌面进程；正常退出时 watchdog 结束。用户登出或关机时进程停止。
 
 Agent claim 成功即进入 `RUNNING`；已领取租约过期转 `FAILED/AGENT_LEASE_EXPIRED`，不重新排队、不自动重领。只有未领取的 `QUEUED` 执行可以再次 claim。claim 和回收写 `PLATFORM` 日志。
 
-Windows 关闭进程后的自动恢复当前通过用户登录自启和中心租约安全回收实现；进程崩溃且用户仍登录时的即时重启需 Windows Task Scheduler 监控任务或后续 supervisor/watchdog 能力。
+Windows 关闭进程后的自动恢复由当前用户 Run 项和 Agent watchdog 实现；服务端租约仍负责检测失联执行，Agent 重启后不得自行重放已 claim 的任务。

@@ -1,6 +1,6 @@
 # RPA Platform Design Documents
 
-这是一套面向评审、拆分开发和联调的 RPA 平台详细设计文档。当前 MVP 由 FastAPI 服务端、React Web 管理端、Windows 无 UI 本机执行服务和 `rpa_sdk` 组成；Android OTP 与 Tauri 桌面 UI 属于独立专题/后续能力，不是当前 MVP 的运行前提。
+这是一套面向评审、拆分开发和联调的 RPA 平台详细设计文档。当前 MVP 由 FastAPI 服务端、React Web 管理端、Windows Tauri 2 + Rust 桌面 Agent 和 `rpa_sdk` 组成；Rust 管理 Agent 生命周期和执行，Python 仅运行流程业务代码。Android OTP 为独立模块。
 
 OTP 模块进入开发阶段时，先阅读 [OTP 开发项目结构](../rpa-platform-otp-project-structure.md)，其中明确 API、Web、Android、`rpa_sdk` 和完整平台 venv 管理的边界。
 

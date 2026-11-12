@@ -37,7 +37,7 @@ S7 增加可重复执行的 opt-in live 用例：同时设置 `RPA_CONFIG_SOURCE
 - 正常上报校验有效租约；完成后 24 小时内仅允许原 Agent+原 token hash+generation 补报日志，拒绝撤销设备/旧租约；不允许此通道修改状态或结果。
 - 查询 limit 默认 100，最多 500，afterSeq 游标，来源/级别/关键词/时间筛选；返回 nextCursor/hasMore，兼容 snake_case 响应别名。
 - 本地 SQLite 队列先提交再上报；明确确认 eventId 后再删除；满额停止接纳并抛出错误，不静默丢弃。
-- 执行端暂沿用 `apps/desktop-agent` Python 代码目录；Tauri 桌面 UI 不做。目标交付是每台机器安装一个无 UI 的本机常驻 API/执行服务，替代桌面客户端；该本机服务主动出站访问中心 API，不要求中心逐台连接机器。本机 API 只用于健康/状态管理，任务仍从中心 API claim。
+- 2026-11-11 架构决策：桌面 Agent 全面迁移到 Tauri 2 + Rust；Rust 负责 UI commands、生命周期、中心 API、调度/租约、执行监管、环境、浏览器发现和 spool。Python 仅保留为流程运行时。现有 Python Agent 是迁移对照，不再作为目标交付服务；Rust/Tauri 各模块需通过 Agent/API/Web 契约测试后再移除旧宿主。本机不再开放管理 HTTP API。
 - 本机服务运行于专用 Windows 用户登录会话，供 RPA 控制可见 Chrome/Sincerely；不把桌面浏览器控制放在 Session 0 Windows Service。
 - 上述 S0-S7 未实现前，现有 `LocalAgentRunner.run_once()` 只能由已有宿主调用单次执行，不能宣称机器可常驻绑定、在线或自动领任务。
 - 本期不新增日志脱敏；SDK 现有脱敏逻辑维持。
@@ -75,4 +75,22 @@ erDiagram
 7. Windows 登录会话自启、安装/升级/回滚。
 8. 模拟中心 API 的服务闭环，再接 Nacos API/MySQL/COS 环境验证。
 
-本机服务 API 与中心平台 API 是两种不同 API：中心 API 管用户、流程、计划、调度和数据；每台机器的本机 API 提供 loopback 健康和运维状态。本机服务通过 outbound HTTPS 注册/心跳/领取/上报，不由中心平台直接访问执行机。
+当前 Rust/Tauri Agent 不开放本机管理 HTTP API；Rust 通过受限 Tauri commands 向 UI 提供状态和控制。本机服务 API 与中心平台 API 是两种不同 API：中心 API 管用户、流程、计划、调度和数据；Agent 主动 outbound HTTPS 注册/心跳/领取/上报，不由中心平台直接访问执行机。
+
+## Rust/Tauri 全面迁移验收（2026-11-11）
+
+下列任务替换旧 S0-S8 Python 服务交付。旧 Python 实现作为行为对照保留到每一项 Rust 验收通过；Python 流程解释器及 `rpa_sdk` 不迁移。
+
+| 任务 | 内容 | 验收边界 | 状态 |
+|---|---|---|---|
+| R0 | Tauri 2 应用、React UI、Rust 状态与 commands | Windows 开发构建；禁止任意 shell command | 已完成首片：Tauri dev 窗口运行、Vite build、cargo check、cargo test 2 passed |
+| R1 | 单实例、托盘、隐藏/退出策略、当前用户登录启动 | Windows 真实交互会话；运行任务时关闭窗口不杀任务 | 进行中：托盘/关闭隐藏/空闲退出和当前用户 Run + watchdog 登录/崩溃恢复已实现；单实例及带任务退出确认待补 |
+| R2 | Rust HTTP client、绑定、Credential Manager/DPAPI、心跳/能力 | 复用现有 bind API 契约；无凭据不 claim | 进行中：绑定与心跳骨架 |
+| R3 | claim、RunSpec 校验、lease renew、取消与终态处理 | 五种执行状态、lease fencing、取消整个进程树 | 待执行 |
+| R4 | 制品/输入下载、SHA-256、安全 ZIP、Python runtime/uv/venv | 错误不启动流程；输入引用只在运行副本替换为本地路径 | 待执行 |
+| R5 | Windows Job Object、stdout/stderr、日志 SQLite outbox、离线补报 | eventId 幂等、结果可选契约、崩溃恢复不重跑 | 待执行 |
+| R6 | 能力检测、状态/任务 UI、暂停领取、取消、诊断目录/缓存 | React 只能调用受限 Tauri commands；任务状态不伪造进度 | 进行中：状态/绑定界面、右上角设置菜单、自启复选框和空闲缓存清理已实现；真实执行数据及任务控制等待 R3-R5 |
+| R7 | 签名更新、空闲安装、失败回滚、NSIS/MSI 安装卸载 | Windows 签名构建与升级/回滚集成测试 | 待执行 |
+| R8 | 端到端替换与旧宿主退出交付 | 绑定→ONLINE→claim→执行→日志/结果；Rust 通过后从安装文档移除 Python Agent | 待执行 |
+
+迁移测试门禁：Rust 单元与 API mock 集成测试、Windows Tauri build、Agent API 闭环、Python 业务流程子进程实测、Web API/Agent/Web 全套回归。R8 完成前不得称 Rust Agent 全量替换完成，也不得从仓库删除 Python 参考实现。
