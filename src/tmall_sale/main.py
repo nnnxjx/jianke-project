@@ -43,8 +43,14 @@ CATEGORY_SEARCH_TIMEOUT = 60
 MAIN_IMAGE_UPLOAD_INPUT_XPATH = '//form[@role="grid"]//input[@type="file"]'
 MAIN_IMAGE_UPLOAD_DONE_XPATH = '//form[@role="grid"]//button[.="完成"]'
 PRESCRIPTION_SALE_PROPERTY_PREFERRED = ("标准装", "1盒装")
+# 上架方式开关：True=立刻上架，False=放入仓库（默认）
+INSTANT_SHELF = True
+MEDIA_COOKIE_SITE_EXCEPTIONS = (
+    'https://[*.]taobao.com,https://sell.publish.tmall.com',
+)
 INSTALL_CATEGORY_SEARCH_OBSERVER_SCRIPT = """
 const stateKey = '__tmallCategorySearchState';
+
 const previousState = window[stateKey];
 if (previousState && previousState.observer) {
   previousState.observer.disconnect();
@@ -95,7 +101,11 @@ return window.__tmallCategorySearchState
 class TmallShelve():
   def __init__(self):
         self.platform = 1
-        self.browser = undriver_detection()
+        self.browser = undriver_detection(
+          allow_third_party_cookies=True,
+          restore_session=True,
+          cookie_site_exceptions=MEDIA_COOKIE_SITE_EXCEPTIONS,
+        )
         self.excel = os.path.join(os.getcwd(), 'data', 'tmall.xlsx')
         # 创建一个ChromeOptions对象，用于配置Chrome浏览器的设置
         self.driver = Driver(self.browser)
@@ -624,6 +634,14 @@ class TmallShelve():
     self.safe_input('//tr[contains(@class,"sku-table-row")]//td[contains(@id,"-skuOuterId")]//input', str(id))
     time.sleep(random.randint(1,3))
     self.trace("sale_info: SKU 商家编码填写完成")
+    self.trace("sale_info: 准备填写 SKU 数量(库存)")
+    stock_val = '1' if INSTANT_SHELF else '0'
+    for ele in self.browser.find_elements(By.XPATH,'//tr[contains(@class,"sku-table-row")]//td[contains(@id,"-skuStock")]//input'):
+      ele.send_keys(Keys.CONTROL + 'a')
+      ele.send_keys(stock_val)
+    time.sleep(random.randint(1, 3))
+    self.trace("sale_info: SKU 数量填写完成")
+
     if not '处方' in type:
         if self.has_include_product_value():
             self.trace("sale_info: 包含产品已有值，跳过打开包含产品模块")
@@ -657,6 +675,34 @@ class TmallShelve():
     self.trace("sale_info: 准备选择拍下减库存")
     kucunEle =self.browser.find_element(By.XPATH,'//div[@id="struct-tmallSubStock"]//span[.="拍下减库存" and @class="radio-item"]//input')
     self.browser.execute_script("arguments[0].click();", kucunEle)
+    # 上架方式开关（全局常量 INSTANT_SHELF）
+    shelf_mode = '立刻上架' if INSTANT_SHELF else '放入仓库'
+    self.trace(f"sale_info: 准备选择上架时间={shelf_mode}")
+    try:
+      self.browser.execute_script(
+        "arguments[0].scrollIntoView({block:'center'});",
+        self.browser.find_element(By.XPATH, '//div[@id="struct-shelfTime"]')
+      )
+      time.sleep(1)
+      radio_items = self.browser.find_elements(
+        By.XPATH, '//div[@id="struct-shelfTime"]//span[contains(@class,"radio-item")]'
+      )
+      target = None
+      for item in radio_items:
+        if shelf_mode in (item.text or ''):
+          target = item
+          break
+      if target is None:
+        self.trace(f"sale_info: 未找到上架方式选项={shelf_mode}，跳过")
+      else:
+        inp = target.find_element(By.XPATH, './/input[@type="radio"]')
+        if inp.get_attribute('aria-checked') != 'true':
+          self.browser.execute_script("arguments[0].click();", inp)
+        time.sleep(random.randint(1, 3))
+        self.trace(f"sale_info: 上架时间已选择={shelf_mode}")
+    except Exception as exc:
+      self.trace(f"sale_info: 选择上架时间失败(可忽略)={exc}")
+
     time.sleep(random.randint(1,3))
     self.trace("sale_info: 销售信息填写完成")
     return True

@@ -1,0 +1,22 @@
+{
+  "excelPath": "E:\\py-rpa\\data\\jd-hospital-listing.xlsx",
+  "sheetName": "Sheet1",
+  "mode": "publish",
+  "limit": 1,
+  "waitLoginSeconds": 5,
+  "categoryPath": ["医药", "药品卡药品", "便民预约核销卡", "其他便民预约核销卡"],
+  "storeGroup": "启石医院",
+  "verifyDays": 30,
+  "productApiBase": "https://fe-acgi.jianke.com/v2/products",
+  "submitAction": "list",
+  "precheckEnabled": true,
+  "shopName": "",
+  "browser": {
+    "type": "sincerely",
+    "executablePath": "C:\\Users\\hwj\\AppData\\Local\\Chromium\\Application\\chrome.exe",
+    "profileDir": "C:\\Users\\hwj\\AppData\\Local\\Chromium\\User Data",
+    "headless": false,
+    "keepOpen": false
+  },
+  "logging": {"level": "INFO", "format": "json"}
+}

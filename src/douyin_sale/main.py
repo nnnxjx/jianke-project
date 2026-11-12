@@ -31,11 +31,14 @@ from common.service.banned_channel import make_preflight, product_code_from_row
 WRITE_BATCH_SIZE = 10
 MIN_MAIN_IMAGE_COUNT = 3
 MAX_MAIN_IMAGE_COUNT = 5
+SHORT_TITLE_MAX_LENGTH = 24
+SHORT_TITLE_KEYWORD_XPATH = '//div[@attr-field-id="导购短标题"]//input'
 AI_MATERIAL_TOOL_ROOT_XPATH = (
     '//*[normalize-space()="AI素材工具"]'
     '/ancestor::div[.//button[normalize-space()="上传" '
     'or .//span[normalize-space()="上传"]]][1]'
 )
+
 
 
 class DyShelvesSelenium:
@@ -502,12 +505,43 @@ class DyShelvesSelenium:
             item_images = base.getItemImages(
                 images, handbook.get("isRX", False)
             )
-            return self.detail(product_id, item_images, price)
+            return self.detail(product_id, item_images, price,is_rx=handbook.get("isRX", False))
         except Exception as e:
             self.log_step("异常", str(e))
             return self.set_error(f"商品提交失败,系统错误: {e}")
 
-    def detail(self, product_id, item_imgs, price):
+
+    def fill_short_title_keyword(self, product_id, is_rx):
+        """OTC 商品把官网关键词(productTag)写入「导购短标题」；处方药不同步。
+
+        该字段非必填：字段不存在、取数为空、回填异常都只告警，不阻断上架。
+        """
+        if is_rx:
+            self.log_step("同步官网关键词", "处方药不同步")
+            return True
+
+        keyword_input = self.wait_for_xpath(SHORT_TITLE_KEYWORD_XPATH, 5)
+        if not keyword_input:
+            self.log_step("同步官网关键词", "页面无导购短标题字段，跳过")
+            return True
+
+        tag = service.get_product_tag(product_id)
+        if not tag:
+            self.log_step("同步官网关键词", "未获取到商品关键词，跳过")
+            return True
+
+        tag = base.truncate_to_width(tag, SHORT_TITLE_MAX_LENGTH)
+        self.log_step("同步官网关键词", tag)
+        try:
+            keyword_input.clear()
+            keyword_input.send_keys(tag)
+            self.wait_after_ui_action()
+        except Exception as e:
+            self.log_step("同步官网关键词失败", str(e))
+        return True
+
+
+    def detail(self, product_id, item_imgs, price,is_rx=False):
         self.browser.execute_script("window.onbeforeunload = null;")
         self.close_modal()
         self.wait_after_ui_action()
@@ -537,6 +571,9 @@ class DyShelvesSelenium:
             '//div[@attr-field-id="商品标题"]//input', title, "商品标题"
         ):
             return False
+
+        self.log_step("同步官网关键词")
+        self.fill_short_title_keyword(product_id, is_rx)
 
         self.log_step("上传商品主图")
         if not self.upload_imgs(product_id, item_imgs):

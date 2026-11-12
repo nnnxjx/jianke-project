@@ -50,7 +50,7 @@ PLATFORM_CONFIG = {
         "product_name": "通用名",
         "spec_name": "规格",
         "price": "价格",
-        "spec_is_text": False,
+        "spec_is_text": True,
         "single_spec_only": False,
     },
     "tmall": {
@@ -104,7 +104,6 @@ def get_shared_client():
     return _SHOP_CONFIG_CLIENT
 
 
-
 def fetch_price_rule(product_id, buy_quantity=None, query_time=None):
     """调规则比对接口（V1.5 批量入口，单商品查询 items 传 1 条），返回完整控价规则"""
     item = {"productId": str(product_id)}
@@ -154,7 +153,6 @@ def fetch_price_rule(product_id, buy_quantity=None, query_time=None):
     return entry, None
 
 
-
 def check_shop_scope(shop_scopes, current_platform, shop_name=None, channel_code=None, client=None):
     """
     判断当前店铺是否在控价范围内
@@ -171,14 +169,14 @@ def check_shop_scope(shop_scopes, current_platform, shop_name=None, channel_code
     if channel_code is None:
         shop_config_result = client.get_shop_configs(current_platform, shop_name)
         if (
-            isinstance(shop_config_result, tuple)
-            and len(shop_config_result) == 2
-            and isinstance(shop_config_result[0], (list, tuple))
-            and all(isinstance(item, dict) for item in shop_config_result[0])
-            and (
+                isinstance(shop_config_result, tuple)
+                and len(shop_config_result) == 2
+                and isinstance(shop_config_result[0], (list, tuple))
+                and all(isinstance(item, dict) for item in shop_config_result[0])
+                and (
                 shop_config_result[1] is None
                 or isinstance(shop_config_result[1], str)
-            )
+        )
         ):
             configs, channel_code = shop_config_result
         else:

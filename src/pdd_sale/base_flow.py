@@ -522,9 +522,21 @@ class BasePDDSaleFlow:
         if not self.upload_ab_category_images(productData):
             return False
 
-        if not self.safe_type('//*[@id="goodsNameId"]//input', df["标题后缀"]):
+        # 先填 品牌+通用名，给平台语义信号，提高分类推荐命中率；
+        # 进入详情页后由 ensure_goods_form_title 覆盖为最终标题
+        pre_title = " ".join(filter(None, [
+            str(df.get("品牌") or "").strip(),
+            str(df.get("药品通用名") or "").strip(),
+        ])).strip()
+        if not pre_title:
+            pre_title = df["标题后缀"]
+
+        if not self.safe_type('//*[@id="goodsNameId"]//input', pre_title):
             self.error_message = "AB分类页商品标题填写失败"
             return False
+
+        # 触发失焦，确保推荐请求发出（与规格填写的处理一致）
+        self.driver.element_blur()
 
         if not self.wait_for_ab_category_ready():
             return False
@@ -718,11 +730,16 @@ class BasePDDSaleFlow:
         title_xpath = '//div[@class="title-label"]//input'
         if not self.driver.doesWebElementExist(title_xpath):
             return False
-
         title_input = self.browser.find_element(By.XPATH, title_xpath)
-        current_value = title_input.get_attribute("value")
-        if not current_value:
-            return self.safe_type(title_xpath, title)
+        self.browser.execute_script(
+            "var s = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;"
+            "s.call(arguments[0], arguments[1]);"  # 绕过 React tracker
+            "arguments[0].dispatchEvent(new Event('input', {bubbles: true}));"
+            "arguments[0].dispatchEvent(new Event('change', {bubbles: true}));"
+            "arguments[0].dispatchEvent(new Event('focusout', {bubbles: true}));",
+            title_input, title,
+        )
+        self.wait_after_ui_action()
         return True
 
     def find_property_input_by_label(self, label):
@@ -1541,7 +1558,8 @@ class BasePDDSaleFlow:
 
     def submit_product(self, df):
         print("提交商品...")
-        self.run_type = "test"
+        #self.run_type = "test"
+        self.run_type = "prod"
         if self.run_type == "test":
             print("保存草稿...")
             if self.safe_click(
