@@ -65,14 +65,13 @@ PLATFORM_CONFIG = {
         "qty_is_fixed_one": True,
     },
     "douyin": {
-        "product_id": "产品ID",  # 抖音的商品ID列名
+        "product_id": "产品ID",  # 与抖音上架、禁售检查使用同一商品编号列
         "product_name": "商品名称",  # 抖音的商品名称列名
         "spec_name": "规格",  # 抖音的规格列名
         "price": "价格",  # 抖音的价格列名
         "spec_is_text": True,  # 规格是销售包装描述，不是购买件数
         "single_spec_only": True,  # 每行上架一个 SKU
         "qty_is_fixed_one": True,  # 价格对应一个完整销售包装
-
     },
 }
 

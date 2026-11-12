@@ -25,9 +25,10 @@ import pyautogui
 from common.service.price_precheck import check_one_product, get_shared_client
 
 try:
-  from . import normalized_search
+  from . import normalized_search, product_identity
 except ImportError:
   import normalized_search
+  import product_identity
 
 
 SEARCH_INPUT_XPATH = '//span[contains(@class,"header-search")]//input'
@@ -208,6 +209,8 @@ class TmallShelve():
     id = df['商品编码']
     type = df['类型']
     productData = getProduct(id)
+    if not self.verify_product_identity(productData):
+      return False
     if not self.basic_info(df, productData):
       return False
     time.sleep(random.randint(1,3))
@@ -222,6 +225,36 @@ class TmallShelve():
       return False
     if not self.submit():
       return False
+    return True
+
+  def verify_product_identity(self, product_data):
+    product = product_data.get('product') if isinstance(product_data, dict) else None
+    if not isinstance(product, dict):
+      self.error_message = '商品身份核验失败：健客商品资料不可用'
+      self.trace(self.error_message)
+      return False
+    actual = {}
+    def read_identity(_driver):
+      nonlocal actual
+      fields = self.browser.execute_script(product_identity.READ_IDENTITY_SCRIPT)
+      fields = fields if isinstance(fields, dict) else {}
+      actual = {key: product_identity.unique_value(fields.get(key)) for key, _label in product_identity.IDENTITY_FIELDS}
+      return actual if all(actual.values()) else False
+    try:
+      # Source omissions fail immediately; page controls may still be loading.
+      if all(product_identity.clean(product.get(key)) for key, _label in product_identity.IDENTITY_FIELDS):
+        WebDriverWait(self.browser, 10, ignored_exceptions=(StaleElementReferenceException,)).until(read_identity)
+    except (TimeoutException, WebDriverException) as exc:
+      details = '；'.join(f'{label}={actual.get(key) or "<未读取或存在歧义>"}' for key, label in product_identity.IDENTITY_FIELDS)
+      self.error_message = f'商品身份核验失败：页面身份字段读取失败（{type(exc).__name__}）；{details}'
+      self.trace(self.error_message)
+      return False
+    reason = product_identity.compare_identity(product, actual)
+    if reason:
+      self.error_message = '商品身份核验失败：' + reason
+      self.trace(self.error_message)
+      return False
+    self.trace(f'商品身份核验通过：通用名={actual["commonTitle"]}，生产企业={actual["manufacturer"]}，批准文号={actual["approvalNumber"]}')
     return True
 
   def close_guide_overlay(self):

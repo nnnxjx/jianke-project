@@ -208,6 +208,8 @@ class DyShelvesSelenium:
             '//div[contains(@data-b-relation-ship,"主图")]'
             '//div[(contains(@class,"upload_actionAfter") '
             'or contains(@class,"actionAfter")) and normalize-space(.)="删除"]'
+            ' | //div[@attr-field-id="主图"]'
+            '//div[contains(@class,"actionAfter") and normalize-space(.)="删除"]'
             ' | //div[@attr-field-id="主图"]//*[self::button or @role="button"]['
             'contains(@aria-label,"删除") or contains(@title,"删除") '
             'or normalize-space(.)="删除"]'
