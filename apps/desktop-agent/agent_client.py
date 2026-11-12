@@ -46,6 +46,16 @@ class AgentHttpClient:
     def heartbeat(self, agent_id: str, token: str, *, capabilities: dict | None = None, browsers: dict | None = None) -> dict:
         return self._request("POST", f"/api/v1/agents/{agent_id}/heartbeat", {"token": token, "capabilities": capabilities, "browsers": browsers})
 
+    def bind(self, *, code: str, name: str, fingerprint: str, agent_version: str = "", capabilities: dict | None = None, browsers: dict | None = None) -> dict:
+        return self._request("POST", "/api/v1/agents/bind/complete", {
+            "code": code,
+            "name": name,
+            "fingerprint": fingerprint,
+            "agentVersion": agent_version,
+            "capabilities": capabilities or {},
+            "browsers": browsers or {},
+        })
+
     def renew(self, execution_id: str, agent_id: str, lease: dict) -> dict:
         return self._request("POST", f"/api/v1/executions/{execution_id}/lease/renew", {"agentId": agent_id, "leaseToken": lease["token"], "leaseGeneration": lease["generation"]})
 
@@ -55,6 +65,10 @@ class AgentHttpClient:
     def get_execution(self, execution_id: str) -> dict:
         return self._request("GET", f"/api/v1/executions/{execution_id}")
 
+    def cancel_requested(self, execution_id: str, agent_id: str, lease: dict) -> bool:
+        execution = self.get_execution(execution_id)
+        return bool(execution.get('cancelRequested'))
+
     def send_logs(self, execution_id: str, entries: list[dict], lease: dict, agent_id: str) -> dict:
         return self._request("POST", f"/api/v1/executions/{execution_id}/logs:batch", {"agentId": agent_id, "leaseToken": lease["token"], "leaseGeneration": lease["generation"], "entries": entries})
 
@@ -63,6 +77,10 @@ class AgentHttpClient:
 
     def download(self, path: str) -> bytes:
         return self._request("GET", path, raw=True)
+
+    def download_input_file(self, execution_id: str, file_id: str, agent_id: str, lease: dict) -> bytes:
+        return self._request('POST', f'/api/v1/executions/{execution_id}/input-files/{file_id}/download',
+                             {'agentId': agent_id, 'leaseToken': lease['token'], 'leaseGeneration': lease['generation']}, raw=True)
 
     def upload_artifact(
         self,

@@ -6,6 +6,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test-setup.ts"],
+    include: ["tests/**/*.test.{ts,tsx}"],
     server: {
       deps: {
         inline: ["@ant-design/colors", "@ant-design/icons", "antd"],

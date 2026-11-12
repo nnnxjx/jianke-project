@@ -37,7 +37,7 @@ API 启动后可访问：
 ## Docker
 
 ```bash
-docker build -t registry.jianke.com/library/rpa-platform-api:latest .
+docker build -f apps/api/Dockerfile -t registry.jianke.com/library/rpa-platform-api:latest apps/api
 ```
 
 ## Kubernetes

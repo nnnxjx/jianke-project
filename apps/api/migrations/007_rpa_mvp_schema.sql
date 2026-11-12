@@ -76,13 +76,14 @@ CREATE TABLE IF NOT EXISTS task_plan (
   process_version_id VARCHAR(26) NOT NULL COMMENT '创建计划时解析并固定的流程版本 ID',
   agent_id VARCHAR(26) NOT NULL COMMENT '固定执行 Agent ID',
   name VARCHAR(128) NOT NULL COMMENT '计划名称',
-  trigger_type ENUM('IMMEDIATE','CRON') NOT NULL COMMENT '触发类型，立即执行或 Cron',
-  cron_expression VARCHAR(128) NULL COMMENT 'Cron 表达式，IMMEDIATE 时为空',
+  trigger_type ENUM('IMMEDIATE','SCHEDULED','CRON') NOT NULL COMMENT '触发类型，立即执行、指定时间单次或 Cron',
+  cron_expression VARCHAR(128) NULL COMMENT 'Cron 表达式，仅周期任务填写',
+  scheduled_at DATETIME(6) NULL COMMENT '指定时间单次执行的原定时间 UTC',
   parameters_json JSON NOT NULL COMMENT '计划参数快照，敏感值加密后保存',
   browser_json JSON NOT NULL COMMENT '浏览器选择和运行策略快照',
   enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否继续生成新执行',
-  next_fire_at DATETIME(6) NULL COMMENT '下一次 Cron 触发时间，UTC',
-  last_fire_at DATETIME(6) NULL COMMENT '上一次 Cron 处理时间，UTC',
+  next_fire_at DATETIME(6) NULL COMMENT '下一次调度触发时间，UTC',
+  last_fire_at DATETIME(6) NULL COMMENT '上一次调度处理时间，UTC',
   created_by VARCHAR(128) NOT NULL COMMENT '计划创建用户名快照',
   created_at DATETIME(6) NOT NULL COMMENT '计划创建时间，UTC',
   updated_at DATETIME(6) NOT NULL COMMENT '计划更新时间，UTC',
@@ -90,7 +91,7 @@ CREATE TABLE IF NOT EXISTS task_plan (
   KEY ix_plan_scheduler (enabled, trigger_type, next_fire_at),
   KEY ix_plan_agent (agent_id, enabled),
   KEY ix_plan_process_version (process_id, process_version_id),
-  CONSTRAINT ck_plan_trigger_cron CHECK ((trigger_type = 'CRON' AND cron_expression IS NOT NULL) OR (trigger_type = 'IMMEDIATE' AND cron_expression IS NULL))
+  CONSTRAINT ck_plan_trigger_cron CHECK ((trigger_type = 'CRON' AND cron_expression IS NOT NULL AND scheduled_at IS NULL) OR (trigger_type = 'IMMEDIATE' AND cron_expression IS NULL AND scheduled_at IS NULL) OR (trigger_type = 'SCHEDULED' AND cron_expression IS NULL AND scheduled_at IS NOT NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='RPA任务计划表';
 
 CREATE TABLE IF NOT EXISTS task_execution (
@@ -102,7 +103,7 @@ CREATE TABLE IF NOT EXISTS task_execution (
   process_version_id VARCHAR(26) NOT NULL COMMENT '本次实际使用的流程版本 ID',
   artifact_sha256 CHAR(64) NOT NULL COMMENT '本次实际使用流程包的 SHA-256 指纹',
   agent_id VARCHAR(26) NULL COMMENT '领取并执行该任务的 Agent ID',
-  status ENUM('QUEUED','LEASED','PREPARING','RUNNING','CANCELLING','SUCCEEDED','FAILED','CANCELLED','LOST','VERSION_UNAVAILABLE') NOT NULL DEFAULT 'QUEUED' COMMENT '任务执行状态',
+  status ENUM('QUEUED','RUNNING','SUCCEEDED','FAILED','CANCELLED') NOT NULL DEFAULT 'QUEUED' COMMENT '执行状态：排队、运行中、成功、失败、取消',
   attempt INT UNSIGNED NOT NULL DEFAULT 1 COMMENT '执行尝试次数，MVP 固定为 1',
   lease_token_hash CHAR(64) NULL COMMENT '当前租约 Token 的 SHA-256 哈希',
   lease_generation BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '租约 fencing 递增版本',
@@ -127,15 +128,18 @@ CREATE TABLE IF NOT EXISTS task_execution (
 CREATE TABLE IF NOT EXISTS execution_log (
   execution_id VARCHAR(26) NOT NULL COMMENT '任务执行 ID',
   seq BIGINT UNSIGNED NOT NULL COMMENT '单次执行内从 1 开始递增的日志序号',
+  event_id VARCHAR(64) NULL COMMENT '执行内稳定日志标识，旧日志可为空',
+  payload_hash CHAR(64) NULL COMMENT '规范化日志内容 SHA-256，用于重传冲突校验',
   event_time DATETIME(6) NOT NULL COMMENT '事件发生时间，UTC',
   log_source VARCHAR(16) NOT NULL DEFAULT 'PROCESS' COMMENT '日志来源，PLATFORM表示平台日志，PROCESS表示流程日志',
   level VARCHAR(16) NOT NULL COMMENT '日志级别，如 INFO/WARN/ERROR',
   event VARCHAR(128) NOT NULL COMMENT '结构化事件名称，不表示日志来源',
-  message TEXT NOT NULL COMMENT '脱敏后的日志消息',
+  message TEXT NOT NULL COMMENT '日志消息，本期不新增脱敏处理',
   step VARCHAR(128) NULL COMMENT '业务步骤名称',
-  fields_json JSON NOT NULL COMMENT '结构化字段，敏感值必须脱敏',
+  fields_json JSON NOT NULL COMMENT '结构化日志上下文',
   ingested_at DATETIME(6) NOT NULL COMMENT '服务端接收时间，UTC',
   PRIMARY KEY (execution_id, seq),
+  UNIQUE KEY uk_execution_log_event (execution_id, event_id),
   KEY ix_execution_log_time (execution_id, event_time),
   CONSTRAINT ck_execution_log_source CHECK (log_source IN ('PLATFORM','PROCESS'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='任务执行日志表';

@@ -235,6 +235,7 @@ class FakeSelectBoxDriver:
 
     def safe_click(self, xpath):
         self.safe_clicks.append(xpath)
+        return True
 
     def clickBlankArea(self):
         self.blank_clicks += 1
@@ -271,6 +272,85 @@ def test_select_box_count_keeps_legacy_count_and_unit_editor(monkeypatch):
     assert any("next-select-single" in xpath for xpath in subject.driver.safe_clicks)
     assert any('@title="盒"' in xpath for xpath in subject.driver.safe_clicks)
     assert subject.driver.blank_clicks == 1
+
+
+class ValidatingCountInput(FakeElement):
+    def __init__(self, browser):
+        super().__init__()
+        self.browser = browser
+
+    def send_keys(self, value):
+        self.sent_keys.append(value)
+        if value == Keys.CONTROL + "a":
+            self.value = ""
+        elif value == Keys.TAB:
+            if not self.browser.unit_selected:
+                self.value = ""
+            elif self.value.isdigit():
+                self.browser.display_input.value = f"{self.value}盒"
+        else:
+            self.value = str(value)
+
+
+class ValidatingBoxBrowser(FakeSelectBoxBrowser):
+    def __init__(self):
+        super().__init__("legacy")
+        self.unit_selected = False
+        self.display_input.value = ""
+        self.count_input = ValidatingCountInput(self)
+        self.original_count_input = self.count_input
+
+    def select_unit(self):
+        self.unit_selected = True
+        # React replaces the input when the unit changes.
+        self.count_input = ValidatingCountInput(self)
+
+
+def test_box_count_survives_unit_selection_and_input_replacement(monkeypatch):
+    subject = make_select_box_subject(monkeypatch, "legacy")
+    subject.browser = ValidatingBoxBrowser()
+    original_click = subject.driver.safe_click
+
+    def select(xpath):
+        result = original_click(xpath)
+        if '@title="盒"' in xpath:
+            subject.browser.select_unit()
+        return result
+
+    subject.driver.safe_click = select
+
+    assert subject.select_box_count() is True
+    assert subject.browser.display_input.value == "1盒"
+    assert subject.browser.original_count_input.sent_keys == []
+    assert subject.browser.count_input.sent_keys == [Keys.CONTROL + "a", "1", Keys.TAB]
+
+
+@pytest.mark.parametrize("value", ["", "2盒"])
+def test_box_count_rejects_uncommitted_or_wrong_combined_value(monkeypatch, value):
+    subject = make_select_box_subject(monkeypatch, "direct")
+    subject.browser.display_input.value = value
+
+    with pytest.raises(RuntimeError, match="盒数.*1盒"):
+        subject.select_box_count()
+
+
+def test_box_count_waits_for_delayed_display_value(monkeypatch):
+    subject = make_select_box_subject(monkeypatch, "direct")
+    values = iter(["", "", "1盒"])
+    subject.browser.display_input.get_attribute = lambda _name: next(values)
+
+    assert subject.select_box_count() is True
+
+
+@pytest.mark.parametrize("failed_control", ["next-select-single", '@title="盒"'])
+def test_box_count_stops_when_unit_control_cannot_be_selected(monkeypatch, failed_control):
+    subject = make_select_box_subject(monkeypatch, "legacy")
+    subject.driver.safe_click = lambda xpath: failed_control not in xpath
+
+    with pytest.raises(RuntimeError, match="盒数单位"):
+        subject.select_box_count()
+
+    assert subject.browser.count_input.sent_keys == []
 
 
 class FakeSalePropertyItem:

@@ -16,12 +16,12 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y \
 
 RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone
 
-COPY apps/api/requirements.txt ./requirements.txt
+COPY requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY apps/api/app ./app
-COPY apps/api/migrations ./migrations
-COPY apps/api/scripts ./scripts
+COPY app ./app
+COPY migrations ./migrations
+COPY scripts ./scripts
 
 EXPOSE 8000
 

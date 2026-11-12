@@ -1,6 +1,6 @@
 [project]
 name = "pdd-non-drug-sale"
-version = "1.1.0"
+version = "1.2.0"
 description = "拼多多非药类目上架 RPA 流程"
 requires-python = ">=3.12,<3.13"
 dependencies = [

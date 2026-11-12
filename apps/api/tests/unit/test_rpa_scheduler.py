@@ -57,3 +57,54 @@ def test_fire_once_coalesces_all_missed_occurrences():
     assert Scheduler(repo).tick(now) == 1
     assert repo.get_task_plan(plan_id)["next_fire_at"] == datetime(2026, 1, 1, 6, 0)
     assert Scheduler(repo).tick(now) == 0
+
+
+def test_scheduler_fails_expired_claim_without_requeueing(monkeypatch):
+    from app.rpa_platform import repository as repo_module
+
+    repo = setup_repo()
+    now = [datetime(2026, 11, 4, 6, 0)]
+    monkeypatch.setattr(repo_module, 'utc_now', lambda: now[0])
+    process = repo.create_process(code='recover', name='recover', created_by='alice')
+    version = repo.publish_version(process_id=process.id, version='1.0.0', artifact_key='x.zip',
+        artifact_sha256='e' * 64, artifact_size=1, manifest={}, parameter_schema={}, created_by='alice')
+    _, bind_code, _ = repo.create_bind_code('alice')
+    agent_id, token = repo.bind_agent(code=bind_code, name='worker', fingerprint='recovery-fp')
+    repo.heartbeat_agent(agent_id, token)
+    plan_id, version_id = repo.create_task_plan(process_id=process.id, process_version_id=version.id,
+        agent_id=agent_id, name='once', trigger_type='IMMEDIATE', created_by='alice')
+    execution, _ = repo.create_execution(plan_id=plan_id, request_id='recovery-once',
+        process_version_id=version_id, artifact_sha256='e' * 64, input_snapshot={}, actor_id='alice')
+    first = repo.claim_execution(agent_id=agent_id, lease_seconds=10)
+    assert first[0]['id'] == execution['id']
+    now[0] += timedelta(seconds=11)
+    assert Scheduler(repo).tick(now[0]) == 0
+    second = repo.claim_execution(agent_id=agent_id)
+    assert second is None
+    row = repo.get_execution(execution['id'])
+    assert row['status'] == 'FAILED'
+    assert row['error_code'] == 'AGENT_LEASE_EXPIRED'
+
+
+def test_scheduler_recovers_stale_agent_lease_before_expiry(monkeypatch):
+    from app.rpa_platform import repository as repo_module
+
+    repo = setup_repo()
+    now = [datetime(2026, 11, 4, 6, 0)]
+    monkeypatch.setattr(repo_module, 'utc_now', lambda: now[0])
+    process = repo.create_process(code='heartbeat-recovery', name='heartbeat-recovery', created_by='alice')
+    version = repo.publish_version(process_id=process.id, version='1.0.0', artifact_key='x.zip',
+        artifact_sha256='f' * 64, artifact_size=1, manifest={}, parameter_schema={}, created_by='alice')
+    _, code, _ = repo.create_bind_code('alice')
+    agent_id, _token = repo.bind_agent(code=code, name='worker', fingerprint='stale-heartbeat-fp')
+    plan_id, version_id = repo.create_task_plan(process_id=process.id, process_version_id=version.id,
+        agent_id=agent_id, name='once', trigger_type='IMMEDIATE', created_by='alice')
+    execution, _ = repo.create_execution(plan_id=plan_id, request_id='heartbeat-recover-once',
+        process_version_id=version_id, artifact_sha256='f' * 64, input_snapshot={}, actor_id='alice')
+    assert repo.claim_execution(agent_id=agent_id, lease_seconds=600)[0]['id'] == execution['id']
+    now[0] += timedelta(seconds=repo_module.AGENT_HEARTBEAT_TIMEOUT_SECONDS + 1)
+
+    assert Scheduler(repo).tick(now[0]) == 0
+    assert repo.get_execution(execution['id'])['status'] == 'FAILED'
+    assert repo.get_execution(execution['id'])['error_code'] == 'AGENT_LEASE_EXPIRED'
+    assert next(agent for agent in repo.list_agents() if agent['id'] == agent_id)['status'] == 'OFFLINE'
