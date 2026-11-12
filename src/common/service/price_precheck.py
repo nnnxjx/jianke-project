@@ -50,7 +50,7 @@ PLATFORM_CONFIG = {
         "product_name": "通用名",
         "spec_name": "规格",
         "price": "价格",
-        "spec_is_text": False,
+        "spec_is_text": True,
         "single_spec_only": False,
     },
     "tmall": {
@@ -65,12 +65,14 @@ PLATFORM_CONFIG = {
         "qty_is_fixed_one": True,
     },
     "douyin": {
-        "product_id": "商品ID",  # 抖音的商品ID列名
+        "product_id": "产品ID",  # 抖音的商品ID列名
         "product_name": "商品名称",  # 抖音的商品名称列名
         "spec_name": "规格",  # 抖音的规格列名
         "price": "价格",  # 抖音的价格列名
-        "spec_is_text": False,  # 规格是纯数字还是文字
-        "single_spec_only": False,  # 有没有多规格
+        "spec_is_text": True,  # 规格是销售包装描述，不是购买件数
+        "single_spec_only": True,  # 每行上架一个 SKU
+        "qty_is_fixed_one": True,  # 价格对应一个完整销售包装
+
     },
 }
 
@@ -101,7 +103,6 @@ def get_shared_client():
         from common.service.banned_channel import BannedChannelClient
         _SHOP_CONFIG_CLIENT = BannedChannelClient()
     return _SHOP_CONFIG_CLIENT
-
 
 
 def fetch_price_rule(product_id, buy_quantity=None, query_time=None):
@@ -153,7 +154,6 @@ def fetch_price_rule(product_id, buy_quantity=None, query_time=None):
     return entry, None
 
 
-
 def check_shop_scope(shop_scopes, current_platform, shop_name=None, channel_code=None, client=None):
     """
     判断当前店铺是否在控价范围内
@@ -170,14 +170,14 @@ def check_shop_scope(shop_scopes, current_platform, shop_name=None, channel_code
     if channel_code is None:
         shop_config_result = client.get_shop_configs(current_platform, shop_name)
         if (
-            isinstance(shop_config_result, tuple)
-            and len(shop_config_result) == 2
-            and isinstance(shop_config_result[0], (list, tuple))
-            and all(isinstance(item, dict) for item in shop_config_result[0])
-            and (
+                isinstance(shop_config_result, tuple)
+                and len(shop_config_result) == 2
+                and isinstance(shop_config_result[0], (list, tuple))
+                and all(isinstance(item, dict) for item in shop_config_result[0])
+                and (
                 shop_config_result[1] is None
                 or isinstance(shop_config_result[1], str)
-            )
+        )
         ):
             configs, channel_code = shop_config_result
         else:

@@ -13,6 +13,7 @@ from functools import reduce
 from bs4 import BeautifulSoup
 import time
 import random
+import unicodedata
 
 
 WRITE_LOCK_TIMEOUT_SECONDS = 10
@@ -258,6 +259,56 @@ def getItemImages(images, is_rx=False):
             useimages,
         )
     )
+
+
+def _display_width(text):
+    """计算显示宽度：CJK/全角字符计 2，其余计 1。"""
+    return sum(2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1 for ch in text)
+
+
+_PUNCT_RE = re.compile(r'^[^\w\u4e00-\u9fff]+|[^\w\u4e00-\u9fff]+$')
+
+
+def _strip_punct(token):
+    """去掉单个关键词首尾的标点/括号，避免浪费字宽。"""
+    return _PUNCT_RE.sub("", token)
+
+
+def truncate_to_width(text, max_width=24):
+    """按显示宽度截断，用于按字宽计数的输入框（如抖音「导购短标题」：24 宽=最多 12 汉字）。
+
+    - CJK/全角字符计 2，ASCII/数字/空格计 1；
+    - 以空格分隔的关键词为单位保留，避免把单个词从中间切断；
+    - 每个关键词先剔除首尾括号/标点（如 "(同仁堂)"→"同仁堂"）；
+    - 若首个关键词即超宽，退化为按字符宽度硬截断。
+    """
+    if not text:
+        return text
+    tokens = [_strip_punct(t) for t in re.split(r"\s+", text.strip()) if t]
+    width = 0
+    kept = []
+    for token in tokens:
+        sep = 1 if kept else 0
+        token_width = _display_width(token)
+        if width + sep + token_width > max_width:
+            break
+        if kept:
+            kept.append(" ")
+            width += 1
+        kept.append(token)
+        width += token_width
+    result = "".join(kept)
+    if result:
+        return result
+    width = 0
+    chars = []
+    for ch in text:
+        ch_width = 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+        if width + ch_width > max_width:
+            break
+        chars.append(ch)
+        width += ch_width
+    return "".join(chars)
 
 
 def getwapManual(wapManual):
