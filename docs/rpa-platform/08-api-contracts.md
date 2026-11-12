@@ -337,7 +337,7 @@ Content-Type: application/json
 }
 ```
 
-Agent 自动分配规则：候选机器必须 `ONLINE`、允许接收、交互会话有效、心跳在 30 秒内且上报了 Sincerely 浏览器；不排除有 `RUNNING` 执行的 Agent。候选按分配给该机器的 `QUEUED + RUNNING` 执行数升序选择，数量相同按最近心跳优先，再按 Agent ID 稳定排序。新任务可以分配给忙碌机器并以 `QUEUED` 排队。无在线兼容 Agent 时返回 `409 NO_AVAILABLE_AGENT`，不创建计划或执行。
+SVC 自动分配仅基于每台已绑定、未撤销 Agent 当前分配的 `QUEUED + RUNNING` 执行数升序选择；不按在线状态、心跳新鲜度、领取开关、交互会话或浏览器能力筛选，也不排除已有运行任务的 Agent。任务量相同时仅按 Agent ID 稳定排序。分配给离线/暂停领取 Agent 的执行保持 `QUEUED`；Agent claim 接口仍执行原有在线/心跳/允许领取/能力准入校验。没有已绑定 Agent 时返回 `409 NO_AVAILABLE_AGENT`，不创建计划或执行。
 
 服务端选择请求处理时最新的 `PUBLISHED` 版本，在同一创建事务中校验 `expectedVersionId`、参数 Schema 及输入文件引用，然后创建 `IMMEDIATE` 计划和唯一一次 `QUEUED` 执行；计划固定该版本及选中的 `agentId`。创建者用户名按前述规则写入审计和 `createdBy`。相同 `requestId` 的重试返回已创建的计划/执行标识，不重复创建。该接口不提供周期调度参数。
 
@@ -363,7 +363,7 @@ Agent 自动分配规则：候选机器必须 `ONLINE`、允许接收、交互�
 | 409 / 422 | `INPUT_FILE_*` | 输入文件引用、归属或绑定校验失败；具体错误码及状态码见“带类型参数与 Excel 输入”。 |
 | 422 | `REQUEST_VALIDATION_FAILED` | Content-Type、JSON 结构或字段长度/类型不符合请求模型；`details` 不包含原始请求体/上传文件内容。 |
 
-`GET /svc/processes` 仅返回 `200`。`POST` 成功为 `201`；错误响应不创建计划或执行。无效或撤销 Agent 返回 `AGENT_NOT_FOUND`；本接口指定了 Agent，但 Agent 在线状态由运行时领取约束处理。
+`GET /svc/processes` 仅返回 `200`。`POST` 成功为 `201`；错误响应不创建计划或执行。自动分配只比较已绑定 Agent 的 `QUEUED + RUNNING` 任务量，不根据 Agent 状态筛选；即使 Agent 正在运行任务也可以继续分配，新增执行保持 `QUEUED`。Agent 在线、心跳和领取状态在 claim 阶段校验。没有已绑定 Agent 时返回 `NO_AVAILABLE_AGENT`。
 
 
 ## 从流程创建任务与入参校验（2026-11-03）

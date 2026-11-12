@@ -519,7 +519,7 @@ MVP 表：
 
 API 全量字段、状态码和稳定错误码以 [API 契约分册](08-api-contracts.md) 为细节来源。旧 `POST /processes` 不创建空流程，返回 `PACKAGE_REQUIRED`；创建新流程使用 `POST /processes/with-version`。
 
-外部网关通过 SVC 流程查询接口获取可用流程和参数 Schema，通过任务接口 JSON body 传入流程参数及可选 username/requestId，创建固定最新已发布版本的立即执行任务。Agent 由服务端从在线、允许接收、有交互会话并支持 Sincerely 的机器中按 `QUEUED + RUNNING` 活动任务数选择最少者；不排除正在执行的机器，新任务在该 Agent 队列中等待。username 省略/空白时记录为 system。缺省浏览器为 Sincerely，profile 为命名配置 default。任务名默认使用“流程名-北京时间-六位标识”。
+外部网关通过 SVC 流程查询接口获取可用流程和参数 Schema，通过任务接口 JSON body 传入流程参数及可选 username/requestId，创建固定最新已发布版本的立即执行任务。Agent 自动分配仅按已绑定、未撤销机器当前 `QUEUED + RUNNING` 执行量升序选择，任务量相同时仅按 Agent ID 稳定排序；不根据 Agent 在线、允许领取、交互会话或浏览器状态筛选，也不排除正在执行的机器。新任务分配后保持 `QUEUED`，等待 Agent 后续领取。Agent claim 时仍校验在线、心跳、领取状态和执行能力。没有已绑定 Agent 时返回 `NO_AVAILABLE_AGENT`，不创建计划/执行。username 省略/空白时记录为 system。缺省浏览器为 Sincerely，profile 为命名配置 default。任务名默认使用“流程名-北京时间-六位标识”。
 
 ### 10.1 流程创建
 

@@ -405,19 +405,12 @@ class RpaPlatformRepository:
             if expected_version_id is not None and expected_version_id != version["id"]:
                 raise ValueError("TASK_PLAN_VERSION_CHANGED")
             if agent_id is None:
-                heartbeat_cutoff = utc_now() - timedelta(seconds=AGENT_HEARTBEAT_TIMEOUT_SECONDS)
                 candidates = conn.execute(select(agent_device).where(
-                    agent_device.c.status == "ONLINE",
-                    agent_device.c.receive_enabled == True,
-                    agent_device.c.interactive_session == True,
                     agent_device.c.token_hash.is_not(None),
-                    agent_device.c.last_seen_at > heartbeat_cutoff,
+                    agent_device.c.status != "REVOKED",
                 ).order_by(agent_device.c.last_seen_at.desc(), agent_device.c.id).with_for_update()).mappings().all()  # noqa: E712
-                eligible = [row for row in candidates
-                            if isinstance(row["browsers_json"], dict)
-                            and "sincerely" in row["browsers_json"]]
                 loads = []
-                for candidate in eligible:
+                for candidate in candidates:
                     rows = conn.execute(select(task_execution.c.status).select_from(
                         task_execution.outerjoin(task_plan, task_execution.c.plan_id == task_plan.c.id)
                     ).where(
@@ -427,11 +420,11 @@ class RpaPlatformRepository:
                         ),
                         task_execution.c.status.in_(("QUEUED", "RUNNING")),
                     )).scalars().all()
-                    loads.append((len(rows), candidate["last_seen_at"], candidate["id"]))
+                    loads.append((len(rows), candidate["id"]))
                 if not loads:
                     raise ValueError("NO_AVAILABLE_AGENT")
-                loads.sort(key=lambda item: (item[0], -(item[1].timestamp() if item[1] else 0), item[2]))
-                agent_id = loads[0][2]
+                loads.sort(key=lambda item: (item[0], item[1]))
+                agent_id = loads[0][1]
             else:
                 agent = conn.execute(select(agent_device.c.status).where(
                     agent_device.c.id == agent_id

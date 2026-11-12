@@ -55,7 +55,7 @@
 
 ## RPA 用户名传输与网关接口（2026-11-06）
 
-需要记录操作者的普通 RPA API 使用 URL query 参数 `username`，不使用用户名 Header；缺失或空白返回 `USERNAME_REQUIRED`。外部统一认证由网关负责，RPA SVC 路由不增加认证方式。网关端点位于顶层：`GET /svc/processes` 和 `POST /svc/processes/{processId}/tasks`；SVC POST 字段均在 JSON body，未传 username 时 created_by 默认为 `system`，不传 agentId 时自动分配空闲且当前任务量最小的兼容 Agent。
+需要记录操作者的普通 RPA API 使用 URL query 参数 `username`，不使用用户名 Header；缺失或空白返回 `USERNAME_REQUIRED`。外部统一认证由网关负责，RPA SVC 路由不增加认证方式。网关端点位于顶层：`GET /svc/processes`、`POST /svc/task-input-files` 和 `POST /svc/processes/{processId}/tasks`；任务创建字段在 JSON body，Excel 上传为独立 multipart。未传任务 username 时 created_by 默认为 `system`；不传 agentId 时，只按已绑定 Agent 当前 `QUEUED + RUNNING` 数量升序自动分配，平局只按 Agent ID 稳定排序，不根据 Agent 状态筛选，也不排除忙碌 Agent。没有已绑定且未撤销 Agent 才返回 `NO_AVAILABLE_AGENT`。
 
 
 ## 从流程创建任务与入参校验（2026-11-03）

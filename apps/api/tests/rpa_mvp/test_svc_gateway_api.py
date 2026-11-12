@@ -147,7 +147,7 @@ def test_svc_task_accepts_uploaded_excel_reference_in_json_parameters():
     assert execution['inputSnapshot']['excelPath'] == uploaded.json()['reference']
 
 
-def test_svc_assigns_agent_with_smallest_current_task_load():
+def test_svc_assigns_task_to_agent_with_lowest_queued_and_running_load():
     client = make_client()
     process_id = create_process_with_package(client, 'svc-agent-balance')
     params = {'username': 'operator'}
@@ -186,7 +186,7 @@ def test_svc_assigns_agent_with_smallest_current_task_load():
     assert response.json()['agentId'] == least_loaded_agent
 
 
-def test_svc_queues_new_task_when_only_eligible_agent_is_busy():
+def test_svc_assigns_to_least_loaded_agent_even_when_its_existing_task_is_running():
     client = make_client()
     process_id = create_process_with_package(client, 'svc-no-idle')
     code = client.post('/api/v1/agents/bind-codes?username=operator').json()['code']
@@ -208,6 +208,34 @@ def test_svc_queues_new_task_when_only_eligible_agent_is_busy():
 
     assert response.status_code == 201, response.text
     assert response.json()['agentId'] == agent['agentId']
+    assert repo.get_execution(response.json()['executionId'])['status'] == 'QUEUED'
+
+
+def test_svc_assignment_ignores_agent_state_and_uses_agent_id_only_for_load_ties():
+    client = make_client()
+    process_id = create_process_with_package(client, 'svc-offline-idle')
+    code = client.post('/api/v1/agents/bind-codes?username=operator').json()['code']
+    first = client.post('/api/v1/agents/bind/complete', json={
+        'code': code, 'name': 'first-id-agent', 'fingerprint': 'svc-first-id-fingerprint',
+        'browsers': {},
+    }).json()
+    code = client.post('/api/v1/agents/bind-codes?username=operator').json()['code']
+    second = client.post('/api/v1/agents/bind/complete', json={
+        'code': code, 'name': 'second-id-agent', 'fingerprint': 'svc-second-id-fingerprint',
+        'browsers': {'sincerely': {'version': '1.0'}},
+    }).json()
+    repo = client.app.state.rpa_repository
+    from sqlalchemy import update
+    from app.rpa_platform.schema import agent_device
+    with repo.engine.begin() as conn:
+        conn.execute(update(agent_device).where(agent_device.c.id == first['agentId']).values(status='OFFLINE', receive_enabled=False))
+        conn.execute(update(agent_device).where(agent_device.c.id == second['agentId']).values(status='ONLINE', receive_enabled=True))
+    expected = min(first['agentId'], second['agentId'])
+
+    response = client.post(f'/svc/processes/{process_id}/tasks', json={'parameters': {}})
+
+    assert response.status_code == 201, response.text
+    assert response.json()['agentId'] == expected
     assert repo.get_execution(response.json()['executionId'])['status'] == 'QUEUED'
 
 
