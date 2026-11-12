@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from fastapi import Depends, FastAPI, File, Form, Header, Query, UploadFile, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from datetime import datetime, timezone
@@ -228,6 +229,16 @@ def _execution_response(row) -> dict:
 def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, storage: ObjectStorage | None = None, key_builder: CosObjectKeyBuilder | None = None) -> None:
     storage = storage or ObjectStorage()
     key_builder = key_builder or CosObjectKeyBuilder()
+
+    @app.exception_handler(RequestValidationError)
+    async def request_validation_error(request, exc):
+        details = []
+        for error in exc.errors():
+            location = error.get("loc", ())
+            path = ".".join(str(part) for part in location[1:]) or "body"
+            details.append({"path": path, "message": error.get("msg", "Invalid request"), "type": error.get("type", "value_error")})
+        return JSONResponse(status_code=422, content={"code": "REQUEST_VALIDATION_FAILED", "details": details})
+
     @app.exception_handler(UsernameParameterError)
     async def username_parameter_error(request, exc):
         return _error(str(exc), 422)
@@ -520,8 +531,7 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
         except ValueError as exc:
             return _error(str(exc), 404)
 
-    @app.post('/api/v1/task-input-files', status_code=201)
-    async def upload_task_input_file(processId: str = Form(...), expectedVersionId: str = Form(...), parameterName: str = Form(...), file: UploadFile = File(...), actor: str = Depends(_username)):
+    async def save_task_input_file(processId: str, expectedVersionId: str, parameterName: str, file: UploadFile, actor: str):
         key = None
         try:
             version = repository.latest_published_version(processId)
@@ -545,6 +555,21 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
         except Exception:
             _delete_storage_quietly(storage, key)
             return _error('INPUT_FILE_UPLOAD_FAILED', 500)
+
+    @app.post('/svc/task-input-files', status_code=201)
+    async def svc_upload_task_input_file(
+        processId: str = Form(...),
+        expectedVersionId: str = Form(...),
+        parameterName: str = Form(...),
+        file: UploadFile = File(...),
+        username: str | None = Form(default=None),
+    ):
+        actor = (username or '').strip() or 'system'
+        return await save_task_input_file(processId, expectedVersionId, parameterName, file, actor)
+
+    @app.post('/api/v1/task-input-files', status_code=201)
+    async def upload_task_input_file(processId: str = Form(...), expectedVersionId: str = Form(...), parameterName: str = Form(...), file: UploadFile = File(...), actor: str = Depends(_username)):
+        return await save_task_input_file(processId, expectedVersionId, parameterName, file, actor)
 
     @app.delete('/api/v1/task-input-files/{file_id}')
     def delete_task_input_file(file_id: str, actor: str = Depends(_username)):

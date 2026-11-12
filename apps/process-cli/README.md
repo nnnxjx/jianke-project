@@ -1,6 +1,8 @@
 # rpa-process CLI
 
-流程开发者先阅读 [流程输出规范 v1](docs/result-schema.md)，并复制 [结果 Schema 模板](templates/result-contract/schemas/result.json)及成功/失败样例。默认按退出码定执行状态、始终采集日志，只有启用结果采集的流程才需要 Schema 和样例。
+是的，平台流程包校验和上传使用本仓库的 `rpa-process` CLI。CLI 位于 `apps/process-cli/`；上传时提交流程目录或 ZIP，由 CLI 校验 manifest、入口、lock 文件并调用平台创建流程及发布首版本的接口。它不负责把旧业务代码自动改造成平台流程：代码、参数和依赖仍需按迁移说明整理。
+
+流程 manifest 字段见 [rpa.yaml 格式说明](docs/rpa-yaml.md)，从仓库 `src/` 旧流程迁移见 [旧流程迁移指南](docs/migrate-legacy-process.md)。流程开发者先阅读 [流程输出规范 v1](docs/result-schema.md)，并复制 [结果 Schema 模板](templates/result-contract/schemas/result.json)及成功/失败样例。默认按退出码判定执行状态、始终采集日志，只有启用结果采集的流程才需要 Schema 和样例。
 
 ## 安装
 
@@ -26,6 +28,15 @@ python apps/process-cli/rpa-process.py create --api http://127.0.0.1:8000 --pack
 rpa-process validate ./path/to/process-directory
 rpa-process create --api https://rpa.example.com --package ./path/to/process-directory --username alice
 ```
+
+其中 `--api` 是平台 API 根地址，`--package` 是 `rpa.yaml` 所在目录或 ZIP，`--username` 是本次发布操作者。首次使用通常先 `validate`，通过后再 `create`：
+
+```powershell
+python apps/process-cli/rpa-process.py validate .\processes\my-process
+python apps/process-cli/rpa-process.py create --api "https://rpa.example.com" --package .\processes\my-process --username "alice"
+```
+
+`create` 也提供 `publish` 别名，但二者都是“创建流程并发布首版本”，不是向已有流程追加版本。CLI 的 `validate` 只做包/manifest 校验，不会运行流程或验证平台连接；上传需要 API 可访问且服务端接受该操作者。
 
 `rpa.yaml` 中的 `code`、`version`、`name`、`description` 和 `owner` 是流程包事实来源。CLI 始终校验入口、lock 文件；仅 `outputs.enabled: true` 时要求并校验结果 Schema，创建命令把包内元数据提交给 `/api/v1/processes/with-version`；不提供重复填写元数据的参数，避免同一个 ZIP 在 Web 和命令行创建出不同记录。服务端会再次校验包并计算 SHA-256。
 

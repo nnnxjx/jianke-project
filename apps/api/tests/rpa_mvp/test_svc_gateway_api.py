@@ -1,4 +1,5 @@
 from test_rpa_api import create_process_with_package, make_client
+from test_excel_inputs import create_excel_flow, excel_bytes
 
 
 def test_svc_process_list_exposes_only_enabled_flow_and_latest_schema():
@@ -101,6 +102,49 @@ def test_svc_create_task_defaults_username_to_system():
     assert response.status_code == 201, response.text
     plan = client.get(f"/api/v1/task-plans/{response.json()['taskPlanId']}").json()
     assert plan['createdBy'] == 'system'
+
+
+def test_svc_task_multipart_is_a_sanitized_422_not_a_binary_serialization_500():
+    client = make_client()
+    process_id = create_process_with_package(client, 'svc-multipart-rejected')
+    workbook = b'PK\x03\x04\x94private-workbook-bytes'
+
+    response = client.post(
+        f'/svc/processes/{process_id}/tasks',
+        files={'excelPath': ('pdd.xlsx', workbook, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')},
+    )
+
+    assert response.status_code == 422
+    assert response.json()['code'] == 'REQUEST_VALIDATION_FAILED'
+    assert response.json()['details'][0]['path'] == 'body'
+    assert workbook.decode('latin1') not in response.text
+
+
+def test_svc_task_accepts_uploaded_excel_reference_in_json_parameters():
+    client = make_client()
+    flow = create_excel_flow(client, code='svc-excel-upload')
+    uploaded = client.post('/svc/task-input-files', data={
+        'processId': flow['process']['id'],
+        'expectedVersionId': flow['version']['id'],
+        'parameterName': 'excelPath',
+        'username': 'gateway-operator',
+    }, files={'file': ('pdd.xlsx', excel_bytes(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')})
+    assert uploaded.status_code == 201, uploaded.text
+    code = client.post('/api/v1/agents/bind-codes?username=gateway-operator').json()['code']
+    client.post('/api/v1/agents/bind/complete', json={
+        'code': code, 'name': 'gateway-excel-agent', 'fingerprint': 'svc-excel-upload-fingerprint',
+        'browsers': {'sincerely': {'version': '1.0'}},
+    })
+
+    response = client.post(f"/svc/processes/{flow['process']['id']}/tasks", json={
+        'username': 'gateway-operator',
+        'expectedVersionId': flow['version']['id'],
+        'parameters': {'excelPath': uploaded.json()['reference']},
+    })
+
+    assert response.status_code == 201, response.text
+    execution = client.get(f"/api/v1/executions/{response.json()['executionId']}").json()
+    assert execution['inputSnapshot']['excelPath'] == uploaded.json()['reference']
 
 
 def test_svc_assigns_agent_with_smallest_current_task_load():
