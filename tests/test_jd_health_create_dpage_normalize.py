@@ -555,3 +555,55 @@ def test_write_results_persists_overwritten_spec_with_result(tmp_path, monkeypat
     assert saved.at[0, "商品规格"] == NORMALIZED_SPEC
     assert saved.at[0, "结果"] == "上传成功"
     assert saved.at[0, "商品ID"] == "902412"
+
+
+# ------------------------------------------------------------ mg→g 后处理
+@pytest.mark.parametrize("src,expected", [
+    ("100mg*24片", "0.1g*24片"),          # 边界 100 也转
+    ("150mg*20粒", "0.15g*20粒"),
+    ("270mg*24粒", "0.27g*24粒"),
+    ("1000mg*60粒", "1g*60粒"),           # 整数 g 去小数
+    ("80mg*12粒", "80mg*12粒"),           # <100 原样
+    ("40mg*30粒", "40mg*30粒"),
+    ("0.5mg*30片", "0.5mg*30片"),         # 小数 mg 扩展，<100 保留
+    ("1mg*20片", "1mg*20片"),
+    ("10g*10袋", "10g*10袋"),             # 无 mg 不动
+    ("13ml", "13ml"),
+    ("5ml:5mg", "5ml:5mg"),               # 带冒号复合不动
+    ("50μg*60揿", "50μg*60揿"),           # 揿 不在后缀集，不动
+    ("(0.15mg：20μg)*21片/板", "(0.15mg：20μg)*21片/板"),  # mg 后非 *数字粒
+    ("", ""),
+])
+def test_convert_mg_spec(src, expected):
+    assert spec_normalize.convert_mg_spec(src) == expected
+
+
+def test_convert_mg_spec_handles_multiple_and_mixed():
+    """整串多匹配 + 混合格式：命中转 g，未命中原样保留。"""
+    out = spec_normalize.convert_mg_spec(
+        "100mg*24片 150mg*20粒 80mg*12粒 0.5mg*30片 5ml:5mg 10g*10袋")
+    assert out == ("0.1g*24片 0.15g*20粒 80mg*12粒 "
+                   "0.5mg*30片 5ml:5mg 10g*10袋")
+
+
+def test_normalize_text_applies_mg_to_g():
+    session = FakeSession(FakeResponse(payload=ok_payload(spec="100mg*24片")))
+    result = spec_normalize.normalize_text(SOURCE_TEXT, session=session)
+    assert result.spec == "0.1g*24片"
+
+
+def test_first_result_applies_mg_to_g():
+    payload = {"success": True, "total": 1, "errors": [],
+               "results": [{"index": 0, "text": SOURCE_TEXT,
+                            "normalized": {"brand": "A", "commonName": "B",
+                                           "spec": "100mg*24片"},
+                            "cacheHit": False}]}
+    result = spec_normalize._first_result(payload, SOURCE_TEXT)
+    assert result.spec == "0.1g*24片"
+
+
+def test_warmup_applies_mg_to_g():
+    session = FakeSession(FakeResponse(payload=ok_payload(spec="100mg*24片")))
+    result = spec_normalize.normalize_with_warmup(
+        SOURCE_TEXT, [], session=session)
+    assert result.spec == "0.1g*24片"

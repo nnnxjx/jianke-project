@@ -22,7 +22,7 @@ import requests
 
 BASE_URL_ENV = "PRICE_PULSE_BASE_URL"
 #DEFAULT_BASE_URL = "http://127.0.0.1:8000"
-DEFAULT_BASE_URL = "http://price-pulse.tst.jianke.com"
+DEFAULT_BASE_URL = "http://price-pulse.internal.jianke.com"
 NORMALIZE_PATH = "/api/rpa/normalize"
 DEFAULT_TIMEOUT = (5, 60)
 BATCH_LIMIT = 200
@@ -139,6 +139,7 @@ def normalize_text(text, *, base_url=None, session=None,
     spec = clean(normalized.get("spec"))
     if not spec:
         raise NormalizeError("SPEC_NORMALIZE_EMPTY", "归一化规格为空")
+    spec = _post_process_spec(spec)
     return NormalizedProduct(
         text=clean(hit.get("text")) or source,
         spec=spec,
@@ -146,6 +147,32 @@ def normalize_text(text, *, base_url=None, session=None,
         common_name=clean(normalized.get("commonName")),
         cache_hit=bool(hit.get("cacheHit")),
     )
+
+
+def convert_mg_spec(spec_text: str) -> str:
+    """``数字mg*数字(粒|片|丸|枚)`` 中 mg>=100 的转成 g（等于 100 也转）。
+
+    仅命中上述形态时处理；ml、袋、揿、带冒号复合规格（如 ``5ml:5mg``）
+    以及 mg<100 的片段一律原样保留。小数 mg（如 ``0.5mg*30片``）按数值判定，
+    但 <100 同样保留原始写法。
+    """
+    pattern = re.compile(r"([0-9]+(?:\.[0-9]+)?)mg\*(\d+)(粒|片|丸|枚)")
+    def replace_func(match):
+        mg_val = float(match.group(1))
+        num = match.group(2)
+        suffix = match.group(3)
+        if mg_val >= 100:
+            g_val = round(mg_val / 1000, 3)
+            g_str = f"{int(g_val)}" if g_val.is_integer() else f"{g_val}"
+            return f"{g_str}g*{num}{suffix}"
+        return f"{match.group(1)}mg*{num}{suffix}"
+    return pattern.sub(replace_func, spec_text)
+
+
+def _post_process_spec(spec: str) -> str:
+    """归一化结果的后处理（预留以后扩展其它规则）；当前仅 mg→g。"""
+    return convert_mg_spec(spec)
+
 
 
 def with_normalized_spec(row, normalized: NormalizedProduct):
@@ -171,6 +198,7 @@ def build_candidate_text(row) -> str:
 def _looks_dirty(spec) -> bool:
     """缓存脏数据的轻量判据：同一「数字+单位」片段重复出现（如 270粒*270粒）。"""
     text = clean(spec)
+    spec = _post_process_spec(spec)
     if not text:
         return True
     pieces = re.findall(r"\d+(?:\.\d+)?\s*[^\d\s*×xX]+", text)
@@ -198,6 +226,7 @@ def _first_result(payload, source) -> NormalizedProduct | None:
         spec = clean(normalized.get("spec"))
         if not spec:
             raise NormalizeError("SPEC_NORMALIZE_EMPTY", "归一化规格为空")
+        spec = _post_process_spec(spec)
         return NormalizedProduct(
             text=echo,
             spec=spec,
