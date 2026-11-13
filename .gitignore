@@ -37,7 +37,6 @@ build
 .build-tools/
 artifacts/
 **/.rpa-objects/
-.edge-render-profile/
 test_results/
 diagnostics/*.log
 diagnostics/

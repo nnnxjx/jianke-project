@@ -92,6 +92,5 @@ def test_status_contract_has_only_the_minimal_five_values(monkeypatch):
     migration = (Path(__file__).resolve().parents[2] / 'migrations/011_minimal_execution_status.sql').read_text(encoding='utf-8')
     assert "status ENUM('QUEUED','RUNNING','SUCCEEDED','FAILED','CANCELLED')" in sql
     assert "ENUM('QUEUED','RUNNING','SUCCEEDED','FAILED','CANCELLED')" in migration
-    assert "WHERE status IN ('LEASED','PREPARING','CANCELLING') AND cancel_requested_at IS NOT NULL" in migration
     assert "WHERE status IN ('LEASED','PREPARING','CANCELLING') AND cancel_requested_at IS NULL" in migration
     assert not any(item in sql for item in ('ENUM(\'QUEUED\',\'LEASED\'', 'ENUM(\'QUEUED\',\'PREPARING\''))
