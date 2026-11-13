@@ -1,12 +1,13 @@
 # SVC 网关接口对接说明
 
-本文面向调用 RPA 平台 SVC 接口的外部网关及业务系统，描述接口字段、调用流程、校验规则和错误处理。两个接口位于顶层 `/svc` 路径，不带 `/api/v1` 前缀。
+本文面向调用 RPA 平台 SVC 接口的外部网关及业务系统，描述接口字段、调用流程、校验规则和错误处理。SVC 查询、文件上传和任务创建接口位于顶层 `/svc` 路径，不带 `/api/v1` 前缀。Excel 上传是独立 multipart 请求，不能合并到 JSON 创建任务请求。
 
 ## 1. 接口一览
 
 | 用途 | 方法和路径 | 成功状态码 |
 |---|---|---:|
 | 查询可创建任务的流程及最新已发布版本 | `GET /svc/processes` | 200 |
+| 上传任务 Excel | `POST /svc/task-input-files` | 201 |
 | 为指定流程创建立即任务 | `POST /svc/processes/{processId}/tasks` | 201 |
 
 请求和响应使用 UTF-8 JSON，字段名使用 camelCase。外部统一认证由部署侧网关处理；RPA 的这两个路由不要求 RPA Token 或专用认证 Header。客户端应通过受信任的网关访问服务端。
@@ -15,9 +16,10 @@
 
 1. 调用 `GET /svc/processes`，从返回的 `items` 中选择流程。
 2. 使用所选流程的 `id` 作为 `{processId}`，读取 `latestVersionId` 和 `parameterSchema`。
-3. 按 Schema 填写 `parameters`，并提交有效的 `agentId`。建议同时传入 `expectedVersionId`，确保参数是按当前展示的版本构造的。
-4. 为一次业务操作生成唯一 `requestId`。网络超时或响应丢失后，使用完全相同的 `requestId` 重试；不要把该值用于另一项操作。
-5. 保存成功响应中的 `taskPlanId`、`executionId` 和 `processVersionId`，用于后续查询或业务关联。
+3. 如果 Excel 参数需要上传，先调用 multipart `POST /svc/task-input-files`，获取 `rpa-file://...` 引用；上传请求和随后创建请求都应传相同的可信 `username`。
+4. 调用 JSON `POST /svc/processes/{processId}/tasks`，将文件引用作为普通字符串放入 `parameters` 对象，并传 `expectedVersionId`。
+5. 为一次业务操作生成唯一 `requestId`。网络超时或响应丢失后，使用完全相同的 `requestId` 重试；不要把该值用于另一项操作。
+6. 保存成功响应中的 `taskPlanId`、`executionId` 和 `processVersionId`，用于后续查询或业务关联。
 
 流程列表只包含已启用且至少存在一个 `PUBLISHED` 版本的流程。新版本发布后，列表返回的新 `latestVersionId` 和 Schema 可能变化；创建接口会在服务端重新选择最新已发布版本。若传入的 `expectedVersionId` 已过期，服务端返回 `409 TASK_PLAN_VERSION_CHANGED`，调用方应重新查询流程并让用户或业务规则确认参数后重试。
 
@@ -76,6 +78,8 @@ Accept: application/json
 流程版本 Schema 的 `required` 列表定义必填参数；`properties` 定义参数名和标准 JSON Schema 类型（`string`、`integer`、`number`、`boolean`、`object`、`array`）。`enum`、数值范围、字符串长度及嵌套对象等约束均应由调用方遵守。扩展格式 `format: "excel"` 表示 Excel 字符串参数；文件引用必须是已上传且绑定到相同版本、参数名及上传用户的有效引用。任意 COS URL/object key 不属于可接受的文件引用。
 
 ## 4. 创建立即任务
+
+该路由只接受 `application/json`。不要对此路由使用 `-F`/`--form` 上传文件；Excel 必须先调用 `POST /svc/task-input-files` 上传，再把返回的 `reference` 放进 JSON `parameters`。
 
 ### 请求
 
@@ -140,7 +144,7 @@ HTTP `201 Created`：
 
 ## 5. 错误响应及处理
 
-业务错误响应为 JSON `{ "code": "..." }`；参数值不符合 Schema 时还会包含 `details`。请求体类型、必填字段或长度不符合 Pydantic 请求模型时，当前实现返回 HTTP 422 和 FastAPI `detail` 结构，而不是稳定业务 `code`。
+业务错误响应为 JSON `{ "code": "..." }`；参数值不符合 Schema 时还会包含 `details`。请求体类型、必填字段或长度不符合请求模型时返回 HTTP 422、稳定错误码 `REQUEST_VALIDATION_FAILED` 和不含原始请求体的 `details`。不会把 multipart 文件字节回显到错误响应。
 
 | HTTP | `code` / 响应 | 含义 | 建议处理 |
 |---:|---|---|---|
@@ -156,7 +160,7 @@ HTTP `201 Created`：
 | 422 | `INPUT_FILE_NOT_FOUND` | 引用的文件 ID 不存在。 | 重新上传/获取有效文件引用。 |
 | 422 | `INPUT_FILE_BINDING_INVALID` | 文件引用未绑定到当前任务选中的流程版本或参数名。 | 使用绑定到当前流程版本及参数名的引用。 |
 | 422 | `INPUT_FILE_OWNER_MISMATCH` | 引用上传者与请求中的有效 `username` 不匹配。 | 由原上传用户创建，或用当前用户重新上传文件。 |
-| 422 | `detail` | 请求 JSON 格式、字段类型或字段长度不符合请求模型。 | 根据 `detail` 定位请求字段并修正。 |
+| 422 | `REQUEST_VALIDATION_FAILED` | Content-Type 或 JSON body 结构/字段不符合请求模型。 | 确认任务创建用 JSON；Excel 文件另行上传。 |
 
 `PARAMETERS_INVALID` 示例：
 
@@ -172,6 +176,40 @@ HTTP `201 Created`：
 注意：创建请求中的 `username` 是审计用户名快照，不是认证凭证。业务网关应自行完成调用方身份认证，并只向 RPA 服务转发可信用户名。不要用相同 `requestId` 提交不同业务内容；服务端的幂等命中会返回先前创建的任务。
 
 ## 6. 端到端请求示例
+
+### 6.1 上传 Excel 后创建任务
+
+部署网关将 `POST /rpaPlatform/task-input-files` 代理到 RPA 服务的 `POST /svc/task-input-files`。Basic 认证由网关校验；网关应从已认证身份映射可信用户名并随 multipart 字段 `username` 转发。
+
+先按流程查询结果确定 `PROCESS_ID`、`VERSION_ID`，再上传 Excel。不要自行设置 multipart `Content-Type`，curl 会生成 boundary：
+
+```bash
+curl --location 'http://service-gateway.tst.jianke.com/rpaPlatform/task-input-files' \
+  --user "$GATEWAY_USER:$GATEWAY_PASSWORD" \
+  --form 'processId=PROCESS_ID' \
+  --form 'expectedVersionId=VERSION_ID' \
+  --form 'parameterName=excelPath' \
+  --form 'username=AUTHENTICATED_GATEWAY_USERNAME' \
+  --form 'file=@C:/Users/taohe/Desktop/pdd.xlsx;type=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+```
+
+上传字段为 `processId`、`expectedVersionId`、`parameterName`、`file`、`username`；成功响应包含 `reference`，例如 `rpa-file://01J...`。API 限制 20 MiB，并校验 XLS/XLSX 实际工作簿内容。
+
+再把该引用作为普通 JSON 字符串创建任务：
+
+```bash
+curl --location 'http://service-gateway.tst.jianke.com/rpaPlatform/processes/PROCESS_ID/tasks' \
+  --user "$GATEWAY_USER:$GATEWAY_PASSWORD" \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "username": "AUTHENTICATED_GATEWAY_USERNAME",
+    "requestId": "unique-business-request-id",
+    "expectedVersionId": "VERSION_ID",
+    "parameters": {"excelPath": "rpa-file://01J..."}
+  }'
+```
+
+`AUTHENTICATED_GATEWAY_USERNAME` 必须在上传 multipart 字段和创建 JSON body 中相同；Basic 用户名是认证身份，不会自动成为审计 `username`，除非网关明确做此映射。Windows 本地路径仍可兼容，但路径必须存在于 Agent 执行机，不能用调用方电脑上的路径替代上传。
 
 ```bash
 curl -X GET "${RPA_BASE_URL}/svc/processes" \

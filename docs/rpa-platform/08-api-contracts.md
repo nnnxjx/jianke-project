@@ -68,6 +68,7 @@ GET  /api/v1/process-versions/{id}/plan-impact-preview
 ## 4. 任务计划和执行
 
 ```text
+POST /svc/task-input-files
 GET  /api/v1/task-plans
 POST /api/v1/task-plans
 POST /api/v1/task-input-files
@@ -83,6 +84,8 @@ POST /api/v1/executions/{id}/cancel
 POST /api/v1/executions/{id}/retry
 POST /api/v1/executions/{executionId}/input-files/{fileId}/download
 ```
+
+`POST /svc/task-input-files` 接收 multipart 字段 `processId`、`expectedVersionId`、`parameterName`、`file` 和可选 `username`；用于外部网关按 `/svc` 路由代理上传。`username` 为空时记录为 `system`。Excel 引用随后作为 JSON `parameters` 字段传给 `/svc/processes/{processId}/tasks`。
 
 ### 创建计划请求
 
@@ -334,7 +337,7 @@ Content-Type: application/json
 }
 ```
 
-Agent 自动分配规则：候选机器必须 `ONLINE`、允许接收、交互会话有效、心跳在 30 秒内且上报了 Sincerely 浏览器；不排除有 `RUNNING` 执行的 Agent。候选按分配给该机器的 `QUEUED + RUNNING` 执行数升序选择，数量相同按最近心跳优先，再按 Agent ID 稳定排序。新任务可以分配给忙碌机器并以 `QUEUED` 排队。无在线兼容 Agent 时返回 `409 NO_AVAILABLE_AGENT`，不创建计划或执行。
+SVC 自动分配仅基于每台已绑定、未撤销 Agent 当前分配的 `QUEUED + RUNNING` 执行数升序选择；不按在线状态、心跳新鲜度、领取开关、交互会话或浏览器能力筛选，也不排除已有运行任务的 Agent。任务量相同时仅按 Agent ID 稳定排序。分配给离线/暂停领取 Agent 的执行保持 `QUEUED`；Agent claim 接口仍执行原有在线/心跳/允许领取/能力准入校验。没有已绑定 Agent 时返回 `409 NO_AVAILABLE_AGENT`，不创建计划或执行。
 
 服务端选择请求处理时最新的 `PUBLISHED` 版本，在同一创建事务中校验 `expectedVersionId`、参数 Schema 及输入文件引用，然后创建 `IMMEDIATE` 计划和唯一一次 `QUEUED` 执行；计划固定该版本及选中的 `agentId`。创建者用户名按前述规则写入审计和 `createdBy`。相同 `requestId` 的重试返回已创建的计划/执行标识，不重复创建。该接口不提供周期调度参数。
 
@@ -358,9 +361,9 @@ Agent 自动分配规则：候选机器必须 `ONLINE`、允许接收、交互�
 | 422 | `PARAMETERS_INVALID` | `parameters` 不符合绑定版本 Schema；响应 `details` 包含错误路径和原因。 |
 | 422 | `PARAMETER_SCHEMA_INVALID` | 绑定版本的参数 Schema 无效。 |
 | 409 / 422 | `INPUT_FILE_*` | 输入文件引用、归属或绑定校验失败；具体错误码及状态码见“带类型参数与 Excel 输入”。 |
-| 422 | FastAPI 请求校验错误 | JSON 结构或字段长度/类型不符合请求模型；当前响应使用 FastAPI 的 `detail` 格式，未统一包装为 `code`。 |
+| 422 | `REQUEST_VALIDATION_FAILED` | Content-Type、JSON 结构或字段长度/类型不符合请求模型；`details` 不包含原始请求体/上传文件内容。 |
 
-`GET /svc/processes` 仅返回 `200`。`POST` 成功为 `201`；错误响应不创建计划或执行。无效或撤销 Agent 返回 `AGENT_NOT_FOUND`；本接口指定了 Agent，但 Agent 在线状态由运行时领取约束处理。
+`GET /svc/processes` 仅返回 `200`。`POST` 成功为 `201`；错误响应不创建计划或执行。自动分配只比较已绑定 Agent 的 `QUEUED + RUNNING` 任务量，不根据 Agent 状态筛选；即使 Agent 正在运行任务也可以继续分配，新增执行保持 `QUEUED`。Agent 在线、心跳和领取状态在 claim 阶段校验。没有已绑定 Agent 时返回 `NO_AVAILABLE_AGENT`。
 
 
 ## 从流程创建任务与入参校验（2026-11-03）
@@ -435,11 +438,11 @@ Web 只提交 required 或显式 `x-task-visible: true` 参数。PDD `mode` 不�
 
 Agent 默认每 5 秒在 run_cycle 起始处向中心发送心跳。`agent_device.status` 是最后一次上报状态，不代表实时在线；有效在线以 `last_seen_at` 距服务端 UTC 当前时间不超过 30 秒计算。Agent 列表 API 返回过期 ONLINE 为 OFFLINE，领取接口也必须拒绝过期心跳，避免孤儿 Agent 接新任务。Web Agent 页面每 5 秒刷新机器列表。
 
-`rpa-agent run` 是当前登录 Windows 用户交互会话中的前台常驻进程，以支持可见浏览器自动化；不是 Session 0 服务。`rpa-agent install-autostart` 注册当前用户登录时启动，需用户登录才能启动可见浏览器；它不是进程崩溃即重启的 watchdog。用户登出、关机或进程退出后停止心跳。
+Tauri Agent 运行于当前登录 Windows 用户交互会话，以支持可见浏览器自动化；不是 Session 0 服务。自动启动复选框写入当前用户 Run 项，启动 watchdog 监护桌面进程；异常退出后自动重启，正常退出则停止。用户登出或关机后停止心跳。
 
 Agent claim 成功即进入 `RUNNING`；已领取租约过期转 `FAILED/AGENT_LEASE_EXPIRED`，不重新排队、不自动重领。只有未领取的 `QUEUED` 执行可以再次 claim。claim 和回收写 `PLATFORM` 日志。
 
-Windows 关闭进程后的自动恢复当前通过用户登录自启和中心租约安全回收实现；进程崩溃且用户仍登录时的即时重启需 Windows Task Scheduler 监控任务或后续 supervisor/watchdog 能力。
+桌面 Agent 自动启动使用当前用户 Run 项；开启后启动 watchdog 监护桌面进程，异常退出后自动重启，正常退出则停止。服务端租约负责识别失联执行，Agent 重启后不重放已 claim 任务。
 
 
 ## 执行状态最小集合（2026-11-04）

@@ -2,7 +2,7 @@
 
 ## 1. 当前范围
 
-平台提供流程与版本管理、任务计划配置、执行记录和日志、Agent 机器绑定与管控。每台需要执行 RPA 的 Windows 机器运行一个无桌面 UI 的本机常驻执行服务。中心 API 负责任务、状态和调度；本机服务负责心跳、任务领取、准备运行环境、启动流程子进程和上报执行数据。
+平台提供流程与版本管理、任务计划配置、执行记录和日志、Agent 机器绑定与管控。每台 Windows 执行机安装 Tauri 2 + Rust 桌面 Agent。桌面进程在已登录用户交互会话运行；Rust 核心负责中心 API、心跳/领取、租约、运行环境、Python 流程子进程、日志/结果和更新，React/TypeScript 界面负责用户交互。Python 仅是业务流程运行时，不承载 Agent 管理服务。
 
 当前闭环：
 
@@ -17,7 +17,7 @@
   -> 上报 PLATFORM/PROCESS 日志、终态和可选结果
 ```
 
-本期不实现：Tauri 桌面 UI、中心服务远程连接机器、无 Agent 的服务端浏览器执行、多 Agent 自动重试带副作用执行、流程审批、SSE/WebSocket、日志归档清理和新增脱敏。SVC 入口支持基于 Agent 当前排队/运行任务量的自动分配。
+本期不实现：中心服务远程连接机器、无 Agent 的服务端浏览器执行、多 Agent 自动重试带副作用执行、流程审批、SSE/WebSocket、日志归档清理和新增脱敏。桌面 Agent 使用 Rust 主动出站访问中心 API，SVC 入口支持基于 Agent 当前排队/运行任务量的自动分配。
 
 ## 2. 产品目标、约束与角色
 
@@ -71,16 +71,16 @@ flowchart LR
 
 ### 每台执行机
 
-- 安装 `apps/desktop-agent` Python 包，提供 `rpa-agent bind/run/status/install-autostart/remove-autostart` 命令。
-- `rpa-agent run` 在专用 Windows 用户的交互登录会话常驻；不是 Session 0 Windows Service。可见浏览器自动化需要该用户会话。
-- 本机只监听 `127.0.0.1:8765`，提供 `/health`、`/status` 等诊断接口，不提供任意 shell/命令执行接口。
-- 机器凭证通过 Windows DPAPI 按当前用户保存。服务崩溃后的自动 watchdog 重启不在当前能力内；登录启动可用当前用户 Run 注册。
+- 安装 Tauri 签名 EXE/MSI；Rust Agent 在当前登录 Windows 用户的交互会话常驻，不作为 Session 0 Windows Service。
+- 桌面 UI 通过 Tauri commands 读取状态和请求绑定、暂停领取、取消执行、缓存清理、自启及更新；禁止任意 shell/命令执行。
+- Rust 核心直接连接中心 API；不再启动 Python 本机管理服务或开放本机 HTTP 管理端口。
+- 机器凭证由 Rust 经 Windows DPAPI/Credential Manager 按当前用户保存。登录启动和崩溃恢复由桌面生命周期/Windows 任务计划能力实现并明确验收。
 - 每个流程版本建立隔离 Python venv；流程包下载后核对 SHA-256 并安全解压。Agent 管子进程生命周期，流程自行使用其自动化库控制 Chrome/Sincerely。
 
 ### 网络连接方向
 
 - 浏览器只访问中心 Web/API。
-- 执行机只需向中心 API 发起出站 HTTPS 连接，不要求配置从中心到执行机的入站路由、固定公网 IP 或端口映射。
+- 执行机只需向中心 API 发起出站连接，不要求配置从中心到执行机的入站路由、固定公网 IP 或端口映射。Agent 默认接受 HTTP 和 HTTPS 中心地址；HTTP 会使绑定码、设备令牌及后续 Agent 通信在网络中明文传输，生产部署建议使用 HTTPS。
 - 本机 API 默认绑定 `127.0.0.1`，不作为中心任务回调地址，也不接受中心请求。
 - 流程包和上传文件的下载当前由 Agent 请求中心 API，API 从配置的 COS 获取对象并返回内容；Agent 校验内容哈希。COS SDK 访问凭证只存在中心配置中，不下发给 Agent。
 
@@ -162,7 +162,7 @@ parameters:
       type: string
       format: excel
       title: 商品 Excel
-      description: 上传工作簿或填写执行机本地路径
+      description: 上传工作簿；开发场景也可填写执行机本地路径
       minLength: 1
 outputs:
   enabled: false
@@ -280,6 +280,8 @@ CRON 的下一触发时间按 `Asia/Shanghai` 计算，转换为 UTC 写入 `nex
 - 被计划引用的上传文件不可删除；取消/替换尚未绑定计划的上传文件可以清理。
 
 上传接口为 `POST /api/v1/task-input-files` multipart，包含 `processId`、`expectedVersionId`、`parameterName` 和 `file`。文件引用必须属于当前计划选定的版本与参数；Agent 下载接口需要 `agentId`、`leaseToken`、`leaseGeneration`，服务端核对租约及 execution 输入快照引用关系。任意外部 URL 或 COS key 不作为用户输入接受。
+
+`POST /svc/processes/{processId}/tasks` 只接受 JSON。调用网关的业务系统需要上传调用方本地 Excel 时，网关须提供/转发独立 multipart 上传路由至 `/api/v1/task-input-files`；任务请求中的 `parameters.excelPath` 再传上传响应的 `reference`（`rpa-file://...`）。上传和创建的可信 `username` 必须相同。不得把文件本体作为 `/tasks` 的 multipart 字段，也不得把调用方机器路径当成 Agent 路径。
 
 ## 6. 执行分配、状态和取消
 
@@ -517,7 +519,7 @@ MVP 表：
 
 API 全量字段、状态码和稳定错误码以 [API 契约分册](08-api-contracts.md) 为细节来源。旧 `POST /processes` 不创建空流程，返回 `PACKAGE_REQUIRED`；创建新流程使用 `POST /processes/with-version`。
 
-外部网关通过 SVC 流程查询接口获取可用流程和参数 Schema，通过任务接口 JSON body 传入流程参数及可选 username/requestId，创建固定最新已发布版本的立即执行任务。Agent 由服务端从在线、允许接收、有交互会话并支持 Sincerely 的机器中按 `QUEUED + RUNNING` 活动任务数选择最少者；不排除正在执行的机器，新任务在该 Agent 队列中等待。username 省略/空白时记录为 system。缺省浏览器为 Sincerely，profile 为命名配置 default。任务名默认使用“流程名-北京时间-六位标识”。
+外部网关通过 SVC 流程查询接口获取可用流程和参数 Schema，通过任务接口 JSON body 传入流程参数及可选 username/requestId，创建固定最新已发布版本的立即执行任务。Agent 自动分配仅按已绑定、未撤销机器当前 `QUEUED + RUNNING` 执行量升序选择，任务量相同时仅按 Agent ID 稳定排序；不根据 Agent 在线、允许领取、交互会话或浏览器状态筛选，也不排除正在执行的机器。新任务分配后保持 `QUEUED`，等待 Agent 后续领取。Agent claim 时仍校验在线、心跳、领取状态和执行能力。没有已绑定 Agent 时返回 `NO_AVAILABLE_AGENT`，不创建计划/执行。username 省略/空白时记录为 system。缺省浏览器为 Sincerely，profile 为命名配置 default。任务名默认使用“流程名-北京时间-六位标识”。
 
 ### 10.1 流程创建
 

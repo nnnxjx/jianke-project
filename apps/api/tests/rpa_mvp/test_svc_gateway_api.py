@@ -1,4 +1,5 @@
 from test_rpa_api import create_process_with_package, make_client
+from test_excel_inputs import create_excel_flow, excel_bytes
 
 
 def test_svc_process_list_exposes_only_enabled_flow_and_latest_schema():
@@ -103,7 +104,50 @@ def test_svc_create_task_defaults_username_to_system():
     assert plan['createdBy'] == 'system'
 
 
-def test_svc_assigns_agent_with_smallest_current_task_load():
+def test_svc_task_multipart_is_a_sanitized_422_not_a_binary_serialization_500():
+    client = make_client()
+    process_id = create_process_with_package(client, 'svc-multipart-rejected')
+    workbook = b'PK\x03\x04\x94private-workbook-bytes'
+
+    response = client.post(
+        f'/svc/processes/{process_id}/tasks',
+        files={'excelPath': ('pdd.xlsx', workbook, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')},
+    )
+
+    assert response.status_code == 422
+    assert response.json()['code'] == 'REQUEST_VALIDATION_FAILED'
+    assert response.json()['details'][0]['path'] == 'body'
+    assert workbook.decode('latin1') not in response.text
+
+
+def test_svc_task_accepts_uploaded_excel_reference_in_json_parameters():
+    client = make_client()
+    flow = create_excel_flow(client, code='svc-excel-upload')
+    uploaded = client.post('/svc/task-input-files', data={
+        'processId': flow['process']['id'],
+        'expectedVersionId': flow['version']['id'],
+        'parameterName': 'excelPath',
+        'username': 'gateway-operator',
+    }, files={'file': ('pdd.xlsx', excel_bytes(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')})
+    assert uploaded.status_code == 201, uploaded.text
+    code = client.post('/api/v1/agents/bind-codes?username=gateway-operator').json()['code']
+    client.post('/api/v1/agents/bind/complete', json={
+        'code': code, 'name': 'gateway-excel-agent', 'fingerprint': 'svc-excel-upload-fingerprint',
+        'browsers': {'sincerely': {'version': '1.0'}},
+    })
+
+    response = client.post(f"/svc/processes/{flow['process']['id']}/tasks", json={
+        'username': 'gateway-operator',
+        'expectedVersionId': flow['version']['id'],
+        'parameters': {'excelPath': uploaded.json()['reference']},
+    })
+
+    assert response.status_code == 201, response.text
+    execution = client.get(f"/api/v1/executions/{response.json()['executionId']}").json()
+    assert execution['inputSnapshot']['excelPath'] == uploaded.json()['reference']
+
+
+def test_svc_assigns_task_to_agent_with_lowest_queued_and_running_load():
     client = make_client()
     process_id = create_process_with_package(client, 'svc-agent-balance')
     params = {'username': 'operator'}
@@ -142,7 +186,7 @@ def test_svc_assigns_agent_with_smallest_current_task_load():
     assert response.json()['agentId'] == least_loaded_agent
 
 
-def test_svc_queues_new_task_when_only_eligible_agent_is_busy():
+def test_svc_assigns_to_least_loaded_agent_even_when_its_existing_task_is_running():
     client = make_client()
     process_id = create_process_with_package(client, 'svc-no-idle')
     code = client.post('/api/v1/agents/bind-codes?username=operator').json()['code']
@@ -164,6 +208,34 @@ def test_svc_queues_new_task_when_only_eligible_agent_is_busy():
 
     assert response.status_code == 201, response.text
     assert response.json()['agentId'] == agent['agentId']
+    assert repo.get_execution(response.json()['executionId'])['status'] == 'QUEUED'
+
+
+def test_svc_assignment_ignores_agent_state_and_uses_agent_id_only_for_load_ties():
+    client = make_client()
+    process_id = create_process_with_package(client, 'svc-offline-idle')
+    code = client.post('/api/v1/agents/bind-codes?username=operator').json()['code']
+    first = client.post('/api/v1/agents/bind/complete', json={
+        'code': code, 'name': 'first-id-agent', 'fingerprint': 'svc-first-id-fingerprint',
+        'browsers': {},
+    }).json()
+    code = client.post('/api/v1/agents/bind-codes?username=operator').json()['code']
+    second = client.post('/api/v1/agents/bind/complete', json={
+        'code': code, 'name': 'second-id-agent', 'fingerprint': 'svc-second-id-fingerprint',
+        'browsers': {'sincerely': {'version': '1.0'}},
+    }).json()
+    repo = client.app.state.rpa_repository
+    from sqlalchemy import update
+    from app.rpa_platform.schema import agent_device
+    with repo.engine.begin() as conn:
+        conn.execute(update(agent_device).where(agent_device.c.id == first['agentId']).values(status='OFFLINE', receive_enabled=False))
+        conn.execute(update(agent_device).where(agent_device.c.id == second['agentId']).values(status='ONLINE', receive_enabled=True))
+    expected = min(first['agentId'], second['agentId'])
+
+    response = client.post(f'/svc/processes/{process_id}/tasks', json={'parameters': {}})
+
+    assert response.status_code == 201, response.text
+    assert response.json()['agentId'] == expected
     assert repo.get_execution(response.json()['executionId'])['status'] == 'QUEUED'
 
 

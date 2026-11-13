@@ -708,6 +708,7 @@ def undriver_detection(
     *,
     allow_third_party_cookies=False,
     restore_session=False,
+    cookie_site_exceptions=(),
 ):
     LOGGER.info(
         "browser startup begin: userdata=%r allow_third_party_cookies=%s restore_session=%s",
@@ -758,6 +759,10 @@ def undriver_detection(
         )
     if restore_session:
         prefs["session.restore_on_startup"] = 1
+    if cookie_site_exceptions:
+        prefs["profile.content_settings.exceptions.cookies"] = {
+            pattern: {"setting": 1} for pattern in cookie_site_exceptions
+        }
     chrome_option.add_experimental_option("prefs", prefs)
     # chrome_option.add_argument("--disable-blink-features=AutomationControlled")  # 禁用Blink相关的自动化标志
     # chrome_option.add_experimental_option("excludeSwitches", ["enable-automation"])
