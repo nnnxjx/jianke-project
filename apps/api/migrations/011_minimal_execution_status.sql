@@ -1,7 +1,7 @@
 UPDATE task_execution
 SET status='CANCELLED', agent_id=NULL, lease_token_hash=NULL, lease_until=NULL,
     finished_at=COALESCE(finished_at, CURRENT_TIMESTAMP(6))
-WHERE status IN ('LEASED','PREPARING','CANCELLING') AND started_at IS NULL AND cancel_requested_at IS NOT NULL;
+WHERE status IN ('LEASED','PREPARING','CANCELLING') AND cancel_requested_at IS NOT NULL;
 
 UPDATE task_execution
 SET status='RUNNING', started_at=COALESCE(started_at,

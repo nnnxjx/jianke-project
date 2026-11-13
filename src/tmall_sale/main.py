@@ -12,7 +12,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.common.by import By
 from selenium.webdriver import ActionChains
-from selenium.common.exceptions import InvalidSessionIdException, NoSuchWindowException, StaleElementReferenceException, TimeoutException, WebDriverException
+from selenium.common.exceptions import ElementClickInterceptedException, InvalidSessionIdException, NoSuchElementException, NoSuchWindowException, StaleElementReferenceException, TimeoutException, WebDriverException
 from common.utils import base
 from common.utils.driver import Driver
 from common.utils.driver import undriver_detection
@@ -48,6 +48,45 @@ INSTANT_SHELF = True
 MEDIA_COOKIE_SITE_EXCEPTIONS = (
     'https://[*.]taobao.com,https://sell.publish.tmall.com',
 )
+READ_BOX_COUNT_SCRIPT = r"""
+const root = document.getElementById('struct-saleProp');
+const state = {values: [], expanded: false};
+if (!root) return state;
+const visible = element => element.getClientRects().length > 0 &&
+  getComputedStyle(element).visibility !== 'hidden';
+const boxes = new Set();
+const add = element => {
+  const select = element.matches('.next-select-single') ? element : element.querySelector('.next-select-single');
+  const control = select || element;
+  if (visible(control)) boxes.add(control);
+};
+for (const input of root.querySelectorAll('input[placeholder]')) {
+  if (!(input.getAttribute('placeholder') || '').includes('盒数')) continue;
+  add(input.closest('.next-select-single') || input.closest('.sell-measurement-sale-props-item') || input);
+}
+for (const box of root.querySelectorAll('.sell-measurement-sale-props-item')) add(box);
+// A selected dropdown may remove its empty-state placeholder after rendering.
+for (const row of root.querySelectorAll('li.sell-component-common-sale-props-option-item')) {
+  const selects = [...row.querySelectorAll('.next-select-single')].filter(visible);
+  if (selects.length === 2 && selects[0].classList.contains('first-item')) add(selects[1]);
+}
+for (const box of boxes) {
+  if (box.matches('.next-select-single')) {
+    const selected = box.querySelector('.next-select-values');
+    const names = selected ? [...selected.querySelectorAll('em[title]')].map(element =>
+      element.getAttribute('title') || element.textContent || '') : [];
+    state.values.push(...(names.length ? names : [selected ? (selected.textContent || '').trim() : '']));
+    state.expanded ||= box.getAttribute('aria-expanded') === 'true' ||
+      !!box.querySelector('input[aria-expanded="true"]');
+  } else {
+    const inputs = box.matches('input') ? [box] : [...box.querySelectorAll('input[placeholder]')].filter(element =>
+      (element.getAttribute('placeholder') || '').includes('盒数') && visible(element));
+    state.values.push(...(inputs.length ? inputs.map(element => element.value || '') : ['']));
+    state.expanded ||= !!box.querySelector('[aria-haspopup="true"][aria-expanded="true"]');
+  }
+}
+return state;
+"""
 INSTALL_CATEGORY_SEARCH_OBSERVER_SCRIPT = """
 const stateKey = '__tmallCategorySearchState';
 
@@ -110,6 +149,7 @@ class TmallShelve():
         # 创建一个ChromeOptions对象，用于配置Chrome浏览器的设置
         self.driver = Driver(self.browser)
         self.error_message = ''
+        self.identity_result_detail = ''
         self.image_list = []
         self.banned_preflight = None
 
@@ -168,7 +208,8 @@ class TmallShelve():
             dfs.to_excel(self.excel, index=False)
             continue
         if  self.single_handle(df):
-                    dfs.at[index, '结果'] = '上传成功'
+                    detail = self.identity_result_detail
+                    dfs.at[index, '结果'] = '上传成功' + (f'（{detail}）' if detail else '')
                     print(f"商品 {df['商品名称']} 上传成功")
         else:
             message = '未知错误'
@@ -200,6 +241,7 @@ class TmallShelve():
 
   def single_handle(self, df):
     self.error_message = ''
+    self.identity_result_detail = ''
     if not self.search(df):
       return False
     time.sleep(random.randint(1,3))
@@ -228,6 +270,7 @@ class TmallShelve():
     return True
 
   def verify_product_identity(self, product_data):
+    self.identity_result_detail = ''
     product = product_data.get('product') if isinstance(product_data, dict) else None
     if not isinstance(product, dict):
       self.error_message = '商品身份核验失败：健客商品资料不可用'
@@ -254,6 +297,7 @@ class TmallShelve():
       self.error_message = '商品身份核验失败：' + reason
       self.trace(self.error_message)
       return False
+    self.identity_result_detail = f'生产企业：预期={product["manufacturer"]}，页面={actual["manufacturer"]}'
     self.trace(f'商品身份核验通过：通用名={actual["commonTitle"]}，生产企业={actual["manufacturer"]}，批准文号={actual["approvalNumber"]}')
     return True
 
@@ -339,24 +383,32 @@ class TmallShelve():
     )
 
     def confirm_box_count():
+      last_state = {}
       def selected(_driver):
-        for element in self.browser.find_elements(By.XPATH, box_input_xpath):
-          try:
-            value = ''.join((element.get_attribute('value') or '').split())
-            if element.is_displayed() and value == combined_value:
-              return True
-          except StaleElementReferenceException:
-            continue
-        return False
+        nonlocal last_state
+        last_state = self.browser.execute_script(READ_BOX_COUNT_SCRIPT)
+        if not isinstance(last_state, dict):
+          return False
+        values = last_state.get('values') or []
+        return bool(values) and not last_state.get('expanded', True) and all(
+          isinstance(value, str) and ''.join(value.split()) == combined_value for value in values
+        )
 
       try:
         WebDriverWait(self.browser, 10).until(selected)
       except TimeoutException as exc:
         raise RuntimeError(
-          f"销售属性盒数未成功保存为{combined_value}，已中止当前商品上架"
+          f"销售属性盒数未成功保存为{combined_value}，已中止当前商品上架；读取状态={last_state}"
         ) from exc
       self.trace(f"sale_info: 盒数已确认={combined_value}")
       return True
+
+    def close_box_editor():
+      self.click_sale_control(
+        '//div[@id="struct-saleProp"]//span[@title="销售属性"]'
+        ' | //div[@id="sale-card"]//*[normalize-space(text())="销售信息"]',
+        '关闭盒数填写面板',
+      )
 
     overlay = self.driver.wait_for_element(overlay_xpath, 5)
     if overlay:
@@ -399,7 +451,7 @@ class TmallShelve():
       except Exception:
         self.browser.execute_script("arguments[0].click();", ui_element)
       time.sleep(random.randint(1,3))
-      self.driver.clickBlankArea()
+      close_box_editor()
       time.sleep(random.randint(1,3))
       return confirm_box_count()
 
@@ -428,7 +480,7 @@ class TmallShelve():
     count_input.send_keys(str(count))
     count_input.send_keys(Keys.TAB)
     time.sleep(random.randint(1,3))
-    self.driver.clickBlankArea()
+    close_box_editor()
     time.sleep(random.randint(1,3))
     return confirm_box_count()
 
@@ -456,7 +508,7 @@ class TmallShelve():
       '//div[@id="struct-saleProp"]'
       '//li[contains(@class,"sell-component-common-sale-props-option-item")]'
     )
-    items = self.browser.find_elements(By.XPATH, item_xpath)
+    items = [item for item in self.browser.find_elements(By.XPATH, item_xpath) if item.is_displayed()]
     if len(items) <= 1:
       self.trace("sale_info: 检测到旧版单销售属性结构，无需删除规格")
       return True
@@ -472,7 +524,7 @@ class TmallShelve():
 
     self.trace(f"sale_info: 多销售属性结构，保留={target}并删除其他规格")
     while True:
-      current_items = self.browser.find_elements(By.XPATH, item_xpath)
+      current_items = [item for item in self.browser.find_elements(By.XPATH, item_xpath) if item.is_displayed()]
       current_values = [
         (item, self._sale_property_item_value(item)) for item in current_items
       ]
@@ -561,6 +613,27 @@ class TmallShelve():
     self.trace("sale_info: 包含产品抽屉已成功打开")
     return True
 
+  def has_include_product_control(self, layout):
+    def identify(browser):
+      cells = browser.find_elements(By.XPATH, '//tr[contains(@class,"sku-table-row")]//td[contains(@id,"skuCombineContent")]')
+      if any(cell.is_displayed() for cell in cells):
+        return 'present'
+      headers = browser.find_elements(
+        By.XPATH, '//*[@id="sale-card"]//*[self::th or @role="columnheader"][contains(normalize-space(.),"包含产品")]',
+      )
+      if layout == 'package' and not any(header.is_displayed() for header in headers):
+        return 'absent'
+      return False
+
+    self.trace('sale_info: 检查当前SKU表是否提供包含产品栏')
+    try:
+      state = WebDriverWait(self.browser, 10, ignored_exceptions=(StaleElementReferenceException,)).until(identify)
+    except TimeoutException as exc:
+      raise RuntimeError('销售信息：包含产品栏未就绪，已中止当前商品上架') from exc
+    if state == 'absent':
+      self.trace('sale_info: 套餐布局未提供包含产品栏，跳过此步骤')
+    return state == 'present'
+
   def has_include_product_value(self):
     cell_xpath = '//td[contains(@id,"skuCombineContent")]'
     text_xpath = f'{cell_xpath}//div[contains(@class,"products-title-text")]'
@@ -588,6 +661,74 @@ class TmallShelve():
     time.sleep(1)
     return True
 
+  def sale_property_layout(self):
+    def identify(browser):
+      boxes = browser.find_elements(By.XPATH, '//div[@id="struct-saleProp"]//input[contains(@placeholder,"盒数")]')
+      if any(element.is_displayed() for element in boxes):
+        return 'measurement'
+      items = browser.find_elements(
+        By.XPATH, '//div[@id="struct-saleProp"]//li[contains(@class,"sell-component-common-sale-props-option-item")]',
+      )
+      values = [self._sale_property_item_value(item) for item in items if item.is_displayed()]
+      if values:
+        if not all(values):
+          return False
+        if not any(value in PRESCRIPTION_SALE_PROPERTY_PREFERRED for value in values):
+          raise RuntimeError('套餐类型缺少标准装或1盒装，已中止填写价格')
+        return 'package'
+      for section in browser.find_elements(By.XPATH, '//div[@id="struct-saleProp"]'):
+        if not section.is_displayed() or '套餐类型' not in section.text:
+          continue
+        controls = section.find_elements(
+          By.XPATH, './/*[contains(concat(" ",normalize-space(@class)," ")," next-select-single ")]',
+        )
+        selected = [self._sale_property_item_value(control) for control in controls if control.is_displayed()]
+        if selected and not all(selected):
+          return False
+        if len(selected) == 1 and selected[0] in PRESCRIPTION_SALE_PROPERTY_PREFERRED:
+          return 'package'
+        if selected:
+          raise RuntimeError('套餐类型未确认是单个标准装或1盒装，已中止填写价格')
+      return False
+
+    try:
+      return WebDriverWait(self.browser, 10, ignored_exceptions=(StaleElementReferenceException,)).until(identify)
+    except TimeoutException as exc:
+      raise RuntimeError('销售信息：未识别到可用的盒数控件或套餐类型，已中止填写价格') from exc
+
+  def click_sale_control(self, xpath, step, timeout=10, *, scroll=True):
+    last_reason = '未找到匹配元素'
+    def click_visible_control(browser):
+      nonlocal last_reason
+      try:
+        elements = browser.find_elements(By.XPATH, xpath)
+        last_reason = '匹配元素均隐藏' if elements else '未找到匹配元素'
+        for element in elements:
+          if not element.is_displayed():
+            continue
+          if not element.is_enabled():
+            last_reason = '首个可见元素被禁用'
+            return False
+          if scroll:
+            browser.execute_script(
+              "arguments[0].scrollIntoView({behavior: 'instant', block: 'center', inline: 'center'});",
+              element,
+            )
+          element.click()
+          return True
+        return False
+      except (NoSuchElementException, StaleElementReferenceException, ElementClickInterceptedException) as exc:
+        last_reason = f'{type(exc).__name__}: {exc.msg.splitlines()[0] if exc.msg else ""}'
+        raise
+
+    try:
+      return WebDriverWait(
+        self.browser, timeout,
+        ignored_exceptions=(NoSuchElementException, StaleElementReferenceException, ElementClickInterceptedException),
+      ).until(click_visible_control)
+    except TimeoutException as exc:
+      raise RuntimeError(f'销售信息：{step}失败，控件未就绪或被遮挡（原因={last_reason}；定位={xpath}）') from exc
+
   def sale_info(self, df):
     id = df['商品编码']
     type = df['类型']
@@ -597,17 +738,23 @@ class TmallShelve():
     self.browser.execute_script('window.scrollBy(0,300);')
     self.trace("sale_info: 准备定位销售信息模块 sale-card")
     element = self.browser.find_element(By.XPATH, '//div[@id="sale-card"]')
-    self.browser.execute_script("arguments[0].scrollIntoView({block: 'center',behavior: 'smooth' , inline: 'center'});", element)
+    self.browser.execute_script("arguments[0].scrollIntoView({block: 'center',behavior: 'instant', inline: 'center'});", element)
     self.trace("sale_info: 已滚动到销售信息模块")
-    if not '处方' in type:
+    layout = 'package' if '处方' in type else self.sale_property_layout()
+    self.trace(f"sale_info: 销售属性布局={layout}")
+    if layout == 'measurement':
       self.trace("sale_info: 非处方商品，准备选择销售属性")
       # self.driver.find_element('//div[@id="struct-saleProp"]//span[@class="next-select-trigger-search"]//input').click()
       # time.sleep(random.randint(1,3))
       # self.driver.find_element('//div[@class="sell-o-select-options"]//div[@class="options-item"][1]').click()
-      self.driver.find_element('//div[@id="sale-card"]//div[@id="struct-saleProp"]//span[contains(@class,"next-select-single")]').click()
+      self.click_sale_control('//div[@id="sale-card"]//div[@id="struct-saleProp"]//span[contains(@class,"next-select-single")]', '打开销售属性下拉框')
       time.sleep(1)
       self.trace("sale_info: 销售属性下拉已打开，准备选择第一个选项")
-      self.driver.find_element('//div[@class="sell-o-select-options"]//div[@class="options-item"][1]').click()
+      self.click_sale_control(
+        '//div[contains(concat(" ",normalize-space(@class)," ")," sell-o-select-options ")]'
+        '//div[contains(concat(" ",normalize-space(@class)," ")," options-item ")]',
+        '选择首个销售属性', scroll=False,
+      )
       self.trace("sale_info: 销售属性第一个选项已选择")
       # self.driver.find_element('//div[@id="sale-card"]//div[@id="struct-saleProp"]//div[contains(@class,"sell-measurement-sale-props-item")]//div[@class="overlay"]').click()
       # time.sleep(1)
@@ -619,7 +766,7 @@ class TmallShelve():
       self.select_box_count('1', '盒')
       self.trace("sale_info: 1盒已选择")
     else:
-      self.trace("sale_info: 处方商品，跳过销售属性/盒数选择")
+      self.trace("sale_info: 套餐类型布局，沿用已有标准装或1盒装，不填写盒数")
       self.prepare_prescription_sale_property()
     time.sleep(1)
     self.trace("sale_info: 准备填写销售属性备注")
@@ -642,7 +789,7 @@ class TmallShelve():
     time.sleep(random.randint(1, 3))
     self.trace("sale_info: SKU 数量填写完成")
 
-    if not '处方' in type:
+    if not '处方' in type and self.has_include_product_control(layout):
         if self.has_include_product_value():
             self.trace("sale_info: 包含产品已有值，跳过打开包含产品模块")
         else:
