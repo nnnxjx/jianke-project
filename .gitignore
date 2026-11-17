@@ -1,4 +1,5 @@
 # compiled output
+**/target/
 */build/
 */dist/
 */sceenshot/
