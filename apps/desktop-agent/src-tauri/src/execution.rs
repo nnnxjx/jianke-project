@@ -430,9 +430,10 @@ fn run_claimed(
                 "cannot create environment directory",
             );
         }
+        let venv_args = create_venv_args(&run.python, &venv);
         let created = run_uv_command(
             &uv,
-            ["venv", "--python", run.python.as_str()],
+            venv_args.iter().map(String::as_str),
             &venv,
             &package,
             creds,
@@ -774,6 +775,15 @@ fn locate_uv() -> Option<PathBuf> {
     std::env::split_paths(&std::env::var_os("PATH")?)
         .map(|directory| directory.join(name))
         .find(|path| path.is_file())
+}
+
+fn create_venv_args(python_version: &str, venv: &Path) -> Vec<String> {
+    vec![
+        "venv".into(),
+        "--python".into(),
+        python_version.into(),
+        venv.to_string_lossy().into_owned(),
+    ]
 }
 
 const DEFAULT_PYPI_INDEX: &str = "https://pypi.tuna.tsinghua.edu.cn/simple";
@@ -1487,7 +1497,7 @@ mod tests {
     };
     use crate::credentials::Credentials;
     use serde_json::json;
-    use std::io::Write;
+    use std::{io::Write, path::Path};
     use zip::{write::SimpleFileOptions, ZipWriter};
 
     #[test]
@@ -1585,6 +1595,19 @@ mod tests {
             normalize_pypi_index("file:///tmp/index").unwrap_err(),
             "PYPI_INDEX_URL_INVALID"
         );
+    }
+
+    #[test]
+    fn virtual_environment_creation_targets_the_directory_used_by_sync() {
+        let venv = Path::new(r"C:\Users\agent\AppData\Local\RpaAgent\envs\env-hash\venv");
+        let args = super::create_venv_args("3.12.4", venv);
+        let sync_python = venv.join("Scripts").join("python.exe");
+
+        assert_eq!(args[0], "venv");
+        assert_eq!(args[1], "--python");
+        assert_eq!(args[2], "3.12.4");
+        assert_eq!(Path::new(&args[3]), venv);
+        assert!(sync_python.starts_with(Path::new(&args[3])));
     }
 
     #[test]

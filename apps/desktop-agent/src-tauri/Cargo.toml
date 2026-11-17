@@ -1,6 +1,6 @@
 [package]
 name = "rpa-desktop-agent"
-version = "0.1.0"
+version = "0.1.1"
 description = "Tauri desktop RPA Agent"
 authors = ["RPA Platform"]
 edition = "2021"
