@@ -7,6 +7,9 @@ from pydantic import BaseModel, Field
 from datetime import datetime, timezone
 import json
 from typing import Literal
+import re
+from pathlib import PurePosixPath
+from urllib.parse import quote
 
 from .repository import RpaPlatformRepository, new_id
 from .package import validate_package
@@ -242,6 +245,87 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
     @app.exception_handler(UsernameParameterError)
     async def username_parameter_error(request, exc):
         return _error(str(exc), 422)
+
+    def desktop_agent_release():
+        try:
+            payload = json.loads(storage.get(key_builder.desktop_agent_latest_key()).decode("utf-8"))
+        except FileNotFoundError:
+            return None
+        except Exception:
+            return False
+        version = payload.get("version") if isinstance(payload, dict) else None
+        if (not isinstance(payload, dict) or not isinstance(version, str)
+                or re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?", version) is None
+                or not isinstance(payload.get("packages"), dict)):
+            return False
+        allowed_extensions = {"nsis": ".exe", "msi": ".msi"}
+        packages = {}
+        for package_format in ("nsis", "msi"):
+            item = payload["packages"].get(package_format)
+            if not isinstance(item, dict):
+                continue
+            object_key = item.get("objectKey")
+            filename = item.get("fileName")
+            digest = item.get("sha256")
+            size = item.get("sizeBytes")
+            safe_name = PurePosixPath(str(filename).replace("\\", "/")).name if isinstance(filename, str) else ""
+            if (not isinstance(object_key, str) or ".." in PurePosixPath(object_key).parts or not safe_name
+                    or not safe_name.lower().endswith(allowed_extensions[package_format])
+                    or not isinstance(digest, str) or re.fullmatch(r"[a-f0-9]{64}", digest) is None
+                    or not isinstance(size, int) or size <= 0):
+                return False
+            if object_key != key_builder.desktop_agent_package_key(version=version, sha256=digest, filename=safe_name):
+                return False
+            packages[package_format] = {**item, "fileName": safe_name}
+        if not packages:
+            return False
+        return {**payload, "packages": packages}
+
+    @app.get("/api/v1/desktop-agent/releases/latest")
+    def get_latest_desktop_agent_release():
+        release = desktop_agent_release()
+        if release is None:
+            return _error("DESKTOP_AGENT_RELEASE_NOT_FOUND", 404)
+        if release is False:
+            return _error("DESKTOP_AGENT_RELEASE_INVALID", 500)
+        return {
+            "version": release["version"],
+            "publishedAt": release.get("publishedAt"),
+            "packages": {
+                package_format: {
+                    "fileName": item["fileName"],
+                    "sha256": item["sha256"],
+                    "sizeBytes": item["sizeBytes"],
+                    "downloadUrl": f"/api/v1/desktop-agent/releases/latest/{package_format}",
+                }
+                for package_format, item in release["packages"].items()
+            },
+        }
+
+    @app.get("/api/v1/desktop-agent/releases/latest/{package_format}")
+    def download_latest_desktop_agent(package_format: str):
+        if package_format not in {"nsis", "msi"}:
+            return _error("DESKTOP_AGENT_PACKAGE_FORMAT_INVALID", 422)
+        release = desktop_agent_release()
+        if release is None:
+            return _error("DESKTOP_AGENT_RELEASE_NOT_FOUND", 404)
+        if release is False:
+            return _error("DESKTOP_AGENT_RELEASE_INVALID", 500)
+        package = release["packages"].get(package_format)
+        if package is None:
+            return _error("DESKTOP_AGENT_PACKAGE_NOT_FOUND", 404)
+        try:
+            content = storage.get(package["objectKey"])
+        except FileNotFoundError:
+            return _error("DESKTOP_AGENT_PACKAGE_NOT_FOUND", 404)
+        except Exception:
+            return _error("DESKTOP_AGENT_PACKAGE_UNAVAILABLE", 502)
+        if len(content) != package["sizeBytes"] or hashlib.sha256(content).hexdigest() != package["sha256"]:
+            return _error("DESKTOP_AGENT_PACKAGE_INTEGRITY_FAILED", 500)
+        filename = package["fileName"]
+        content_type = "application/vnd.microsoft.portable-executable" if package_format == "nsis" else "application/x-msi"
+        disposition = f"attachment; filename=\"{filename.encode('ascii', 'ignore').decode('ascii') or 'RpaAgent'}\"; filename*=UTF-8''{quote(filename)}"
+        return Response(content=content, media_type=content_type, headers={"Content-Disposition": disposition, "Content-Length": str(len(content)), "ETag": f'"{package["sha256"]}"', "Cache-Control": "no-store"})
 
     @app.get("/api/v1/processes")
     def list_processes():
@@ -642,8 +726,10 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
         return {"items": [_plan_response(row) for row in repository.list_task_plans()]}
 
     @app.get("/api/v1/executions")
-    def list_executions():
-        return {"items": [_execution_response(row) for row in repository.list_executions()]}
+    def list_executions(agentId: str | None = None, limit: int | None = None):
+        if limit is not None and not 1 <= limit <= 500:
+            return _error("EXECUTION_QUERY_INVALID", 422)
+        return {"items": [_execution_response(row) for row in repository.list_executions(agent_id=agentId, limit=limit)]}
 
     @app.get("/api/v1/executions/{execution_id}")
     def get_execution(execution_id: str):

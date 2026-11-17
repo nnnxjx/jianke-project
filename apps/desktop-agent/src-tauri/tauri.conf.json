@@ -7,6 +7,7 @@
     "beforeDevCommand": "bun run dev",
     "devUrl": "http://127.0.0.1:1420",
     "beforeBuildCommand": "bun run build",
+    "beforeBundleCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/embed-exe-icon.ps1 -ExePath src-tauri/target/release/rpa-desktop-agent.exe",
     "frontendDist": "../dist"
   },
   "app": {
@@ -16,6 +17,7 @@
   "bundle": {
     "active": true,
     "targets": ["nsis", "msi"],
+    "icon": ["icons/icon.ico"],
     "category": "Utility",
     "shortDescription": "RPA execution agent"
   }

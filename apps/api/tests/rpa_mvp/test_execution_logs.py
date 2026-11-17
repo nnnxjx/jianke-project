@@ -48,6 +48,20 @@ def test_pagination_filters_and_invalid_batch_are_bounded():
         assert response.json()['code']
 
 
+def test_log_batch_rejects_payload_over_512_kibibytes():
+    client, eid, auth = ready()
+    entries = [
+        {'eventId': str(index), 'logSource': 'PROCESS', 'event': 'stdout', 'message': '价' * 16000}
+        for index in range(11)
+    ]
+    response = client.post(
+        f'/api/v1/executions/{eid}/logs:batch',
+        json={**auth, 'entries': entries},
+    )
+    assert response.status_code == 422
+    assert response.json()['code'] == 'LOG_BATCH_TOO_LARGE'
+
+
 def test_terminal_replay_requires_original_credentials_and_active_device():
     client, eid, auth = ready()
     url = f'/api/v1/executions/{eid}'

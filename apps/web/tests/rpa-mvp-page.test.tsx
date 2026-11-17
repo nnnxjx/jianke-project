@@ -114,6 +114,23 @@ describe("RPA MVP console", () => {
     vi.useRealTimers();
   });
 
+  it("shows desktop installer downloads from the latest published release on the Agent page", async () => {
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
+      const path = new URL(String(input), "http://localhost").pathname;
+      const payload = path === "/api/v1/desktop-agent/releases/latest"
+        ? { version: "0.2.1", packages: {
+            nsis: { fileName: "RPA Agent.exe", sizeBytes: 1200, downloadUrl: "/api/v1/desktop-agent/releases/latest/nsis" },
+            msi: { fileName: "RPA Agent.msi", sizeBytes: 1400, downloadUrl: "/api/v1/desktop-agent/releases/latest/msi" },
+          } }
+        : { items: [] };
+      return Promise.resolve(new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } }));
+    }));
+    render(<RpaMvpPage section="agents" />);
+    await waitFor(() => expect(screen.getByText("桌面端 v0.2.1")).toBeInTheDocument());
+    expect(screen.getByRole("link", { name: "下载 EXE" })).toHaveAttribute("href", "/api/v1/desktop-agent/releases/latest/nsis");
+    expect(screen.getByRole("link", { name: "下载 MSI" })).toHaveAttribute("href", "/api/v1/desktop-agent/releases/latest/msi");
+  });
+
   it("renders an expired Agent heartbeat as offline after the next page refresh", async () => {
     vi.useFakeTimers();
     let stale = false;
@@ -153,6 +170,44 @@ describe("RPA MVP console", () => {
     expect(screen.getByText("加载更多日志")).toBeInTheDocument();
     fireEvent.click(screen.getByText("加载更多日志"));
     await waitFor(() => expect(screen.getByText("第二条")).toBeInTheDocument());
+  });
+
+  it("shows the latest execution state on its plan and opens its logs from the plan row", async () => {
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
+      const path = new URL(String(input), "http://localhost").pathname;
+      let payload: unknown = { items: [] };
+      if (path === "/api/v1/task-plans") payload = { items: [{ id: "plan-1", name: "Excel 商品任务", triggerType: "IMMEDIATE", enabled: true, processVersionId: "v1" }] };
+      if (path === "/api/v1/executions") payload = { items: [{ id: "exec-1", planId: "plan-1", processVersionId: "v1", status: "QUEUED", createdAt: "2026-11-13T01:00:00Z" }] };
+      if (path === "/api/v1/executions/exec-1") payload = { id: "exec-1", planId: "plan-1", processVersionId: "v1", status: "QUEUED", inputSnapshot: { excelPath: "rpa-file://file-1" } };
+      if (path.endsWith("/logs")) payload = { items: [{ seq: 1, logSource: "PLATFORM", level: "INFO", event: "process.started", message: "流程 Python 子进程已启动", eventTime: "2026-11-13T01:00:01Z" }], nextCursor: 1, hasMore: false };
+      return Promise.resolve(new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } }));
+    }));
+    render(<RpaMvpPage section="plans" />);
+    await waitFor(() => expect(screen.getAllByText("待运行").length).toBeGreaterThan(0));
+    fireEvent.click(screen.getByRole("button", { name: "详情和日志" }));
+    await waitFor(() => expect(screen.getByText("流程 Python 子进程已启动")).toBeInTheDocument());
+  });
+
+  it("refreshes the plan execution status while the task-plan view is open", async () => {
+    vi.useFakeTimers();
+    let executionStatus = "QUEUED";
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
+      const path = new URL(String(input), "http://localhost").pathname;
+      const payload = path === "/api/v1/task-plans"
+        ? { items: [{ id: "plan-refresh", name: "自动刷新计划", triggerType: "IMMEDIATE", enabled: true }] }
+        : path === "/api/v1/executions"
+          ? { items: [{ id: "exec-refresh", planId: "plan-refresh", processVersionId: "v1", status: executionStatus, createdAt: "2026-11-13T01:00:00Z" }] }
+          : { items: [] };
+      return Promise.resolve(new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } }));
+    }));
+    const { unmount } = render(<RpaMvpPage section="plans" />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.getAllByText("待运行").length).toBeGreaterThan(0);
+    executionStatus = "RUNNING";
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(screen.getAllByText("运行中").length).toBeGreaterThan(0);
+    unmount();
+    vi.useRealTimers();
   });
 
   it.each(["2026-11-02T07:33:59", "2026-11-02T07:33:59Z", "2026-11-02T15:33:59+08:00"])("shows bind expiry in Shanghai time for API timestamp %s", async (expiresAt) => {

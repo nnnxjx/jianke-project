@@ -88,6 +88,25 @@ impl AgentState {
                     }
                     Err(error) => set_error(&state, error.to_string()),
                 }
+                let should_claim = state
+                    .status
+                    .lock()
+                    .map(|status| {
+                        status.receive_enabled
+                            && status.execution_status == "IDLE"
+                            && status.agent_status == "ONLINE"
+                    })
+                    .unwrap_or(false);
+                if should_claim {
+                    if let Ok(mut status) = state.status.lock() {
+                        status.execution_status = "CLAIMING".into();
+                    }
+                    let claim_app = handle.clone();
+                    let claim_creds = creds.clone();
+                    std::thread::spawn(move || {
+                        crate::execution::claim_and_run(claim_app, claim_creds);
+                    });
+                }
                 if let Ok(snapshot) = state.status.lock().map(|s| s.clone()) {
                     let _ = handle.emit("agent-status", snapshot);
                 }

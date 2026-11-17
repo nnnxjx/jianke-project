@@ -147,6 +147,50 @@ def test_svc_task_accepts_uploaded_excel_reference_in_json_parameters():
     assert execution['inputSnapshot']['excelPath'] == uploaded.json()['reference']
 
 
+def test_execution_history_can_be_filtered_for_one_agent():
+    client = make_client()
+    process_id = create_process_with_package(client, 'agent-history-filter')
+    agent_ids = []
+    execution_ids = []
+    for index in range(2):
+        code = client.post('/api/v1/agents/bind-codes?username=operator').json()['code']
+        agent = client.post('/api/v1/agents/bind/complete', json={
+            'code': code, 'name': f'history-agent-{index}', 'fingerprint': f'history-agent-fingerprint-{index}',
+            'browsers': {'sincerely': {'version': '1.0'}},
+        }).json()
+        agent_ids.append(agent['agentId'])
+        plan = client.post('/api/v1/task-plans?username=operator', json={
+            'processId': process_id, 'agentId': agent['agentId'], 'name': f'history-plan-{index}',
+            'triggerType': 'IMMEDIATE', 'parameters': {},
+        }).json()
+        claim = client.post('/api/v1/executions/claim', json={'agentId': agent['agentId']}).json()
+        execution_ids.append(claim['execution']['id'])
+
+    response = client.get('/api/v1/executions', params={'agentId': agent_ids[0], 'limit': 100})
+
+    assert response.status_code == 200
+    assert [item['id'] for item in response.json()['items']] == [execution_ids[0]]
+
+
+def test_execution_history_includes_queued_work_bound_through_its_plan():
+    client = make_client()
+    process_id = create_process_with_package(client, 'agent-history-queued')
+    code = client.post('/api/v1/agents/bind-codes?username=operator').json()['code']
+    agent = client.post('/api/v1/agents/bind/complete', json={
+        'code': code, 'name': 'history-queued-agent', 'fingerprint': 'history-queued-agent-fingerprint',
+        'browsers': {'sincerely': {'version': '1.0'}},
+    }).json()
+    created = client.post('/svc/processes/' + process_id + '/tasks', json={'parameters': {}})
+    assert created.status_code == 201, created.text
+    assert created.json()['agentId'] == agent['agentId']
+
+    response = client.get('/api/v1/executions', params={'agentId': agent['agentId'], 'limit': 100})
+
+    assert response.status_code == 200
+    assert [item['id'] for item in response.json()['items']] == [created.json()['executionId']]
+    assert response.json()['items'][0]['status'] == 'QUEUED'
+
+
 def test_svc_assigns_task_to_agent_with_lowest_queued_and_running_load():
     client = make_client()
     process_id = create_process_with_package(client, 'svc-agent-balance')

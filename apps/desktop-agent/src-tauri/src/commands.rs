@@ -3,7 +3,7 @@ use crate::{
     credentials::{self, Credentials},
 };
 use reqwest::Client;
-use serde_json::json;
+use serde_json::{json, Value};
 use tauri::{AppHandle, State};
 
 #[tauri::command]
@@ -13,6 +13,111 @@ pub fn get_agent_status(state: State<'_, AgentState>) -> Result<AgentStatus, Str
         .lock()
         .map(|s| s.clone())
         .map_err(|_| "AGENT_STATE_UNAVAILABLE".into())
+}
+
+#[tauri::command]
+pub async fn get_agent_history(state: State<'_, AgentState>) -> Result<Vec<Value>, String> {
+    let creds = state
+        .credentials
+        .lock()
+        .map_err(|_| "AGENT_STATE_UNAVAILABLE")?
+        .clone()
+        .ok_or("AGENT_NOT_BOUND")?;
+    let client = Client::new();
+    let root = creds.base_url.trim_end_matches('/');
+    let response = client
+        .get(format!("{root}/api/v1/executions"))
+        .query(&[("agentId", creds.agent_id.as_str()), ("limit", "100")])
+        .send()
+        .await
+        .map_err(|_| "EXECUTION_HISTORY_UNAVAILABLE")?;
+    if !response.status().is_success() {
+        return Err(format!(
+            "EXECUTION_HISTORY_HTTP_{}",
+            response.status().as_u16()
+        ));
+    }
+    let mut items = response
+        .json::<Value>()
+        .await
+        .map_err(|_| "EXECUTION_HISTORY_INVALID")?
+        .get("items")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let response = client
+        .get(format!("{root}/api/v1/task-plans"))
+        .send()
+        .await
+        .map_err(|_| "TASK_PLAN_HISTORY_UNAVAILABLE")?;
+    if response.status().is_success() {
+        let plans = response
+            .json::<Value>()
+            .await
+            .ok()
+            .and_then(|body| body.get("items").and_then(Value::as_array).cloned())
+            .unwrap_or_default();
+        let names = plans
+            .iter()
+            .filter_map(|plan| {
+                Some((
+                    plan.get("id")?.as_str()?.to_string(),
+                    plan.get("name")?.as_str()?.to_string(),
+                ))
+            })
+            .collect::<std::collections::HashMap<_, _>>();
+        for item in &mut items {
+            if let Some(name) = item
+                .get("planId")
+                .and_then(Value::as_str)
+                .and_then(|id| names.get(id))
+            {
+                if let Some(object) = item.as_object_mut() {
+                    object.insert("planName".into(), Value::String(name.clone()));
+                }
+            }
+        }
+    }
+    Ok(items)
+}
+
+#[tauri::command]
+pub async fn get_execution_logs(
+    execution_id: String,
+    after_seq: Option<i64>,
+    state: State<'_, AgentState>,
+) -> Result<Value, String> {
+    if execution_id.is_empty() || execution_id.len() > 26 {
+        return Err("EXECUTION_ID_INVALID".into());
+    }
+    let creds = state
+        .credentials
+        .lock()
+        .map_err(|_| "AGENT_STATE_UNAVAILABLE")?
+        .clone()
+        .ok_or("AGENT_NOT_BOUND")?;
+    let response = Client::new()
+        .get(format!(
+            "{}/api/v1/executions/{execution_id}/logs",
+            creds.base_url.trim_end_matches('/')
+        ))
+        .query(&[
+            ("afterSeq", after_seq.unwrap_or(0).to_string()),
+            ("limit", "500".to_string()),
+        ])
+        .send()
+        .await
+        .map_err(|_| "EXECUTION_LOGS_UNAVAILABLE")?;
+    if !response.status().is_success() {
+        return Err(format!(
+            "EXECUTION_LOGS_HTTP_{}",
+            response.status().as_u16()
+        ));
+    }
+    response
+        .json()
+        .await
+        .map_err(|_| "EXECUTION_LOGS_INVALID".into())
 }
 
 fn validate_center_url(value: &str) -> Result<String, String> {

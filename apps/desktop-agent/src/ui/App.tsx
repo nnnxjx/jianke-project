@@ -1,20 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
-import { Activity, Bot, CircleStop, FolderOpen, Gauge, LoaderCircle, Pause, Play, Settings2, ShieldCheck, Trash2, ArrowLeft } from 'lucide-react';
+import { Activity, CircleStop, FileText, FolderOpen, Gauge, History, LoaderCircle, Pause, Play, RefreshCw, Settings2, ShieldCheck, Trash2, ArrowLeft, X } from 'lucide-react';
+import agentIcon from './assets/rpa-agent-icon.png';
 
 type AgentStatus = {
   bindingStatus: string; serviceStatus: string; agentStatus: string; executionStatus: string;
   agentId?: string | null; name?: string; centerUrl?: string; receiveEnabled: boolean; autoStartEnabled: boolean; lastError?: string | null;
   currentExecution?: { id: string; processName: string; version: string; startedAt: string; progress?: number } | null;
 };
+type HistoryItem = { id: string; planId?: string | null; planName?: string | null; processVersionId?: string; status: string; createdAt?: string; startedAt?: string | null; finishedAt?: string | null; exitCode?: number | null; errorCode?: string | null; errorMessage?: string | null; inputSnapshot?: Record<string, unknown> | null; outputSnapshot?: Record<string, unknown> | null };
+type AgentLog = { seq: number; eventTime?: string; logSource?: string; level: string; event?: string; message: string; fields?: Record<string, unknown> };
 
 const initial: AgentStatus = { bindingStatus: 'UNBOUND', serviceStatus: 'RUNNING', agentStatus: 'OFFLINE', executionStatus: 'IDLE', receiveEnabled: true, autoStartEnabled: false };
 
 export default function App() {
   const [status, setStatus] = useState(initial);
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<'overview' | 'tasks' | 'settings'>('overview');
+  const [tab, setTab] = useState<'overview' | 'tasks' | 'history' | 'settings'>('overview');
+  const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
+  const [historyBusy, setHistoryBusy] = useState(false);
+  const [selectedHistory, setSelectedHistory] = useState<HistoryItem | null>(null);
+  const [historyLogs, setHistoryLogs] = useState<AgentLog[]>([]);
+  const [historyLogCursor, setHistoryLogCursor] = useState(0);
+  const [historyLogsMore, setHistoryLogsMore] = useState(false);
+  const [logsBusy, setLogsBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const noticeTimer = useRef<number | undefined>(undefined);
   const [centerUrl, setCenterUrl] = useState('');
@@ -33,12 +43,53 @@ export default function App() {
   }, []);
 
   const refresh = async () => { try { setStatus(await invoke<AgentStatus>('get_agent_status')); } catch (e) { setError(String(e)); } };
+  const loadHistory = async () => {
+    setHistoryBusy(true);
+    try { setHistoryItems(await invoke<HistoryItem[]>('get_agent_history')); }
+    catch (e) { setError(String(e)); }
+    finally { setHistoryBusy(false); }
+  };
+  const openHistory = async (item: HistoryItem) => {
+    setSelectedHistory(item); setHistoryLogs([]); setHistoryLogCursor(0); setHistoryLogsMore(false); setLogsBusy(true); setError('');
+    try {
+      const result = await invoke<{ items?: AgentLog[]; nextCursor?: number; hasMore?: boolean }>('get_execution_logs', { executionId: item.id, afterSeq: 0 });
+      setHistoryLogs(result.items ?? []);
+      setHistoryLogCursor(result.nextCursor ?? 0);
+      setHistoryLogsMore(Boolean(result.hasMore));
+    } catch (e) { setError(String(e)); }
+    finally { setLogsBusy(false); }
+  };
+  const loadMoreHistoryLogs = async () => {
+    if (!selectedHistory || !historyLogsMore || logsBusy) return;
+    setLogsBusy(true);
+    try {
+      const result = await invoke<{ items?: AgentLog[]; nextCursor?: number; hasMore?: boolean }>('get_execution_logs', { executionId: selectedHistory.id, afterSeq: historyLogCursor });
+      setHistoryLogs(current => [...current, ...(result.items ?? [])]);
+      setHistoryLogCursor(result.nextCursor ?? historyLogCursor);
+      setHistoryLogsMore(Boolean(result.hasMore));
+    } catch (e) { setError(String(e)); }
+    finally { setLogsBusy(false); }
+  };
   useEffect(() => {
     void refresh();
     const timer = window.setInterval(() => void refresh(), 3000);
     const unlisten = listen<AgentStatus>('agent-status', e => setStatus(e.payload));
     return () => { window.clearInterval(timer); window.clearTimeout(noticeTimer.current); void unlisten.then(fn => fn()); };
   }, []);
+  useEffect(() => {
+    if (tab !== 'history') return;
+    void loadHistory();
+    const timer = window.setInterval(() => void loadHistory(), 10000);
+    return () => window.clearInterval(timer);
+  }, [tab]);
+  useEffect(() => {
+    if (!selectedHistory) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSelectedHistory(null);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [selectedHistory]);
 
   const perform = async (command: string, args?: Record<string, unknown>) => {
     setBusy(true); setError('');
@@ -56,15 +107,16 @@ export default function App() {
   };
   return <main className="shell">
     <aside className="rail">
-      <div className="brand"><span className="brand-mark"><Bot size={21} /></span><span>RPA Agent</span></div>
+      <div className="brand"><img className="brand-mark-image" src={agentIcon} alt="" /><span>RPA Agent</span></div>
       <nav aria-label="主导航">
         <button className={tab === 'overview' ? 'nav active' : 'nav'} onClick={() => setTab('overview')}><Gauge size={18} />运行状态</button>
         <button className={tab === 'tasks' ? 'nav active' : 'nav'} onClick={() => setTab('tasks')}><Activity size={18} />当前任务</button>
+        <button className={tab === 'history' ? 'nav active' : 'nav'} onClick={() => { setTab('history'); setSelectedHistory(null); }}><History size={18} />运行历史</button>
       </nav>
       <div className="rail-foot"><span className="version-dot" />桌面 Agent</div>
     </aside>
     <section className="main">
-      <header className="topbar"><div><strong>{tab === 'overview' ? '运行状态' : tab === 'tasks' ? '当前任务' : '设置'}</strong><span className="subtitle">本机执行端</span></div><div className="top-actions"><span className={online ? 'connection online' : 'connection'}><i />{online ? '中心已连接' : '中心未连接'}</span><button className="icon-button" title={tab === 'settings' ? '返回运行状态' : '设置'} aria-label={tab === 'settings' ? '返回运行状态' : '设置'} onClick={() => setTab(tab === 'settings' ? 'overview' : 'settings')}>{tab === 'settings' ? <ArrowLeft size={19} /> : <Settings2 size={19} />}</button></div></header>
+      <header className="topbar"><div><strong>{tab === 'overview' ? '运行状态' : tab === 'tasks' ? '当前任务' : tab === 'history' ? '运行历史' : '设置'}</strong><span className="subtitle">本机执行端</span></div><div className="top-actions"><span className={online ? 'connection online' : 'connection'}><i />{online ? '中心已连接' : '中心未连接'}</span><button className="icon-button" title={tab === 'settings' ? '返回运行状态' : '设置'} aria-label={tab === 'settings' ? '返回运行状态' : '设置'} onClick={() => setTab(tab === 'settings' ? 'overview' : 'settings')}>{tab === 'settings' ? <ArrowLeft size={19} /> : <Settings2 size={19} />}</button></div></header>
       <div className="content">
         {(error || notice) && <div className={error ? 'toast error-toast' : 'toast success-toast'} role={error ? 'alert' : 'status'}>{error || notice}</div>}
         {tab === 'overview' && <>
@@ -83,6 +135,24 @@ export default function App() {
           {status.lastError && <section className="notice"><strong>最近错误</strong><span>{status.lastError}</span></section>}
         </>}
         {tab === 'tasks' && <><div className="section-head"><div><h1>当前任务</h1><p>本机执行情况</p></div></div>{task ? <TaskPanel task={task} onCancel={() => void perform('cancel_execution', { executionId: task.id })} busy={busy} /> : <section className="empty-state"><Activity size={22} /><span>当前没有运行中的任务</span></section>}<section className="panel"><div className="panel-title"><h2>领取控制</h2><span className="muted">暂停后 Agent 仍保持心跳</span></div><div className="control-row"><div><strong>{status.receiveEnabled ? '正在接收新任务' : '已暂停接收任务'}</strong><p>不会中断当前执行</p></div><button className={status.receiveEnabled ? 'button secondary' : 'button primary'} disabled={busy} onClick={() => void perform('set_receive_enabled', { enabled: !status.receiveEnabled })}>{busy ? <LoaderCircle className="spin" size={16} /> : status.receiveEnabled ? <Pause size={16} /> : <Play size={16} />}{status.receiveEnabled ? '暂停领取' : '恢复领取'}</button></div></section></>}
+        {tab === 'history' && <>
+          <div className="section-head"><div><h1>运行历史</h1><p>{status.name || '当前 Agent'} · 最近 100 次执行</p></div><button className="button secondary" disabled={historyBusy} onClick={() => void loadHistory()}>{historyBusy ? <LoaderCircle className="spin" size={16} /> : <RefreshCw size={16} />}刷新</button></div>
+          <section className="panel history-table-panel">
+            <div className="panel-title"><h2>执行记录</h2><span className="muted">共 {historyItems.length} 条</span></div>
+            {historyBusy && historyItems.length === 0 ? <div className="empty-state">正在读取运行历史</div> : historyItems.length === 0 ? <div className="empty-state"><History size={20} /><span>暂无运行历史</span></div> : <div className="history-table-scroll"><table className="history-table"><colgroup><col className="history-col-task" /><col className="history-col-status" /><col className="history-col-created" /><col className="history-col-started" /><col className="history-col-action" /></colgroup><thead><tr><th>任务</th><th>状态</th><th>创建时间</th><th>开始时间</th><th>操作</th></tr></thead><tbody>{historyItems.map(item => <tr key={item.id}><td><div className="history-table-name">{item.planName || '流程执行'}</div><code>{item.id}</code></td><td><span className={`history-status status-${item.status.toLowerCase()}`}>{executionLabel(item.status)}</span></td><td>{item.createdAt ? new Date(item.createdAt).toLocaleString('zh-CN') : '-'}</td><td>{item.startedAt ? new Date(item.startedAt).toLocaleString('zh-CN') : '-'}</td><td><button className="history-detail-button" onClick={() => void openHistory(item)}>查看详情</button></td></tr>)}</tbody></table></div>}
+          </section>
+          {selectedHistory && <div className="history-drawer-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedHistory(null); }}>
+            <aside className="history-drawer" role="dialog" aria-modal="true" aria-label="运行历史详情">
+              <header className="history-drawer-header"><div><strong>{selectedHistory.planName || `执行 ${selectedHistory.id.slice(-8)}`}</strong><small>{selectedHistory.id}</small></div><button className="icon-button" aria-label="关闭详情" title="关闭详情" onClick={() => setSelectedHistory(null)}><X size={18} /></button></header>
+              <div className="history-drawer-content">
+                <dl className="history-facts"><div><dt>状态</dt><dd>{executionLabel(selectedHistory.status)}</dd></div><div><dt>退出码</dt><dd>{selectedHistory.exitCode ?? '-'}</dd></div><div><dt>开始时间</dt><dd>{selectedHistory.startedAt ? new Date(selectedHistory.startedAt).toLocaleString('zh-CN') : '-'}</dd></div><div><dt>结束时间</dt><dd>{selectedHistory.finishedAt ? new Date(selectedHistory.finishedAt).toLocaleString('zh-CN') : '-'}</dd></div><div className="history-fact-wide"><dt>错误</dt><dd>{selectedHistory.errorCode ? `${selectedHistory.errorCode}${selectedHistory.errorMessage ? `：${selectedHistory.errorMessage}` : ''}` : '-'}</dd></div><div className="history-fact-wide"><dt>输入</dt><dd><pre>{JSON.stringify(selectedHistory.inputSnapshot ?? {}, null, 2)}</pre></dd></div><div className="history-fact-wide"><dt>业务结果</dt><dd><pre>{selectedHistory.outputSnapshot ? JSON.stringify(selectedHistory.outputSnapshot, null, 2) : '-'}</pre></dd></div></dl>
+                <div className="history-log-head"><strong>执行日志</strong>{logsBusy && <LoaderCircle className="spin" size={15} />}</div>
+                {historyLogs.length === 0 && !logsBusy ? <div className="history-no-logs"><FileText size={18} />该执行暂无已上报日志</div> : <div className="history-log-list">{historyLogs.map(log => <div className="history-log-row" key={log.seq}><span className="history-log-time">{log.eventTime ? new Date(log.eventTime).toLocaleTimeString('zh-CN', { hour12: false }) : '-'}</span><span className="history-log-source">{log.logSource || '-'}</span><span className={`history-log-level level-${log.level.toLowerCase()}`}>{log.level}</span><span className="history-log-message" title={log.message}>{log.message}</span></div>)}</div>}
+                {historyLogsMore && <button className="history-load-more" disabled={logsBusy} onClick={() => void loadMoreHistoryLogs()}>{logsBusy ? '加载中…' : '加载更多日志'}</button>}
+              </div>
+            </aside>
+          </div>}
+        </>}
         {tab === 'settings' && <>
           <div className="section-head"><div><h1>设置</h1><p>设备启动与本机维护</p></div></div>
           <section className="panel"><div className="panel-title"><h2>启动</h2></div><label className="autostart-option"><input type="checkbox" checked={status.autoStartEnabled} disabled={busy} onChange={e => void perform('set_autostart_enabled', { enabled: e.target.checked })} /><span><strong>登录时自动启动</strong><small>Windows 登录后启动 Agent；意外退出时由监护进程自动重启</small></span></label></section>
@@ -99,6 +169,10 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function executionLabel(status: string): string {
+  return ({ QUEUED: '待运行', RUNNING: '运行中', SUCCEEDED: '成功', FAILED: '失败', CANCELLED: '已取消' } as Record<string, string>)[status] ?? status;
 }
 
 function TaskPanel({ task, onCancel, busy }: { task: NonNullable<AgentStatus['currentExecution']>; onCancel: () => void; busy: boolean }) {

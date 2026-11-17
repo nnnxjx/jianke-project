@@ -12,6 +12,13 @@ def test_prefix_slashes_are_normalized():
     assert builder.artifact_key(process_id="p", version="v", sha256="h") == "artifacts/p/v/h/package.zip"
 
 
+def test_desktop_agent_packages_share_artifact_prefix_in_separate_release_tree():
+    builder = CosObjectKeyBuilder("rpa/artifacts/", "rpa/executions/")
+    assert builder.desktop_agent_prefix() == "rpa/artifacts/desktop-agent/"
+    assert builder.desktop_agent_package_key(version="0.2.0", sha256="a" * 64, filename="RPA Agent.exe") == "rpa/artifacts/desktop-agent/0.2.0/" + "a" * 64 + "/RPA Agent.exe"
+    assert builder.desktop_agent_latest_key() == "rpa/artifacts/desktop-agent/latest.json"
+
+
 def test_cos_endpoint_url_is_split_for_qcloud_sdk():
     assert _cos_endpoint_config("https://cos.ap-guangzhou.myqcloud.com/", "rpa-platform-test-123") == {
         "Endpoint": "cos.ap-guangzhou.myqcloud.com",

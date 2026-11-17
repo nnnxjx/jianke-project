@@ -67,6 +67,10 @@ GET  /api/v1/process-versions/{id}/plan-impact-preview
 
 ## 4. 任务计划和执行
 
+### 桌面 Agent 安装包分发
+
+`GET /api/v1/desktop-agent/releases/latest` 返回最新版本与可用安装格式元数据；`GET /api/v1/desktop-agent/releases/latest/{format}` 下载 `nsis`（EXE）或 `msi` 安装包。安装包对象保存在共用 `artifact_prefix` 下的 `desktop-agent/<version>/<sha256>/<filename>`，最新清单位于 `desktop-agent/latest.json`；API 不向 Web 暴露 COS key。发布通过 `apps/desktop-agent/scripts/publish-cos.py` 完成。
+
 ```text
 POST /svc/task-input-files
 GET  /api/v1/task-plans

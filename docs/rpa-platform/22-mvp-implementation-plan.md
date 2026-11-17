@@ -9,7 +9,7 @@
 | M2 计划 | IMMEDIATE/CRON 配置；创建时固定最新已发布版本；参数和浏览器快照 | 已完成（基础） | 版本固定回归测试 |
 | M3 执行控制 | 执行幂等、Agent claim、lease generation/token fencing、状态/日志/完成/取消接口 | 已完成 | claim/renew/complete/cancel API 测试 |
 | M4 Scheduler | API Pod 内 loop、Cron、`FIRE_ONCE`、`SKIP`、唯一约束兜底 | 已完成（核心） | Scheduler tick 单元测试；leader 接入待部署验证 |
-| M5 Agent 运行器 | Windows Tauri/Rust 桌面端、中心 API、绑定/心跳/领取/租约、Python 流程进程、stdout/stderr、结果回传、Job Object | 进行中：现有 Python 服务作为迁移参考；Rust/Tauri 核心与 UI 建设中 | Rust 单元/契约测试、真实 Windows 执行验收；迁移期保留 Python 对照测试 |
+| M5 Agent 运行器 | Windows Tauri/Rust 桌面端、中心 API、绑定/心跳/领取/租约、Python 流程进程、stdout/stderr、结果回传、Job Object | 进行中：Rust claim/lease/流程子进程/日志和结果闭环已接入；原 Python 实现作为对照 | Rust 单元/契约测试、真实 Windows 执行验收；Job Object、持久离线 spool 待完成 |
 | M6 Web 控制台 | 流程/版本、计划、执行日志、Agent 绑定与管控 | 已完成（MVP 首版） | RPA 页面 Vitest、TypeScript 编译与 Vite 构建 |
 | M7 发布与运维 | MVP migration、COS/Nacos 配置、Scheduler 开关 | 已完成；开发和生产均按 Nacos 配置使用 COS | SQL/编译/构建冒烟；真实 COS/生产 MySQL 待部署验证 |
 

@@ -209,6 +209,8 @@ SDK 到 Agent 只提供：`log.append`、`progress.update`、`artifact.prepare_u
 - 更新失败自动回滚上一版本，保留本地诊断日志。
 - 卸载默认保留任务日志和用户配置，提供清理缓存选项。
 
+桌面安装包发布：Tauri 生成的 NSIS EXE/MSI 由 `apps/desktop-agent/scripts/publish-cos.py` 上传到与流程 ZIP 共用的 COS `artifact_prefix` 下：`desktop-agent/<version>/<sha256>/<filename>`。最新版本清单写到 `desktop-agent/latest.json`，API 只公开版本和格式元数据，下载经 API 读取私有 COS 对象；Web Agent 管理页提供 NSIS/MSI 下载入口。上传凭证从发布机环境变量读取，不提交到仓库。
+
 ## 12. 安全
 
 - Tauri capability 白名单只允许必要 command。

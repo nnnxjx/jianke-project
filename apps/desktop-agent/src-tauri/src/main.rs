@@ -3,6 +3,8 @@
 mod agent;
 mod commands;
 mod credentials;
+mod execution;
+mod spool;
 
 use tauri::{
     menu::{Menu, MenuItem},
@@ -108,6 +110,13 @@ fn run_application() {
                 })
                 .build(app)?;
             if let Some(window) = app.get_webview_window("main") {
+                if let Some(icon) = app.default_window_icon() {
+                    let _ = window.set_icon(icon.clone());
+                }
+                #[cfg(windows)]
+                if let Err(error) = set_native_window_icons(&window) {
+                    eprintln!("Failed to set Windows taskbar/window icons: {error}");
+                }
                 let app_handle = app.handle().clone();
                 window.on_window_event(move |event| {
                     if let WindowEvent::CloseRequested { api, .. } = event {
@@ -122,6 +131,8 @@ fn run_application() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_agent_status,
+            commands::get_agent_history,
+            commands::get_execution_logs,
             commands::bind_agent,
             commands::set_receive_enabled,
             commands::set_autostart_enabled,
@@ -132,4 +143,55 @@ fn run_application() {
         ])
         .run(tauri::generate_context!())
         .expect("failed to run RPA Agent");
+}
+
+#[cfg(windows)]
+fn set_native_window_icons(window: &tauri::WebviewWindow) -> Result<(), String> {
+    use std::{
+        fs,
+        os::windows::ffi::OsStrExt,
+        sync::{Mutex, OnceLock},
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        LoadImageW, SendMessageW, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_LOADFROMFILE, WM_SETICON,
+    };
+
+    static ICON_HANDLES: OnceLock<Mutex<Vec<usize>>> = OnceLock::new();
+    let icon_path = dirs::data_local_dir()
+        .ok_or("AGENT_USER_DATA_DIRECTORY_UNAVAILABLE")?
+        .join("RpaAgent")
+        .join("icons")
+        .join("rpa-agent.ico");
+    let parent = icon_path
+        .parent()
+        .ok_or("AGENT_ICON_DIRECTORY_UNAVAILABLE")?;
+    fs::create_dir_all(parent).map_err(|_| "AGENT_ICON_DIRECTORY_UNAVAILABLE")?;
+    fs::write(&icon_path, include_bytes!("../icons/icon.ico"))
+        .map_err(|_| "AGENT_ICON_WRITE_FAILED")?;
+    let path: Vec<u16> = icon_path.as_os_str().encode_wide().chain(Some(0)).collect();
+    let hwnd = window.hwnd().map_err(|_| "WINDOW_HANDLE_UNAVAILABLE")?.0;
+    let mut handles = ICON_HANDLES
+        .get_or_init(|| Mutex::new(Vec::new()))
+        .lock()
+        .map_err(|_| "WINDOW_ICON_STATE_UNAVAILABLE")?;
+    for (size, icon_type) in [(32, ICON_BIG), (16, ICON_SMALL)] {
+        let icon = unsafe {
+            LoadImageW(
+                std::ptr::null_mut(),
+                path.as_ptr(),
+                IMAGE_ICON,
+                size,
+                size,
+                LR_LOADFROMFILE,
+            )
+        };
+        if icon.is_null() {
+            return Err("WINDOW_ICON_LOAD_FAILED".into());
+        }
+        unsafe {
+            SendMessageW(hwnd, WM_SETICON, icon_type as usize, icon as isize);
+        }
+        handles.push(icon as usize);
+    }
+    Ok(())
 }

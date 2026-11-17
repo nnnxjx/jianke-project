@@ -32,6 +32,7 @@ S7 增加可重复执行的 opt-in live 用例：同时设置 `RPA_CONFIG_SOURCE
 - API 使用 camelCase；兼容旧 log_source/event_time 字段。SDK category 兼容参数不再产生分类字段。
 - 流程 stdout/stderr 一律 PROCESS；平台及执行服务监管事件 PLATFORM。SDK SYSTEM 不映射 PLATFORM。
 - eventId（最长 64）是执行内稳定去重标识；seq 是服务端展示序号，eventTime 是 UTC 发生时间。重复 ID 相同内容确认，内容冲突返回 LOG_EVENT_CONFLICT。旧请求无 ID 可接收，但不保证重试去重。
+- Rust Agent 的流程 stdout/stderr 必须通过真实子进程和中心 HTTP 日志接口验证为 `PROCESS`；每批 entries 不超过 100 条/512 KiB，只有收到本批 `acknowledgedEventIds` 后才能删除本地 outbox 记录。HTTP 失败时保留 outbox，并把稳定服务端错误码带入 Agent 诊断。
 - 单条 message 最长 16000 字符，fields JSON 最多 32KiB，批次最多 100 条/512KiB；无本期新增脱敏。
 - 写入前锁定执行行；所有平台事件经统一序号分配。SQLite 使用写事务串行化。
 - 正常上报校验有效租约；完成后 24 小时内仅允许原 Agent+原 token hash+generation 补报日志，拒绝撤销设备/旧租约；不允许此通道修改状态或结果。
@@ -86,10 +87,10 @@ erDiagram
 | R0 | Tauri 2 应用、React UI、Rust 状态与 commands | Windows 开发构建；禁止任意 shell command | 已完成首片：Tauri dev 窗口运行、Vite build、cargo check、cargo test 2 passed |
 | R1 | 单实例、托盘、隐藏/退出策略、当前用户登录启动 | Windows 真实交互会话；运行任务时关闭窗口不杀任务 | 进行中：托盘/关闭隐藏/空闲退出和当前用户 Run + watchdog 登录/崩溃恢复已实现；单实例及带任务退出确认待补 |
 | R2 | Rust HTTP client、绑定、Credential Manager/DPAPI、心跳/能力 | 复用现有 bind API 契约；无凭据不 claim | 进行中：绑定与心跳骨架 |
-| R3 | claim、RunSpec 校验、lease renew、取消与终态处理 | 五种执行状态、lease fencing、取消整个进程树 | 待执行 |
-| R4 | 制品/输入下载、SHA-256、安全 ZIP、Python runtime/uv/venv | 错误不启动流程；输入引用只在运行副本替换为本地路径 | 待执行 |
-| R5 | Windows Job Object、stdout/stderr、日志 SQLite outbox、离线补报 | eventId 幂等、结果可选契约、崩溃恢复不重跑 | 待执行 |
-| R6 | 能力检测、状态/任务 UI、暂停领取、取消、诊断目录/缓存 | React 只能调用受限 Tauri commands；任务状态不伪造进度 | 进行中：状态/绑定界面、右上角设置菜单、自启复选框和空闲缓存清理已实现；真实执行数据及任务控制等待 R3-R5 |
+| R3 | claim、RunSpec 校验、lease renew、取消与终态处理 | 五种执行状态、lease fencing、取消整个进程树 | 进行中：Rust claim/续租/取消轮询/完成已接入；Windows Job Object 已接入并增加真实进程终止测试 |
+| R4 | 制品/输入下载、SHA-256、安全 ZIP、Python runtime/uv/venv | 错误不启动流程；输入引用只在运行副本替换为本地路径 | 进行中：包/Excel 校验下载、安全解压、uv venv 与 lock 同步已接入 |
+| R5 | Windows Job Object、stdout/stderr、日志 SQLite outbox、离线补报 | eventId 幂等、结果可选契约、崩溃恢复不重跑 | 进行中：Rust 真实子进程日志上报、超限日志字节分批、中心错误码透传、失败后无新输出重试测试通过；仍需真实断网/崩溃端到端验收 |
+| R6 | 能力检测、状态/任务 UI、暂停领取、取消、诊断目录/缓存 | React 只能调用受限 Tauri commands；任务状态不伪造进度 | 进行中：状态/绑定界面、右上角设置页面、自启复选框和空闲缓存清理已实现；真实任务状态已接入，能力发现及完整 UI 取消确认待补 |
 | R7 | 签名更新、空闲安装、失败回滚、NSIS/MSI 安装卸载 | Windows 签名构建与升级/回滚集成测试 | 待执行 |
 | R8 | 端到端替换与旧宿主退出交付 | 绑定→ONLINE→claim→执行→日志/结果；Rust 通过后从安装文档移除 Python Agent | 待执行 |
 

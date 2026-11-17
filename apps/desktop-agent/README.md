@@ -1,5 +1,7 @@
 # RPA Desktop Agent
 
+Windows installer release builds are published to the shared RPA COS artifact prefix with `scripts/publish-cos.py`. See [`src-tauri/README.md`](src-tauri/README.md#build-and-publish-windows-installers) for build and publish commands.
+
 The target agent is a Tauri 2 desktop application with a Rust management and execution core. Python is used only to run Python workflow packages in isolated environments. The existing Python service implementation in this directory is a migration reference and is not the target runtime.
 
 See [`src-tauri/README.md`](src-tauri/README.md) for the Rust/Tauri implementation and build instructions.

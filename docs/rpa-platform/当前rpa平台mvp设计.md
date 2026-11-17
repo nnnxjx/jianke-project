@@ -77,6 +77,8 @@ flowchart LR
 - 机器凭证由 Rust 经 Windows DPAPI/Credential Manager 按当前用户保存。登录启动和崩溃恢复由桌面生命周期/Windows 任务计划能力实现并明确验收。
 - 每个流程版本建立隔离 Python venv；流程包下载后核对 SHA-256 并安全解压。Agent 管子进程生命周期，流程自行使用其自动化库控制 Chrome/Sincerely。
 
+桌面安装包与流程 ZIP 共用 COS `artifact_prefix` 根目录。流程包继续使用 `<artifact_prefix>/<processId>/<version>/<sha256>/package.zip`；Windows 桌面包使用 `<artifact_prefix>/desktop-agent/<version>/<sha256>/<installer>`，最新版发布清单为 `<artifact_prefix>/desktop-agent/latest.json`。Web 通过 API 下载入口获取最新版 EXE/MSI，COS 私有对象 key 不返回浏览器。发布工具为 `apps/desktop-agent/scripts/publish-cos.py`。
+
 ### 网络连接方向
 
 - 浏览器只访问中心 Web/API。
@@ -520,6 +522,8 @@ MVP 表：
 API 全量字段、状态码和稳定错误码以 [API 契约分册](08-api-contracts.md) 为细节来源。旧 `POST /processes` 不创建空流程，返回 `PACKAGE_REQUIRED`；创建新流程使用 `POST /processes/with-version`。
 
 外部网关通过 SVC 流程查询接口获取可用流程和参数 Schema，通过任务接口 JSON body 传入流程参数及可选 username/requestId，创建固定最新已发布版本的立即执行任务。Agent 自动分配仅按已绑定、未撤销机器当前 `QUEUED + RUNNING` 执行量升序选择，任务量相同时仅按 Agent ID 稳定排序；不根据 Agent 在线、允许领取、交互会话或浏览器状态筛选，也不排除正在执行的机器。新任务分配后保持 `QUEUED`，等待 Agent 后续领取。Agent claim 时仍校验在线、心跳、领取状态和执行能力。没有已绑定 Agent 时返回 `NO_AVAILABLE_AGENT`，不创建计划/执行。username 省略/空白时记录为 system。缺省浏览器为 Sincerely，profile 为命名配置 default。任务名默认使用“流程名-北京时间-六位标识”。
+
+任务计划列表将最近一次执行状态与计划并列展示；`QUEUED` 使用中文“待运行”，不将立即任务静态显示为“已提交”。计划行操作提供最近执行的详情、日志和活动执行取消入口。计划及执行状态在页面可见期间定时刷新；四个既有菜单/路由保持不变。
 
 ### 10.1 流程创建
 

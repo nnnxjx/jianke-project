@@ -172,9 +172,19 @@ class RpaPlatformRepository:
         with self.engine.connect() as conn:
             return conn.execute(select(task_plan).order_by(task_plan.c.created_at.desc())).mappings().all()
 
-    def list_executions(self):
+    def list_executions(self, *, agent_id: str | None = None, limit: int | None = None):
         with self.engine.connect() as conn:
-            return conn.execute(select(task_execution).order_by(task_execution.c.created_at.desc())).mappings().all()
+            query = select(task_execution).select_from(
+                task_execution.outerjoin(task_plan, task_execution.c.plan_id == task_plan.c.id)
+            ).order_by(task_execution.c.created_at.desc())
+            if agent_id is not None:
+                query = query.where(or_(
+                    task_execution.c.agent_id == agent_id,
+                    task_plan.c.agent_id == agent_id,
+                ))
+            if limit is not None:
+                query = query.limit(limit)
+            return conn.execute(query).mappings().all()
 
     def get_execution(self, execution_id: str):
         with self.engine.connect() as conn:
