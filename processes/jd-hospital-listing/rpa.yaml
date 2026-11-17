@@ -1,0 +1,69 @@
+schemaVersion: 1
+code: jd-hospital-listing
+version: 0.1.0
+name: 京东医院店上架
+description: 使用 DrissionPage 在京东商家后台上架「便民预约核销卡」到店服务商品，含接口取图、套京东主图模板生成 JFS 链接、固定类目与门店组
+owner: rpa-team
+runtime:
+  python: 3.12.4
+  entrypoint: src/main.py
+  lockfile: requirements.lock
+execution:
+  mode: SERIAL
+  timeoutSeconds: 14400
+  gracefulShutdownSeconds: 15
+  parallelLimitPerAgent: 1
+browsers:
+  allowed: [chrome, sincerely]
+parameters:
+  type: object
+  required: [excelPath]
+  properties:
+    excelPath:
+      type: string
+      format: excel
+      title: 商品 Excel
+      description: 上传 .xlsx/.xls 文件，或填写执行 Agent 机器上的 Excel 路径
+      minLength: 1
+    workDir: {type: string, minLength: 1}
+    browser:
+      type: object
+      properties:
+        type: {type: string, enum: [chrome, sincerely], default: chrome}
+        profileDir: {type: string}
+        executablePath: {type: string}
+        headless: {type: boolean, default: false}
+        keepOpen: {type: boolean, default: true}
+        startupTimeoutSeconds: {type: number, minimum: 1, maximum: 120, default: 30}
+    logging:
+      type: object
+      properties:
+        level: {type: string, enum: [DEBUG, INFO, WARNING, ERROR, CRITICAL], default: INFO}
+        format: {type: string, enum: [text, json], default: text}
+    sheetName: {type: string}
+    productIds: {type: array, items: {type: string}}
+    limit: {type: integer, minimum: 1}
+    skipDuplicates: {type: boolean, default: false, description: 重复商品 ID 是否跳过而非报错}
+    brand: {type: string}
+    mode: {type: string, enum: [validate, prepare, publish], default: validate}
+    waitLoginSeconds: {type: number, minimum: 1, maximum: 3600, default: 600}
+    timeoutSeconds: {type: number, minimum: 1, maximum: 300, default: 40}
+    selectors: {type: object, additionalProperties: {type: string}}
+    categoryPath:
+      type: array
+      items: {type: string}
+      description: 固定类目路径，至少四级：医药/药品卡药品/便民预约核销卡/其他便民预约核销卡
+    storeGroup: {type: string, default: 启石医院, description: 门店组，固定为启石医院}
+    verifyDays: {type: integer, minimum: 1, default: 30, description: 核销时间天数}
+    productApiBase:
+      type: string
+      default: "https://fe-acgi.jianke.com/v2/products/"
+      description: "商品图片接口前缀（唯一取图来源，不回退其它接口），GET {productApiBase}{商品ID}"
+    jfsToolUrl: {type: string, description: 京东主图模板/JFS 生成工具地址（可选；配置后跳转到 ling.jd.com 羚珑上传商品图、套模板并生成 JFS，替代直接上传接口主图 URL）}
+    submitAction: {type: string, enum: [draft, noList, list], default: list, description: publish 时的提交动作}
+    precheckEnabled: {type: boolean, default: true, description: 商品上架前是否调接口做「禁售 + 控价」前置检查；关闭则跳过全部前置检查}
+    shopName: {type: string, description: 京东店铺名（可选，留空则从已登录页面自动读取，用于禁售/控价校验匹配）}
+outputs:
+  enabled: true
+  resultSchema: schemas/result.json
+

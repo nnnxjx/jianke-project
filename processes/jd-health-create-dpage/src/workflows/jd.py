@@ -27,17 +27,18 @@ import requests
 from modules.selectors import (BOX_COUNT_JS, BUILD_JS, BUTTON_JS, CHECKBOX_JS,
                           CLEAR_MARKS, CLEAR_MARKS_JS, COL_FIELD_JS, DROPDOWN_JS,
                           DROPDOWN_OPEN_JS, DUMP_JS, ERRORS_JS, FIELD_JS,
+                          ERROR_WATCH_READ_JS, ERROR_WATCH_START_JS,
                           HOME_URL, HUOHAO_JS, KEYWORD_JS, KIND_JS,
                           LIST_NAME_INPUT_JS, LIST_PICK_EMPTY_HUOHAO_JS,
                        PRODUCT_LIST_URL,
-                       PRODUCT_TAG_API_URL, QUERY_JS, RESULT_ROW_JS, SAVE_SUCCESS_JS,
+                       PRODUCT_TAG_API_URL, PUBLISH_ERRORS_JS, QUERY_JS, RESULT_ROW_JS, SAVE_SUCCESS_JS,
                        SCROLL_JS, SEARCH_ROWS_JS, PAGINATION_JS,
                           SELECT_OPTION_JS, SET_VALUE_JS, SHOP_NAME_LOC,
                           SNAPSHOT_JS, SPEC_DELETE_JS, SPEC_INPUT_JS, SPEC_STATE_JS,
-                          STD_LIB_URL,
+                          STD_LIB_URL, STD_SEARCH_FIELD_JS, STD_SEARCH_CHECK_JS,
                           SKU_CELL_JS, SKU_INVENTORY_BTN_JS, AFTER_STOCK_JS,
                           TABLE_CELL_JS, TAB_JS, TITLE_JS,
-                          ROW_JS)
+                          ROW_JS, STD_RESULT_ROW_JS)
 
 _CLEAR = CLEAR_MARKS_JS.replace("__MARKS__", json.dumps(list(CLEAR_MARKS)))
 
@@ -53,13 +54,11 @@ def clean(value) -> str:
 def fetch_product_tag(product_id) -> str:
     """取商品详情接口的 productTag（空格分隔的搜索关键词）。
 
-    凭据仅来自环境变量 BANNED_CHANNEL_USERNAME / BANNED_CHANNEL_PASSWORD；
-    未配置时抛 RuntimeError，由调用方 try/except 捕获后跳过（不阻断建品）。
+    凭据默认 mall_app/JKapp.123，可用环境变量 BANNED_CHANNEL_USERNAME / BANNED_CHANNEL_PASSWORD 覆盖；
+    缺失时抛 RuntimeError，由调用方 try/except 捕获后跳过（不阻断建品）。
     """
-    username = os.getenv("BANNED_CHANNEL_USERNAME")
-    password = os.getenv("BANNED_CHANNEL_PASSWORD")
-    if not username or not password:
-        raise RuntimeError("未配置禁售渠道凭据（BANNED_CHANNEL_USERNAME/PASSWORD），跳过 productTag 获取")
+    username = os.getenv("BANNED_CHANNEL_USERNAME", "mall_app")
+    password = os.getenv("BANNED_CHANNEL_PASSWORD", "JKapp.123")
     credential = base64.b64encode(f"{username}:{password}".encode()).decode()
     response = requests.get(PRODUCT_TAG_API_URL + str(product_id),
                             headers={"Authorization": f"Basic {credential}"},
@@ -77,6 +76,8 @@ class HealthPage:
         self.timeout = timeout
         self.max_spec_num = max_spec_num    # Excel 里的最大规格组号
         self.search_results = []            # 最近一次标品库查询跨页采集的全部结果行
+        self._error_watch_step = ""         # 当前错误监听所属步骤
+        self._error_watch_logged = set()    # 已写日志的错误，避免轮询时重复打印
 
     # ------------------------------------------------------------ 基础设施
     def sleep(self, min_seconds=1, max_seconds=3):
@@ -210,6 +211,60 @@ class HealthPage:
         if result.get("msgs"):
             self.log.info("page.errors", f"[{tag}] {json.dumps(result, ensure_ascii=False)[:600]}")
 
+    def _begin_error_watch(self, step):
+        """点击前启动短提示监听，清空上一步缓存。"""
+        self._error_watch_step = step
+        self._error_watch_logged.clear()
+        result = self._js(ERROR_WATCH_START_JS, step=step)
+        if result.get("state") != "ok":
+            self.log.warning("error_watch.start_failed",
+                             f"[{step}] 错误提示监听未成功启动",
+                             info=json.dumps(result, ensure_ascii=False)[:300])
+
+    def _read_error_watch(self):
+        """读取本次操作捕获到的平台错误；同一条只记一次日志。"""
+        result = self._js(ERROR_WATCH_READ_JS)
+        if result.get("state") != "ok":
+            return []
+
+        errors = result.get("errors") or []
+        for item in errors:
+            key = (
+                str(item.get("step") or ""),
+                str(item.get("errorPath") or ""),
+                str(item.get("errorMsg") or item.get("raw") or ""),
+            )
+            if key in self._error_watch_logged:
+                continue
+            self._error_watch_logged.add(key)
+            self.log.info(
+                "platform.error_captured",
+                f"[{item.get('step') or self._error_watch_step}] "
+                f"{item.get('errorPath') or '-'}: "
+                f"{item.get('errorMsg') or item.get('raw') or ''}",
+            )
+        return errors
+
+    @staticmethod
+    def _format_platform_errors(errors):
+        parts = []
+        for item in errors or []:
+            msg = str(item.get("errorMsg") or item.get("raw") or "").strip()
+            path = str(item.get("errorPath") or "").strip()
+            if msg:
+                parts.append(f"[{path}] {msg}" if path else msg)
+        return "；".join(dict.fromkeys(parts))[:500]
+
+    def _raise_platform_error(self, code, errors, prefix):
+        detail = self._format_platform_errors(errors)
+        if not detail:
+            return
+        step = ""
+        if errors:
+            step = str(errors[0].get("step") or self._error_watch_step or "")
+        where = f"({step})" if step else ""
+        raise FlowError(code, f"{prefix}{where}: {detail}")
+
     # ------------------------------------------------------------ 通用动作
     def _fill_field(self, label, value, exact=True):
         """按标签文字定位输入框并填写（弹框内优先，其次全页）。"""
@@ -228,6 +283,52 @@ class HealthPage:
         self.log.info("field.filled", f"已填 {label}", field=label,
                       value=str(value)[:40], via=result.get("via"))
         return True
+
+    def _fill_std_search_field(self, label, value):
+        """标品库按表单和固定 ID 定位，操作同一元素并严格回读。"""
+        result = self._locate(STD_SEARCH_FIELD_JS, label=label)
+        if result.get("state") != "ok":
+            self.log.warning("std.field_miss", f"查询框[{label}] 定位失败", info=result)
+            return False
+        element = self._marked("field", label)
+        if not element:
+            return False
+        wanted = str(value)
+        try:
+            element.run_js("this.scrollIntoView({block:'center',inline:'nearest'});")
+            try:
+                element.input(wanted, clear=True)
+                element.run_js("this.blur()")
+            except Exception:
+                pass
+            time.sleep(0.2)
+            if str(element.value or "") != wanted:
+                self._js_keep(SET_VALUE_JS, value=wanted)
+                time.sleep(0.2)
+            actual = str(element.value or "")
+        except Exception as exc:
+            self.log.warning("std.field_failed", f"查询框[{label}] 填写失败", error=str(exc)[:200])
+            return False
+        if actual != wanted:
+            self.log.warning("std.field_mismatch", f"查询框[{label}] 写入未生效",
+                             expected=wanted, actual=actual)
+            return False
+        self.log.info("std.field_filled", f"已填查询框 {label}", field=label,
+                      id=result.get("id"), value=wanted)
+        return True
+
+    def _check_std_search_fields(self, expected):
+        script = STD_SEARCH_CHECK_JS.replace("__EXPECTED__", json.dumps(expected, ensure_ascii=False))
+        try:
+            result = self.page.run_js(script)
+        except Exception as exc:
+            result = {"state": "js-error", "err": str(exc)[:200]}
+        if not isinstance(result, dict):
+            result = {"state": "raw", "raw": str(result)[:200]}
+        if result.get("state") != "ok":
+            self.log.warning("std.form_mismatch", "查询条件回读校验失败", info=result)
+            raise FlowError("STD_FORM_MISMATCH", "查询条件回读不一致: "
+                            + json.dumps(result, ensure_ascii=False)[:500])
 
     def _fill_col(self, label, value):
         """按「表格列头 → 同列数据行」定位输入框（件数这类没有 label 的字段）。"""
@@ -457,6 +558,60 @@ class HealthPage:
             return ""
         return (element.text or "").strip()
 
+    def _std_lib_ready(self):
+        """当前页是否已经在标品库，并且查询表单已渲染。"""
+        url = (self.page.url or "").lower()
+        if "hfcs/efficientproduct/index" not in url:
+            return False
+
+        # 不只看 URL：确认「批准文号」查询框已出现
+        result = self._locate(
+            STD_SEARCH_FIELD_JS,
+            label="批准文号",
+            attempts=2,
+            wait=0.2,
+        )
+        return result.get("state") == "ok"
+
+    def _wait_std_lib_ready(self, timeout=3):
+        """等待标品库页面真正可用，期间顺手点掉离开确认。"""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            self.dismiss_leave_modal()
+            if self._std_lib_ready():
+                return True
+            time.sleep(0.3)
+        return False
+
+    def _ensure_std_lib_page(self):
+        """确保进入药品标品库：已就绪就复用，没就绪才导航，失败才重试一次。"""
+        self.close_other_tabs()
+        self.dismiss_leave_modal()
+
+        # 当前已经在标品库且表单可用：直接用，不再加载
+        if self._std_lib_ready():
+            self.log.info("std.reuse", "当前已在标品库且查询表单就绪，跳过导航")
+            return True
+
+        self.log.info("std.open", "直达健康极致发品·药品标品库")
+        self.page.get(STD_LIB_URL)
+
+        if self._wait_std_lib_ready(3):
+            return True
+
+        # 只有第一次没进去/没渲染好，才重试第二次
+        self.log.warning("std.retry", "首次导航未就绪，可能被离开确认拦截，重试一次")
+        self.page.get(STD_LIB_URL)
+
+        if self._wait_std_lib_ready(3):
+            return True
+
+        raise FlowError(
+            "STD_NAV_FAIL",
+            f"未能进入药品标品库或查询表单未就绪，当前URL: "
+            f"{(self.page.url or '')[:120]}",
+        )
+
     # ------------------------------------------------------------ 步骤 1-3
     def _open_and_query(self, row, navigate=True, approval_only=False):
         """填查询条件 → 点「查询」→ 等结果行；返回批准文号。
@@ -474,15 +629,11 @@ class HealthPage:
         generic = clean(row.get("通用名"))
         spec = clean(row.get("商品规格"))
         if navigate:
-            self.close_other_tabs()
-            self.dismiss_leave_modal()  # 先清可能存在的遗留确认框
-            self.log.info("std.open", "直达健康极致发品·药品标品库")
-            self.page.get(STD_LIB_URL)
-            self.dismiss_leave_modal()  # get 触发离开确认时点掉
-            self.page.get(STD_LIB_URL)
-            self.sleep(2, 4)
+            self._ensure_std_lib_page()
+            self.sleep(0.5, 1)
         if approval_only:
-            fields = [("批准文号", approval)]
+            fields = [("品牌", ""), ("药品通用名", ""),
+                      ("批准文号", approval), ("规格", "")]
             self.log.info("std.query", f"采集阶段仅按批准文号查询: {approval}")
         else:
             fields = [("品牌", brand), ("药品通用名", generic),
@@ -490,23 +641,23 @@ class HealthPage:
             self.log.info("std.query", f"查询条件 品牌[{brand or '-'}] 通用名[{generic or '-'}] "
                                        f"批准文号[{approval}] 规格[{spec or '-'}]")
         for label, value in fields:
-            if not value:
-                continue
-            if not self._fill_field(label, value):
-                raise FlowError("STD_FORM_MISS", f"未定位到{label}查询框")
+            if not self._fill_std_search_field(label, value):
+                raise FlowError("STD_FORM_MISS", f"{label}查询框定位或填写校验失败")
             self.sleep(0.3, 0.8)
-        if not self._click_query():
+        expected = dict(fields)
+        self._check_std_search_fields(expected)
+        if not self._click_query(expected=expected):
             # 兜底（老工程同款）：按钮迟迟不渲染时，在批准文号框按回车提交表单。
             # 老工程用 JS 派发 KeyboardEvent，这里用 CDP 真实按键——
             # 京东自研组件只认真实事件。
-            if self._enter_in_field("批准文号", approval):
+            if self._enter_in_field("批准文号", approval, expected=expected):
                 self.log.info("std.query_by_enter", "查询按钮未命中，已用回车提交表单")
             else:
                 raise FlowError("STD_QUERY_MISS", "未定位到「查询」按钮")
         self.sleep(2, 4)
         # 查询成功但结果 0 条 = 标品库没有该商品
         if not self._wait_result_row(approval):
-            raise FlowError("STD_NOT_FOUND", f"标品库无批准文号 {approval} 的商品")
+            raise FlowError("STD_NOT_FOUND", "标品库中无该批准文号的商品")
         return approval
 
     def collect_std_candidates(self, row):
@@ -524,13 +675,34 @@ class HealthPage:
     def create_by_approval(self, row):
         """药品标品库：用**归一化后**的规格重填四字段重查 → 行内「建品」。"""
         approval = self._open_and_query(row, navigate=False)
-        if not self._click_build(approval):
+        criteria = {
+            "brand": clean(row.get("品牌")),
+            "commonName": clean(row.get("通用名")),
+            "approval": approval,
+            "spec": clean(row.get("商品规格")),
+        }
+        start_url = self.page.url or ""
+        self._begin_error_watch("std_build")
+        if not self._click_build(approval, criteria=criteria):
             raise FlowError("STD_BUILD_MISS", f"未定位到批准文号 {approval} 的「建品」按钮")
+        # 标品库会因药品信息不全弹 fit-modal；明确报错就别再进建品页
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            errors = self._read_error_watch()
+            if errors:
+                self._raise_platform_error(
+                    "STD_BUILD_REJECTED",
+                    errors,
+                    "京东标品建品失败",
+                )
+            if (self.page.url or "") != start_url:
+                break
+            time.sleep(0.3)
         self.sleep(2, 4)
         self.log.info("std.built", "已点击建品，进入建品流程")
         return True
 
-    def _click_query(self, timeout=20):
+    def _click_query(self, timeout=20, expected=None):
         """点「查询」。
 
         对齐老工程的 _click_query_button：查询按钮是**晚渲染**的（页面区块懒加载），
@@ -539,6 +711,8 @@ class HealthPage:
         """
         deadline = time.monotonic() + timeout
         while True:
+            if expected is not None:
+                self._check_std_search_fields(expected)
             result = self._js(QUERY_JS)
             if result.get("state") == "ok":
                 if not self._click_mark("query", "1"):
@@ -556,10 +730,11 @@ class HealthPage:
         self.log.warning("std.query_miss", "轮询后仍未定位到「查询」按钮")
         return False
 
-    def _enter_in_field(self, label, value):
-        """在指定输入框里按回车（提交表单的兜底手段）。"""
-        if not self._fill_field(label, value):
+    def _enter_in_field(self, label, value, expected=None):
+        """在标品库指定查询框里按回车（提交表单的兜底手段）。"""
+        if not self._fill_std_search_field(label, value):
             return False
+        self._check_std_search_fields(expected or {label: str(value)})
         element = self._marked("field", label)
         if not element:
             return False
@@ -656,27 +831,31 @@ class HealthPage:
         self._reset_to_first_page(approval)
         return collected
 
-    def _click_build(self, approval):
-        # 结果行与行内按钮都可能晚渲染：老工程是 _find_visible(build_btn, timeout=15)，
-        # 这里同样轮询等满 8 秒，不能只试两三次就放弃
-        result = self._locate(BUILD_JS, approval=approval, attempts=16)
+    def _click_build(self, approval, criteria=None):
+        # 单条候选直接建品；多条候选时才按已填字段精确匹配。
+        result = self._locate(BUILD_JS, approval=approval,
+                              criteria=criteria or {"approval": approval}, attempts=16)
+        count = int(result.get("count", 0) or 0)
+        rows = result.get("rows") or []
         if result.get("state") != "ok":
+            candidates = "\n".join(
+                f"{index}、品牌：{item.get('brand', '')}；通用名：{item.get('commonName', '')}；"
+                f"批准文号：{item.get('approval', '')}；规格：{item.get('spec', '')}；"
+                f"完全匹配：{'是' if item.get('matched') else '否'}；行：{item.get('text', '')}"
+                for index, item in enumerate(rows, 1) if isinstance(item, dict)
+            )
+            if result.get("state") in ("ambiguous", "no-exact-match"):
+                reason = ("精确匹配后仍有多条候选" if result.get("state") == "ambiguous"
+                          else "候选结果中没有字段完全匹配的商品")
+                self.log.warning("std.build_ambiguous", reason,
+                                 approval=approval, count=count,
+                                 matchedCount=result.get("matchedCount", 0), rows=rows)
+                raise FlowError("STD_BUILD_AMBIGUOUS",
+                                f"{reason}（批准文号={approval}）；候选行：\n{candidates}")
             self.log.warning("std.build_miss", "行内「建品」定位失败",
                              info=json.dumps(result, ensure_ascii=False)[:800])
             self._dump("标品库-查询后")
             return False
-        # 与「选择标品」弹框的 STD_ROW_AMBIGUOUS 同口径：只有唯一一条才建品，
-        # 多条由 main 写进「结果」列，附候选行文本供人工核对。
-        count = int(result.get("count", 1) or 1)
-        rows = result.get("rows") or []
-        if count > 1:
-            self.log.warning("std.build_ambiguous",
-                             f"标品库查询出 {count} 条结果，不唯一，不建品",
-                             approval=approval, count=count, rows=rows[:5])
-            raise FlowError("STD_BUILD_AMBIGUOUS",
-                            f"标品库查询出 {count} 条结果，不唯一"
-                            f"（批准文号={approval}）——需人工核对；"
-                            f"候选行: {' | '.join(str(r) for r in rows[:5])}")
         # 标记值是固定的 '1'（BUILD_JS 里写死的），不能用 approval 去找
         if not self._click_mark("build", "1"):
             self.log.warning("std.build_click_failed", "行内「建品」按钮点击失败",
@@ -706,9 +885,20 @@ class HealthPage:
             if row_stock:
                 self._fill_table_cell("库存", 1, row_stock)
             self.sleep(0.5, 1)
+        self._begin_error_watch("create_submit")
         if not self._click_button("提交建品", attempts=4):
             raise FlowError("CREATE_SUBMIT_MISS", "未定位到「提交建品」按钮")
-        self.sleep(3, 5)
+        # 京东校验失败会以短 toast 弹出后消失，点击后持续读几秒缓存
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            errors = self._read_error_watch()
+            if errors:
+                self._raise_platform_error(
+                    "CREATE_REJECTED",
+                    errors,
+                    "京东建品校验失败",
+                )
+            time.sleep(0.3)
         self.log.info("create.submitted", "已提交建品")
         return True
 
@@ -768,21 +958,54 @@ class HealthPage:
             return True
         return self._fill_field("商品名称", query)
 
+    def _wait_new_product_row(self, query, timeout=30, interval=3):
+        """每隔约 3 秒重新查询列表，等待今天创建且货号为空的新商品行。"""
+        deadline = time.monotonic() + timeout
+        refresh_at = [10, 20]
+        refresh_count = 0
+        started = time.monotonic()
+        last_result = {"state": "no-row"}
+        while True:
+            result = self._js(LIST_PICK_EMPTY_HUOHAO_JS)
+            last_result = result
+            if result.get("state") == "ok":
+                elapsed = time.monotonic() - started
+                self.log.info("list.row_ready", f"新商品行已出现，等待 {elapsed:.1f} 秒")
+                return result
+            elapsed = time.monotonic() - started
+            if time.monotonic() >= deadline:
+                break
+            if refresh_count < len(refresh_at) and elapsed >= refresh_at[refresh_count]:
+                self.log.info("list.refresh", f"等待新商品期间刷新列表（第{refresh_count + 1}次）")
+                self.page.refresh()
+                self.sleep(2, 4)
+                if not self._click_tab("已下架"):
+                    self.log.warning("list.tab_miss", "刷新后未找到「已下架」页签，继续检查当前列表")
+                if query:
+                    if not self._fill_list_name(query):
+                        raise FlowError("LIST_SEARCH_MISS", "刷新后未定位到「商品名称」搜索框")
+                    if not self._click_button("查询"):
+                        raise FlowError("LIST_QUERY_MISS", "刷新后未定位到商品列表「查询」按钮")
+                    # 等异步查询渲染完再检查，避免读到查询前的旧列表
+                    time.sleep(1.5)
+                refresh_count += 1
+                continue
+            time.sleep(min(interval, max(0, deadline - time.monotonic())))
+            if time.monotonic() >= deadline:
+                break
+            if query and not self._click_button("查询"):
+                raise FlowError("LIST_QUERY_MISS", "轮询时未定位到商品列表「查询」按钮")
+            if query:
+                # 同样等列表按本次查询渲染完，下一轮再检查
+                time.sleep(1.5)
+        raise FlowError("PRODUCT_LIST_TIMEOUT",
+                        f"等待新建商品进入列表超时({timeout}s)，最后状态: {last_result.get('state', 'unknown')}")
+
     def back_and_edit(self, row=None):
-        """回商品列表 → 切「已下架」→ 等 10 秒 + 刷新两次 → 搜索「品牌+通用名」→ 货号为空那行「修改商品」。"""
+        """回商品列表 → 切「已下架」→ 查询商品 → 轮询新商品行 → 点击「修改商品」。"""
         self.log.info("list.open", "打开商品列表")
         self.page.get(PRODUCT_LIST_URL)
         self.sleep(3, 5)
-        if not self._click_tab("已下架"):
-            self.log.warning("list.tab_miss", "未找到「已下架」页签，取当前页签第一行")
-        self.sleep(2, 4)
-        # 新建商品可能尚未入库：等 10 秒再刷新两次拉取最新数据
-        self.log.info("list.wait", "等 10 秒 + 刷新两次页面，确保新建商品已加载")
-        time.sleep(10)
-        for _ in range(2):
-            self.page.refresh()
-            self.sleep(2, 4)
-        # 刷新会重置页签，需重新切回「已下架」
         if not self._click_tab("已下架"):
             self.log.warning("list.tab_miss", "未找到「已下架」页签，取当前页签第一行")
         self.sleep(2, 4)
@@ -794,21 +1017,31 @@ class HealthPage:
             if not self._click_button("查询"):
                 raise FlowError("LIST_QUERY_MISS", "未定位到商品列表「查询」按钮")
             self.sleep(2, 4)
-        result = self._locate(LIST_PICK_EMPTY_HUOHAO_JS, attempts=12)
-        state = result.get("state")
-        if state in ("all-filled", "no-today-empty"):
-            raise FlowError("LIST_HUOHAO_FILLED",
-                            f"搜索结果共 {result.get('count')} 条，"
-                            f"无「今天创建且货号为空」的行（today={result.get('today')}），跳过本商品")
-        # 打印本次选中了哪一行：行号 / 创建时间 / 货号
-        sel_rows = result.get("rows") or []
-        if state == "ok" and sel_rows:
-            i = (result.get("rowIndex") or 1) - 1
-            picked = sel_rows[i] if 0 <= i < len(sel_rows) else {}
-            self.log.info("list.picked",
-                          f"选中第 {result.get('rowIndex')} 行 | 创建时间: {picked.get('created')} | 货号: {picked.get('huohao')}")
-        if state != "ok":
+        # 先立即查一次，未出现时才按间隔轮询并在必要时刷新重查。
+        result = self._wait_new_product_row(query)
+        if result.get("state") != "ok":
             raise FlowError("EDIT_BTN_MISS", "商品列表无货号为空的「修改商品」操作")
+
+        # row_ready 到点击之间列表可能又渲染，旧 data-rpa-edit 会打在被替换的节点上。
+        # 点击前重新执行一次选行 JS，确保标记打在当前 DOM 上。
+        original_row = result.get("rowIndex")
+        fresh = result
+        for _ in range(3):
+            fresh = self._js(LIST_PICK_EMPTY_HUOHAO_JS)
+            if fresh.get("state") == "ok":
+                break
+            time.sleep(0.5)
+        if fresh.get("state") != "ok":
+            raise FlowError("EDIT_BTN_MISS", "点击「修改商品」前重新定位商品行失败")
+        if fresh.get("rowIndex") != original_row:
+            self.log.warning("list.remark_changed",
+                             f"点击前选中行变化: {original_row} -> {fresh.get('rowIndex')}")
+        result = fresh
+        sel_rows = result.get("rows") or []
+        i = (result.get("rowIndex") or 1) - 1
+        picked = sel_rows[i] if 0 <= i < len(sel_rows) else {}
+        self.log.info("list.picked",
+                      f"选中第 {result.get('rowIndex')} 行 | 创建时间: {picked.get('created')} | 货号: {picked.get('huohao')}")
         if not self._click_mark("edit", "1"):
             raise FlowError("EDIT_CLICK_FAILED", "点击「修改商品」失败")
         self.sleep(3, 5)
@@ -892,58 +1125,113 @@ class HealthPage:
                          info=json.dumps(result, ensure_ascii=False)[:200])
         return self._fill_field("货号", huohao)
 
-    def _fill_search_keyword(self, product_id, timeout=20):
-        """填「…搜索关键词」（仅处方药页存在此字段）。
+    # def _fill_search_keyword(self, product_id, timeout=20):
+    #     """填「…搜索关键词」（仅处方药页存在此字段）。
+    #
+    #     返回：
+    #       True    —— 已成功写入；
+    #       "absent"—— 页面根本没有「搜索关键词」字段（OTC/普通发品页，属正常）；
+    #       False   —— 字段存在但未写入成功（tag 获取失败 / 写入被吞等异常）。
+    #
+    #     这个字段在很长的编辑页里且**懒渲染**，不滚到那一屏 DOM 里就没有它，
+    #     所以定位要「多候选 + 边滚边找」，不能只等 5 秒就放弃（老工程就是这么丢的）。
+    #     """
+    #     try:
+    #         tag = fetch_product_tag(product_id)
+    #     except Exception as exc:
+    #         self.log.warning("keyword.fetch_failed", f"获取 productTag 失败: {exc}")
+    #         return False
+    #     if not tag:
+    #         self.log.warning("keyword.empty", f"商品 {product_id} 无 productTag")
+    #         return False
+    #     element = None
+    #     deadline = time.monotonic() + timeout
+    #     while time.monotonic() < deadline:
+    #         # 1) 老工程用的选择器：placeholder 含「完整标题」
+    #         element = self.page.ele('css:input[placeholder*="完整标题"]', timeout=0.5)
+    #         # 2) 按标签文字含「搜索关键词」定位（label/容器 → 其内 input）
+    #         if not element:
+    #             if self._js(KEYWORD_JS).get("state") == "ok":
+    #                 element = self._marked("field", "搜索关键词")
+    #         if element:
+    #             break
+    #         # 3) 还找不到：往下滚一屏，逼出懒渲染的区块
+    #         self._js(SCROLL_JS, text="搜索关键词")
+    #         time.sleep(0.8)
+    #     if not element:
+    #         self._dump("编辑页-搜索关键词")
+    #         self.log.warning("keyword.skip", "页面无「搜索关键词」字段，跳过")
+    #         return "absent"
+    #     element.input(tag, clear=True)
+    #     element.run_js("this.blur()")
+    #     self.sleep(0.3, 0.6)
+    #     actual = str(element.value or "")
+    #     if tag not in actual:
+    #         # 受控组件吞输入：打标记后走原生 setter 兜底
+    #         element.run_js("this.setAttribute('data-rpa-field','keyword');")
+    #         self._js_keep(SET_VALUE_JS, value=tag)
+    #         time.sleep(0.2)
+    #         actual = str(element.value or "")
+    #     if tag not in actual:
+    #         self.log.warning("keyword.fill_mismatch", "搜索关键词写入未生效", actual=actual[:40])
+    #         return False
+    #     self.log.info("keyword.filled", f"已填写搜索关键词: {tag}")
+    #     return True
 
-        返回：
-          True    —— 已成功写入；
-          "absent"—— 页面根本没有「搜索关键词」字段（OTC/普通发品页，属正常）；
-          False   —— 字段存在但未写入成功（tag 获取失败 / 写入被吞等异常）。
+    def _fill_search_keyword(self, product_id, timeout=2):
+        """有「搜索关键词」字段就填，没有就跳过。"""
+        element = None
+        deadline = time.monotonic() + timeout
 
-        这个字段在很长的编辑页里且**懒渲染**，不滚到那一屏 DOM 里就没有它，
-        所以定位要「多候选 + 边滚边找」，不能只等 5 秒就放弃（老工程就是这么丢的）。
-        """
+        while time.monotonic() < deadline:
+            # 1) 老工程选择器：placeholder 含「完整标题」
+            element = self.page.ele('css:input[placeholder*="完整标题"]', timeout=0.2)
+            if element:
+                break
+
+            # 2) 按标签文字含「搜索关键词」定位
+            if self._js(KEYWORD_JS).get("state") == "ok":
+                element = self._marked("field", "搜索关键词")
+                if element:
+                    break
+
+            time.sleep(0.2)
+
+        # 没有字段：直接跳过，不再滚动等 20 秒，也不请求接口
+        if not element:
+            self.log.info("keyword.skip", "页面无「搜索关键词」字段，跳过")
+            return "absent"
+
+        # 找到字段后，才请求 productTag
         try:
             tag = fetch_product_tag(product_id)
         except Exception as exc:
             self.log.warning("keyword.fetch_failed", f"获取 productTag 失败: {exc}")
             return False
+
         if not tag:
             self.log.warning("keyword.empty", f"商品 {product_id} 无 productTag")
             return False
-        element = None
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            # 1) 老工程用的选择器：placeholder 含「完整标题」
-            element = self.page.ele('css:input[placeholder*="完整标题"]', timeout=0.5)
-            # 2) 按标签文字含「搜索关键词」定位（label/容器 → 其内 input）
-            if not element:
-                if self._js(KEYWORD_JS).get("state") == "ok":
-                    element = self._marked("field", "搜索关键词")
-            if element:
-                break
-            # 3) 还找不到：往下滚一屏，逼出懒渲染的区块
-            self._js(SCROLL_JS, text="搜索关键词")
-            time.sleep(0.8)
-        if not element:
-            self._dump("编辑页-搜索关键词")
-            self.log.warning("keyword.skip", "页面无「搜索关键词」字段，跳过")
-            return "absent"
+
         element.input(tag, clear=True)
         element.run_js("this.blur()")
         self.sleep(0.3, 0.6)
+
         actual = str(element.value or "")
         if tag not in actual:
-            # 受控组件吞输入：打标记后走原生 setter 兜底
+            # 受控组件吞输入：原生 setter 兜底
             element.run_js("this.setAttribute('data-rpa-field','keyword');")
             self._js_keep(SET_VALUE_JS, value=tag)
             time.sleep(0.2)
             actual = str(element.value or "")
+
         if tag not in actual:
             self.log.warning("keyword.fill_mismatch", "搜索关键词写入未生效", actual=actual[:40])
             return False
+
         self.log.info("keyword.filled", f"已填写搜索关键词: {tag}")
         return True
+
 
     # ------------------------------------------------------------ 步骤 7
     def fill_package_size(self, length="1"):
@@ -1108,22 +1396,38 @@ class HealthPage:
                 raise FlowError("STD_SEARCH_MISS", "选择标品：未定位到「查询」按钮")
             self.sleep(2.5, 4)
             self._dump("选择标品-查询后")
-            # 严格唯一：0 条 / 多条都报具体错误（写进结果列后由 main 继续下一条），
-            # 只有恰好 1 条才点选继续后面流程。多条常见于规格查询词太宽
-            # （如查 20ml 命中 20ml*2瓶 / 20ml*3瓶 两条产品规格）。
-            # 注意：_click_row 返回的 count 是「结果行命中数」，与「件数」count 同名会覆盖，
-            # 故另用 row_count 接住，保住下面的件数填充值。
-            row_ok, row_count, _row_text = self._click_row(approval, spec_query)
-            if not row_ok:
+            # 单条结果直接选中；多条结果才按已填写条件精确匹配并要求唯一命中。
+            expected = {
+                "brand": "", "commonName": "", "approval": approval,
+                "spec": spec_query, "manufacturer": manufacturer or ""
+            }
+            row_result = self._locate(STD_RESULT_ROW_JS, attempts=8, wait=0.5,
+                                      expected=expected)
+            row_state = row_result.get("state")
+            row_count = int(row_result.get("count", 0) or 0)
+            matched_count = int(row_result.get("matchedCount", 0) or 0)
+            if row_state != "ok":
+                expected = row_result.get("expected") or {}
+                candidates = "\n".join(
+                    f"{index}、品牌：{item.get('brand', '')}；通用名：{item.get('commonName', '')}；"
+                    f"批准文号：{item.get('approval', '')}；规格：{item.get('spec', '')}；"
+                    f"厂家：{item.get('manufacturer', '')}；精确匹配：{'是' if item.get('matched') else '否'}"
+                    for index, item in enumerate(row_result.get("rows") or [], 1)
+                )
+                condition = "；".join(f"{key}={value}" for key, value in expected.items() if value)
+                if row_state == "no-table":
+                    raise FlowError("STD_ROW_MISS", "选择标品：未读取到候选结果表")
                 if row_count == 0:
                     raise FlowError("STD_ROW_NONE",
-                                    f"选择标品：查询无结果（批准文号={approval} "
-                                    f"规格={spec_query}）——标品库无匹配数据，需人工核对")
-                if row_count > 1:
-                    raise FlowError("STD_ROW_AMBIGUOUS",
-                                    f"选择标品：查询出 {row_count} 条结果，不唯一"
-                                    f"（批准文号={approval} 规格={spec_query}）——需人工甄别")
-                raise FlowError("STD_ROW_MISS", "选择标品：结果行点击失败")
+                                    f"选择标品：查询无结果（{condition}）——标品库无匹配数据，需人工核对")
+                reason = ("精确匹配后仍有多条候选" if row_state == "ambiguous"
+                          else "候选结果中没有字段完全匹配的商品")
+                raise FlowError("STD_ROW_AMBIGUOUS",
+                                f"选择标品：{reason}（{condition}）；候选行：\n{candidates}")
+            if matched_count != 1 or not self._click_mark("row", "1"):
+                raise FlowError("STD_ROW_MISS", "选择标品：唯一精确匹配行点击失败")
+            self.log.info("row.clicked", f"已点中精确匹配标品行: {row_result.get('text', '')}",
+                          expected=row_result.get("expected"), rows=row_result.get("rows"))
             self.sleep(0.8, 1.5)
             if not self._click_button("保存"):
                 raise FlowError("STD_SAVE_MISS", "选择标品：未定位到「保存」按钮")
@@ -1490,12 +1794,24 @@ class HealthPage:
           - 超时无明确成功也无错误 → 失败。
         """
         deadline = time.monotonic() + 12
+        panel_pending = False
         while time.monotonic() < deadline:
-            # 1) 错误提示优先（数据不合格会停在编辑页并弹错误，不会跳转）
-            errs = self._js(ERRORS_JS).get("msgs") or []
-            if errs:
-                return False, {"reason": "京东拦截: " + "；".join(errs[:5]),
-                               "errors": errs[:5]}
+            feedback = self._js(PUBLISH_ERRORS_JS)
+            details = feedback.get("errors") or []
+            if details:
+                messages = list(dict.fromkeys(
+                    f"{item['field']}：{item['message']}" if item.get("field") else item["message"]
+                    for item in details
+                ))
+                return False, {"reason": "京东报错反馈: " + "；".join(messages),
+                               "errors": details}
+            panel_pending = bool(feedback.get("panelFound"))
+            # 面板详情异步加载时，不以通用标题提前结束。
+            if not panel_pending:
+                errs = self._js(ERRORS_JS).get("msgs") or []
+                if errs:
+                    return False, {"reason": "京东拦截: " + "；".join(errs[:5]),
+                                   "errors": errs[:5]}
             url = (self.page.url or "")
             # 2) 成功页 URL（DevTools 实测：wares.jdmjd.com/ware/publish-success?wareId=…）
             if publish and "publish-success" in url:
@@ -1506,6 +1822,8 @@ class HealthPage:
                 return True, {"toast": oks[0], "url": url[:80]}
             time.sleep(0.6)
         self._errors("提交后错误提示")
+        if panel_pending:
+            return False, {"reason": "报错反馈面板已出现，但未读取到具体原因"}
         return False, {"reason": "提交后未见成功页(publish-success)或成功提示，未确认上架成功"}
 
     def _pub_evidence(self, url, kind):

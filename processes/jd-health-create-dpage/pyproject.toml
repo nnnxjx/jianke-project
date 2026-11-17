@@ -18,5 +18,8 @@ rpa-sdk = { path = "resources/wheels/rpa_sdk-0.2.0-py3-none-any.whl" }
 [tool.uv]
 package = false
 
+[project.optional-dependencies]
+build = ["pyinstaller==6.19.0"]
+
 [dependency-groups]
 dev = ["pytest==8.3.5"]

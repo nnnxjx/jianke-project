@@ -1,0 +1,35 @@
+schemaVersion: 1
+code: tmall-sale
+version: 1.0.0
+name: 天猫极致建品
+description: 使用 Selenium/undetected-chromedriver 在天猫商家后台进行极致建品（商品上架），含禁售+控价前置检查
+owner: rpa-team
+x-task-visible: true
+runtime:
+  python: 3.12.4
+  entrypoint: src/main.py
+  lockfile: requirements.lock
+execution:
+  mode: SERIAL
+  timeoutSeconds: 14400
+  gracefulShutdownSeconds: 15
+  parallelLimitPerAgent: 1
+browsers:
+  allowed: [chrome]
+parameters:
+  type: object
+  required: [excelPath]
+  properties:
+    excelPath:
+      type: string
+      format: excel
+      title: 商品 Excel
+      description: 上传 .xlsx/.xls 文件，或填写执行 Agent 机器上的 Excel 路径
+      minLength: 1
+    workDir:
+      type: string
+      description: 工作目录（结果 Excel 写入此处的 <excel名>-result.xlsx，缺省为当前目录）
+outputs:
+  enabled: true
+  resultSchema: schemas/result.json
+

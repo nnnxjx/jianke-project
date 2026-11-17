@@ -1,7 +1,7 @@
 {
   "excelPath": "E:\\py-rpa\\data\\jd.xlsx",
   "sheetName": "Sheet1",
-  "workDir": "D:\\rpa-work\\jd-health-create-dpage\\shop-01",
+  "workDir": "work",
   "mode": "publish",
   "submitAction": "list",
   "limit": 0,
@@ -11,9 +11,9 @@
   "precheckEnabled": true,
   "shopName": "",
   "browser": {
-    "type": "sincerely",
-    "executablePath": "C:\\Users\\hwj\\AppData\\Local\\Chromium\\Application\\chrome.exe",
-    "profileDir": "C:\\Users\\hwj\\AppData\\Local\\Chromium\\User Data",
+    "type": "chrome",
+    "executablePath": "",
+    "profileDir": "",
     "headless": false,
     "keepOpen": true
   },

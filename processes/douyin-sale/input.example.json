@@ -1,0 +1,5 @@
+{
+  "excelPath": "E:\\py-rpa\\data\\douyin.xlsx",
+  "workDir": "./douyin-work",
+  "waitLoginSeconds": 300
+}

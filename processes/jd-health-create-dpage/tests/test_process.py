@@ -98,14 +98,19 @@ def test_with_normalized_spec_replaces_column():
     assert row["商品规格"] == "原规格"
 
 
-def test_build_preflight_skips_without_banned_credentials(monkeypatch):
+def test_build_preflight_disabled_returns_none(monkeypatch):
     from modules.precheck import build_preflight
     monkeypatch.delenv("BANNED_CHANNEL_USERNAME", raising=False)
     monkeypatch.delenv("BANNED_CHANNEL_PASSWORD", raising=False)
-    # 无凭据且未显式关检查 → 返回 None（跳过，不阻断建品）
-    assert build_preflight(page=None, inputs={"precheckEnabled": True}) is None
-    # 显式关闭 → 同样返回 None
+    # 显式关闭 → 返回 None（跳过，不阻断建品）
     assert build_preflight(page=None, inputs={"precheckEnabled": False}) is None
+
+
+def test_build_preflight_requires_shop_name():
+    from modules.precheck import build_preflight
+    # 禁售凭据已内置默认值，开启检查但无 shopName 且无 page 可读取 → 报店铺名称为空
+    with pytest.raises(ValueError):
+        build_preflight(page=None, inputs={"precheckEnabled": True})
 
 
 def test_check_one_product_skips_without_price_credentials(monkeypatch):
@@ -116,3 +121,137 @@ def test_check_one_product_skips_without_price_credentials(monkeypatch):
     passed, reason = check_one_product(row, "jd", shop_name="某店")
     assert passed is True
     assert reason == ""
+
+
+@pytest.mark.parametrize("count", [1, 2])
+def test_publish_feedback_preserves_details(monkeypatch, count):
+    from types import SimpleNamespace
+    from modules.catalog import FlowError
+    from modules.selectors import PUBLISH_ERRORS_JS
+    from workflows.jd import HealthPage
+
+    detail = "校验异常!内部错误码:25213，搜索关键字信息包含敏感词，请删除或修改后再提交。" * 5
+    errors = [{"field": f"{i + 1}、处方药搜索关键词", "message": detail}
+              for i in range(count)]
+    page = HealthPage(SimpleNamespace(url="https://example.test/edit"), SimpleNamespace(info=lambda *a, **kw: None))
+    monkeypatch.setattr(page, "_js", lambda script: {"panelFound": True, "errors": errors}
+                        if script == PUBLISH_ERRORS_JS else {})
+    monkeypatch.setattr(page, "_click_button_scrolled", lambda target: True)
+    monkeypatch.setattr(page, "_locate", lambda *a, **kw: {"state": "none"})
+    monkeypatch.setattr(page, "sleep", lambda *a: None)
+    with pytest.raises(FlowError) as caught:
+        page.save(publish=True)
+    assert caught.value.code == "PUBLISH_FAILED"
+    assert detail in str(caught.value)
+    for error in errors:
+        assert error["field"] in str(caught.value)
+
+
+def test_publish_waits_for_feedback_details(monkeypatch):
+    from types import SimpleNamespace
+    from modules.selectors import PUBLISH_ERRORS_JS, ERRORS_JS
+    from workflows.jd import HealthPage
+    import workflows.jd as jd
+
+    responses = iter([
+        {"panelFound": True, "errors": []},
+        {"panelFound": True, "errors": [{"field": "搜索关键词", "message": "校验异常25213"}]},
+    ])
+    page = HealthPage(SimpleNamespace(url="https://example.test/edit"), None)
+
+    def read(script):
+        assert script != ERRORS_JS
+        return next(responses) if script == PUBLISH_ERRORS_JS else {}
+
+    monkeypatch.setattr(page, "_js", read)
+    monkeypatch.setattr(jd.time, "sleep", lambda _: None)
+    ok, info = page._verify_publish(True)
+    assert not ok
+    assert "搜索关键词：校验异常25213" in info["reason"]
+
+
+@pytest.mark.parametrize("publish", [True, False])
+def test_publish_without_feedback_keeps_success_detection(monkeypatch, publish):
+    from types import SimpleNamespace
+    from modules.selectors import PUBLISH_ERRORS_JS, SAVE_SUCCESS_JS
+    from workflows.jd import HealthPage
+
+    page = HealthPage(SimpleNamespace(url="https://example.test/edit"), None)
+    monkeypatch.setattr(page, "_js", lambda script:
+                        {"panelFound": False, "errors": []} if script == PUBLISH_ERRORS_JS
+                        else {"msgs": ["保存成功"]} if script == SAVE_SUCCESS_JS else {})
+    ok, info = page._verify_publish(publish)
+    assert ok
+    assert info["toast"] == "保存成功"
+
+
+def test_wait_new_product_row_returns_immediately_when_found(monkeypatch):
+    from types import SimpleNamespace
+    from workflows.jd import HealthPage
+
+    page = HealthPage(SimpleNamespace(), SimpleNamespace(info=lambda *a, **kw: None))
+    result = {"state": "ok", "rowIndex": 1}
+    monkeypatch.setattr(page, "_js", lambda *a, **kw: result)
+    monkeypatch.setattr(page, "sleep", lambda *a: (_ for _ in ()).throw(AssertionError("unexpected sleep")))
+    assert page._wait_new_product_row("品牌通用名", timeout=30) is result
+
+
+def test_wait_new_product_row_times_out_without_matching_row(monkeypatch):
+    from types import SimpleNamespace
+    from modules.catalog import FlowError
+    from workflows.jd import HealthPage
+    import workflows.jd as jd
+
+    page = HealthPage(SimpleNamespace(), None)
+    clock = iter([0, 0, 31, 31])
+    monkeypatch.setattr(page, "_js", lambda *a, **kw: {"state": "no-today-empty"})
+    monkeypatch.setattr(jd.time, "monotonic", lambda: next(clock))
+    with pytest.raises(FlowError) as caught:
+        page._wait_new_product_row("品牌通用名", timeout=30)
+    assert caught.value.code == "PRODUCT_LIST_TIMEOUT"
+
+
+def test_ambiguous_build_candidates_are_preserved(monkeypatch):
+    from types import SimpleNamespace
+    from modules.catalog import FlowError
+    from workflows.jd import HealthPage
+
+    candidates = [
+        "品牌：甲；通用名：药品甲；批准文号：国药准字A；规格：10mg；厂家：甲药厂",
+        "品牌：乙；通用名：药品乙；批准文号：国药准字A；规格：20mg；厂家：乙药厂",
+    ]
+    logger = SimpleNamespace(warning=lambda *a, **kw: None)
+    page = HealthPage(SimpleNamespace(), logger)
+    structured = [{"brand": "甲", "commonName": "药品甲", "approval": "国药准字A",
+                   "spec": "10mg", "text": candidates[0], "matched": False},
+                  {"brand": "乙", "commonName": "药品乙", "approval": "国药准字A",
+                   "spec": "20mg", "text": candidates[1], "matched": False}]
+    monkeypatch.setattr(page, "_locate", lambda *a, **kw: {
+        "state": "no-exact-match", "count": len(structured),
+        "matchedCount": 0, "rows": structured,
+    })
+
+    with pytest.raises(FlowError) as caught:
+        page._click_build("国药准字A", criteria={"approval": "国药准字A", "spec": "20mg"})
+
+    assert caught.value.code == "STD_BUILD_AMBIGUOUS"
+    assert "1、品牌：甲；通用名：药品甲；批准文号：国药准字A；规格：10mg" in str(caught.value)
+    assert "2、品牌：乙；通用名：药品乙；批准文号：国药准字A；规格：20mg" in str(caught.value)
+
+
+def test_publish_feedback_without_details_times_out(monkeypatch):
+    from types import SimpleNamespace
+    from modules.selectors import PUBLISH_ERRORS_JS
+    from workflows.jd import HealthPage
+    import workflows.jd as jd
+
+    clock = iter([0, 0, 13])
+    page = HealthPage(SimpleNamespace(url="https://example.test/edit"), None)
+    monkeypatch.setattr(jd.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(jd.time, "sleep", lambda _: None)
+    monkeypatch.setattr(page, "_js", lambda script:
+                        {"panelFound": True, "errors": []} if script == PUBLISH_ERRORS_JS else {})
+    monkeypatch.setattr(page, "_errors", lambda *a: None)
+    ok, info = page._verify_publish(True)
+    assert not ok
+    assert info["reason"] == "报错反馈面板已出现，但未读取到具体原因"

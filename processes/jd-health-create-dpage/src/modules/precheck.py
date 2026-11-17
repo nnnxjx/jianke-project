@@ -12,11 +12,11 @@
 
 依赖：requests + pandas（随本流程 pandas 依赖引入）+ 标准库；不依赖数据库 / 配置中心 / Selenium。
 
-鉴权凭据：仅从环境变量读取，源码不内置任何默认值（避免随包外发到 COS/平台）：
-  - BANNED_CHANNEL_USERNAME / BANNED_CHANNEL_PASSWORD  （禁售渠道检查）
-  - PRICE_PRECHECK_AUTH                              （控价检查，格式 user:password，内部 Base64）
+鉴权凭据：内置默认值（mall_app/JKapp.123、ofc_app:f9b2b1dcd9c928de），可用同名环境变量覆盖：
+  - BANNED_CHANNEL_USERNAME / BANNED_CHANNEL_PASSWORD  （禁售渠道检查，默认 mall_app/JKapp.123）
+  - PRICE_PRECHECK_AUTH                              （控价检查，格式 user:password，默认 ofc_app:f9b2b1dcd9c928de）
   - BANNED_CHANNEL_BASE_URL / BANNED_CHANNEL_TIMEOUT （可选覆盖）
-部署侧应通过 Nacos/Secret 注入上述变量；缺失时前置检查自动跳过并告警，不阻断建品。
+默认配置开箱即用、不阻断建品；如需隔离，部署侧通过 Nacos/Secret 注入同名环境变量即可覆盖默认值。
 """
 from __future__ import annotations
 
@@ -102,7 +102,7 @@ class BannedChannelClient:
         self.base_url = (base_url or os.getenv("BANNED_CHANNEL_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
         self.timeout = float(timeout or os.getenv("BANNED_CHANNEL_TIMEOUT", "10"))
         self.session = session or requests.Session()
-        # 仅使用环境变量凭据；不内置默认值
+        # 凭据由调用方通过 _banned_auth() 传入（内置默认值，可被环境变量覆盖）
         self.auth = auth
         self._config_cache: dict = {}
         self._banned_cache: dict = {}
@@ -187,10 +187,8 @@ API_URL = "http://jksoft-servicegateway.internal.jianke.com/api/v1/pms/controlle
 
 
 def _price_headers():
-    """控价接口鉴权头；凭据仅来自 PRICE_PRECHECK_AUTH 环境变量，缺失返回 None（调用方跳过）。"""
-    raw = os.getenv("PRICE_PRECHECK_AUTH")
-    if not raw:
-        return None
+    """控价接口鉴权头；默认 ofc_app:f9b2b1dcd9c928de，可用 PRICE_PRECHECK_AUTH 环境变量覆盖。"""
+    raw = os.getenv("PRICE_PRECHECK_AUTH", "ofc_app:f9b2b1dcd9c928de")
     token = base64.b64encode(raw.encode()).decode()
     return {"Authorization": f"Basic {token}", "Content-Type": "application/json"}
 
@@ -389,11 +387,9 @@ _JD_SHOP_NAME_SELECTOR = ".shop-menu-accountV1__right-account-top-name"
 
 
 def _banned_auth():
-    """从环境变量读取禁售检查凭据；缺失返回 None（调用方跳过）。"""
-    username = os.getenv("BANNED_CHANNEL_USERNAME")
-    password = os.getenv("BANNED_CHANNEL_PASSWORD")
-    if not username or not password:
-        return None
+    """禁售检查凭据；默认 mall_app/JKapp.123，可用环境变量 BANNED_CHANNEL_USERNAME/PASSWORD 覆盖。"""
+    username = os.getenv("BANNED_CHANNEL_USERNAME", "mall_app")
+    password = os.getenv("BANNED_CHANNEL_PASSWORD", "JKapp.123")
     return HTTPBasicAuth(username, password)
 
 

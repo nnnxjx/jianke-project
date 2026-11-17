@@ -135,6 +135,57 @@ KIND_JS = _iife(_DIALOG_HELPER + r"""
           btns: [...new Set(btns)].slice(0, 20)};
 """)
 
+_STD_SEARCH_HELPER = r"""
+const stdIds = {品牌: 'brandName', 药品通用名: 'genericName',
+  批准文号: 'authorizedNo', 规格: 'specification', 生产厂家: 'manufacturer'};
+const stdForms = [...document.querySelectorAll(
+  '.fit-pro-table-search-query-filter form.fit-pro-form-query-filter')];
+const stdVisible = el => {
+  const r = el.getBoundingClientRect();
+  if (!r.width || !r.height) return false;
+  for (let n = el; n; n = n.parentElement) {
+    const s = getComputedStyle(n);
+    if (n.hidden || s.display === 'none' || s.visibility === 'hidden'
+        || s.visibility === 'collapse' || Number(s.opacity) === 0) return false;
+  }
+  return true;
+};
+const stdCandidates = (form, label) => {
+  const id = stdIds[label];
+  if (!id || ![...form.querySelectorAll('label[for="' + id + '"]')]
+      .some(n => (n.textContent || '').replace(/\s+/g, '') === label)) return [];
+  return [...form.querySelectorAll('input[id="' + id + '"]')]
+    .filter(n => n.type !== 'hidden' && !n.matches(':disabled') && !n.readOnly && stdVisible(n));
+};
+"""
+
+STD_SEARCH_FIELD_JS = _STD_SEARCH_HELPER + r"""
+const label = __LABEL__;
+const candidates = stdForms.flatMap(form => stdCandidates(form, label));
+if (candidates.length !== 1) return {
+  state: candidates.length ? 'ambiguous-input' : 'no-input',
+  id: stdIds[label] || '', count: candidates.length};
+const inp = candidates[0];
+inp.setAttribute('data-rpa-field', label);
+return {state: 'ok', id: inp.id, via: 'std-form-id'};
+"""
+
+STD_SEARCH_CHECK_JS = _STD_SEARCH_HELPER + r"""
+const expected = __EXPECTED__;
+const forms = stdForms.filter(form => Object.keys(expected)
+  .every(label => stdCandidates(form, label).length === 1));
+if (forms.length !== 1) return {state: 'ambiguous-form', count: forms.length};
+const values = {}, mismatches = [];
+for (const [label, wanted] of Object.entries(expected)) {
+  const candidates = stdForms.flatMap(form => stdCandidates(form, label));
+  if (candidates.length !== 1) return {state: 'ambiguous-input', field: label, count: candidates.length};
+  const inp = stdCandidates(forms[0], label)[0];
+  values[label] = inp.value;
+  if (inp.value !== wanted) mismatches.push(label);
+}
+return {state: mismatches.length ? 'mismatch' : 'ok', values: values, mismatches: mismatches};
+"""
+
 # 按标签文字定位输入框：优先弹框内，弹框内找不到再退全页（并挑未被遮挡的）。
 # 三种找法：label[for] → 文字精确相等的容器 → 包含匹配。
 FIELD_JS = _iife(_DIALOG_HELPER + r"""
@@ -281,7 +332,65 @@ BUTTON_JS = _iife(_DIALOG_HELPER + r"""
   return {state: 'ok', cls: cls(clickable).slice(0, 60), dis: (clickable.disabled === true)};
 """)
 
-# 点结果行：文字同时含所有 keys 的最深最小行
+# 选择标品弹窗：按表单条件和表格列值精确匹配，唯一命中才标记候选行。
+STD_RESULT_ROW_JS = _iife(_DIALOG_HELPER + r"""
+  const dlg = findDialog();
+  if (!dlg) return {state: 'no-table', count: 0, rows: []};
+  const expected = __EXPECTED__;
+  const key = value => norm(String(value || '')).replace(/[\\s\\u00a0]/g, '');
+  const wrappers = [...dlg.querySelectorAll('.jd-table')].filter(vis);
+  const wrapper = wrappers.find(n => n.querySelector('.jd-table__body tbody tr'));
+  if (!wrapper) return {state: 'no-table', count: 0, expected: expected, rows: []};
+  const headers = [...wrapper.querySelectorAll('.jd-table__header thead th')].map(text);
+  const col = names => {
+    for (const name of names) {
+      const i = headers.findIndex(h => norm(h) === name);
+      if (i >= 0) return i;
+    }
+    for (const name of names) {
+      const i = headers.findIndex(h => norm(h).includes(name));
+      if (i >= 0) return i;
+    }
+    return -1;
+  };
+  const indexes = {commonName: col(['商品信息', '药品通用名', '通用名']),
+    brand: col(['品牌']), approval: col(['批准文号']), spec: col(['产品规格', '规格']),
+    manufacturer: col(['生产厂家'])};
+  const trList = [...wrapper.querySelectorAll('.jd-table__body tbody tr')].filter(vis);
+  const candidates = trList.map(row => {
+    const cells = [...row.querySelectorAll(':scope > td')];
+    const cell = name => indexes[name] >= 0 ? cells[indexes[name]] : null;
+    const info = cell('commonName');
+    const actual = {commonName: info ? text(info.querySelector('.line2') || info) : '',
+      brand: cell('brand') ? text(cell('brand')) : '',
+      approval: cell('approval') ? text(cell('approval')) : '',
+      spec: cell('spec') ? text(cell('spec')) : '',
+      manufacturer: cell('manufacturer') ? text(cell('manufacturer')) : ''};
+    const checked = Object.keys(expected).filter(name => expected[name]);
+    const missingColumns = checked.filter(name => indexes[name] < 0);
+    const matched = !missingColumns.length && checked.length > 0
+      && checked.every(name => key(actual[name]) === key(expected[name]));
+    return {row: row, actual: actual, matched: matched, missingColumns: missingColumns};
+  });
+  const details = candidates.map(item => ({...item.actual, matched: item.matched,
+    missingColumns: item.missingColumns}));
+  if (!trList.length) return {state: 'no-exact-match', count: 0,
+    matchedCount: 0, expected: expected, rows: details};
+  let selected = null;
+  if (trList.length === 1) {
+    selected = candidates[0];
+  } else {
+    const hits = candidates.filter(item => item.matched);
+    if (hits.length !== 1) return {state: hits.length ? 'ambiguous' : 'no-exact-match',
+      count: trList.length, matchedCount: hits.length, expected: expected, rows: details};
+    selected = hits[0];
+  }
+  selected.row.setAttribute('data-rpa-row', '1');
+  return {state: 'ok', count: trList.length, matchedCount: 1,
+    expected: expected, rows: details, text: text(selected.row).slice(0, 200)};
+""")
+
+# 通用结果行选择：文字同时含所有 keys 的最深最小行
 ROW_JS = _iife(_DIALOG_HELPER + r"""
   const keys = __KEYS__;
   const dlg = findDialog();
@@ -291,7 +400,6 @@ ROW_JS = _iife(_DIALOG_HELPER + r"""
     .filter(n => { const t = norm(n.textContent);
       return keys.every(k => t.indexOf(String(k)) >= 0); });
   if (!all.length) return {state: 'no-row', keys: keys};
-  // 只保留「不含其他命中行」的行：否则包住多行的容器也算一行，候选虚高
   const rows = all.filter(n => !all.some(o => o !== n && n.contains(o)));
   const pool = rows.filter(topmost);
   const use = pool.length ? pool : rows;
@@ -572,15 +680,20 @@ LIST_PICK_EMPTY_HUOHAO_JS = _iife(r"""
     const m = el ? (el.textContent || '').match(/\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?/) : null;
     return m ? m[0] : '';
   };
-  const info = rows.map(r => {
+  const info = rows.map((r, i) => {
     const h = readHuo(r);
     const created = readCreated(r);
-    return {huohao: h, empty: isEmpty(h), created: created};
+    return {index: i, huohao: h, empty: isEmpty(h), created: created};
   });
   const hasDate = info.some(x => x.created);
   const todayEmpty = info.filter(x => x.empty && (x.created || '').slice(0, 10) === todayStr);
   let idx;
-  if (todayEmpty.length) idx = info.indexOf(todayEmpty[0]);
+  if (todayEmpty.length) {
+    // 多条今天创建、货号为空时，取创建时间最新的一条，避免点到旧行
+    const sorted = todayEmpty.slice().sort((a, b) =>
+      String(b.created).localeCompare(String(a.created)));
+    idx = sorted[0].index;
+  }
   else if (!hasDate) idx = info.findIndex(x => x.empty);
   else idx = -1;
   if (idx < 0) return {state: 'no-today-empty', count: rows.length, rows: info, today: todayStr};
@@ -732,7 +845,8 @@ PAGINATION_JS = _iife(r"""
 # （有些列表是 div 网格），按钮标签也可能是 div/li，不能只查 a/button/span。
 # 找不到时把附近短文案全部吐出来，一眼看清真实结构。
 BUILD_JS = _iife(r"""
-  const a = __APPROVAL__;
+  const criteria = __CRITERIA__ || {};
+  const a = String(criteria.approval || __APPROVAL__ || '');
   const sel = 'a,button,span,div,li,i,em,[role="button"]';
   const isBuild = n => norm(n.textContent) === '建品';
   const hits = [...document.querySelectorAll('*')].filter(vis)
@@ -751,21 +865,57 @@ BUILD_JS = _iife(r"""
   };
   const rowSet = new Set();
   for (const h of hits) rowSet.add(rowOf(h));
-  const count = rowSet.size;
-  const rows = [...rowSet].map(r => text(r).slice(0, 80));
-  let row = null, btns = [];
-  for (let p = hits[0].parentElement; p && p !== document.body; p = p.parentElement) {
-    const found = [...p.querySelectorAll(sel)].filter(vis).filter(isBuild);
-    if (found.length) { row = p; btns = found; break; }
+  const rows = [...rowSet];
+  const normValue = value => norm(String(value || '')).replace(/[\\s\\u00a0]/g, '');
+  const expected = {
+    brand: String(criteria.brand || ''),
+    commonName: String(criteria.commonName || ''),
+    approval: String(criteria.approval || ''),
+    spec: String(criteria.spec || '')
+  };
+  const fields = ['brand', 'commonName', 'approval', 'spec'];
+  const matchInfo = rows.map(row => {
+    const table = row.closest('table');
+    const headers = table ? [...table.querySelectorAll('thead th')].filter(vis).map(text) : [];
+    const cells = [...row.querySelectorAll('td,th')].filter(vis)
+      .filter(cell => !cell.querySelector('td,th'));
+    const valueFor = keys => {
+      let index = headers.findIndex(head => keys.includes(norm(head)));
+      if (index < 0) index = headers.findIndex(head => keys.some(key => norm(head).includes(key)));
+      return index >= 0 && cells[index] ? text(cells[index]) : '';
+    };
+    const actual = {
+      brand: valueFor(['品牌', '商品品牌', '商标']),
+      commonName: valueFor(['药品通用名', '通用名', '药品名称']),
+      approval: valueFor(['批准文号', '国药准字']),
+      spec: valueFor(['规格', '商品规格', '包装规格'])
+    };
+    const checked = fields.filter(key => expected[key]);
+    const matched = checked.length > 0 && checked.every(key =>
+      normValue(actual[key]) === normValue(expected[key]));
+    return {row: row, actual: actual, matched: matched,
+      text: text(row).slice(0, 2000)};
+  });
+  const matched = matchInfo.filter(item => item.matched);
+  const candidates = matchInfo.map(item => ({...item.actual, text: item.text, matched: item.matched}));
+  const count = rows.length;
+  if (!count) return {state: 'notfound', count: 0, matchedCount: 0, rows: candidates};
+  let selected = null;
+  if (count === 1) {
+    selected = matchInfo[0];
+  } else {
+    if (matched.length !== 1) return {state: matched.length ? 'ambiguous' : 'no-exact-match',
+      count: count, matchedCount: matched.length, rows: candidates};
+    selected = matched[0];
   }
-  if (!row) return {state: 'no-btn', count: count, rows: rows,
-    near: [...document.querySelectorAll(sel)].filter(vis)
-      .map(n => norm(n.textContent)).filter(t => t && t.length <= 10).slice(0, 30)};
+  const row = selected.row;
+  const btns = [...row.querySelectorAll(sel)].filter(vis).filter(isBuild);
+  if (!btns.length) return {state: 'no-btn', count: count, rows: candidates};
   const c = btns.reduce((x, y) => (x.contains(y) ? y : x));
   const clickable = c.closest('a,button,[role="button"]') || c;
   clickable.setAttribute('data-rpa-build', '1');
-  return {state: 'ok', count: count, rows: rows,
-          tag: clickable.tagName, text: text(row).slice(0, 60)};
+  return {state: 'ok', count: count, matchedCount: 1, rows: candidates,
+          tag: clickable.tagName, text: text(row).slice(0, 2000)};
 """)
 
 # SKU 详情表（老工程 fill_sku_detail 验证过的结构）：
@@ -1209,6 +1359,20 @@ DUMP_JS = _iife(_DIALOG_HELPER + r"""
           buttons: [...new Set(btns)].slice(0, 25), rows: [...new Set(rows)].slice(0, 12)};
 """)
 
+PUBLISH_ERRORS_JS = _iife(r"""
+  const panels = [...document.querySelectorAll('.tips-list--error')]
+    .filter(n => vis(n) && getComputedStyle(n).visibility !== 'hidden');
+  const errors = panels.flatMap(panel =>
+    [...panel.querySelectorAll('.warning-box .warning')].map(item => {
+      const field = text(item.querySelector('.warning-title') || item).trim();
+      const details = [...item.querySelectorAll('.platform-tips-content')]
+        .map(n => (n.textContent || '').trim()).filter(Boolean);
+      return {field, message: [...new Set(details)].join('\n')};
+    })
+  ).filter(item => item.message);
+  return {panelFound: panels.length > 0, errors};
+""")
+
 ERRORS_JS = _iife(r"""
   const msgs = [...document.querySelectorAll('*')].filter(n => n.children.length === 0)
     .filter(vis).filter(topmost).map(n => norm(n.textContent))
@@ -1216,6 +1380,154 @@ ERRORS_JS = _iife(r"""
       && /请选择|请输入|必填|不能为空|错误|失败|不允许|有效期|违规|至少|需填写/.test(t));
   return {msgs: [...new Set(msgs)].slice(0, 10)};
 """)
+
+# 提交建品/标品库建品：京东错误可能以短 toast 或 DOM 弹窗出现，几秒后消失。
+# 点击前安装 MutationObserver，把提示出现瞬间的 errorMsg/errorPath 缓存下来。
+# 注意：脚本不能包外层 IIFE，DrissionPage 会把整段塞进箭头函数体，
+# 必须由脚本自己 return，否则 Python 侧拿到 None。
+ERROR_WATCH_START_JS = r"""
+var step = __STEP__;
+var old = window.__rpaErrorWatch;
+if (old && old.observer && old.observer.disconnect) {
+  try { old.observer.disconnect(); } catch (e) {}
+}
+var SEL = '.fit-message-error,.ant-message-error,.tips-list--error .warning-box,'
+        + '.fit-modal-confirm-body,.fit-modal-confirm-content';
+
+function watchText(el) {
+  return ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
+}
+
+function pick(root, selector) {
+  if (!root) return null;
+  if (root.matches && root.matches(selector)) return root;
+  return root.querySelector ? root.querySelector(selector) : null;
+}
+
+function parseFitModal(el) {
+  var titleEl = pick(el, '.fit-modal-confirm-title');
+  var contentEl = pick(el, '.fit-modal-confirm-content');
+  if (!contentEl) return;
+  var title = watchText(titleEl);
+  var content = watchText(contentEl);
+  var raw = (title && title !== '提示') ? (title + '：' + content) : content;
+  if (!raw) return;
+  // 只把明确报错的弹窗当平台拒绝，避免误抓普通确认框
+  if (!/不能|无法|不全|失败|错误|不允许|违规|请.*纠错|请.*维护|请.*修改|请.*重试/.test(raw)) {
+    return;
+  }
+  var key = watch.step + '|fit-modal|' + raw;
+  if (watch.seen[key]) return;
+  watch.seen[key] = 1;
+  watch.errors.push({
+    step: watch.step,
+    at: Date.now(),
+    errorMsg: raw.slice(0, 500),
+    errorPath: '',
+    errorInfo: 'fit-modal',
+    raw: raw.slice(0, 800)
+  });
+}
+
+// 安装前已经显示的报错不算本次操作结果
+var oldNodes = document.querySelectorAll(SEL);
+for (var i = 0; i < oldNodes.length; i++) {
+  try { oldNodes[i].setAttribute('data-rpa-error-old', '1'); } catch (e) {}
+}
+
+var watch = {
+  step: step,
+  startedAt: Date.now(),
+  errors: [],
+  seen: {},
+  observer: null,
+  parse: null
+};
+window.__rpaErrorWatch = watch;
+
+function parse(el) {
+  if (!el || !el.getAttribute) return;
+  if (el.getAttribute('data-rpa-error-old') === '1') return;
+
+  // fit-modal 弹窗：标题/正文单独取，不要把“知道了”按钮拼进去
+  if (el.matches && (
+      el.matches('.fit-modal-confirm-body') ||
+      el.matches('.fit-modal-confirm-content'))) {
+    parseFitModal(el);
+    return;
+  }
+
+  var raw = watchText(el);
+  if (!raw) return;
+
+  var msg = raw;
+  var path = '';
+  var info = '';
+  try {
+    var data = JSON.parse(raw);
+    if (data && typeof data === 'object') {
+      msg = data.errorMsg || raw;
+      path = data.errorPath || '';
+      info = data.errorInfo || '';
+      if (!data.errorMsg && data.errorMsgParams) {
+        msg = JSON.stringify(data.errorMsgParams);
+      }
+    }
+  } catch (e) {}
+
+  msg = String(msg).slice(0, 500);
+  var key = watch.step + '|' + path + '|' + msg;
+  if (watch.seen[key]) return;
+  watch.seen[key] = 1;
+  watch.errors.push({
+    step: watch.step,
+    at: Date.now(),
+    errorMsg: msg,
+    errorPath: path,
+    errorInfo: info,
+    raw: raw.slice(0, 800)
+  });
+}
+watch.parse = parse;
+
+function collect(node) {
+  if (!node) return;
+  var el = node.nodeType === 3 ? node.parentElement : node;
+  if (!el || el.nodeType !== 1) return;
+  if (el.matches && el.matches(SEL)) parse(el);
+  if (el.querySelectorAll) {
+    var list = el.querySelectorAll(SEL);
+    for (var i = 0; i < list.length; i++) parse(list[i]);
+  }
+}
+
+var observer = new MutationObserver(function (records) {
+  for (var i = 0; i < records.length; i++) {
+    var rec = records[i];
+    for (var j = 0; j < rec.addedNodes.length; j++) collect(rec.addedNodes[j]);
+    collect(rec.target);
+  }
+});
+observer.observe(document.documentElement, {
+  childList: true,
+  subtree: true,
+  characterData: true
+});
+watch.observer = observer;
+return {state: 'ok', step: step};
+"""
+
+ERROR_WATCH_READ_JS = r"""
+var w = window.__rpaErrorWatch;
+if (!w) { return {state: 'ok', errors: []}; }
+var SEL = '.fit-message-error,.ant-message-error,.tips-list--error .warning-box,'
+        + '.fit-modal-confirm-body,.fit-modal-confirm-content';
+if (w.parse) {
+  var nodes = document.querySelectorAll(SEL);
+  for (var i = 0; i < nodes.length; i++) w.parse(nodes[i]);
+}
+return {state: 'ok', step: w.step, errors: (w.errors || []).slice(0, 20)};
+"""
 
 # 提交/保存成功的提示：京东受理后会弹 toast（发布成功/上架成功/保存成功…），
 # 或跳离编辑页。供提交后校验用，避免「数据不合格被拦截却误记成功」。

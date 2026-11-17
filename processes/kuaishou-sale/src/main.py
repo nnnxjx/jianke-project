@@ -1,0 +1,111 @@
+"""独立环境下运行的快手 Selenium 商品上架流程。"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import multiprocessing
+import os
+import shutil
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src"
+local_env = ROOT / ".env.local"
+if local_env.is_file():
+    for line in local_env.read_text(encoding="utf-8-sig").splitlines():
+        entry = line.strip()
+        if not entry or entry.startswith("#") or "=" not in entry:
+            continue
+        name, value = entry.split("=", 1)
+        name = name.strip()
+        value = value.strip().strip('"').strip("'")
+        if name and name not in os.environ:
+            os.environ[name] = value
+sys.path.insert(0, str(SRC))
+
+from kuaishou_sale.main_selenium import KuaishouSaleSelenium
+from common.utils.driver import Driver, undriver_detection
+
+
+class KuaishouSale(KuaishouSaleSelenium):
+    def __init__(self, excel_file: Path, wait_login_seconds: int):
+        self.excel = str(excel_file)
+        self.wait_login_seconds = wait_login_seconds
+        self.browser = undriver_detection()
+        self.driver = Driver(self.browser)
+        self.error_message = ""
+        self.current_item_summary = ""
+        self.banned_preflight = None
+        self._browser_quit = False
+
+    def start(self):
+        if not os.getenv("BANNED_CHANNEL_USERNAME") or not os.getenv("BANNED_CHANNEL_PASSWORD"):
+            raise RuntimeError("须通过运行环境配置禁售服务账号")
+        if not os.getenv("PDD_PRICE_PRECHECK_USERNAME") or not os.getenv("PDD_PRICE_PRECHECK_PASSWORD"):
+            raise RuntimeError("须通过运行环境配置控价服务账号")
+        super().start()
+
+
+def main(argv=None) -> int:
+    multiprocessing.freeze_support()
+    parser = argparse.ArgumentParser(description="快手商品上架独立环境入口")
+    parser.add_argument("--input", help="参数 JSON，优先于 RPA_INPUT_FILE")
+    args = parser.parse_args(argv)
+    input_file = args.input or os.getenv("RPA_INPUT_FILE") or str(ROOT / "input.example.json")
+    bot = None
+    try:
+        input_json = Path(input_file).resolve()
+        inputs = json.loads(input_json.read_text(encoding="utf-8-sig"))
+        excel_path = inputs.get("excelPath")
+        if not excel_path:
+            # 兜底：没有任何配置时，依次在脚本/可执行文件同级、流程包根、仓库根、cwd 下找 data/kuaishou.xlsx
+            _base = (
+                Path(sys.executable).resolve().parent
+                if getattr(sys, "frozen", False)
+                else Path(__file__).resolve().parent
+            )
+            _candidates = [
+                _base / "data" / "kuaishou.xlsx",
+                _base.parent / "data" / "kuaishou.xlsx",
+                _base.parents[2] / "data" / "kuaishou.xlsx",
+                Path.cwd() / "data" / "kuaishou.xlsx",
+            ]
+            for _candidate in _candidates:
+                if _candidate.is_file():
+                    excel_path = str(_candidate)
+                    break
+        if not excel_path:
+            raise ValueError("缺少 excelPath 参数")
+        source = Path(excel_path).resolve()
+        if not source.is_file() or source.suffix.lower() not in {".xlsx", ".xls"}:
+            raise ValueError("excelPath 须指向存在的 .xlsx 或 .xls 文件")
+        wait_login_seconds = inputs.get("waitLoginSeconds", 300)
+        if isinstance(wait_login_seconds, bool) or not isinstance(wait_login_seconds, int):
+            raise ValueError("waitLoginSeconds 须为整数")
+        if not 30 <= wait_login_seconds <= 3600:
+            raise ValueError("waitLoginSeconds 须在 30 到 3600 秒之间")
+        work_dir = Path(inputs.get("workDir") or input_json.parent / "kuaishou-work").resolve()
+        work_dir.mkdir(parents=True, exist_ok=True)
+        output = work_dir / f"{source.stem}-result{source.suffix}"
+        if source != output:
+            shutil.copy2(source, output)
+        os.chdir(work_dir)
+        bot = KuaishouSale(output, wait_login_seconds)
+        bot.start()
+        return 0 if not bot.error_message else 1
+    except Exception as exc:
+        print(f"流程失败: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        browser = getattr(bot, "browser", None)
+        if browser is not None and not getattr(bot, "_browser_quit", False):
+            try:
+                browser.quit()
+            except Exception:
+                pass
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

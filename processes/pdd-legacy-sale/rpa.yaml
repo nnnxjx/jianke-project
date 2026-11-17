@@ -1,0 +1,37 @@
+schemaVersion: 1
+code: pdd-legacy-sale
+version: 0.1.0
+name: 拼多多药品旧流程迁移版
+description: 独立运行旧版 Selenium 拼多多药品上架流程，保留业务页面逻辑
+owner: rpa-team
+runtime:
+  python: "3.11.9"
+  entrypoint: src/main.py
+  lockfile: requirements.lock
+execution:
+  mode: SERIAL
+  timeoutSeconds: 14400
+  gracefulShutdownSeconds: 30
+  parallelLimitPerAgent: 1
+browsers:
+  allowed: [sincerely]
+parameters:
+  type: object
+  required: [excelPath]
+  properties:
+    excelPath:
+      type: string
+      format: excel
+      title: 商品 Excel
+      description: 上传旧版拼多多商品工作簿，运行时原件不修改
+      minLength: 1
+    workDir:
+      type: string
+      description: 结果工作簿与图片缓存目录，缺省使用执行目录下 pdd-work
+    waitLoginSeconds:
+      type: integer
+      minimum: 30
+      maximum: 3600
+      default: 120
+outputs:
+  enabled: false

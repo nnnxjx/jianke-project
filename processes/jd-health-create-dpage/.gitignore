@@ -1,6 +1,15 @@
+# Python
 .venv/
+.venv-build/
 __pycache__/
 .pytest_cache/
+
+# PyInstaller 打包产物
+/dist/
+/build/
+.pyinstaller-work/
+
+# 运行时 / 本地产物
 /result.json
 package.zip
 jd-health-create-dpage-work/

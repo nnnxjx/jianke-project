@@ -1,0 +1,23 @@
+[project]
+name = "tmall-sale"
+version = "1.0.0"
+description = "天猫极致建品 RPA 流程（独立环境）"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "selenium>=4.15,<5",
+    "webdriver-manager>=4.0.1",
+    "undetected-chromedriver>=3.5.4",
+    "pandas>=2.0",
+    "openpyxl>=3.1",
+    "requests>=2.31",
+    "setuptools>=70",
+    "beautifulsoup4>=4.12",
+    "pyautogui>=0.9.54",
+    "pywin32>=306; sys_platform == 'win32'",
+]
+
+[dependency-groups]
+dev = ["pytest==8.3.5"]
+
+[tool.uv]
+package = false

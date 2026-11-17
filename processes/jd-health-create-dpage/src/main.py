@@ -37,9 +37,6 @@ from modules.selectors import HOME_URL
 from workflows.jd import HealthPage, clean
 
 
-DEFAULT_EXCEL = os.path.join(os.getcwd(), "data", "jd.xlsx")
-
-
 def _find_browser(explicit=None):
     """定位浏览器可执行文件，返回 (type, path)。优先 sincerely 的 Chromium，其次 Google Chrome。"""
     if explicit:
@@ -68,15 +65,22 @@ def execution_inputs(inputs, source):
 
 def load_inputs(args):
     input_path = args.input or os.getenv("RPA_INPUT_FILE")
-    if not input_path:
-        input_path = str(Path(__file__).resolve().parents[1] / "input.example.json")
-    path = Path(input_path).resolve()
-    if not path.is_file():
-        raise SystemExit(f"找不到参数文件: {path}")
-    inputs = json.loads(path.read_text(encoding="utf-8-sig"))
-    if not isinstance(inputs, dict):
-        raise FlowError("INPUT_INVALID", "参数须为 JSON 对象")
-    return inputs, path
+    if input_path:
+        path = Path(input_path).resolve()
+        if not path.is_file():
+            raise SystemExit(f"找不到参数文件: {path}")
+        inputs = json.loads(path.read_text(encoding="utf-8-sig"))
+        if not isinstance(inputs, dict):
+            raise FlowError("INPUT_INVALID", "参数须为 JSON 对象")
+        return inputs, path
+
+    if getattr(sys, "frozen", False):
+        path = Path(sys.executable).resolve().parent / "input.json"
+        if path.is_file():
+            inputs = json.loads(path.read_text(encoding="utf-8-sig"))
+            if isinstance(inputs, dict):
+                return inputs, path
+    return {}, None
 
 
 def _writeback_spec(df, index):
@@ -164,8 +168,8 @@ def main(argv=None):
         if args.headless:
             inputs.setdefault("browser", {})["headless"] = True
 
-        # 相对路径以参数文件所在目录为基准
-        cfg_dir = cfg_path.parent
+        # 相对路径基准：有参数文件用其目录，否则用当前工作目录
+        cfg_dir = cfg_path.parent if cfg_path is not None else Path.cwd()
         for key in ("excelPath", "workDir"):
             val = inputs.get(key)
             if val:
@@ -173,6 +177,18 @@ def main(argv=None):
                 if not p.is_absolute():
                     p = cfg_dir / p
                 inputs[key] = str(p.resolve())
+
+        # 兜底：没有任何配置时，依次在脚本/可执行文件同级、流程包根、仓库根、cwd 下找 data/jd.xlsx
+        if not inputs.get("excelPath"):
+            _base = (Path(sys.executable).resolve().parent if getattr(sys, "frozen", False)
+                     else Path(__file__).resolve().parent)
+            _candidates = [
+                _base / "data" / "jd.xlsx",            # 脚本/可执行文件同级 data
+                _base.parent / "data" / "jd.xlsx",     # 流程包根 data
+                _base.parents[2] / "data" / "jd.xlsx", # 仓库根 data
+                Path.cwd() / "data" / "jd.xlsx",       # 兼容旧 cwd 行为
+            ]
+            inputs["excelPath"] = str(next((p for p in _candidates if p.is_file()), _candidates[0]))
 
         if not inputs.get("excelPath") or not os.path.isfile(inputs["excelPath"]):
             log.get_logger("entrypoint", "SYSTEM").error(
@@ -204,7 +220,9 @@ def main(argv=None):
                 "input.invalid", f"timeoutSeconds 须在 1 至 300 之间: {timeout}")
             return 1
 
-        work = Path(inputs.get("workDir", str(Path(__file__).resolve().parents[1] / "work")))
+        excel_dir = Path(inputs["excelPath"]).resolve().parent
+        work = Path(inputs.get("workDir") or excel_dir)
+        inputs["workDir"] = str(work)
         runtime = Runtime(work, output=args.output)
         logger = log.get_logger("health_create")
 
@@ -264,7 +282,8 @@ def main(argv=None):
                     runtime.log("login.failed", str(exc), "login", errorCode=exc.code)
                     runtime.complete([], exc.code)
                     return 1
-                preflight = build_preflight(page, inputs, timeout=timeout)
+                preflight = build_preflight(page, {**inputs, "shopName": inputs.get("shopName") or shop_name},
+                                            timeout=timeout)
                 for index, row in df.iterrows():
                     if limit and processed >= limit:
                         logger.info("excel.limit", f"已处理 {processed} 条，按 limit 停止")

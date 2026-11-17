@@ -4,6 +4,7 @@ version: 0.1.0
 name: 京东健康极致建品
 description: 使用 DrissionPage 在京东健康商家后台创建极致发品（药品标品库查询建品、规格/SKU/物流填写并提交上架），含规格归一化与禁售+控价前置检查
 owner: rpa-team
+x-task-visible: true
 runtime:
   python: 3.12.4
   entrypoint: src/main.py

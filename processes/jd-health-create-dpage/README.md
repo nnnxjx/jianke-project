@@ -12,9 +12,12 @@ jd-health-create-dpage/
 ├── pyproject.toml          # 依赖 + 内嵌 rpa-sdk wheel
 ├── requirements.lock       # uv export 生成
 ├── uv.lock
-├── build_package.py        # 打包为 ZIP（含 SDK wheel）
-├── run-local.ps1           # 本地一键运行
-├── input.example.json      # 参数样例
+├── build_package.py        # 打包为平台流程 ZIP（含 SDK wheel）
+├── build_exe.ps1            # Windows EXE 构建脚本
+├── jd-health-create-dpage.spec # PyInstaller 目录式 EXE 配置
+├── run-exe.bat              # EXE 交付目录中的启动器
+├── run-local.ps1            # 本地一键运行
+├── input.example.json      # 通用参数样例
 ├── schemas/result.json     # 结果 Schema（开启采集）
 ├── examples/               # 成功/失败结果样例
 ├── src/
@@ -45,6 +48,18 @@ python src/main.py --login-only
 python src/main.py --input input.example.json --mode validate
 ```
 
+## Windows EXE 交付
+
+在 Windows 开发机安装 Python 3.12 和 `uv`，于流程目录运行：
+
+```powershell
+.\build_exe.ps1
+```
+
+构建结果位于 `dist/jd-health-create-dpage/`。将整个目录压缩交给使用者，不能只发送 EXE；目录内还包含运行时依赖、`input.json` 和 `run.bat`。使用者将商品工作簿放入该目录并按需编辑 `input.json` 中的 `excelPath`、`workDir`，然后双击 `run.bat`。首次启动前需确认机器已安装 Chrome 或 sincerely Chromium，并可以访问流程需要的内部服务。
+
+此 EXE 是本机启动版，不替代 `build_package.py` 生成的平台流程 ZIP。EXE 默认使用旁边的 `work/` 保存运行结果与浏览器 profile，交付目录需要可写。
+
 ## Excel 列口径
 
 - 必填：`商品ID`、`商品规格`、`通用名`、`价格`、`库存`、`商家sku`、`批准文号`、`适应症`、`用法用量`、`包装清单`、`禁忌`、`贮藏`、`性状`、`不良反应`、`药物相互作用`、`规格`（与建品页填写对应）。
@@ -59,26 +74,25 @@ python src/main.py --input input.example.json --mode validate
 
 ## 环境变量（凭据）配置
 
-禁售 + 控价前置检查所需的凭据**只从环境变量读取，源码 / lock / manifest 中均无任何默认值**（符合 `rpa-yaml.md` 第 95 行"密钥不落地"约定）。未配置时对应检查自动跳过并打 WARN（不阻断建品），但会失去禁售/控价防护，正式环境必须配齐。
+禁售 + 控价前置检查凭据**内置默认值，开箱即用**，无需逐台机器配置：
 
-| 环境变量 | 用途 | 取值 |
-|---|---|---|
-| `BANNED_CHANNEL_USERNAME` | 禁售渠道检查 HTTP Basic 用户名 | 如 `mall_app` |
-| `BANNED_CHANNEL_PASSWORD` | 禁售渠道检查 HTTP Basic 密码 | 对应密码 |
-| `PRICE_PRECHECK_AUTH` | 控价检查 Basic 凭据 | 格式 `user:password`（代码内部 Base64） |
-| `BANNED_CHANNEL_BASE_URL`（可选） | 覆盖禁售网关地址 | 默认 `http://service-gateway.internal.jianke.com` |
-| `BANNED_CHANNEL_TIMEOUT`（可选） | 禁售接口超时秒数 | 默认 `10` |
+- `BANNED_CHANNEL_USERNAME` / `BANNED_CHANNEL_PASSWORD`：默认 `mall_app` / `JKapp.123`
+- `PRICE_PRECHECK_AUTH`：默认 `ofc_app:f9b2b1dcd9c928de`（格式 `user:password`，代码内部 Base64）
+- `BANNED_CHANNEL_BASE_URL`（可选）：默认 `http://service-gateway.internal.jianke.com`
+- `BANNED_CHANNEL_TIMEOUT`（可选）：默认 `10`
+
+环境变量可覆盖默认值；未覆盖时直接使用内置默认值，前置检查照常执行（不再因缺失而跳过）。
 
 > `fetch_product_tag`（取商品搜索关键词）复用同一对 `BANNED_CHANNEL_USERNAME/PASSWORD`，无需单独配置。
 
-**正式发布（平台）**：通过平台的 Secret / Nacos 配置中心登记上述变量，平台在拉起执行 Agent 时注入为进程环境变量。`rpa.yaml`（schemaVersion 1）无 `environment` 字段，密钥不应写进 manifest 默认值。
+> 注：此包早期遵循 `rpa-yaml.md` 第 95 行"密钥不落地"约定（源码不内置任何默认值），现已改为内置默认值以省去逐台配置；如需生产隔离，仍可通过平台 Secret / Nacos 注入同名环境变量覆盖默认值。
 
-**本地联调**：运行前在 PowerShell 中导出，再启动流程（变量仅当前会话有效）：
+**本地联调**：默认值已可直接运行；如需覆盖，在 PowerShell 中导出后再启动（变量仅当前会话有效）：
 
 ```powershell
 $env:BANNED_CHANNEL_USERNAME = "mall_app"
 $env:BANNED_CHANNEL_PASSWORD = "JKapp.123"
-$env:PRICE_PRECHECK_AUTH = "mall_app:JKapp.123"
+$env:PRICE_PRECHECK_AUTH = "ofc_app:f9b2b1dcd9c928de"
 uv run python src/main.py --input input.example.json --mode validate
 ```
 
