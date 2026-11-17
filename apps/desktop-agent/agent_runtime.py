@@ -142,7 +142,7 @@ class LocalAgentRunner:
             payload = {'status': 'FAILED', 'exitCode': -1, 'output': None,
                        'errorCode': error_code, 'errorMessage': raw_code[:2000]}
             return self._finish_execution(log_queue, spec, lease, payload)
-        environment = {**dict(__import__("os").environ), "RPA_INPUT_FILE": str(input_file), "RPA_OUTPUT_FILE": str(output_file), "RPA_EXECUTION_ID": spec.execution_id, "RPA_EXECUTION_SOURCE": "platform"}
+        environment = {**dict(__import__("os").environ), "RPA_INPUT_FILE": str(input_file), "RPA_OUTPUT_FILE": str(output_file), "RPA_EXECUTION_ID": spec.execution_id, "RPA_EXECUTION_SOURCE": "platform", "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
         browser_session = None
         process = None
         stop_renew = threading.Event()

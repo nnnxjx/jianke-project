@@ -154,6 +154,8 @@ def _plan_response(row) -> dict:
         "id": row["id"],
         "processId": row["process_id"],
         "processVersionId": row["process_version_id"],
+        "processVersion": row.get("process_version"),
+        "executionTime": _utc_iso(row.get("scheduled_at") or row.get("next_fire_at") or row.get("created_at")),
         "agentId": row["agent_id"],
         "name": row["name"],
         "triggerType": row["trigger_type"],

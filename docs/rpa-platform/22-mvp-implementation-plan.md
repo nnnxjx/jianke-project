@@ -13,6 +13,8 @@
 | M6 Web 控制台 | 流程/版本、计划、执行日志、Agent 绑定与管控 | 已完成（MVP 首版） | RPA 页面 Vitest、TypeScript 编译与 Vite 构建 |
 | M7 发布与运维 | MVP migration、COS/Nacos 配置、Scheduler 开关 | 已完成；开发和生产均按 Nacos 配置使用 COS | SQL/编译/构建冒烟；真实 COS/生产 MySQL 待部署验证 |
 
+2026-11-17 Web 任务计划更新：隐藏独立执行记录菜单，执行详情/日志继续从计划行访问；计划表格以绑定版本号和统一执行时间展示，不显示 Cron、原定时间、下次触发和最近执行摘要；执行日志采用服务端游标分页。
+
 ### 2026-09-09 流程包与 CLI 规则
 
 2026-11-03 更新：业务结果改为可选，默认只采集日志和退出状态；显式 outputs.enabled:true 才要求 Schema/输出文件。任务和验证见 [可选结果采集任务](../../apps/process-cli/docs/optional-results-tasks.md)，数据库沿用可空 Schema/输出列，无需迁移。

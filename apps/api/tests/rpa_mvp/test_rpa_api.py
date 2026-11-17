@@ -82,7 +82,12 @@ def test_process_version_and_plan_api_freezes_latest_published_version():
     fetched = client.get(f"/api/v1/task-plans/{plan.json()['id']}")
     assert fetched.status_code == 200
     assert fetched.json()["processVersionId"] == bound_version_id
+    assert fetched.json()["processVersion"] == "1.0.0"
+    assert fetched.json()["executionTime"].endswith("Z")
     assert fetched.json()["createdBy"] == "bob"
+    listed = client.get("/api/v1/task-plans").json()["items"]
+    assert listed[0]["processVersion"] == "1.0.0"
+    assert listed[0]["executionTime"] == fetched.json()["executionTime"]
 
     bind_code = client.post("/api/v1/agents/bind-codes", params={"username": "alice"}).json()["code"]
     bound_agent = client.post("/api/v1/agents/bind/complete", json={"code": bind_code, "name": "agent", "fingerprint": "fp"}).json()

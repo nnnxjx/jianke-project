@@ -250,6 +250,26 @@ def test_platform_execution_source_is_passed_to_the_child_process(tmp_path):
     assert result['output'] == {'source': 'platform'}
 
 
+def test_process_stdout_uses_utf8_so_chinese_logs_are_not_replaced(tmp_path):
+    script = tmp_path / 'main.py'
+    script.write_text(
+        "import json,os,sys; "
+        "print('中文日志：开始处理商品',flush=True); "
+        "json.dump({'encoding':sys.stdout.encoding,'utf8':os.environ.get('PYTHONUTF8'),"
+        "'ioEncoding':os.environ.get('PYTHONIOENCODING')},open(os.environ['RPA_OUTPUT_FILE'],'w'))",
+        encoding='utf-8')
+    client = FakeClient()
+    result = LocalAgentRunner(client, DirectPythonEnvironment(tmp_path / 'env')).run_once(
+        RunSpec('exec-1','agent-1','p','v','3.12','l','a',str(script),{},tmp_path/'work',
+                {'type':'object','required':['encoding','utf8','ioEncoding']},result_enabled=True))
+    assert result['status'] == 'SUCCEEDED'
+    assert result['output']['encoding'].lower().replace('-', '') == 'utf8'
+    assert result['output']['utf8'] == '1'
+    assert result['output']['ioEncoding'].lower().replace('-', '').startswith('utf8')
+    assert any('中文日志：开始处理商品' in item['message'] for item in client.logs)
+    assert all('\ufffd' not in item['message'] for item in client.logs)
+
+
 def test_runner_uploads_process_logs_while_child_is_still_running(tmp_path):
     import sys
     import time

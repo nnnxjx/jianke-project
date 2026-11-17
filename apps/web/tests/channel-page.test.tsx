@@ -93,4 +93,11 @@ describe("队列管理", () => {
     expect(screen.getByText("关联客户端")).toBeInTheDocument();
     expect(document.querySelector(".table-card .access-key-table")).toBeInTheDocument();
   });
+
+  it("hides the execution-record menu and redirects its legacy route to task plans", async () => {
+    renderPage("/executions");
+    expect(await screen.findByRole("heading", { name: "任务计划" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "执行记录" })).not.toBeInTheDocument();
+    expect(window.location.pathname).toBe("/task-plans");
+  });
 });

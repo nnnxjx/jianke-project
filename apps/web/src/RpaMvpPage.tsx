@@ -1,10 +1,10 @@
 import { TaskPlanModal } from "./TaskPlanModal";
 import { useEffect, useState } from "react";
-import { Button, Card, Descriptions, Form, Input, InputNumber, Layout, Modal, Popconfirm, Select, Space, Table, Tabs, Tag, Tooltip, Typography, message } from "antd";
+import { Button, Card, Descriptions, Form, Input, InputNumber, Layout, Modal, Popconfirm, Select, Space, Table, Tabs, Tag, Typography, message } from "antd";
 
 type Process = { id: string; code: string; name: string; description?: string; owner?: string; enabled: boolean; latestVersion?: string; versionCount?: number; versionList?: string; latestVersionStatus?: string; updatedAt?: string; createdAt?: string };
 type Version = { id: string; processId: string; version: string; status: string; artifactSha256: string; artifactSize: number; publishedAt?: string; createdBy?: string };
-type Plan = { id: string; processId: string; processVersionId: string; agentId: string; name: string; triggerType: "IMMEDIATE" | "SCHEDULED" | "CRON"; cronExpression?: string; scheduledAt?: string; nextFireAt?: string; lastFireAt?: string; enabled: boolean; createdBy: string; parameters?: Record<string, unknown>; browser?: Record<string, unknown> };
+type Plan = { id: string; processId: string; processVersionId: string; processVersion?: string; agentId: string; name: string; triggerType: "IMMEDIATE" | "SCHEDULED" | "CRON"; cronExpression?: string; scheduledAt?: string; nextFireAt?: string; executionTime?: string; lastFireAt?: string; enabled: boolean; createdBy: string; parameters?: Record<string, unknown>; browser?: Record<string, unknown> };
 type ExecutionStatus = "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED";
 type Execution = { id: string; planId?: string; processVersionId: string; agentId?: string; status: ExecutionStatus; createdAt?: string; outputSnapshot?: Record<string, unknown>; inputSnapshot?: Record<string, unknown>; errorCode?: string; errorMessage?: string; exitCode?: number };
 type Agent = { id: string; name: string; status: string; receive_enabled: boolean; last_seen_at?: string };
@@ -25,7 +25,7 @@ const format = (value?: string) => {
 };
 const { Header, Content } = Layout;
 
-export type RpaSection = "processes" | "plans" | "executions" | "agents";
+export type RpaSection = "processes" | "plans" | "agents";
 
 export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSection; username?: string } = {}) {
   const api = async <T,>(path: string, init?: RequestInit): Promise<T> => {
@@ -44,6 +44,9 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
   const [selectedExecution, setSelectedExecution] = useState<Execution | null>(null);
   const [logs, setLogs] = useState<Log[]>([]);
   const [logCursor, setLogCursor] = useState(0);
+  const [logPageSize, setLogPageSize] = useState(10);
+  const [logPage, setLogPage] = useState(1);
+  const [logPageCursors, setLogPageCursors] = useState<number[]>([0]);
   const [logsHaveMore, setLogsHaveMore] = useState(false);
   const [logLevel, setLogLevel] = useState<string>();
   const [logSource, setLogSource] = useState<string>();
@@ -129,7 +132,7 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
   };
   useEffect(() => {
     void loadAll();
-    if (section !== "agents" && section !== "plans" && section !== "executions") return;
+    if (section !== "agents" && section !== "plans") return;
     const timer = window.setInterval(() => { void loadAll(); }, 5000);
     return () => window.clearInterval(timer);
   }, [section]);
@@ -167,32 +170,50 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
   const setPlan = async (plan: Plan) => { try { await api(`/api/v1/task-plans/${plan.id}/${plan.enabled ? "pause" : "resume"}`, { method: "POST" }); toast.success(plan.enabled ? "计划已暂停" : "计划已恢复"); await loadAll(); } catch (err) { reportError(err, "计划状态更新失败，请稍后重试"); } };
   const createBindCode = async () => { try { const result = await api<{ code: string; expiresAt: string }>("/api/v1/agents/bind-codes", { method: "POST" }); setBindCode(result.code); setBindExpiresAt(result.expiresAt); setBindOpen(true); } catch (err) { reportError(err, "绑定码生成失败，请稍后重试"); } };
   const controlAgent = async (agent: Agent, action: string) => { try { await api(`/api/v1/agents/${agent.id}/${action}`, { method: "POST" }); toast.success(action === "revoke" ? "Agent 已撤销" : action === "pause-receive" ? "Agent 已暂停领取" : "Agent 已恢复领取"); await loadAll(); } catch (err) { reportError(err, "Agent 操作失败，请稍后重试"); } };
-  const loadLogs = async (id: string, source?: string, level?: string, cursor = 0, append = false) => {
-    const query = new URLSearchParams({ limit: "100", afterSeq: String(cursor) });
+  const loadLogs = async (id: string, source?: string, level?: string, cursor = 0, pageSize = logPageSize) => {
+    const query = new URLSearchParams({ limit: String(pageSize), afterSeq: String(cursor) });
     if (source) query.set("logSource", source);
     if (level) query.set("level", level);
     const result = await api<{ items: Log[]; nextCursor?: number; hasMore?: boolean }>(`/api/v1/executions/${id}/logs?${query}`);
     const normalized = result.items.map((item) => ({ ...item, logSource: item.logSource ?? item.log_source ?? "PROCESS", eventTime: item.eventTime ?? item.event_time }));
-    setLogs((current) => {
-      if (!append) return normalized;
-      const bySeq = new Map(current.map((item) => [item.seq, item]));
-      normalized.forEach((item) => bySeq.set(item.seq, item));
-      return [...bySeq.values()].sort((left, right) => left.seq - right.seq);
-    });
-    setLogCursor((current) => Math.max(current, result.nextCursor ?? (normalized.length ? normalized[normalized.length - 1].seq : cursor)));
+    setLogs(normalized);
+    setLogCursor(result.nextCursor ?? (normalized.length ? normalized[normalized.length - 1].seq : cursor));
     setLogsHaveMore(Boolean(result.hasMore));
   };
-  const openExecution = async (execution: Execution) => { try { const detail = await api<Execution>(`/api/v1/executions/${execution.id}`); setSelectedExecution(detail); setLogSource(undefined); setLogLevel(undefined); setLogs([]); setLogCursor(0); setLogsHaveMore(false); await loadLogs(execution.id); } catch (err) { reportError(err, "执行详情加载失败，请稍后重试"); } };
+  const openExecution = async (execution: Execution) => { try { const detail = await api<Execution>(`/api/v1/executions/${execution.id}`); setSelectedExecution(detail); setLogSource(undefined); setLogLevel(undefined); setLogs([]); setLogCursor(0); setLogPage(1); setLogPageCursors([0]); setLogsHaveMore(false); await loadLogs(execution.id); } catch (err) { reportError(err, "执行详情加载失败，请稍后重试"); } };
+  const changeLogFilter = (source?: string, level?: string) => {
+    setLogSource(source); setLogLevel(level); setLogs([]); setLogCursor(0); setLogPage(1); setLogPageCursors([0]);
+    if (selectedExecution) void loadLogs(selectedExecution.id, source, level).catch((err) => reportError(err, "执行日志加载失败，请稍后重试"));
+  };
+  const changeLogPageSize = (pageSize: number) => {
+    setLogPageSize(pageSize); setLogs([]); setLogCursor(0); setLogPage(1); setLogPageCursors([0]);
+    if (selectedExecution) void loadLogs(selectedExecution.id, logSource, logLevel, 0, pageSize).catch((err) => reportError(err, "执行日志加载失败，请稍后重试"));
+  };
+  const changeLogPage = (direction: "previous" | "next") => {
+    if (!selectedExecution) return;
+    if (direction === "previous" && logPage > 1) {
+      const cursors = logPageCursors.slice(0, -1);
+      const cursor = cursors[cursors.length - 1] ?? 0;
+      setLogPageCursors(cursors); setLogPage((page) => page - 1);
+      void loadLogs(selectedExecution.id, logSource, logLevel, cursor).catch((err) => reportError(err, "执行日志加载失败，请稍后重试"));
+      return;
+    }
+    if (direction === "next" && logsHaveMore) {
+      const cursor = logCursor;
+      setLogPageCursors((current) => [...current, cursor]); setLogPage((page) => page + 1);
+      void loadLogs(selectedExecution.id, logSource, logLevel, cursor).catch((err) => reportError(err, "执行日志加载失败，请稍后重试"));
+    }
+  };
   useEffect(() => {
     if (!selectedExecution) return;
     const activeStatuses: ExecutionStatus[] = ["QUEUED", "RUNNING"];
     if (!activeStatuses.includes(selectedExecution.status)) return;
     const timer = window.setInterval(() => {
       void api<Execution>(`/api/v1/executions/${selectedExecution.id}`).then(setSelectedExecution).catch((err) => reportError(err, "执行状态刷新失败，请稍后重试"));
-      void loadLogs(selectedExecution.id, logSource, logLevel, logCursor, true).catch((err) => reportError(err, "执行日志刷新失败，请稍后重试"));
+      void loadLogs(selectedExecution.id, logSource, logLevel, logPageCursors[logPage - 1] ?? 0).catch((err) => reportError(err, "执行日志刷新失败，请稍后重试"));
     }, 3000);
     return () => window.clearInterval(timer);
-  }, [selectedExecution?.id, selectedExecution?.status, logSource, logLevel, logCursor]);
+  }, [selectedExecution?.id, selectedExecution?.status, logSource, logLevel, logPage, logPageCursors, logPageSize]);
   const cancelExecution = async (execution: Execution) => { try { await api(`/api/v1/executions/${execution.id}/cancel`, { method: "POST" }); toast.success("已请求取消执行"); await loadAll(); } catch (err) { reportError(err, "取消执行失败，请稍后重试"); } };
   const latestExecutionForPlan = (planId: string) => executions
     .filter((execution) => execution.planId === planId)
@@ -208,11 +229,10 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
 
   return <>
     {contextHolder}
-    <Header className="topbar"><div><Typography.Title level={4}>{section === "processes" ? "流程管理" : section === "plans" ? "任务计划" : section === "executions" ? "执行记录" : section === "agents" ? "Agent 管理" : "流程运行平台"}</Typography.Title><Typography.Text type="secondary">{section === "processes" ? "维护流程目录并发布可执行版本" : section === "plans" ? "配置流程版本、浏览器和定时触发策略" : section === "executions" ? "查看执行状态、输入输出快照和运行日志" : section === "agents" ? "绑定并管控桌面 Agent 机器" : "流程、计划、桌面 Agent 与执行记录"}</Typography.Text></div><Space>{section === "agents" && desktopRelease && <><Typography.Text type="secondary">桌面端 v{desktopRelease.version}</Typography.Text>{desktopRelease.packages?.nsis && <Button href={desktopRelease.packages.nsis.downloadUrl} download>下载 EXE</Button>}{desktopRelease.packages?.msi && <Button href={desktopRelease.packages.msi.downloadUrl} download>下载 MSI</Button>}</>}{section === "processes" && <Button type="primary" onClick={() => { setEditingProcessId(null); processForm.resetFields(); setPackageMetadataFields({ name: false, description: false, owner: false }); setProcessOpen(true); }}>新增流程</Button>}{section === "plans" && <Button type="primary" onClick={() => openTaskCreation()}>新增任务</Button>}{section === "agents" && <Button type="primary" onClick={() => void createBindCode()}>生成绑定码</Button>}</Space></Header>
+    <Header className="topbar"><div><Typography.Title level={4}>{section === "processes" ? "流程管理" : section === "plans" ? "任务计划" : section === "agents" ? "Agent 管理" : "流程运行平台"}</Typography.Title><Typography.Text type="secondary">{section === "processes" ? "维护流程目录并发布可执行版本" : section === "plans" ? "配置流程版本、浏览器和触发策略" : section === "agents" ? "绑定并管控桌面 Agent 机器" : "流程、计划与桌面 Agent"}</Typography.Text></div><Space>{section === "agents" && desktopRelease && <><Typography.Text type="secondary">桌面端 v{desktopRelease.version}</Typography.Text>{desktopRelease.packages?.nsis && <Button href={desktopRelease.packages.nsis.downloadUrl} download>下载 EXE</Button>}{desktopRelease.packages?.msi && <Button href={desktopRelease.packages.msi.downloadUrl} download>下载 MSI</Button>}</>}{section === "processes" && <Button type="primary" onClick={() => { setEditingProcessId(null); processForm.resetFields(); setPackageMetadataFields({ name: false, description: false, owner: false }); setProcessOpen(true); }}>新增流程</Button>}{section === "plans" && <Button type="primary" onClick={() => openTaskCreation()}>新增任务</Button>}{section === "agents" && <Button type="primary" onClick={() => void createBindCode()}>生成绑定码</Button>}</Space></Header>
     <Content className="content-area"><div className="rpa-page">
       {section === "processes" && <div className="rpa-stats"><Card><Typography.Text type="secondary">流程总数</Typography.Text><Typography.Title level={3}>{processes.length}</Typography.Title></Card><Card><Typography.Text type="secondary">启用流程</Typography.Text><Typography.Title level={3}>{processes.filter((item) => item.enabled).length}</Typography.Title></Card></div>}
       {section === "plans" && <div className="rpa-stats"><Card><Typography.Text type="secondary">计划总数</Typography.Text><Typography.Title level={3}>{plans.length}</Typography.Title></Card><Card><Typography.Text type="secondary">启用调度</Typography.Text><Typography.Title level={3}>{plans.filter((item) => item.enabled && item.triggerType !== "IMMEDIATE").length}</Typography.Title></Card></div>}
-      {section === "executions" && <div className="rpa-stats"><Card><Typography.Text type="secondary">执行总数</Typography.Text><Typography.Title level={3}>{executions.length}</Typography.Title></Card><Card><Typography.Text type="secondary">执行中</Typography.Text><Typography.Title level={3}>{executions.filter((item) => ["QUEUED", "RUNNING"].includes(item.status)).length}</Typography.Title></Card></div>}
       {section === "agents" && <div className="rpa-stats"><Card><Typography.Text type="secondary">Agent 总数</Typography.Text><Typography.Title level={3}>{agents.length}</Typography.Title></Card><Card><Typography.Text type="secondary">在线 Agent</Typography.Text><Typography.Title level={3}>{agents.filter((item) => item.status === "ONLINE").length}</Typography.Title></Card></div>}
     <Tabs activeKey={section} renderTabBar={section ? () => <></> : undefined} items={[
       { key: "processes", label: "流程与版本", children: <Table rowKey="id" dataSource={processes} columns={[{ title: "编码", dataIndex: "code" }, { title: "名称", dataIndex: "name" }, { title: "最新版本", dataIndex: "latestVersion", render: (v: string) => v || "-" }, { title: "版本列表", dataIndex: "versionList", render: (v: string) => v || "-" }, { title: "状态", dataIndex: "enabled", render: (v: boolean) => <Tag color={v ? "green" : "default"}>{v ? "启动" : "禁用"}</Tag> }, { title: "更新时间", dataIndex: "updatedAt", render: format }, { title: "操作", render: (_: unknown, row: Process) => <Space><Button type="link" disabled={!row.enabled} onClick={() => openTaskCreation(row.id)}>创建任务</Button><Button type="link" onClick={() => openEditProcess(row)}>编辑</Button><Button type="link" onClick={() => void openVersions(row)}>详情</Button><Popconfirm title="确认删除此流程及其所有版本？" onConfirm={() => void deleteProcess(row)}><Button type="link" danger>删除</Button></Popconfirm></Space> }]} /> },
@@ -220,20 +240,14 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
         { title: "名称", dataIndex: "name" },
         { title: "创建人", dataIndex: "createdBy" },
         { title: "任务类型", dataIndex: "triggerType", render: (v: string) => v === "CRON" ? "周期任务" : v === "SCHEDULED" ? "一次性（指定时间）" : "一次性（立即）" },
-        { title: "Cron", dataIndex: "cronExpression", render: (v: string) => v || "-" },
-        { title: "原定时间", dataIndex: "scheduledAt", render: format },
-        { title: "下次触发", dataIndex: "nextFireAt", render: format },
-        { title: "版本", dataIndex: "processVersionId", ellipsis: true },
+        { title: "执行时间", dataIndex: "executionTime", render: format },
+        { title: "版本", dataIndex: "processVersion", render: (v: string) => v || "-" },
         { title: "状态", dataIndex: "enabled", render: (enabled: boolean, row: Plan) => {
           const latest = latestExecutionForPlan(row.id);
           if (latest) return <Tag color={executionColor(latest.status)}>{executionLabel(latest.status)}</Tag>;
           if (row.triggerType === "IMMEDIATE") return <Tag color="blue">待运行</Tag>;
           if (row.lastFireAt && row.triggerType === "SCHEDULED") return <Tag color="default">已触发</Tag>;
           return <Tag color={enabled ? "green" : "default"}>{enabled ? "启用" : "暂停"}</Tag>;
-        } },
-        { title: "最近执行", render: (_: unknown, row: Plan) => {
-          const latest = latestExecutionForPlan(row.id);
-          return latest ? <Space orientation="vertical" size={2}><Space size={6}><Typography.Text code>{latest.id.slice(-8)}</Typography.Text><Tag color={executionColor(latest.status)}>{executionLabel(latest.status)}</Tag></Space>{latest.status === "FAILED" && <Tooltip title={latest.errorMessage || latest.errorCode || "请打开详情和日志查看失败原因"}><Typography.Text type="danger" ellipsis style={{ maxWidth: 260 }}>{latest.errorCode || "执行失败"}{latest.errorMessage ? `：${latest.errorMessage}` : ""}</Typography.Text></Tooltip>}</Space> : "-";
         } },
         { title: "操作", render: (_: unknown, row: Plan) => {
           const latest = latestExecutionForPlan(row.id);
@@ -244,7 +258,6 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
           </Space>;
         } },
       ]} /> },
-      { key: "executions", label: "执行记录", children: <Table rowKey="id" dataSource={executions} columns={[{ title: "执行 ID", dataIndex: "id", ellipsis: true }, { title: "状态", dataIndex: "status", render: (_: string, row: Execution) => <Tag color={executionColor(row.status)}>{executionLabel(row.status)}</Tag> }, { title: "Agent", dataIndex: "agentId", render: (v: string) => v || "-" }, { title: "创建时间", dataIndex: "createdAt", render: format }, { title: "操作", render: (_: unknown, row: Execution) => <Space><Button type="link" onClick={() => void openExecution(row)}>详情</Button>{!["SUCCEEDED", "FAILED", "CANCELLED"].includes(row.status) && <Button type="link" danger onClick={() => void cancelExecution(row)}>取消</Button>}</Space> }]} /> },
       { key: "agents", label: "Agent 机器", children: <Table rowKey="id" dataSource={agents} columns={[{ title: "机器", dataIndex: "name" }, { title: "状态", dataIndex: "status", render: (v: string) => <Tag color={v === "ONLINE" ? "green" : v === "REVOKED" ? "red" : "default"}>{v}</Tag> }, { title: "领取", dataIndex: "receive_enabled", render: (v: boolean) => v ? "允许" : "暂停" }, { title: "最近心跳", dataIndex: "last_seen_at", render: format }, { title: "操作", render: (_: unknown, row: Agent) => <Space>{row.receive_enabled ? <Button type="link" onClick={() => void controlAgent(row, "pause-receive")}>暂停领取</Button> : <Button type="link" onClick={() => void controlAgent(row, "resume-receive")}>恢复领取</Button>}<Button type="link" danger onClick={() => void controlAgent(row, "revoke")}>撤销</Button></Space> }]} /> },
     ]} />
       </div></Content>
@@ -253,6 +266,34 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
     <TaskPlanModal open={planOpen} initialProcessId={planProcessId} processes={processes} agents={agents} request={api}
       onCancel={() => setPlanOpen(false)} onCreated={() => { setPlanOpen(false); toast.success("任务已创建"); void loadAll(); }} />
     <Modal title="Agent 绑定码" open={bindOpen} onCancel={() => setBindOpen(false)} footer={<Button onClick={() => setBindOpen(false)}>关闭</Button>}><Typography.Paragraph>请在本机执行服务中使用此一次性绑定码：</Typography.Paragraph><Typography.Title level={2} copyable>{bindCode}</Typography.Title><Typography.Text type="secondary">过期时间（北京时间）：{format(bindExpiresAt)}</Typography.Text></Modal>
-    <Modal title={selectedExecution ? `执行详情：${selectedExecution.id}` : "执行详情"} open={!!selectedExecution} onCancel={() => setSelectedExecution(null)} footer={null} width={980}>{selectedExecution && <><Descriptions bordered size="small" items={[{ key: "status", label: "状态", children: executionLabel(selectedExecution.status) }, { key: "exit", label: "退出码", children: selectedExecution.exitCode ?? "-" }, { key: "input", label: "输入", children: <pre>{JSON.stringify(selectedExecution.inputSnapshot ?? {}, null, 2)}</pre> }, { key: "output", label: "输出", children: <pre>{selectedExecution.outputSnapshot == null ? "暂无业务结果，请查看状态和日志" : JSON.stringify(selectedExecution.outputSnapshot, null, 2)}</pre> }, { key: "error", label: "错误", children: selectedExecution.errorMessage || selectedExecution.errorCode || "-" }]} /><Space style={{ margin: "12px 0" }}><Select allowClear placeholder="日志来源" value={logSource} onChange={(value) => { setLogSource(value); setLogs([]); setLogCursor(0); void loadLogs(selectedExecution.id, value, logLevel).catch((err) => reportError(err, "执行日志加载失败，请稍后重试")); }} options={[{ value: "PLATFORM", label: "平台日志" }, { value: "PROCESS", label: "流程日志" }]} /><Select allowClear placeholder="日志级别" value={logLevel} onChange={(value) => { setLogLevel(value); setLogs([]); setLogCursor(0); void loadLogs(selectedExecution.id, logSource, value).catch((err) => reportError(err, "执行日志加载失败，请稍后重试")); }} options={["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"].map((value) => ({ value, label: value }))} /></Space><Table rowKey="seq" dataSource={logs} pagination={false} columns={[{ title: "序号", dataIndex: "seq" }, { title: "来源", dataIndex: "logSource", render: (v: string) => <Tag>{v}</Tag> }, { title: "级别", dataIndex: "level" }, { title: "事件", dataIndex: "event" }, { title: "消息", dataIndex: "message", render: (v: string) => <Typography.Text copyable>{v}</Typography.Text> }, { title: "时间", dataIndex: "eventTime", render: format }]} />{logsHaveMore && <Button style={{ marginTop: 12 }} onClick={() => void loadLogs(selectedExecution.id, logSource, logLevel, logCursor, true).catch((err) => reportError(err, "执行日志加载失败，请稍后重试"))}>加载更多日志</Button>}</>}</Modal>
+    <Modal title={selectedExecution ? `执行详情：${selectedExecution.id}` : "执行详情"} open={!!selectedExecution} onCancel={() => setSelectedExecution(null)} footer={null} width={980}>
+      {selectedExecution && <>
+        <Descriptions bordered size="small" items={[
+          { key: "status", label: "状态", children: executionLabel(selectedExecution.status) },
+          { key: "exit", label: "退出码", children: selectedExecution.exitCode ?? "-" },
+          { key: "input", label: "输入", children: <pre>{JSON.stringify(selectedExecution.inputSnapshot ?? {}, null, 2)}</pre> },
+          { key: "output", label: "输出", children: <pre>{selectedExecution.outputSnapshot == null ? "暂无业务结果，请查看状态和日志" : JSON.stringify(selectedExecution.outputSnapshot, null, 2)}</pre> },
+          { key: "error", label: "错误", children: selectedExecution.errorMessage || selectedExecution.errorCode || "-" },
+        ]} />
+        <Space style={{ margin: "12px 0" }}>
+          <Select allowClear placeholder="日志来源" value={logSource} onChange={(value) => changeLogFilter(value, logLevel)} options={[{ value: "PLATFORM", label: "平台日志" }, { value: "PROCESS", label: "流程日志" }]} />
+          <Select allowClear placeholder="日志级别" value={logLevel} onChange={(value) => changeLogFilter(logSource, value)} options={["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"].map((value) => ({ value, label: value }))} />
+          <Select aria-label="每页条数" value={logPageSize} onChange={changeLogPageSize} options={[10, 30, 50, 100].map((value) => ({ value, label: `${value} 条/页` }))} />
+        </Space>
+        <Table rowKey="seq" dataSource={logs} pagination={false} columns={[
+          { title: "序号", dataIndex: "seq" },
+          { title: "来源", dataIndex: "logSource", render: (value: string) => <Tag>{value}</Tag> },
+          { title: "级别", dataIndex: "level" },
+          { title: "事件", dataIndex: "event" },
+          { title: "消息", dataIndex: "message", render: (value: string) => <Typography.Text copyable>{value}</Typography.Text> },
+          { title: "时间", dataIndex: "eventTime", render: format },
+        ]} />
+        <Space style={{ marginTop: 12 }}>
+          <Button disabled={logPage <= 1} onClick={() => changeLogPage("previous")}>上一页</Button>
+          <Typography.Text type="secondary">第 {logPage} 页，每页 {logPageSize} 条</Typography.Text>
+          <Button disabled={!logsHaveMore} onClick={() => changeLogPage("next")}>下一页</Button>
+        </Space>
+      </>}
+    </Modal>
   </>;
 }

@@ -148,7 +148,7 @@ POST /api/v1/executions/{id}/cancel-ack
 
 当前 MVP 契约：批量请求为 `{agentId, leaseToken, leaseGeneration, entries}`，每批最多 100 条、512 KiB。日志条目使用 camelCase：`eventId/eventTime/logSource/level/event/message/step/fields`；单条 message 上限 16,000 字符，fields JSON 上限 32 KiB。脚本输出统一为 `PROCESS`，平台和执行服务自身事件为 `PLATFORM`。eventId 最长 64 字符；相同 ID/内容是幂等重试并被确认，ID 相同而内容不同时返回 `LOG_EVENT_CONFLICT`。旧的 snake_case 字段及无 eventId 请求继续兼容，但无 ID 不保证重试幂等。响应返回 `acknowledgedEventIds`。
 
-日志查询支持 `afterSeq`、`limit`（默认 100、最大 500）、`logSource`、`level`、`keyword`、`event`、`fromTime`、`toTime`，返回 `nextCursor/hasMore`。终态后 24 小时允许原 Agent 使用原 token/generation 补报；已撤销设备或无效凭证不允许补报。本期不新增服务端日志脱敏处理。
+日志查询支持 `afterSeq`、`limit`（默认 100、最大 500）、`logSource`、`level`、`keyword`、`event`、`fromTime`、`toTime`，返回 `nextCursor/hasMore`。Web 执行详情以 `afterSeq/nextCursor/hasMore` 实现服务端游标分页，默认请求 `limit=10`，并支持 30、50、100。终态后 24 小时允许原 Agent 使用原 token/generation 补报；已撤销设备或无效凭证不允许补报。本期不新增服务端日志脱敏处理。
 
 ## 6. SDK OTP 接口
 
@@ -372,11 +372,11 @@ SVC 自动分配仅基于每台已绑定、未撤销 Agent 当前分配的 `QUEU
 
 ## 从流程创建任务与入参校验（2026-11-03）
 
-流程列表和流程详情提供“创建任务”，禁用流程禁止创建。复用任务计划页面的创建弹窗，并预选流程；主菜单仍保持四个。
+流程列表和流程详情提供“创建任务”，禁用流程禁止创建。复用任务计划页面的创建弹窗，并预选流程；RPA 主菜单显示流程、任务计划、Agent 三个入口，执行详情从任务计划访问。
 创建时读取最新 PUBLISHED 版本的 parameterSchema，展示版本号、必填标记、中文说明、默认值。基础类型使用表单控件；对象/数组使用 JSON 编辑。服务端按最终绑定版本再次校验 JSON Schema（required/type/enum/范围/嵌套等），失败时不写入计划或执行，返回 422 PARAMETERS_INVALID 和 details（path/message）。Schema 无效返回 PARAMETER_SCHEMA_INVALID。
 客户端提交 expectedVersionId，服务端在创建事务中选择最新 PUBLISHED；若预览版本已变化，返回 409 TASK_PLAN_VERSION_CHANGED，要求重载并核对参数。创建成功固定绑定版本，后续发布不改变该计划。
-立即一次性任务使用 IMMEDIATE，创建后只生成一次执行；周期定时任务使用 CRON，Cron 必填并校验，固定北京时间，展示下次触发时间。一次性任务不展示暂停/恢复周期调度操作。参数文件路径指向执行 Agent 机器，平台不验证本机文件存在。
-用户已确认：一次性任务可立即执行（IMMEDIATE）或指定时间执行一次（SCHEDULED）；周期任务使用 CRON。SCHEDULED 使用 scheduledAt（必须带时区且晚于当前时间），前端按北京时间解释所选时间，后端转 UTC 存储 scheduled_at DATETIME(6)。非 SCHEDULED 禁止 scheduledAt；非 CRON 禁止 cronExpression。Scheduler 到期只生成一次执行，并原子完成已触发状态/next_fire_at 清空，暂停与恢复保留原定时间，已触发后禁止恢复。任务列表展示中文类型、原定时间、下次触发时间；创建后版本固定。数据库迁移 009 扩展类型枚举、增加 scheduled_at 中文描述并更新 CHECK，保留无外键及索引规范。
+立即一次性任务使用 IMMEDIATE，创建后只生成一次执行；周期定时任务使用 CRON，Cron 必填并校验，固定北京时间。任务计划列表将类型相关时间统一映射到 executionTime；Cron、scheduledAt、nextFireAt 仍属于 API 调度契约。一次性任务不展示暂停/恢复周期调度操作。参数文件路径指向执行 Agent 机器，平台不验证本机文件存在。
+用户已确认：一次性任务可立即执行（IMMEDIATE）或指定时间执行一次（SCHEDULED）；周期任务使用 CRON。SCHEDULED 使用 scheduledAt（必须带时区且晚于当前时间），前端按北京时间解释所选时间，后端转 UTC 存储 scheduled_at DATETIME(6)。非 SCHEDULED 禁止 scheduledAt；非 CRON 禁止 cronExpression。Scheduler 到期只生成一次执行，并原子完成已触发状态/next_fire_at 清空，暂停与恢复保留原定时间，已触发后禁止恢复。Web 计划表格仅展示统一执行时间、绑定版本号与状态；创建后版本固定。数据库迁移 009 扩展类型枚举、增加 scheduled_at 中文描述并更新 CHECK，保留无外键及索引规范。
 
 
 ### 创建任务错误码
@@ -394,6 +394,8 @@ SVC 自动分配仅基于每台已绑定、未撤销 Agent 当前分配的 `QUEU
 | 409 | TASK_PLAN_NOT_SCHEDULABLE | 立即任务没有周期调度可暂停/恢复 |
 
 POST /api/v1/task-plans 字段为 processId、expectedVersionId（可选预览并发校验）、agentId、name、triggerType、cronExpression、scheduledAt、parameters、browser。SCHEDULED 的 scheduledAt 必须为带时区的 ISO 8601；响应返回 scheduledAt/nextFireAt/lastFireAt（可空，非空为带 Z 的 UTC）。立即任务返回 executionId；延期任务创建时不生成执行。
+
+`GET /api/v1/task-plans` 与单计划响应保留 `processVersionId` 供接口关联，同时返回 `processVersion`（绑定版本号）和统一展示字段 `executionTime`。`executionTime` 按 SCHEDULED 的 `scheduled_at`、CRON 的 `next_fire_at`、IMMEDIATE 的 `created_at` 计算并以 UTC `Z` 返回；未设置时为 null。Web 计划列表以版本号和单一执行时间列展示，不需要逐计划查询版本详情。
 
 
 ## 带类型参数与 Excel 输入（2026-11-03）

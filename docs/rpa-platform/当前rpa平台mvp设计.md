@@ -63,7 +63,7 @@ flowchart LR
 
 ### 中心平台
 
-- **Web**：React + TypeScript + Ant Design + React Router。RPA 菜单固定 `/processes`、`/task-plans`、`/executions`、`/agents`。
+- **Web**：React + TypeScript + Ant Design + React Router。RPA 菜单显示 `/processes`、`/task-plans`、`/agents`；执行记录通过任务计划中的执行详情/日志查看，不设独立菜单。
 - **API**：FastAPI + SQLAlchemy。管理流程/版本/计划/执行/Agent/日志/审计，并向 COS 写入和读取对象。
 - **数据库**：MySQL/MariaDB 是业务事实源。关联由应用层校验，不创建物理外键。
 - **Scheduler**：不单独部署。启用 Scheduler 的 API Pod 内运行扫描循环；多 Pod 通过 `scheduler_lock` 数据库租约选出单个 leader，计划触发唯一键防止重复生成。`scheduler.enabled` 可关闭，定时任务只由启用的服务实例执行。
@@ -523,7 +523,7 @@ API 全量字段、状态码和稳定错误码以 [API 契约分册](08-api-cont
 
 外部网关通过 SVC 流程查询接口获取可用流程和参数 Schema，通过任务接口 JSON body 传入流程参数及可选 username/requestId，创建固定最新已发布版本的立即执行任务。Agent 自动分配仅按已绑定、未撤销机器当前 `QUEUED + RUNNING` 执行量升序选择，任务量相同时仅按 Agent ID 稳定排序；不根据 Agent 在线、允许领取、交互会话或浏览器状态筛选，也不排除正在执行的机器。新任务分配后保持 `QUEUED`，等待 Agent 后续领取。Agent claim 时仍校验在线、心跳、领取状态和执行能力。没有已绑定 Agent 时返回 `NO_AVAILABLE_AGENT`，不创建计划/执行。username 省略/空白时记录为 system。缺省浏览器为 Sincerely，profile 为命名配置 default。任务名默认使用“流程名-北京时间-六位标识”。
 
-任务计划列表将最近一次执行状态与计划并列展示；`QUEUED` 使用中文“待运行”，不将立即任务静态显示为“已提交”。计划行操作提供最近执行的详情、日志和活动执行取消入口。计划及执行状态在页面可见期间定时刷新；四个既有菜单/路由保持不变。
+任务计划列表将最近一次执行状态与计划并列展示；`QUEUED` 使用中文“待运行”，不将立即任务静态显示为“已提交”。计划行操作提供最近执行的详情、日志和活动执行取消入口。计划列展示绑定版本号与统一执行时间，不单列 Cron、原定时间、下次触发或最近执行摘要。计划及执行状态在页面可见期间定时刷新。执行日志详情按 `afterSeq/nextCursor/hasMore` 进行服务端游标分页。
 
 ### 10.1 流程创建
 
@@ -618,11 +618,11 @@ Claim 响应的 `status` 为 `RUNNING`；Agent 在 `Popen` 成功后调用 statu
 ## 11. Web 页面
 
 - 外壳固定 Sider + Header + Content；标题、说明、主要新增动作在 Header 右侧，内容区承载统计、筛选和表格。
-- 四个 RPA 菜单/路由：流程 `/processes`、任务计划 `/task-plans`、执行记录 `/executions`、Agent 机器 `/agents`。
+- 三个 RPA 菜单入口：流程 `/processes`、任务计划 `/task-plans`、Agent 机器 `/agents`。执行记录通过任务计划里的详情和日志操作访问。
 - 流程列表按版本派生启用状态；编辑/详情/删除。流程详情呈现版本信息与版本管理，并从当前流程创建任务。
 - 从流程详情发起创建任务时流程固定为当前流程，不能再选择其他流程。
 - 计划创建显示触发类型分段控件、指定 Agent、Chrome/Sincerely 与 headless 运行设置、版本信息和动态参数表单；一次性与 Cron 字段按类型显隐。
-- 执行页展示五种状态、Agent、创建/开始/结束时间、错误信息和日志；对非终态执行提供取消。
+- 任务计划执行详情展示五种状态、Agent、创建/开始/结束时间、错误信息和日志；对非终态执行提供取消。日志列表使用服务端游标分页。
 - Agent 页可生成绑定码，展示在线/心跳/能力并暂停接收、恢复接收或撤销。
 - Modal 按钮显式中文；错误通过稳定错误码中文映射并用统一 message toast 展示。
 

@@ -125,7 +125,7 @@ export default function App() {
             <div className="summary"><span>设备状态</span><strong className={online ? 'state-good' : ''}>{online ? '在线' : status.bindingStatus === 'UNBOUND' ? '未绑定' : '离线'}</strong></div>
             <div className="summary"><span>领取任务</span><strong>{status.receiveEnabled ? '已启用' : '已暂停'}</strong></div>
             <div className="summary"><span>当前执行</span><strong>{task ? '运行中' : '空闲'}</strong></div>
-            <div className="summary"><span>客户端</span><strong>0.1.1</strong></div>
+            <div className="summary"><span>客户端</span><strong>0.1.2</strong></div>
           </div>
           <section className="panel">
             <div className="panel-title"><h2>设备信息</h2><span className="muted">{status.agentId ? `ID ${status.agentId}` : '尚未绑定'}</span></div>

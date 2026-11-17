@@ -170,7 +170,11 @@ class RpaPlatformRepository:
 
     def list_task_plans(self):
         with self.engine.connect() as conn:
-            return conn.execute(select(task_plan).order_by(task_plan.c.created_at.desc())).mappings().all()
+            return conn.execute(
+                select(task_plan, process_version.c.version.label("process_version"))
+                .join(process_version, task_plan.c.process_version_id == process_version.c.id)
+                .order_by(task_plan.c.created_at.desc())
+            ).mappings().all()
 
     def list_executions(self, *, agent_id: str | None = None, limit: int | None = None):
         with self.engine.connect() as conn:
@@ -534,7 +538,11 @@ class RpaPlatformRepository:
 
     def get_task_plan(self, plan_id: str):
         with self.engine.connect() as conn:
-            return conn.execute(select(task_plan).where(task_plan.c.id == plan_id)).mappings().first()
+            return conn.execute(
+                select(task_plan, process_version.c.version.label("process_version"))
+                .join(process_version, task_plan.c.process_version_id == process_version.c.id)
+                .where(task_plan.c.id == plan_id)
+            ).mappings().first()
 
     def get_version(self, version_id: str):
         with self.engine.connect() as conn:

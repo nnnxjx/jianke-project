@@ -88,6 +88,7 @@ def test_scheduled_one_time_task_waits_and_fires_only_once(tmp_path, monkeypatch
     row = created.json()
     assert row['scheduledAt'] == '2026-11-04T01:00:00Z'
     assert row['nextFireAt'] == '2026-11-04T01:00:00Z'
+    assert row['executionTime'] == row['scheduledAt']
     assert client.get('/api/v1/executions').json()['items'] == []
     scheduler = Scheduler(client.app.state.rpa_repository)
     assert scheduler.tick(datetime(2026, 11, 4, 0, 59)) == 0
@@ -143,6 +144,7 @@ def test_paused_scheduled_task_resumes_at_original_time_and_cron_keeps_recurring
     assert scheduler.tick(datetime(2026, 11, 4, 2)) == 1
     cron = client.post('/api/v1/task-plans', params=headers, json={**body, 'triggerType': 'CRON', 'scheduledAt': None, 'cronExpression': '0 9 * * *'}).json()
     assert cron['nextFireAt'] == '2026-11-03T01:00:00Z'
+    assert cron['executionTime'] == cron['nextFireAt']
     assert scheduler.tick(datetime(2026, 11, 4, 3)) == 1
     updated = client.get(f"/api/v1/task-plans/{cron['id']}").json()
     assert updated['enabled'] is True

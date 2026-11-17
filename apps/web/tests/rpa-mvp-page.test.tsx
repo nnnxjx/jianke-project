@@ -81,11 +81,11 @@ describe("RPA MVP console", () => {
     await waitFor(() => expect(screen.getByText("Demo")).toBeInTheDocument());
     expect(screen.getByText("流程与版本")).toBeInTheDocument();
     expect(screen.getByText("计划")).toBeInTheDocument();
-    expect(screen.getByText("执行记录")).toBeInTheDocument();
+    expect(screen.queryByText("执行记录")).not.toBeInTheDocument();
     expect(screen.getByText("Agent 机器")).toBeInTheDocument();
   });
 
-  it("supports the four menu sections with section-specific headings", async () => {
+  it("supports the three RPA sections with section-specific headings", async () => {
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
       const path = new URL(String(input), "http://localhost").pathname;
       const payload = path.includes("/processes") ? { items: [] } : { items: [] };
@@ -150,33 +150,47 @@ describe("RPA MVP console", () => {
     vi.useRealTimers();
   });
 
-  it("shows paged execution logs and loads the next cursor", async () => {
+  it("shows plan execution logs with server cursor pagination in both directions", async () => {
+    const logRequests: URL[] = [];
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
       const url = new URL(String(input), "http://localhost");
       const path = url.pathname;
       let payload: unknown = { items: [] };
-      if (path === "/api/v1/executions") payload = { items: [{ id: "e1", processVersionId: "v1", status: "RUNNING" }] };
+      if (path === "/api/v1/task-plans") payload = { items: [{ id: "p1", name: "日志分页计划", triggerType: "IMMEDIATE", enabled: true, processVersion: "0.1.0", executionTime: "2026-10-30T00:00:00Z" }] };
+      if (path === "/api/v1/executions") payload = { items: [{ id: "e1", planId: "p1", processVersionId: "version-id", status: "RUNNING" }] };
       if (path === "/api/v1/executions/e1") payload = { id: "e1", processVersionId: "v1", status: "RUNNING" };
-      if (path.includes("/logs")) payload = url.searchParams.get("afterSeq") === "1"
+      if (path.includes("/logs")) {
+        logRequests.push(url);
+        payload = url.searchParams.get("afterSeq") === "1"
         ? { items: [{ seq: 2, logSource: "PROCESS", level: "INFO", event: "second", message: "第二条", eventTime: "2026-10-30T00:00:02Z" }], nextCursor: 2, hasMore: false }
-        : { items: [{ seq: 1, logSource: "PLATFORM", level: "INFO", event: "execution.running", message: "运行中", eventTime: "2026-10-30T00:00:01Z" }], nextCursor: 1, hasMore: true };
+        : { items: [{ seq: 1, logSource: "PLATFORM", level: "INFO", event: "execution.running", message: "第一页日志", eventTime: "2026-10-30T00:00:01Z" }], nextCursor: 1, hasMore: true };
+      }
       return Promise.resolve(new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } }));
     }));
-    render(<RpaMvpPage section="executions" />);
-    await waitFor(() => expect(screen.getByText("e1")).toBeInTheDocument());
-    fireEvent.click(screen.getByText("详情"));
-    await waitFor(() => expect(screen.getByText("运行中")).toBeInTheDocument());
+    render(<RpaMvpPage section="plans" />);
+    await waitFor(() => expect(screen.getByText("日志分页计划")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "详情和日志" }));
+    await waitFor(() => expect(screen.getByText("第一页日志")).toBeInTheDocument());
+    expect(logRequests[0].searchParams.get("limit")).toBe("10");
     expect(screen.getByText("暂无业务结果，请查看状态和日志")).toBeInTheDocument();
-    expect(screen.getByText("加载更多日志")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("加载更多日志"));
+    expect(screen.getByRole("button", { name: "上一页" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
     await waitFor(() => expect(screen.getByText("第二条")).toBeInTheDocument());
+    expect(screen.getByText("第 2 页，每页 10 条")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "上一页" }));
+    await waitFor(() => expect(screen.getByText("第一页日志")).toBeInTheDocument());
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "每页条数" }));
+    fireEvent.click(await screen.findByText("30 条/页"));
+    await waitFor(() => expect(logRequests.at(-1)?.searchParams.get("limit")).toBe("30"));
+    expect(logRequests.at(-1)?.searchParams.get("afterSeq")).toBe("0");
+    expect(screen.getByText("第 1 页，每页 30 条")).toBeInTheDocument();
   });
 
   it("shows the latest execution state on its plan and opens its logs from the plan row", async () => {
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
       const path = new URL(String(input), "http://localhost").pathname;
       let payload: unknown = { items: [] };
-      if (path === "/api/v1/task-plans") payload = { items: [{ id: "plan-1", name: "Excel 商品任务", triggerType: "IMMEDIATE", enabled: true, processVersionId: "v1" }] };
+      if (path === "/api/v1/task-plans") payload = { items: [{ id: "plan-1", name: "Excel 商品任务", triggerType: "IMMEDIATE", enabled: true, processVersionId: "version-id", processVersion: "0.1.0", executionTime: "2026-11-13T01:00:00Z" }] };
       if (path === "/api/v1/executions") payload = { items: [{ id: "exec-1", planId: "plan-1", processVersionId: "v1", status: "QUEUED", createdAt: "2026-11-13T01:00:00Z" }] };
       if (path === "/api/v1/executions/exec-1") payload = { id: "exec-1", planId: "plan-1", processVersionId: "v1", status: "QUEUED", inputSnapshot: { excelPath: "rpa-file://file-1" } };
       if (path.endsWith("/logs")) payload = { items: [{ seq: 1, logSource: "PLATFORM", level: "INFO", event: "process.started", message: "流程 Python 子进程已启动", eventTime: "2026-11-13T01:00:01Z" }], nextCursor: 1, hasMore: false };
@@ -184,6 +198,13 @@ describe("RPA MVP console", () => {
     }));
     render(<RpaMvpPage section="plans" />);
     await waitFor(() => expect(screen.getAllByText("待运行").length).toBeGreaterThan(0));
+    expect(screen.getByText("0.1.0")).toBeInTheDocument();
+    expect(screen.getByText("2026/11/13 09:00:00")).toBeInTheDocument();
+    expect(screen.queryByText("version-id")).not.toBeInTheDocument();
+    expect(screen.queryByText("Cron")).not.toBeInTheDocument();
+    expect(screen.queryByText("原定时间")).not.toBeInTheDocument();
+    expect(screen.queryByText("下次触发")).not.toBeInTheDocument();
+    expect(screen.queryByText("最近执行")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "详情和日志" }));
     await waitFor(() => expect(screen.getByText("流程 Python 子进程已启动")).toBeInTheDocument());
   });

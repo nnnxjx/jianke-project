@@ -33,7 +33,7 @@ RPA 页面时间统一固定在 `Asia/Shanghai` 显示。接口 ISO 时间的 `Z
 
 ### MVP 页面基线
 
-RPA 当前按四个菜单和四条路由实现：`/processes`、`/task-plans`、`/executions`、`/agents`。页面统一复用 `Sider + Header + Content` 外壳；页面主要新增动作放在 Header 右侧，Content 内先放统计和表格，不放刷新按钮。流程列表操作为编辑、详情、删除；流程状态由版本状态派生，版本启停和删除在详情中完成。
+RPA 菜单和路由显示流程、任务计划、Agent 三个入口：`/processes`、`/task-plans`、`/agents`。执行记录不设独立菜单，任务计划行内打开最近执行详情和日志；历史执行 API 保持可用。页面统一复用 `Sider + Header + Content` 外壳；页面主要新增动作放在 Header 右侧，Content 内先放统计和表格，不放刷新按钮。流程列表操作为编辑、详情、删除；流程状态由版本状态派生，版本启停和删除在详情中完成。
 
 ```text
 /dashboard
@@ -43,8 +43,6 @@ RPA 当前按四个菜单和四条路由实现：`/processes`、`/task-plans`、
 /task-plans
   /task-plans/new
   /task-plans/:planId
-/executions
-  /executions/:executionId
 /agents
   /agents/:agentId
 /queues
@@ -141,7 +139,9 @@ RPA 当前按四个菜单和四条路由实现：`/processes`、`/task-plans`、
 
 ### 4.6 任务计划列表与详情
 
-列表列：计划名称、流程、版本策略、指定/当前版本、触发方式、下次触发、Agent 策略、执行状态、最近结果、操作。计划执行状态由该计划最近一次执行派生；`QUEUED` 展示“待运行”，后续展示“运行中”“成功”“失败”或“已取消”，不使用静态“已提交”代替执行状态。计划页整合该计划最近执行的详情/日志入口及活动执行取消操作；全局执行记录路由为兼容查询入口。
+列表列：计划名称、创建人、任务类型、执行时间、绑定版本号、状态、操作。执行时间统一展示：SCHEDULED 取 scheduledAt，CRON 取 nextFireAt，IMMEDIATE 取计划创建时间。列表不单独展示 Cron 表达式、原定时间、下次触发时间或最近执行摘要。计划状态由最近一次执行派生；`QUEUED` 展示“待运行”，后续展示“运行中”“成功”“失败”或“已取消”，不使用静态“已提交”代替执行状态。计划行内提供最近执行详情/日志及活动执行取消操作，不设独立执行记录菜单。
+
+执行详情日志使用服务端游标分页：默认每页 10 条，可选 30、50、100 条；按 `afterSeq/nextCursor/hasMore` 请求，界面提供上一页/下一页，来源、级别或页大小变化后返回第一页，并将选定页大小传给服务端 `limit`。
 
 详情顶部操作：立即触发、暂停/启用、编辑、克隆。编辑只影响未来执行。已有任务的参数、版本、Agent 快照不变。
 
@@ -248,7 +248,7 @@ RPA Web 的 JSON 和 multipart 写请求均通过统一用户名请求头生成�
 
 ## 从流程创建任务与入参校验（2026-11-03）
 
-流程列表和流程详情提供“创建任务”，禁用流程禁止创建。复用任务计划页面的创建弹窗，并预选流程；主菜单仍保持四个。
+流程列表和流程详情提供“创建任务”，禁用流程禁止创建。复用任务计划页面的创建弹窗，并预选流程；RPA 主菜单显示流程、任务计划、Agent 三个入口。
 创建时读取最新 PUBLISHED 版本的 parameterSchema，展示版本号、必填标记、中文说明、默认值。基础类型使用表单控件；对象/数组使用 JSON 编辑。服务端按最终绑定版本再次校验 JSON Schema（required/type/enum/范围/嵌套等），失败时不写入计划或执行，返回 422 PARAMETERS_INVALID 和 details（path/message）。Schema 无效返回 PARAMETER_SCHEMA_INVALID。
 客户端提交 expectedVersionId，服务端在创建事务中选择最新 PUBLISHED；若预览版本已变化，返回 409 TASK_PLAN_VERSION_CHANGED，要求重载并核对参数。创建成功固定绑定版本，后续发布不改变该计划。
 立即一次性任务使用 IMMEDIATE，创建后只生成一次执行；周期定时任务使用 CRON，Cron 必填并校验，固定北京时间，展示下次触发时间。一次性任务不展示暂停/恢复周期调度操作。参数文件路径指向执行 Agent 机器，平台不验证本机文件存在。
