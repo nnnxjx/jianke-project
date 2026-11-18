@@ -1,6 +1,6 @@
 [project]
 name = "jd-health-create-dpage"
-version = "0.1.0"
+version = "0.1.1"
 description = "京东健康极致建品 RPA 流程"
 requires-python = ">=3.12,<3.13"
 dependencies = [
