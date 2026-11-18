@@ -4,7 +4,7 @@
 
 ## 输入与结果
 
-入口优先读取 `--input` 指定的 JSON，其次读取 `RPA_INPUT_FILE`；两者均未设置时回退到包内 `input.example.json`。必填 `excelPath`，可选 `workDir`、`waitLoginSeconds`。输入工作簿不会被覆盖，运行时复制到工作目录并在副本中逐行写入“结果”列。默认工作目录为参数 JSON 同目录下的 `pdd-work`，结果文件名为 `<原文件名>-result.xlsx`。已有非空结果的商品会跳过。
+入口优先读取 `--input` 指定的 JSON，其次读取 `RPA_INPUT_FILE`；两者均未设置时回退到包内 `input.example.json`。必填 `excelPath`，可选 `workDir`、`waitLoginSeconds`。逐行结果同时写回输入工作簿原件与工作目录中的结果副本。默认工作目录为参数 JSON 同目录下的 `pdd-work`，结果文件名为 `<原文件名>-result.xlsx`。已有非空结果的商品会跳过。
 
 ## 本地运行与打包
 

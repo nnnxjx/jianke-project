@@ -3,7 +3,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import sys
 from pathlib import Path
 
@@ -28,12 +27,16 @@ from common.utils.driver import undriver_detection
 
 
 class PddSale(BasePDDSaleFlow):
-    def __init__(self, excel_path: Path, wait_login_seconds: int = 120):
+    def __init__(self, excel_path: Path, wait_login_seconds: int = 120, result_excel: Path | None = None):
         self._input_excel = excel_path
         self.wait_login_seconds = wait_login_seconds
-        self.result_excel = excel_path
+        self.result_excel = result_excel or excel_path
         self.row_results: list[dict[str, str]] = []
         super().__init__()
+
+    def save_results(self, dfs):
+        dfs.to_excel(self.result_excel, index=False)
+        dfs.to_excel(self._input_excel, index=False)
 
     def _create_browser(self):
         return undriver_detection()
@@ -80,7 +83,7 @@ class PddSale(BasePDDSaleFlow):
             except Exception as exc:
                 failed = True
                 dfs.at[index, "结果"] = f"上传失败,系统错误: {exc}"
-            dfs.to_excel(self.result_excel, index=False)
+            self.save_results(dfs)
             self.row_results.append({"productId": str(row.get("产品ID", "")), "status": str(dfs.at[index, "结果"])})
         if failed:
             raise RuntimeError("一个或多个商品处理失败，详情见结果工作簿")
@@ -129,10 +132,8 @@ def main(argv=None) -> int:
         work_dir = Path(inputs.get("workDir") or input_json.parent / "pdd-work").resolve()
         work_dir.mkdir(parents=True, exist_ok=True)
         output = work_dir / f"{source.stem}-result{source.suffix}"
-        if source != output:
-            shutil.copy2(source, output)
         os.chdir(work_dir)
-        flow = PddSale(output, wait_login_seconds=wait_login_seconds)
+        flow = PddSale(source, wait_login_seconds=wait_login_seconds, result_excel=output)
         browser = flow.browser
         flow.start()
         return 0

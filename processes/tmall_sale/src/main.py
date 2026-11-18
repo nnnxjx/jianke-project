@@ -153,6 +153,10 @@ class TmallShelve():
   def trace(self, message):
     print(f"[tmall_sale {time.strftime('%H:%M:%S')}] {message}")
 
+  def save_results(self, dfs):
+    dfs.to_excel(self.result_excel, index=False)
+    dfs.to_excel(self.excel, index=False)
+
   def is_browser_closed_error(self, e):
     if isinstance(e, (InvalidSessionIdException, NoSuchWindowException)):
       return True
@@ -191,7 +195,7 @@ class TmallShelve():
         decision = self.banned_preflight.check(product_code_from_row(df))
         if not decision.allowed:
             dfs.at[index, '结果'] = decision.message
-            dfs.to_excel(self.result_excel, index=False)
+            self.save_results(dfs)
             self.trace(f"商品禁售前置拦截: {decision.message}")
             continue
         passed, msg = check_one_product(
@@ -202,7 +206,7 @@ class TmallShelve():
         )
         if not passed:
             dfs.at[index, "结果"] = msg
-            dfs.to_excel(self.result_excel, index=False)
+            self.save_results(dfs)
             continue
         if  self.single_handle(df):
                     detail = self.identity_result_detail
@@ -222,7 +226,7 @@ class TmallShelve():
             print(f"商品 {df['商品名称']} 上传失败")
         
         # 保存结果
-        dfs.to_excel(self.result_excel, index=False)
+        self.save_results(dfs)
         
       except Exception as e:
           if self.is_browser_closed_error(e):
@@ -230,7 +234,7 @@ class TmallShelve():
               break
           print(f"处理商品时出错: {e}")
           dfs.at[index, '结果'] = f'上传失败,系统错误: {str(e)}'
-          dfs.to_excel(self.result_excel, index=False)
+          self.save_results(dfs)
 
 
         
@@ -242,7 +246,10 @@ class TmallShelve():
     if not self.search(df):
       return False
     time.sleep(random.randint(1,3))
-    WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@id="base-card"]')))
+    WebDriverWait(self.browser, 60).until(
+        EC.visibility_of_element_located((By.XPATH, '//div[@id="base-card"]')),
+        "点击下一步后 60s 未进入编辑页(base-card)",
+    )
     time.sleep(random.randint(1,3))
     self.browser.execute_script('window.onbeforeunload = function() {};')
     id = df['商品编码']
@@ -695,28 +702,37 @@ class TmallShelve():
 
   def click_sale_control(self, xpath, step, timeout=10, *, scroll=True):
     last_reason = '未找到匹配元素'
+
     def click_visible_control(browser):
       nonlocal last_reason
-      try:
-        elements = browser.find_elements(By.XPATH, xpath)
-        last_reason = '匹配元素均隐藏' if elements else '未找到匹配元素'
-        for element in elements:
-          if not element.is_displayed():
-            continue
-          if not element.is_enabled():
-            last_reason = '首个可见元素被禁用'
-            return False
-          if scroll:
-            browser.execute_script(
-              "arguments[0].scrollIntoView({behavior: 'instant', block: 'center', inline: 'center'});",
-              element,
-            )
+      elements = browser.find_elements(By.XPATH, xpath)
+      last_reason = '匹配元素均隐藏' if elements else '未找到匹配元素'
+      for element in elements:
+        if not element.is_displayed():
+          continue
+        if not element.is_enabled():
+          last_reason = '首个可见元素被禁用'
+          continue
+        if scroll:
+          browser.execute_script(
+            "arguments[0].scrollIntoView({behavior:'instant', block:'center', inline:'center'});",
+            element,
+          )
+        try:
           element.click()
           return True
-        return False
-      except (NoSuchElementException, StaleElementReferenceException, ElementClickInterceptedException) as exc:
-        last_reason = f'{type(exc).__name__}: {exc.msg.splitlines()[0] if exc.msg else ""}'
-        raise
+        except ElementClickInterceptedException as exc:
+          head = exc.msg.splitlines()[0] if exc.msg else ''
+          last_reason = f'被mask遮挡，改用JS点击；{type(exc).__name__}: {head}'
+          try:
+            browser.execute_script("arguments[0].click();", element)
+            return True
+          except Exception as js_exc:
+            last_reason = f'JS点击也失败：{js_exc}'
+        except (NoSuchElementException, StaleElementReferenceException) as exc:
+          head = exc.msg.splitlines()[0] if exc.msg else ''
+          last_reason = f'{type(exc).__name__}: {head}'
+      return False
 
     try:
       return WebDriverWait(
@@ -724,7 +740,9 @@ class TmallShelve():
         ignored_exceptions=(NoSuchElementException, StaleElementReferenceException, ElementClickInterceptedException),
       ).until(click_visible_control)
     except TimeoutException as exc:
-      raise RuntimeError(f'销售信息：{step}失败，控件未就绪或被遮挡（原因={last_reason}；定位={xpath}）') from exc
+      raise RuntimeError(
+        f'销售信息：{step}失败，控件未就绪或被遮挡（原因={last_reason}；定位={xpath}）'
+      ) from exc
 
   def sale_info(self, df):
     id = df['商品编码']
@@ -976,15 +994,12 @@ class TmallShelve():
         self.browser.find_element(By.XPATH, SEARCH_BUTTON_XPATH).click()
         if random_wait:
           self._random_page_wait()
-        lifecycle_observed = False
         stable_signature = None
         stable_polls = 0
 
         def fresh_terminal_result(_driver):
-          nonlocal lifecycle_observed, stable_signature, stable_polls
+          nonlocal stable_signature, stable_polls
           result = self._find_result_container()
-          if self._category_result_mutation_version() > 0:
-            lifecycle_observed = True
           signature = self._category_result_signature(result)
           if signature is None:
             stable_signature = None
@@ -994,7 +1009,7 @@ class TmallShelve():
             stable_signature = None
             stable_polls = 0
             return False
-          if not lifecycle_observed or not self._category_result_is_terminal():
+          if not self._category_result_is_terminal():
             stable_signature = None
             stable_polls = 0
             return False
@@ -1005,7 +1020,10 @@ class TmallShelve():
             stable_polls = 1
           return result if stable_polls >= 2 else False
 
-        WebDriverWait(self.browser, CATEGORY_SEARCH_TIMEOUT).until(fresh_terminal_result)
+        WebDriverWait(self.browser, CATEGORY_SEARCH_TIMEOUT).until(
+            fresh_terminal_result,
+            f"条码 {text!r} 搜索 {CATEGORY_SEARCH_TIMEOUT}s 未得到稳定结果；url={self.browser.current_url}",
+        )
         if random_wait:
           self._random_page_wait()
 
@@ -1187,14 +1205,22 @@ class TmallShelve():
         if self.driver.isAlertPersent():
           self.browser.switch_to.alert.accept()
         self.browser.execute_script('window.onbeforeunload = function() {};')
-        WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, SEARCH_INPUT_XPATH)))
+        WebDriverWait(self.browser, 60).until(
+            EC.visibility_of_element_located((By.XPATH, SEARCH_INPUT_XPATH)),
+            "类目搜索页：搜索框 60s 未出现",
+        )
         barcode = df['条码']
 
         time.sleep(1)
         if(self.driver.doesWebElementExist('//*[@id="driver-popover-item"]')): 
           self.browser.find_element(By.XPATH, '//button[@class="driver-close-btn"]').click()
         time.sleep(1)
-        self._submit_category_search(barcode)
+        try:
+          self._submit_category_search(barcode)
+        except (TimeoutException, WebDriverException) as exc:
+          self.error_message = f"条码搜索失败：{barcode} 未获得稳定类目结果（{type(exc).__name__}）"
+          self.trace(self.error_message)
+          return self._fallback_search(df)
         spu_result = self._find_spu_result()
         if spu_result is None:
           return self._fallback_search(df)

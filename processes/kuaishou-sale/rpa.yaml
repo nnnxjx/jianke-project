@@ -23,7 +23,7 @@ parameters:
       type: string
       format: excel
       title: 商品 Excel
-      description: 上传快手商品工作簿，运行时原件不修改
+      description: 上传快手商品工作簿，逐行结果同时写回原件与结果副本
       minLength: 1
     workDir:
       type: string

@@ -1,6 +1,6 @@
 schemaVersion: 1
 code: jd-hospital-listing
-version: 0.1.0
+version: 1.0.1
 name: 京东医院店上架
 description: 使用 DrissionPage 在京东商家后台上架「便民预约核销卡」到店服务商品，含接口取图、套京东主图模板生成 JFS 链接、固定类目与门店组
 owner: rpa-team

@@ -26,7 +26,7 @@ def test_wait_login_seconds_is_passed_to_flow(tmp_path, monkeypatch, value):
     created = {}
 
     class FakeFlow:
-        def __init__(self, excel_path, wait_login_seconds):
+        def __init__(self, excel_path, wait_login_seconds, result_excel=None):
             created["excel_path"] = excel_path
             created["wait_login_seconds"] = wait_login_seconds
             self.browser = Mock()
@@ -49,7 +49,7 @@ def test_wait_login_seconds_defaults_to_120(tmp_path, monkeypatch):
     created = {}
 
     class FakeFlow:
-        def __init__(self, excel_path, wait_login_seconds):
+        def __init__(self, excel_path, wait_login_seconds, result_excel=None):
             created["wait_login_seconds"] = wait_login_seconds
             self.browser = Mock()
 

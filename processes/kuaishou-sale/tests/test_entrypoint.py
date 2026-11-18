@@ -7,7 +7,7 @@ sys.path.insert(0, str(ROOT / "src"))
 import main as entry
 
 
-def test_main_uses_input_json_and_preserves_source(tmp_path, monkeypatch):
+def test_main_uses_input_json_and_writes_both_excels(tmp_path, monkeypatch):
     source = tmp_path / "kuaishou.xlsx"
     source.write_bytes(b"source")
     input_path = tmp_path / "input.json"
@@ -26,16 +26,15 @@ def test_main_uses_input_json_and_preserves_source(tmp_path, monkeypatch):
         browser = FakeBrowser()
         _browser_quit = False
 
-        def __init__(self, excel, wait_login_seconds):
-            events.append((Path(excel), wait_login_seconds))
+        def __init__(self, excel, wait_login_seconds, result_excel=None):
+            events.append((Path(excel), wait_login_seconds, Path(result_excel) if result_excel else None))
 
         def start(self):
             events.append("start")
 
     monkeypatch.setattr(entry, "KuaishouSale", FakeBot)
     assert entry.main(["--input", str(input_path)]) == 0
-    assert source.read_bytes() == b"source"
-    assert events[:2] == [(tmp_path / "work" / "kuaishou-result.xlsx", 300), "start"]
+    assert events[:2] == [(source, 300, tmp_path / "work" / "kuaishou-result.xlsx"), "start"]
     assert events.count("quit") == 1
 
 
@@ -49,7 +48,7 @@ def test_main_returns_failure_when_bot_reports_error(tmp_path, monkeypatch):
         error_message = "登录失败"
         browser = None
 
-        def __init__(self, excel, wait_login_seconds):
+        def __init__(self, excel, wait_login_seconds, result_excel=None):
             pass
 
         def start(self):

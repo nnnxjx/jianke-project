@@ -506,7 +506,7 @@ class HealthPage:
         self.sleep(2, 4)
         # 查询成功但结果 0 条 = 标品库没有该商品
         if not self._wait_result_row(approval):
-            raise FlowError("STD_NOT_FOUND", f"标品库无批准文号 {approval} 的商品")
+            raise FlowError("STD_NOT_FOUND", "标品库中无该批准文号的商品")
         return approval
 
     def collect_std_candidates(self, row):

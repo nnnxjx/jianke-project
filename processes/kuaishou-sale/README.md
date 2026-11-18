@@ -4,7 +4,7 @@
 
 ## 输入与结果
 
-入口优先读取 `--input` 指定的 JSON，其次读取 `RPA_INPUT_FILE`；均未设置时回退到 `input.example.json`。必填 `excelPath`，可选 `workDir`、`waitLoginSeconds`。输入 Excel 不会被覆盖，运行时复制到工作目录，结果写入 `<原文件名>-result.xlsx`。已有非空“结果”会跳过。默认工作目录为参数 JSON 同目录下的 `kuaishou-work`。
+入口优先读取 `--input` 指定的 JSON，其次读取 `RPA_INPUT_FILE`；均未设置时回退到 `input.example.json`。必填 `excelPath`，可选 `workDir`、`waitLoginSeconds`。逐行结果同时写回输入 Excel 原件与工作目录中的结果副本 `<原文件名>-result.xlsx`。已有非空“结果”会跳过。默认工作目录为参数 JSON 同目录下的 `kuaishou-work`。
 
 ## 本地运行
 

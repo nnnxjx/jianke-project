@@ -40,6 +40,9 @@ class KuaishouSaleSelenium:
         self.current_item_summary = ""
         self.banned_preflight = None
 
+    def save_results(self, df):
+        base.writeFiles(self.excel, df)
+
     @staticmethod
     def _has_result(value):
         return value is not None and str(value) not in ("", "nan")
@@ -224,7 +227,7 @@ class KuaishouSaleSelenium:
                     if not decision.allowed:
                         df.at[index, "结果"] = decision.message
                         self.log_step("商品禁售前置拦截", decision.message)
-                        base.writeFiles(self.excel, df)
+                        self.save_results(df)
                         continue
 
 
@@ -237,7 +240,7 @@ class KuaishouSaleSelenium:
 
                     if not passed:
                         df.at[index, "结果"] = msg
-                        base.writeFiles(self.excel, df)
+                        self.save_results(df)
                         continue
 
                     self.error_message = ""
@@ -254,13 +257,13 @@ class KuaishouSaleSelenium:
                     )
                     df.at[index, "结果"] = "上传成功" if result else self.error_message
                     self.log_step("处理结果", df.at[index, "结果"])
-                    base.writeFiles(self.excel, df)
+                    self.save_results(df)
                 except Exception as e:
                     error_message = f"上传失败,系统错误: {str(e)}"
                     self.error_message = error_message
                     df.at[index, "结果"] = error_message
                     self.log_step("处理结果", error_message)
-                    base.writeFiles(self.excel, df)
+                    self.save_results(df)
         finally:
             if self.browser and not self._browser_quit:
                 self.browser.quit()
