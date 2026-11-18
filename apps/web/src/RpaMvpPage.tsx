@@ -1,6 +1,6 @@
 import { TaskPlanModal } from "./TaskPlanModal";
 import { useEffect, useState } from "react";
-import { Button, Card, Descriptions, Form, Input, InputNumber, Layout, Modal, Popconfirm, Select, Space, Table, Tabs, Tag, Typography, message } from "antd";
+import { Button, Card, Descriptions, Form, Input, InputNumber, Layout, Modal, Pagination, Popconfirm, Select, Space, Table, Tabs, Tag, Typography, message } from "antd";
 
 type Process = { id: string; code: string; name: string; description?: string; owner?: string; enabled: boolean; latestVersion?: string; versionCount?: number; versionList?: string; latestVersionStatus?: string; updatedAt?: string; createdAt?: string };
 type Version = { id: string; processId: string; version: string; status: string; artifactSha256: string; artifactSize: number; publishedAt?: string; createdBy?: string };
@@ -185,22 +185,23 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
     setLogSource(source); setLogLevel(level); setLogs([]); setLogCursor(0); setLogPage(1); setLogPageCursors([0]);
     if (selectedExecution) void loadLogs(selectedExecution.id, source, level).catch((err) => reportError(err, "执行日志加载失败，请稍后重试"));
   };
-  const changeLogPageSize = (pageSize: number) => {
-    setLogPageSize(pageSize); setLogs([]); setLogCursor(0); setLogPage(1); setLogPageCursors([0]);
-    if (selectedExecution) void loadLogs(selectedExecution.id, logSource, logLevel, 0, pageSize).catch((err) => reportError(err, "执行日志加载失败，请稍后重试"));
-  };
-  const changeLogPage = (direction: "previous" | "next") => {
+  const changeLogPage = (page: number, pageSize: number) => {
     if (!selectedExecution) return;
-    if (direction === "previous" && logPage > 1) {
-      const cursors = logPageCursors.slice(0, -1);
-      const cursor = cursors[cursors.length - 1] ?? 0;
-      setLogPageCursors(cursors); setLogPage((page) => page - 1);
+    if (pageSize !== logPageSize) {
+      setLogPageSize(pageSize); setLogs([]); setLogCursor(0); setLogPage(1); setLogPageCursors([0]);
+      void loadLogs(selectedExecution.id, logSource, logLevel, 0, pageSize).catch((err) => reportError(err, "执行日志加载失败，请稍后重试"));
+      return;
+    }
+    if (page < logPage) {
+      const cursors = logPageCursors.slice(0, page);
+      const cursor = cursors[page - 1] ?? 0;
+      setLogPageCursors(cursors); setLogPage(page);
       void loadLogs(selectedExecution.id, logSource, logLevel, cursor).catch((err) => reportError(err, "执行日志加载失败，请稍后重试"));
       return;
     }
-    if (direction === "next" && logsHaveMore) {
+    if (page > logPage && logsHaveMore) {
       const cursor = logCursor;
-      setLogPageCursors((current) => [...current, cursor]); setLogPage((page) => page + 1);
+      setLogPageCursors((current) => [...current.slice(0, logPage), cursor]); setLogPage(page);
       void loadLogs(selectedExecution.id, logSource, logLevel, cursor).catch((err) => reportError(err, "执行日志加载失败，请稍后重试"));
     }
   };
@@ -278,7 +279,6 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
         <Space style={{ margin: "12px 0" }}>
           <Select allowClear placeholder="日志来源" value={logSource} onChange={(value) => changeLogFilter(value, logLevel)} options={[{ value: "PLATFORM", label: "平台日志" }, { value: "PROCESS", label: "流程日志" }]} />
           <Select allowClear placeholder="日志级别" value={logLevel} onChange={(value) => changeLogFilter(logSource, value)} options={["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"].map((value) => ({ value, label: value }))} />
-          <Select aria-label="每页条数" value={logPageSize} onChange={changeLogPageSize} options={[10, 30, 50, 100].map((value) => ({ value, label: `${value} 条/页` }))} />
         </Space>
         <Table rowKey="seq" dataSource={logs} pagination={false} columns={[
           { title: "序号", dataIndex: "seq" },
@@ -288,11 +288,18 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
           { title: "消息", dataIndex: "message", render: (value: string) => <Typography.Text copyable>{value}</Typography.Text> },
           { title: "时间", dataIndex: "eventTime", render: format },
         ]} />
-        <Space style={{ marginTop: 12 }}>
-          <Button disabled={logPage <= 1} onClick={() => changeLogPage("previous")}>上一页</Button>
-          <Typography.Text type="secondary">第 {logPage} 页，每页 {logPageSize} 条</Typography.Text>
-          <Button disabled={!logsHaveMore} onClick={() => changeLogPage("next")}>下一页</Button>
-        </Space>
+        <Pagination
+          style={{ marginTop: 12, textAlign: "right" }}
+          current={logPage}
+          pageSize={logPageSize}
+          pageSizeOptions={["10", "30", "50", "100"]}
+          showSizeChanger
+          showQuickJumper={false}
+          total={logsHaveMore ? logPage * logPageSize + 1 : (logPage - 1) * logPageSize + logs.length}
+          showTotal={() => logsHaveMore ? `第 ${logPage} 页` : `共 ${(logPage - 1) * logPageSize + logs.length} 条`}
+          locale={{ prev_page: "上一页", next_page: "下一页", items_per_page: "条/页", page: "页" }}
+          onChange={changeLogPage}
+        />
       </>}
     </Modal>
   </>;

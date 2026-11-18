@@ -173,17 +173,18 @@ describe("RPA MVP console", () => {
     await waitFor(() => expect(screen.getByText("第一页日志")).toBeInTheDocument());
     expect(logRequests[0].searchParams.get("limit")).toBe("10");
     expect(screen.getByText("暂无业务结果，请查看状态和日志")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "上一页" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    expect(document.querySelector(".ant-modal .ant-pagination-prev button")).toBeDisabled();
+    fireEvent.click(document.querySelector(".ant-modal .ant-pagination-item-2")!);
     await waitFor(() => expect(screen.getByText("第二条")).toBeInTheDocument());
-    expect(screen.getByText("第 2 页，每页 10 条")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "上一页" }));
+    expect(document.querySelector(".ant-modal .ant-pagination-item-2")).toHaveClass("ant-pagination-item-active");
+    fireEvent.click(document.querySelector(".ant-modal .ant-pagination-item-1")!);
+    await waitFor(() => expect(logRequests.at(-1)?.searchParams.get("afterSeq")).toBe("0"));
     await waitFor(() => expect(screen.getByText("第一页日志")).toBeInTheDocument());
-    fireEvent.mouseDown(screen.getByRole("combobox", { name: "每页条数" }));
+    fireEvent.mouseDown(screen.getAllByRole("combobox").at(-1)!);
     fireEvent.click(await screen.findByText("30 条/页"));
     await waitFor(() => expect(logRequests.at(-1)?.searchParams.get("limit")).toBe("30"));
     expect(logRequests.at(-1)?.searchParams.get("afterSeq")).toBe("0");
-    expect(screen.getByText("第 1 页，每页 30 条")).toBeInTheDocument();
+    expect(document.querySelector(".ant-modal .ant-pagination-item-1")).toHaveClass("ant-pagination-item-active");
   });
 
   it("shows the latest execution state on its plan and opens its logs from the plan row", async () => {

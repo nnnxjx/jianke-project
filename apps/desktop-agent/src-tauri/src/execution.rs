@@ -830,8 +830,8 @@ fn run_uv_command<'a>(
         run,
         spool,
         event,
-        "执行 uv 运行时命令",
-        json!({"workingDirectory": cwd.to_string_lossy()}),
+        uv_progress_message(event),
+        json!({"pythonEnvironment": python.to_string_lossy()}),
     );
     let output = Command::new(uv).args(args).current_dir(cwd).output();
     let Ok(output) = output else {
@@ -845,55 +845,54 @@ fn run_uv_command<'a>(
         );
         return false;
     };
-    for line in output
-        .stdout
+    let stderr_tail = output_last_line(&output.stderr);
+    let succeeded = output.status.success();
+    let mut fields = json!({"pythonEnvironment": python.to_string_lossy()});
+    if !succeeded {
+        fields["exitCode"] = json!(output.status.code());
+    }
+    if !succeeded {
+        if let Some(tail) = stderr_tail {
+            fields["stderrTail"] = Value::String(tail);
+        }
+    }
+    platform_event(
+        creds,
+        run,
+        spool,
+        event,
+        uv_result_message(event, succeeded),
+        fields,
+    );
+    succeeded
+}
+
+fn uv_progress_message(event: &str) -> &'static str {
+    match event {
+        "environment.uv_sync" => "正在安装流程依赖",
+        "environment.uv_venv" => "正在创建 Python 虚拟环境",
+        _ => "正在准备流程运行环境",
+    }
+}
+
+fn uv_result_message(event: &str, succeeded: bool) -> &'static str {
+    match (event, succeeded) {
+        ("environment.uv_sync", true) => "流程依赖安装完成",
+        ("environment.uv_sync", false) => "流程依赖安装失败",
+        ("environment.uv_venv", true) => "Python 虚拟环境创建完成",
+        ("environment.uv_venv", false) => "Python 虚拟环境创建失败",
+        (_, true) => "流程运行环境准备完成",
+        (_, false) => "流程运行环境准备失败",
+    }
+}
+
+fn output_last_line(bytes: &[u8]) -> Option<String> {
+    bytes
         .split(|byte| *byte == b'\n')
-        .filter(|line| !line.is_empty())
-    {
-        let message = String::from_utf8_lossy(line)
-            .trim_end_matches('\r')
-            .chars()
-            .take(16000)
-            .collect::<String>();
-        platform_event(
-            creds,
-            run,
-            spool,
-            event,
-            &message,
-            json!({"stream": "stdout"}),
-        );
-    }
-    for line in output
-        .stderr
-        .split(|byte| *byte == b'\n')
-        .filter(|line| !line.is_empty())
-    {
-        let message = String::from_utf8_lossy(line)
-            .trim_end_matches('\r')
-            .chars()
-            .take(16000)
-            .collect::<String>();
-        platform_event(
-            creds,
-            run,
-            spool,
-            event,
-            &message,
-            json!({"stream": "stderr", "level": "ERROR"}),
-        );
-    }
-    if !output.status.success() {
-        platform_event(
-            creds,
-            run,
-            spool,
-            event,
-            "uv 命令返回失败",
-            json!({"exitCode": output.status.code(), "pythonEnvironment": python.to_string_lossy()}),
-        );
-    }
-    output.status.success()
+        .rev()
+        .map(|line| String::from_utf8_lossy(line).trim().to_string())
+        .find(|line| !line.is_empty())
+        .map(|line| line.chars().take(2000).collect())
 }
 
 fn safe_extract(bytes: &[u8], destination: &Path) -> Result<(), String> {
@@ -1608,6 +1607,27 @@ mod tests {
         assert_eq!(args[2], "3.12.4");
         assert_eq!(Path::new(&args[3]), venv);
         assert!(sync_python.starts_with(Path::new(&args[3])));
+    }
+
+    #[test]
+    fn uv_output_is_summarized_to_one_log_detail() {
+        let error = b"Resolved 25 packages\r\nInstalled 25 packages\r\n";
+        assert_eq!(
+            super::uv_progress_message("environment.uv_sync"),
+            "正在安装流程依赖"
+        );
+        assert_eq!(
+            super::uv_result_message("environment.uv_sync", true),
+            "流程依赖安装完成"
+        );
+        assert_eq!(
+            super::uv_result_message("environment.uv_sync", false),
+            "流程依赖安装失败"
+        );
+        assert_eq!(
+            super::output_last_line(error).as_deref(),
+            Some("Installed 25 packages")
+        );
     }
 
     #[test]
