@@ -1,5 +1,7 @@
 # RPA 平台 MVP：流程管理、计划配置与 Windows 桌面 Agent
 
+> **口径提示（2026-11-11）**：本文保留早期完整设计和演进背景；当前权威基线为 [当前 MVP 完整设计](当前rpa平台mvp设计.md)。Agent 从 Python 常驻服务全面迁移为 Tauri 2 + Rust 桌面应用及 Rust 核心；流程业务代码仍以 Python 运行。执行状态、指定 Agent、参数表单、日志来源和结果采集等业务契约仍以当前基线、API 契约和迁移 SQL 为准。
+
 ## 1. 文档目的
 
 本文定义第一阶段可开发、可联调、可上线试运行的 MVP 设计。MVP 只解决一条闭环：
@@ -151,10 +153,12 @@ Kubernetes 只注入 `NACOS_SERVER_ADDRESSES`、`NACOS_NAMESPACE`、`NACOS_GROUP
 Process 1 --- N ProcessVersion
 Process 1 --- N TaskPlan
 ProcessVersion 1 --- N TaskPlan
+ProcessVersion 1 --- N TaskInputFile
 TaskPlan 1 --- N TaskExecution
 AgentDevice 1 --- N TaskExecution
 TaskExecution 1 --- N ExecutionLog
 TaskExecution 1 --- N ExecutionArtifact
+ProcessVersion 1 --- N TaskInputFile
 ```
 
 ### 4.2 Process 流程
@@ -195,7 +199,7 @@ TaskExecution 1 --- N ExecutionArtifact
 PUBLISHED --删除/停用--> RETIRED
 ```
 
-上传并通过校验后版本立即进入 `PUBLISHED`，不存在草稿状态。版本停用把状态改为 `RETIRED`；版本删除会删除版本记录和流程包对象，但不删除历史执行或日志。停用版本后，已绑定该版本的计划不能再次触发，页面显示 `VERSION_UNAVAILABLE`。将 `RETIRED` 改回 `PUBLISHED` 即为版本启用，必须写审计记录。删除最后一个版本时流程记录一并删除。
+上传并通过校验后版本立即进入 `PUBLISHED`，不存在草稿状态。版本停用把状态改为 `RETIRED`；版本删除会删除版本记录和流程包对象，但不删除历史执行或日志。停用版本后，已绑定该版本的计划不能再次触发，页面显示版本不可用并返回 `VERSION_UNAVAILABLE` 错误码。将 `RETIRED` 改回 `PUBLISHED` 即为版本启用，必须写审计记录。删除最后一个版本时流程记录一并删除。
 
 ### 4.4 TaskPlan 任务计划
 
@@ -208,8 +212,9 @@ MVP 计划固定指定 Agent。创建计划时如果请求未提供 `processVers
 | `process_version_id` | ULID | 创建计划时解析并固定的已发布版本 |
 | `agent_id` | ULID | 固定执行 Agent |
 | `name` | varchar(128) | 计划名称 |
-| `trigger_type` | enum | `IMMEDIATE/CRON` |
+| `trigger_type` | enum | `IMMEDIATE/SCHEDULED/CRON` |
 | `cron_expression` | varchar(128) | CRON 时填写 |
+| `scheduled_at` | datetime(6) | 指定时间单次执行的原定时间 UTC；SCHEDULED 必填 |
 | `parameters` | JSON | 参数快照，敏感值加密存储 |
 | `browser` | JSON | 浏览器类型、profile 策略 |
 | `enabled` | bool | 是否启用 |
@@ -221,7 +226,7 @@ MVP 计划固定指定 Agent。创建计划时如果请求未提供 `processVers
 
 - `IMMEDIATE` 创建计划时只生成一次执行；重复提交依靠 `X-Request-Id` 幂等。
 - `CRON` 计划由 API 内置 Scheduler 扫描，到点生成一次执行。业务时区固定为 `Asia/Shanghai`，不在数据库保存 timezone 字段。
-- MVP 的重叠策略固定为 `SKIP`：同一计划已有 `QUEUED/LEASED/PREPARING/RUNNING/CANCELLING` 执行时，本次触发只记录跳过，不创建第二个执行。
+- MVP 的重叠策略固定为 `SKIP`：同一计划已有 `QUEUED/RUNNING` 执行时，本次触发只记录跳过，不创建第二个执行。
 - MVP 的失火策略固定为 `FIRE_ONCE`：服务停止期间错过多个触发点，恢复后最多补一次，并记录原定 `scheduled_fire_time`。
 
 `overlap_policy` 解决“上一次还没结束，下一次是否允许再开一份”的问题；MVP 固定 `SKIP`，因为 Agent 单任务运行，避免同一店铺或账号被重复操作。`misfire_policy` 解决“服务停机或 Scheduler 故障，错过触发时间后怎么办”的问题；MVP 固定 `FIRE_ONCE`，恢复后只补一次，不按错过的每个时间点批量追跑。二者是调度算法规则，MVP 不作为可编辑数据库字段保存。
@@ -276,12 +281,14 @@ execution_id, seq, timestamp, log_source, level, event, message, fields
 
 `log_source` 用于区分日志产生方，取值只有 `PLATFORM` 和 `PROCESS`；`event` 只表示具体事件名称，不承担来源语义。
 
+流程脚本、SDK 和流程依赖产生的日志统一为 `PROCESS`。SDK 的 `SYSTEM/BUSINESS` 兼容参数不再作为分类输出；执行服务、API、Scheduler 的监管事件为 `PLATFORM`。SDK 本地级别/组件属于日志内容元数据，不参与来源分类。本期不新增日志脱敏逻辑，现有 SDK 行为维持。
+
 - `PLATFORM`：API、Scheduler、Agent 产生的生命周期和基础设施事件，例如 `execution.created`、`execution.claimed`、`environment.preparing`、`browser.started`、`lease.renewed`、`execution.completed`。
 - `PROCESS`：流程脚本通过结构化日志或 stdout/stderr 适配器产生的业务事件，例如 `order.opened`、`login.started`、`review.completed`、`legacy.stdout`、`legacy.stderr`。
 
 Web 按 `execution_id` 分页查询时可使用 `log_source` 筛选；排序仍以 `(execution_id, seq)` 为准。平台和流程日志共用同一条 seq 序列，便于断网补报和还原完整时序。DDL 的默认值 `PROCESS` 仅用于兼容未携带来源的旧流程日志；平台写入必须显式传 `PLATFORM`。
 
-唯一键为 `(execution_id, seq)`。MVP 日志先存 MySQL，单次任务超过限制时转对象存储并在数据库保存引用。截图、HTML、下载文件只保存对象元数据，不直接塞入日志字段。
+`(execution_id, seq)` 是展示游标主键；可重试日志由 `(execution_id, event_id)` 唯一键保证幂等，payload hash 用于检测相同 ID 的内容冲突。MVP 热日志先存 MySQL，单次任务超过限制时后续归档到 COS 并在数据库保存引用。截图、HTML、下载文件只保存对象元数据，不直接塞入日志字段。本期不新增日志脱敏处理；SDK 现有处理保持不变。
 
 `ExecutionArtifact` 是一次任务产生的非结构化文件登记表，不是流程包本身。它把任务和 COS 对象关联起来：
 
@@ -367,10 +374,13 @@ parameters:
       format: password
       x-secret: true
 outputs:
+  enabled: true
   resultSchema: schemas/result.json
 ```
 
 ### 5.4 `schemas/result.json`
+
+面向流程开发者的编写规范、字段说明、原子写入示例及自测命令统一见 [流程输出规范 v1](../../apps/process-cli/docs/result-schema.md)；可复制的 Schema 和成功/失败结果样例位于 `apps/process-cli/templates/result-contract/`。默认不采集业务结果；只有显式 outputs.enabled:true 才必须提供 Schema。PDD 的商品/上传字段不作为全平台必填字段。新流程推荐通用结果结构，历史流程兼容自己的版本契约。
 
 这是流程定义的输出 JSON Schema，不是 Python 代码。它约束脚本写入 `RPA_OUTPUT_FILE` 的最终结果，让平台可以判断“进程退出码为 0”是否真的代表业务结果合法，并让 Web 按稳定字段展示结果。
 
@@ -390,7 +400,7 @@ outputs:
 }
 ```
 
-如果没有业务输出，MVP 仍建议提供最小 Schema：`{"type":"object"}`。输出文件不存在、JSON 非法或不符合 Schema 时，任务状态为 `FAILED`，错误码为 `RESULT_SCHEMA_INVALID`。
+默认流程省略 outputs 或 enabled:false，仅按退出码和控制异常判定状态，结果不采集、无需 Schema。仅 enabled:true 要求 Schema/结果文件；退出码 0 但缺文件报 OUTPUT_FILE_MISSING，JSON 非法或已实现 Schema 检查失败报 RESULT_SCHEMA_INVALID。非零退出仍失败，启用时合法输出可保留用于诊断。完整 JSON Schema 校验尚未全面接入，enum/items/范围等需本地自测。日志始终采集。
 
 MVP 只允许 `SERIAL`。即使未来某个脚本理论上可并行，也不能在 MVP manifest 中声明并行。
 
@@ -401,7 +411,7 @@ MVP 只允许 `SERIAL`。即使未来某个脚本理论上可并行，也不能�
 1. ZIP 大小和文件数量限制。
 2. 禁止绝对路径、`..` 路径和符号链接，防止 Zip Slip。
 3. `rpa.yaml` 只能存在一个，`code/version` 与请求一致。
-4. 入口文件、lock 文件和结果 Schema 存在且路径在包内。
+4. 入口文件、lock 文件存在且路径在包内；仅 outputs.enabled:true 时要求结果 Schema。
 5. 入口、manifest 和 lock 的哈希登记。
 6. 版本号在同一流程内唯一。
 7. 流程包不能包含未允许的可执行文件。
@@ -425,6 +435,10 @@ MVP 使用 SHA-256 完整性校验；正式签名和密钥轮换属于后续生�
 
 ### 6.1 发布 CLI
 
+`create/publish --package` 接受流程目录或现有 ZIP。传目录时，目录根部必须有 `rpa.yaml`；CLI 先生成临时 ZIP（根目录直接是 rpa.yaml/src/...，不嵌套项目目录名），完成与 ZIP 输入相同的校验后上传到现有 API，成功或失败均清理临时包，不在源码目录生成/覆盖 package.zip。`validate <目录或ZIP>` 使用同一打包校验路径，输出实际待上传 ZIP 的大小和 SHA-256。文件内容不变时，排序/ZIP 元数据保持稳定，使两条命令的哈希一致。
+
+目录打包排除 `.git/.hg/.svn`、`.venv/venv`、Python/测试/类型检查缓存、`node_modules`、`build/dist`、IDE 配置目录、`.env` 及其派生文件，和根部已有 ZIP。资源子目录内 ZIP 仍保留。被纳入包的符号链接/目录联接会报错；不追踪到项目外。入口、lock 文件必须被纳入包；只有显式开启结果采集时才要求结果 Schema，否则在请求前报错。打包限制沿用服务端 200 MiB ZIP、2,000 个文件；上传仍是 multipart ZIP，API、COS 和数据库契约不变。
+
 仓库已提供 `apps/process-cli` 下的 `rpa-process` CLI，把打包校验和首版本创建固化下来：
 
 ```text
@@ -432,7 +446,7 @@ rpa-process validate
 rpa-process create --api https://rpa.example.com --package ./process.zip --username alice
 ```
 
-未安装 CLI 时可直接运行源码入口：`python scripts/rpa-process.py validate ./process.zip` 或 `python scripts/rpa-process.py create --api ... --package ... --username ...`。
+发布工具入口与实现统一放在 `apps/process-cli/`，根目录 `scripts/` 属于旧版本。未安装 CLI 时可直接运行源码入口：`python apps/process-cli/rpa-process.py validate ./process.zip` 或 `python apps/process-cli/rpa-process.py create --api ... --package ... --username ...`；已安装的 `rpa-process` 命令保持不变。
 
 开发者手动填写的内容只有业务契约，CLI 自动生成技术字段：
 
@@ -447,7 +461,7 @@ CLI 生成：ZIP 校验报告、artifact_sha256、artifact_size、版本创建�
 
 1. `rpa.yaml` 中必须存在 `code/version/entrypoint`；CLI 不接受另填一套 code/version，服务端以包内值为事实来源。
 2. `requirements.lock` 存在且可在干净 venv 安装。
-3. 入口文件、`schemas/result.json` 和 smoke test 存在。
+3. 入口文件和 smoke test 存在；仅 outputs.enabled:true 时要求结果 Schema。
 4. `browsers.allowed` 只能是 `chrome` 或 `sincerely`。
 5. `browsers.automationMode` 只能是 `drissionpage_cdp` 或 `webdriver`，且必须与计划的 `browser.automationMode` 一致。
 6. 运行单元测试、smoke test 和结果 Schema 样例校验。
@@ -470,36 +484,31 @@ MVP 允许先不引入完整 `rpa_sdk`，但必须固定输入文件、输出文
 
 ## 7. 计划配置设计
 
-### 7.1 创建计划字段
+### 7.1 创建任务字段
 
 ```json
 {
   "processId": "01P...",
-    "processVersionId": "01V...",
+  "expectedVersionId": "01V...",
   "agentId": "01A...",
-  "name": "抖音处方每日审核",
-  "trigger": {
-    "type": "CRON",
-    "expression": "0 9 * * *"
-  },
-  "browser": {
-    "type": "chrome",
-    "profileMode": "ephemeral"
-  },
-  "parameters": {
-    "serviceUrl": "https://example.internal",
-    "shopName": "A 店"
-  }
+  "name": "明天9点执行一次",
+  "triggerType": "SCHEDULED",
+  "scheduledAt": "2026-11-04T09:00:00+08:00",
+  "cronExpression": null,
+  "browser": {"type": "chrome", "automationMode": "drissionpage_cdp"},
+  "parameters": {"excelPath": "D:/data/products.xlsx"}
 }
 ```
+
+`expectedVersionId` 为界面预览版本的并发校验值，服务端仍自行绑定最新可用版本。立即执行使用 IMMEDIATE 且 scheduledAt/cronExpression 均为 null；周期任务使用 CRON、填写五段 cronExpression 且 scheduledAt 为 null。返回 scheduledAt/nextFireAt/lastFireAt 均为 UTC ISO 8601（Z）。
 
 ### 7.2 Web 页面
 
 MVP 只需要四个页面：
 
-1. **流程列表**：流程状态、当前发布版本、版本列表、负责人、编辑/详情/删除操作。
+1. **流程列表**：流程状态、当前发布版本、版本列表、负责人、创建任务/编辑/详情/删除操作。
 2. **流程详情**：流程信息、版本列表、上传版本、版本启停/删除、manifest 摘要。
-3. **计划列表/编辑**：流程版本、Agent、立即/Cron、参数、浏览器、启停。
+3. **任务计划**：流程版本、Agent、一次性（立即/指定时间）或 Cron、参数、浏览器、调度暂停/恢复。
 4. **任务列表/详情**：状态、时间、日志、结果、取消、再次触发。
 5. **Agent 管理**：Agent 列表、在线状态、能力、当前任务、暂停/恢复领取、撤销设备、生成一次性绑定码。
 
@@ -520,24 +529,18 @@ PAUSED  -> DISABLED
 ```mermaid
 stateDiagram-v2
     [*] --> QUEUED
-    QUEUED --> LEASED: Agent claim
-    LEASED --> PREPARING: 本地准入
-    LEASED --> QUEUED: 本地资源不足
-    PREPARING --> RUNNING: 进程启动成功
-    PREPARING --> FAILED: 环境/浏览器失败
+    QUEUED --> RUNNING: Agent claim 成功
     RUNNING --> SUCCEEDED: 退出码 0 + 结果合法
     RUNNING --> FAILED: 非零退出或结果非法
-    RUNNING --> CANCELLING: 收到取消
-    CANCELLING --> CANCELLED: Job 已结束
     QUEUED --> CANCELLED: 调度前取消
-    LEASED --> LOST: lease 超时
-    PREPARING --> LOST: Agent 失联
-    RUNNING --> LOST: Agent 失联
+    RUNNING --> FAILED: 租约过期
+    RUNNING --> CANCELLED: 收到取消并终止
     SUCCEEDED --> [*]
     FAILED --> [*]
     CANCELLED --> [*]
-    LOST --> [*]
 ```
+
+claim 成功即将执行状态改为 RUNNING；本机准备与流程子进程执行均属运行阶段。取消请求和分配情况分别由 `cancel_requested_at` 与租约字段表示。claim 后若本机准备失败，执行直接进入 FAILED。
 
 MVP 不自动重试带副作用的任务。任务详情提供“使用相同参数新建执行”按钮，由用户显式确认后创建新 execution，并记录 `retry_of`。
 
@@ -800,7 +803,7 @@ Windows Job Object
 Web 请求取消
   -> API 写 cancel_requested_at
   -> Agent heartbeat 发现取消
-  -> 状态改为 CANCELLING
+  -> cancel_requested_at 标记取消请求
   -> 写取消文件/发送优雅停止信号
   -> 等待 gracefulShutdownSeconds
   -> 仍未退出则结束 Job Object
@@ -833,7 +836,7 @@ execution_id + agent_id + lease_generation + lease_token
 | 网络恢复 | 按日志 seq 补报，结果只提交一次 |
 | Agent 重启 | 查询服务端 execution 状态和 lease，不凭本地记录重启业务 |
 
-MVP 的脚本需要支持取消文件或安全停止检查；不支持安全停止的脚本在 lease 风险时直接结束 Job，并将任务标记为 `LOST`，不能自动重放。
+MVP 的脚本需要支持取消文件或安全停止检查；Agent 运行中失联时任务标记为 `FAILED/AGENT_LEASE_EXPIRED`，不自动重放。
 
 ## 14. API 契约
 
@@ -888,7 +891,7 @@ POST   /api/v1/executions/{id}/artifacts/authorize
 POST   /api/v1/executions/{id}/complete
 ```
 
-`GET /executions/{id}/logs` 的 `logSource` 为可选参数；不传时返回合并时序，传 `PLATFORM` 或 `PROCESS` 时只返回对应来源。`POST /executions/{id}/logs:batch` 的每条记录必须带 `logSource`，平台采集器填 `PLATFORM`，流程 stdout/stderr 或 SDK 日志填 `PROCESS`。
+`GET /executions/{id}/logs` 的 `logSource` 为可选参数；不传时返回合并时序，传 `PLATFORM` 或 `PROCESS` 时只返回对应来源。当前 MVP `POST /executions/{id}/logs:batch` 使用 `{agentId, leaseToken, leaseGeneration, entries}`；条目使用 `eventId/eventTime/logSource/level/event/message/step/fields`。API 返回 `acknowledgedEventIds`，相同 eventId 和内容可安全重试；相同 ID 而内容不同则返回 `LOG_EVENT_CONFLICT`。日志查询支持 afterSeq/limit 游标分页。本期不新增服务端脱敏处理。
 
 `POST /agents/bind-codes` 由 Web 的 Agent 管理页面调用，生成一次性绑定码。响应包含绑定码、过期时间和使用状态；绑定码只展示一次，不能查询明文。Agent 输入绑定码调用 `POST /agents/bind/complete`，成功后换取设备 Token。管理页面还要支持按状态筛选、查看最后心跳/浏览器能力/当前任务、暂停或恢复领取、撤销设备。
 
@@ -1013,7 +1016,7 @@ MVP Web 端每 3 秒刷新运行中的任务。日志列表按 `seq` 增量查�
 3. Agent 断网后恢复，日志不丢序，结果不重复提交。
 4. 取消任务能结束 Python、driver 和浏览器。
 5. Agent 重启后不会仅凭 journal 重跑任务。
-6. 停用版本后计划触发显示 `VERSION_UNAVAILABLE`。
+6. 停用版本后计划触发返回 `VERSION_UNAVAILABLE` 错误码，不创建执行。
 7. 重复 POST 使用相同 `X-Request-Id` 不生成重复计划或执行。
 
 ## 18. 交付拆分
@@ -1163,6 +1166,7 @@ erDiagram
         string agent_id
         string trigger_type
         string cron_expression
+        datetime scheduled_at
         json parameters_json
         json browser_json
         boolean enabled
@@ -1237,7 +1241,7 @@ erDiagram
 |---|---|---|
 | `process` | 流程业务能力目录 | `code` 唯一；停用后不生成新执行 |
 | `process_version` | 不可变流程包和 manifest 快照 | `(process_id, version)` 唯一；只允许 `PUBLISHED/RETIRED`；逻辑关联由应用校验 |
-| `task_plan` | 固定版本、固定 Agent 的立即/Cron 配置 | 保存创建时解析的 `process_version_id`；不保存 timezone/misfire/overlap |
+| `task_plan` | 固定版本、固定 Agent 的立即/指定时间单次/Cron 配置 | 保存创建时解析的 `process_version_id`；不保存 timezone/misfire/overlap |
 | `task_execution` | 一次实际运行和 lease | `request_id_hash` 幂等；`(plan_id, scheduled_fire_time)` 防 Cron 重复 |
 | `agent_device` | Windows Agent 设备、能力和心跳 | `fingerprint_hash` 唯一；原 fingerprint 不索引；Token 只保存哈希 |
 | `agent_bind_code` | Web 生成、Agent 一次性兑换的绑定码 | code_hash 唯一、过期一次性使用 |
@@ -1329,13 +1333,14 @@ CREATE TABLE IF NOT EXISTS task_plan (
   process_version_id VARCHAR(26) NOT NULL COMMENT '创建计划时解析并固定的流程版本 ID',
   agent_id VARCHAR(26) NOT NULL COMMENT '固定执行 Agent ID',
   name VARCHAR(128) NOT NULL COMMENT '计划名称',
-  trigger_type ENUM('IMMEDIATE','CRON') NOT NULL COMMENT '触发类型，立即执行或 Cron',
-  cron_expression VARCHAR(128) NULL COMMENT 'Cron 表达式，IMMEDIATE 时为空',
+  trigger_type ENUM('IMMEDIATE','SCHEDULED','CRON') NOT NULL COMMENT '触发类型，立即执行、指定时间单次或 Cron',
+  cron_expression VARCHAR(128) NULL COMMENT 'Cron 表达式，仅周期任务填写',
+  scheduled_at DATETIME(6) NULL COMMENT '指定时间单次执行的原定时间 UTC',
   parameters_json JSON NOT NULL COMMENT '计划参数快照，敏感值加密后保存',
   browser_json JSON NOT NULL COMMENT '浏览器选择和运行策略快照',
   enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否继续生成新执行',
-  next_fire_at DATETIME(6) NULL COMMENT '下一次 Cron 触发时间，UTC',
-  last_fire_at DATETIME(6) NULL COMMENT '上一次 Cron 处理时间，UTC',
+  next_fire_at DATETIME(6) NULL COMMENT '下一次调度触发时间，UTC',
+  last_fire_at DATETIME(6) NULL COMMENT '上一次调度处理时间，UTC',
   created_by VARCHAR(128) NOT NULL COMMENT '计划创建用户名快照',
   created_at DATETIME(6) NOT NULL COMMENT '计划创建时间，UTC',
   updated_at DATETIME(6) NOT NULL COMMENT '计划更新时间，UTC',
@@ -1343,7 +1348,7 @@ CREATE TABLE IF NOT EXISTS task_plan (
   KEY ix_plan_scheduler (enabled, trigger_type, next_fire_at),
   KEY ix_plan_agent (agent_id, enabled),
   KEY ix_plan_process_version (process_id, process_version_id),
-  CONSTRAINT ck_plan_trigger_cron CHECK ((trigger_type = 'CRON' AND cron_expression IS NOT NULL) OR (trigger_type = 'IMMEDIATE' AND cron_expression IS NULL))
+  CONSTRAINT ck_plan_trigger_cron CHECK ((trigger_type = 'CRON' AND cron_expression IS NOT NULL AND scheduled_at IS NULL) OR (trigger_type = 'IMMEDIATE' AND cron_expression IS NULL AND scheduled_at IS NULL) OR (trigger_type = 'SCHEDULED' AND cron_expression IS NULL AND scheduled_at IS NOT NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='RPA任务计划表';
 
 CREATE TABLE IF NOT EXISTS task_execution (
@@ -1355,7 +1360,7 @@ CREATE TABLE IF NOT EXISTS task_execution (
   process_version_id VARCHAR(26) NOT NULL COMMENT '本次实际使用的流程版本 ID',
   artifact_sha256 CHAR(64) NOT NULL COMMENT '本次实际使用流程包的 SHA-256 指纹',
   agent_id VARCHAR(26) NULL COMMENT '领取并执行该任务的 Agent ID',
-  status ENUM('QUEUED','LEASED','PREPARING','RUNNING','CANCELLING','SUCCEEDED','FAILED','CANCELLED','LOST','VERSION_UNAVAILABLE') NOT NULL DEFAULT 'QUEUED' COMMENT '任务执行状态',
+  status ENUM('QUEUED','RUNNING','SUCCEEDED','FAILED','CANCELLED') NOT NULL DEFAULT 'QUEUED' COMMENT '任务执行状态：排队、运行中、成功、失败、取消',
   attempt INT UNSIGNED NOT NULL DEFAULT 1 COMMENT '执行尝试次数，MVP 固定为 1',
   lease_token_hash CHAR(64) NULL COMMENT '当前租约 Token 的 SHA-256 哈希',
   lease_generation BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '租约 fencing 递增版本',
@@ -1384,11 +1389,14 @@ CREATE TABLE IF NOT EXISTS execution_log (
   log_source VARCHAR(16) NOT NULL DEFAULT 'PROCESS' COMMENT '日志来源，PLATFORM表示平台日志，PROCESS表示流程日志',
   level VARCHAR(16) NOT NULL COMMENT '日志级别，如 INFO/WARN/ERROR',
   event VARCHAR(128) NOT NULL COMMENT '结构化事件名称，不表示日志来源',
-  message TEXT NOT NULL COMMENT '脱敏后的日志消息',
+  event_id VARCHAR(64) NULL COMMENT '执行内稳定日志标识',
+  payload_hash CHAR(64) NULL COMMENT '规范化日志内容 SHA-256',
+  message TEXT NOT NULL COMMENT '日志消息，本期不新增脱敏处理',
   step VARCHAR(128) NULL COMMENT '业务步骤名称',
-  fields_json JSON NOT NULL COMMENT '结构化字段，敏感值必须脱敏',
+  fields_json JSON NOT NULL COMMENT '结构化日志上下文',
   ingested_at DATETIME(6) NOT NULL COMMENT '服务端接收时间，UTC',
   PRIMARY KEY (execution_id, seq),
+  UNIQUE KEY uk_execution_log_event (execution_id, event_id),
   KEY ix_execution_log_time (execution_id, event_time),
   CONSTRAINT ck_execution_log_source CHECK (log_source IN ('PLATFORM','PROCESS'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='任务执行日志表';
@@ -1492,4 +1500,95 @@ COMMIT;
 
 ## SDK 本地运行更新（2026-09-20）
 
-以 [14-sdk-local-runtime.md](14-sdk-local-runtime.md) 为本地运行、控制台日志与浏览器启动的现行契约。PDD 1.1.0 使用 SDK 本地直启，无需 RPA_BROWSER_SPEC_FILE。控制台日志包含系统/业务分类与商品上下文；结果改为 logOutput=console 和 executionId。旧文中的日志文件及强制 CDP 配置仅描述 1.0.0。平台托管、日志补报为后续扩展；本次 Web、HTTP API 与数据库表结构不变。
+以 [14-sdk-local-runtime.md](14-sdk-local-runtime.md) 为本地运行、控制台日志与浏览器启动的现行契约。PDD 1.1.0 使用 SDK 本地直启，无需 RPA_BROWSER_SPEC_FILE。历史 SDK 控制台的系统/业务分类仅用于旧版本地输出，不作为平台来源；当前 SDK 统一标记 `PROCESS`。平台执行服务实时采集、缓存和上报。本段关于平台托管/日志补报属于当时记录，现由日志模块任务清单更新。
+
+
+## 中文用户名传输修复（2026-11-03）
+
+中文用户名从发布 CLI/Web 请求到 API、数据库快照、JSON 回读和 Web 发布人/创建人展示贯通。新头 X-Username-UTF8 严格解码一次；旧 X-Username 保持兼容。默认 Web 身份仍为 web-user，本变更不引入登录模块。
+
+
+## 从流程创建任务与入参校验（2026-11-03）
+
+流程列表和流程详情提供“创建任务”，禁用流程禁止创建。复用任务计划页面的创建弹窗，并预选流程；主菜单仍保持四个。
+创建时读取最新 PUBLISHED 版本的 parameterSchema，展示版本号、必填标记、中文说明、默认值。基础类型使用表单控件；对象/数组使用 JSON 编辑。服务端按最终绑定版本再次校验 JSON Schema（required/type/enum/范围/嵌套等），失败时不写入计划或执行，返回 422 PARAMETERS_INVALID 和 details（path/message）。Schema 无效返回 PARAMETER_SCHEMA_INVALID。
+客户端提交 expectedVersionId，服务端在创建事务中选择最新 PUBLISHED；若预览版本已变化，返回 409 TASK_PLAN_VERSION_CHANGED，要求重载并核对参数。创建成功固定绑定版本，后续发布不改变该计划。
+立即一次性任务使用 IMMEDIATE，创建后只生成一次执行；周期定时任务使用 CRON，Cron 必填并校验，固定北京时间，展示下次触发时间。一次性任务不展示暂停/恢复周期调度操作。参数文件路径指向执行 Agent 机器，平台不验证本机文件存在。
+用户已确认：一次性任务可立即执行（IMMEDIATE）或指定时间执行一次（SCHEDULED）；周期任务使用 CRON。SCHEDULED 使用 scheduledAt（必须带时区且晚于当前时间），前端按北京时间解释所选时间，后端转 UTC 存储 scheduled_at DATETIME(6)。非 SCHEDULED 禁止 scheduledAt；非 CRON 禁止 cronExpression。Scheduler 到期只生成一次执行，并原子完成已触发状态/next_fire_at 清空，暂停与恢复保留原定时间，已触发后禁止恢复。任务列表展示中文类型、原定时间、下次触发时间；创建后版本固定。数据库迁移 009 扩展类型枚举、增加 scheduled_at 中文描述并更新 CHECK，保留无外键及索引规范。
+
+
+## 带类型参数与 Excel 输入（2026-11-03）
+
+参数使用 JSON Schema 标准类型 string/integer/number/boolean/object/array，properties 的命名字段须声明 type（或 $ref/组合 Schema）。Excel 字段定义为 type:string + format:excel，不使用非标准 type:excel；Web 显示类型并提供上传控件，仍兼容手填 Agent 本地路径。旧已发布版本的 string excelPath 视为 Excel 字段，保留原版本快照不改写。
+上传链路：Web multipart POST /api/v1/task-input-files（processId、expectedVersionId、parameterName、file）；校验真实 XLSX/XLS 工作簿、扩展名、20 MiB 限制后上传 COS，保存 task_input_file 元数据，返回 reference=rpa-file://ID。计划/执行参数快照保存引用字符串，服务端核对文件所属版本、参数名和上传用户名，不接收任意 COS key/URL；定时任务重复使用相同不可变文件。
+Agent claim 返回 inputFiles 元数据；下载使用 POST /api/v1/executions/{executionId}/input-files/{fileId}/download，携带 agentId/leaseToken/leaseGeneration。服务器校验当前租约及执行快照实际引用该文件。Agent 下载并核对 SHA-256/字节数，保存到本次执行 input-files 目录；仅运行 input.json 将引用替换为绝对本地路径，数据库快照仍保留引用。失败记录 FAILED、错误码及 PLATFORM 日志，业务脚本不启动。
+COS 使用原 execution_prefix 下的 inputs/{id}/file.xlsx 或 file.xls；新增 task_input_file 表，26 位应用 ID、UTC DATETIME(6)、中文 COMMENT、无物理外键，长度超过 64 的列不建立索引。上传/删除写审计；已绑定计划的输入文件保留，禁止删除；未使用文件可由同一上传用户删除，Web 取消/替换草稿时清理。
+
+`task_input_file` 列定义：`id VARCHAR(26)` 文件 ID，`process_version_id VARCHAR(26)` 流程版本，`parameter_name VARCHAR(128)` 顶层 Excel 参数，`file_name VARCHAR(255)` 文件名，`object_key VARCHAR(500)` COS 路径，`sha256 CHAR(64)` 内容摘要，`size_bytes BIGINT` 文件大小，`content_type VARCHAR(128)` 文件媒体类型，`created_by VARCHAR(128)` 上传用户名，`created_at DATETIME(6)` UTC 上传时间。除主键及版本 ID 普通索引外，不建索引；全部字段带中文 COMMENT；没有物理外键。
+原流程仍以 excelPath 本地路径读取 Excel，无需理解 COS 或文件引用。新增/上传版本先验证参数类型；原已发布版本不批量重写。所有日期和展示时区按北京时间。
+
+MVP SQLite/API 与桌面 Agent 的参考测试已包含 Excel 实际子进程读取；真实 Nacos/MySQL/COS opt-in 测试命令：`RPA_CONFIG_SOURCE=nacos RPA_RUN_EXCEL_LIVE=1 python -m pytest apps/api/tests/rpa_mvp/test_excel_execution.py -k live`。测试需检测 MySQL 中无其他 QUEUED 执行，按唯一测试标识清理数据库行和精确 COS 对象。
+
+```sql
+CREATE TABLE IF NOT EXISTS task_input_file (
+  id VARCHAR(26) NOT NULL COMMENT '输入文件主键，应用生成的 ULID',
+  process_version_id VARCHAR(26) NOT NULL COMMENT '文件绑定的流程版本 ID',
+  parameter_name VARCHAR(128) NOT NULL COMMENT '对应的顶层参数名称',
+  file_name VARCHAR(255) NOT NULL COMMENT '上传文件名快照',
+  object_key VARCHAR(500) NOT NULL COMMENT '不可变 COS 对象路径',
+  sha256 VARCHAR(64) NOT NULL COMMENT '文件 SHA-256 校验值',
+  size_bytes BIGINT NOT NULL COMMENT '文件字节数',
+  content_type VARCHAR(128) NOT NULL COMMENT '校验后的文件媒体类型',
+  created_by VARCHAR(128) NOT NULL COMMENT '上传用户名快照',
+  created_at DATETIME(6) NOT NULL COMMENT '上传时间 UTC',
+  PRIMARY KEY (id),
+  KEY ix_task_input_file_process_version_id (process_version_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='任务 Excel 输入文件';
+```
+
+增量迁移的唯一来源为 `apps/api/migrations/010_task_input_file.sql`。
+
+```mermaid
+erDiagram
+    PROCESS_VERSION ||--o{ TASK_INPUT_FILE : accepts
+    TASK_INPUT_FILE {
+        string id PK
+        string process_version_id
+        string parameter_name
+        string file_name
+        string object_key
+        string sha256
+        int size_bytes
+        string content_type
+        string created_by
+        datetime created_at
+    }
+```
+
+
+## 任务参数表单与平台执行模式（2026-11-04）
+
+任务创建页面默认显示必填参数；可选字段必须使用 Schema 扩展 `x-task-visible: true` 明确允许 Web 展示。PDD 创建任务仅需 excelPath；其他参数使用流程内部默认值。平台来源固定正式上架，mode=validate/prepare 仅供本地开发测试，不能由 Web 任务选择。
+
+
+## 流程创建任务表单精简（2026-11-04）
+
+普通 Web 创建表单只显示 Schema.required 与明确设置 `x-task-visible: true` 的字段，避免所有可选调试参数自动铺满页面。PDD Web 任务只要求 excelPath；实际上架模式由 Agent 的 RPA_EXECUTION_SOURCE=platform 固定。mode=validate/prepare 只供流程开发及本地运行。
+
+
+
+## Agent 在线状态与租约恢复（2026-11-04）
+
+Agent 默认每 5 秒在 run_cycle 起始处向中心发送心跳。`agent_device.status` 是最后一次上报状态，不代表实时在线；有效在线以 `last_seen_at` 距服务端 UTC 当前时间不超过 30 秒计算。Agent 列表 API 返回过期 ONLINE 为 OFFLINE，领取接口也必须拒绝过期心跳，避免孤儿 Agent 接新任务。Web Agent 页面每 5 秒刷新机器列表。
+
+Tauri Agent 运行于当前登录 Windows 用户交互会话，以支持可见浏览器自动化；不是 Session 0 服务。自动启动复选框写入当前用户 Run 项，启动 watchdog 监护桌面进程；异常退出后自动重启，正常退出则停止。用户登出或关机后停止心跳。
+
+Agent claim 成功即进入 `RUNNING`；已领取租约过期转 `FAILED/AGENT_LEASE_EXPIRED`，不重新排队、不自动重领。只有未领取的 `QUEUED` 执行可以再次 claim。claim 和回收写 `PLATFORM` 日志。
+
+桌面 Agent 自动启动使用当前用户 Run 项；开启后启动 watchdog 监护桌面进程，异常退出后自动重启，正常退出则停止。服务端租约负责识别失联执行，Agent 重启后不重放已 claim 任务。
+
+
+## 执行状态最小集合（2026-11-04）
+
+TaskExecution.status 仅有 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。claim 成功即转 `RUNNING` 并写 `started_at`；本机输入、制品及 venv 准备阶段也属于运行阶段。Agent 进程启动后的状态上报是幂等确认。claim 后准备失败或已领取租约/心跳过期转为 `FAILED`，不回队列、不自动重放。取消通过 `cancel_requested_at` 表达，Agent 停止执行后确认为 `CANCELLED`。版本不可用通过错误响应表示，不是执行状态。
+当前数据库/API/Agent/Web 执行状态只有 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。Migration 011 将历史记录映射到这五种状态；当前业务错误以 `error_code` 或 HTTP 错误响应表示。

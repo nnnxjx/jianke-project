@@ -1,5 +1,6 @@
 import unittest
 import sys
+import unicodedata
 from pathlib import Path
 from unittest.mock import MagicMock, PropertyMock, call, patch
 
@@ -11,7 +12,10 @@ if str(ROOT) not in sys.path:
     sys.path.append(str(ROOT))
 
 from src.douyin_sale.main import DyShelvesSelenium
+
 from common.service import price_precheck
+
+from common.utils import base as base_util
 
 
 class TestDouyinSaleSelenium(unittest.TestCase):
@@ -511,6 +515,115 @@ class TestDouyinSaleSelenium(unittest.TestCase):
         self.assertEqual(df.at[1, "结果"], "商品提交成功")
         write_files_mock.assert_called_once_with("dummy.xlsx", df)
         bot.browser.quit.assert_called_once_with()
+
+
+    @patch("src.douyin_sale.main.service.get_product_tag")
+    def test_fill_short_title_keyword_skips_rx_products(self, get_tag_mock):
+        bot = DyShelvesSelenium.__new__(DyShelvesSelenium)
+        bot.browser = MagicMock()
+        bot.error_message = ""
+        bot.current_item_summary = ""
+        bot.log_step = MagicMock()
+        bot.wait_for_xpath = MagicMock(return_value=MagicMock())
+
+        result = bot.fill_short_title_keyword("1001", is_rx=True)
+
+        self.assertTrue(result)
+        get_tag_mock.assert_not_called()
+        bot.wait_for_xpath.assert_not_called()
+        bot.log_step.assert_called_once_with("同步官网关键词", "处方药不同步")
+
+    @patch(
+        "src.douyin_sale.main.service.get_product_tag",
+        return_value="洁康雅 复方苦参洗剂",
+    )
+    def test_fill_short_title_keyword_writes_product_tag_for_otc(self, _get_tag_mock):
+        bot = DyShelvesSelenium.__new__(DyShelvesSelenium)
+        bot.browser = MagicMock()
+        bot.error_message = ""
+        bot.current_item_summary = ""
+        bot.log_step = MagicMock()
+        bot.wait_after_ui_action = MagicMock()
+        keyword_input = MagicMock()
+        bot.wait_for_xpath = MagicMock(return_value=keyword_input)
+
+        result = bot.fill_short_title_keyword("1001", is_rx=False)
+
+        self.assertTrue(result)
+        keyword_input.clear.assert_called_once_with()
+        keyword_input.send_keys.assert_called_once_with("洁康雅 复方苦参洗剂")
+        bot.wait_after_ui_action.assert_called_once_with()
+
+    @patch("src.douyin_sale.main.service.get_product_tag")
+    def test_fill_short_title_keyword_skips_when_field_missing(self, get_tag_mock):
+        bot = DyShelvesSelenium.__new__(DyShelvesSelenium)
+        bot.browser = MagicMock()
+        bot.error_message = ""
+        bot.current_item_summary = ""
+        bot.log_step = MagicMock()
+        bot.wait_for_xpath = MagicMock(return_value=None)
+
+        result = bot.fill_short_title_keyword("1001", is_rx=False)
+
+        self.assertTrue(result)
+        get_tag_mock.assert_not_called()
+        bot.log_step.assert_called_once_with(
+            "同步官网关键词", "页面无导购短标题字段，跳过"
+        )
+
+    @patch("src.douyin_sale.main.service.get_product_tag", return_value="")
+    def test_fill_short_title_keyword_skips_when_tag_empty(self, _get_tag_mock):
+        bot = DyShelvesSelenium.__new__(DyShelvesSelenium)
+        bot.browser = MagicMock()
+        bot.error_message = ""
+        bot.current_item_summary = ""
+        bot.log_step = MagicMock()
+        keyword_input = MagicMock()
+        bot.wait_for_xpath = MagicMock(return_value=keyword_input)
+
+        result = bot.fill_short_title_keyword("1001", is_rx=False)
+
+        self.assertTrue(result)
+        keyword_input.send_keys.assert_not_called()
+
+    @patch("src.douyin_sale.main.service.get_product_tag", return_value="A" * 40)
+    def test_fill_short_title_keyword_truncates_to_24(self, _get_tag_mock):
+        bot = DyShelvesSelenium.__new__(DyShelvesSelenium)
+        bot.browser = MagicMock()
+        bot.error_message = ""
+        bot.current_item_summary = ""
+        bot.log_step = MagicMock()
+        bot.wait_after_ui_action = MagicMock()
+        keyword_input = MagicMock()
+        bot.wait_for_xpath = MagicMock(return_value=keyword_input)
+
+        bot.fill_short_title_keyword("1001", is_rx=False)
+
+        keyword_input.send_keys.assert_called_once_with("A" * 24)
+
+
+class TestTruncateToWidth(unittest.TestCase):
+    def test_chinese_limit_12(self):
+        out = base_util.truncate_to_width("一" * 13)
+        self.assertEqual(len(out), 12)
+        self.assertEqual(
+            sum(2 if unicodedata.east_asian_width(c) in ("W", "F") else 1 for c in out),
+            24,
+        )
+
+    def test_strip_paren_and_keep_whole_words(self):
+        tag = "六味地黄丸 (同仁堂) 滋阴补肾 阴虚 肾虚 浓缩丸"
+        out = base_util.truncate_to_width(tag, 24)
+        self.assertLessEqual(
+            sum(2 if unicodedata.east_asian_width(c) in ("W", "F") else 1 for c in out),
+            24,
+        )
+        self.assertNotIn("(", out)
+        # 六味地黄丸(10)+空格+同仁堂(6)=17 宽，再加滋阴补肾(8)会超 24，故只保留前两个
+        self.assertEqual(out, "六味地黄丸 同仁堂")
+
+    def test_ascii_keeps_24(self):
+        self.assertEqual(len(base_util.truncate_to_width("A" * 30)), 24)
 
 
 if __name__ == "__main__":

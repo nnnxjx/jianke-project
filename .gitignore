@@ -1,4 +1,5 @@
 # compiled output
+**/target/
 */build/
 */dist/
 */sceenshot/
@@ -27,6 +28,7 @@ build
 
 # Python caches and local environments
 **/__pycache__/
+**/.env.local
 **/.venv/
 **/.runtime/
 *.py[cod]
@@ -36,6 +38,8 @@ build
 # Local build and verification outputs
 .build-tools/
 artifacts/
+**/.rpa-objects/
+.edge-render-profile/
 test_results/
 diagnostics/*.log
 diagnostics/
@@ -56,3 +60,18 @@ docs/*.modified.md
 **/.gradle/
 *.class
 apps/android-otp/local.properties
+
+
+# 流程运行产物
+**/*-work/
+*.xlsx
+**/drivers/
+processes/**/package.zip
+
+
+# Local tool/runtime junk
+**/.workbuddy/
+processes/jd-non-drug-sale/input.mock.json
+processes/jd-non-drug-sale/dir
+processes/jd-non-drug-sale/winget
+processes/ks-non-drug-sale/probe/

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "RPA Agent",
+  "version": "0.1.2",
+  "identifier": "com.company.rpa-agent",
+  "build": {
+    "beforeDevCommand": "bun run dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "bun run build",
+    "beforeBundleCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/embed-exe-icon.ps1 -ExePath src-tauri/target/release/rpa-desktop-agent.exe",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [{ "title": "RPA Agent", "width": 1060, "height": 720, "minWidth": 720, "minHeight": 520, "center": true }],
+    "security": { "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost" }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi"],
+    "icon": ["icons/icon.ico"],
+    "category": "Utility",
+    "shortDescription": "RPA execution agent"
+  }
+}

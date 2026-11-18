@@ -17,7 +17,7 @@
 
 当前 API 部署资产：
 
-- `Dockerfile`：构建 `rpa-platform-api` 镜像。
+- `apps/api/Dockerfile`：以 `apps/api/` 为构建上下文构建 `rpa-platform-api` 镜像。
 - `Jenkinsfile`：复用 `jianke-library@master` 的 `pythonCD` 流水线。
 - `kubernetes/rpa-platform-api.yaml`：Deployment、Service、Ingress 和健康探针。
 
@@ -51,7 +51,7 @@ Agent 通过签名下载 URL 只读 artifacts，执行附件通过短期上传 U
 - 计划触发延迟 > 60 秒。
 - 队列任务超过阈值。
 - Agent 离线超过配置时间。
-- lease LOST 比例异常。
+- `FAILED/AGENT_LEASE_EXPIRED` 比例异常。
 - OTP 过期率或匹配延迟异常。
 - COS 下载/上传连续失败。
 
@@ -59,7 +59,7 @@ Agent 通过签名下载 URL 只读 artifacts，执行附件通过短期上传 U
 
 ## 4. 安全基线
 
-- TLS 1.2+，HSTS，短期 Token 和刷新轮换。
+- 服务端默认使用 TLS 1.2+、HSTS、短期 Token 和刷新轮换。桌面 Agent 默认兼容 HTTP 部署（包括生产）；HTTP 下绑定码和设备 Token 明文传输，生产部署建议使用 HTTPS。Agent 不得静默降级或绕过无效 HTTPS 证书。
 - COS 私有、STS 最小权限、下载/上传 URL 短期有效。
 - 流程包签名和 SHA-256，禁止运行未发布或哈希不一致制品。
 - Web 防 CSRF、XSS、CSP、敏感字段不进入 URL。
@@ -153,3 +153,15 @@ flowchart LR
 2. **阶段 1**：后端流程/计划/执行、React 核心页面、Tauri Agent 首次执行。
 3. **阶段 2**：日志、COS、断网恢复、Android OTP、rpa_sdk OTP。
 4. **阶段 3**：定时调度、自动路由、灰度更新、监控告警和生产压测。
+
+
+
+## Agent 在线状态与租约恢复（2026-11-04）
+
+Agent 默认每 5 秒在 run_cycle 起始处向中心发送心跳。`agent_device.status` 是最后一次上报状态，不代表实时在线；有效在线以 `last_seen_at` 距服务端 UTC 当前时间不超过 30 秒计算。Agent 列表 API 返回过期 ONLINE 为 OFFLINE，领取接口也必须拒绝过期心跳，避免孤儿 Agent 接新任务。Web Agent 页面每 5 秒刷新机器列表。
+
+Tauri Agent 运行于当前登录 Windows 用户交互会话，以支持可见浏览器自动化；不是 Session 0 服务。自动启动复选框写入当前用户 Run 项，启动 watchdog 监护桌面进程；异常退出后自动重启，正常退出则停止。用户登出或关机后停止心跳。
+
+Agent claim 成功即进入 `RUNNING`；已领取租约过期转 `FAILED/AGENT_LEASE_EXPIRED`，不重新排队、不自动重领。只有未领取的 `QUEUED` 执行可以再次 claim。claim 和回收写 `PLATFORM` 日志。
+
+桌面 Agent 自动启动使用当前用户 Run 项；开启后启动 watchdog 监护桌面进程，异常退出后自动重启，正常退出则停止。服务端租约负责识别失联执行，Agent 重启后不重放已 claim 任务。

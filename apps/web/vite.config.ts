@@ -6,11 +6,8 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        manualChunks: {
-          react: ["react", "react-dom", "scheduler"],
-          antd: ["antd", "@ant-design/icons"],
-          vendor: ["dayjs", "react-router-dom"],
-        },
+        // Keep shared CommonJS helpers and React/Ant Design in one dependency chunk.
+        manualChunks: (id) => id.includes("node_modules") ? "vendor" : undefined,
       },
     },
   },

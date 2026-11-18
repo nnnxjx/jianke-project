@@ -1,0 +1,6 @@
+{
+  "status": "SUCCEEDED",
+  "errorCode": "",
+  "message": "全部处理完成",
+  "data": {"processed": 3, "failed": 0}
+}

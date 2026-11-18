@@ -4,6 +4,8 @@
 
 Web 管理端是工作型控制台，不承担流程脚本编辑器。主要用户：
 
+当前 MVP 执行日志使用 HTTP 增量轮询和 `afterSeq/nextCursor` 分页，支持来源/级别筛选；SSE/WebSocket 是后续目标态，不属于当前验收范围。
+
 | 角色 | 核心任务 |
 |---|---|
 | 管理员 | 用户、角色、Agent、OTP 设备、系统配置 |
@@ -13,6 +15,10 @@ Web 管理端是工作型控制台，不承担流程脚本编辑器。主要用�
 | 审计员 | 只读查看执行、验证码审计和操作记录 |
 
 ## 2. 技术设计
+
+执行详情的业务结果是可选项；outputSnapshot 为 null 时显示“暂无业务结果，请查看状态和日志”，不展示伪造的空对象。空对象 {} 是合法的已采集结果，不能与 null 混淆。状态、退出码、日志不依赖业务结果是否采集。
+
+RPA 页面时间统一固定在 `Asia/Shanghai` 显示。接口 ISO 时间的 `Z`/偏移量必须参与解析；旧接口无时区的数据库 UTC 时间按 UTC 兼容解析，不按浏览器本地时区解释。绑定码弹窗显示“过期时间（北京时间）”，提示使用本机执行服务绑定。
 
 - React 19、TypeScript、Vite。
 - React Router 管理路由。
@@ -27,7 +33,7 @@ Web 管理端是工作型控制台，不承担流程脚本编辑器。主要用�
 
 ### MVP 页面基线
 
-RPA 当前按四个菜单和四条路由实现：`/processes`、`/task-plans`、`/executions`、`/agents`。页面统一复用 `Sider + Header + Content` 外壳；页面主要新增动作放在 Header 右侧，Content 内先放统计和表格，不放刷新按钮。流程列表操作为编辑、详情、删除；流程状态由版本状态派生，版本启停和删除在详情中完成。
+RPA 菜单和路由显示流程、任务计划、Agent 三个入口：`/processes`、`/task-plans`、`/agents`。执行记录不设独立菜单，任务计划行内打开最近执行详情和日志；历史执行 API 保持可用。页面统一复用 `Sider + Header + Content` 外壳；页面主要新增动作放在 Header 右侧，Content 内先放统计和表格，不放刷新按钮。流程列表操作为编辑、详情、删除；流程状态由版本状态派生，版本启停和删除在详情中完成。
 
 ```text
 /dashboard
@@ -37,8 +43,6 @@ RPA 当前按四个菜单和四条路由实现：`/processes`、`/task-plans`、
 /task-plans
   /task-plans/new
   /task-plans/:planId
-/executions
-  /executions/:executionId
 /agents
   /agents/:agentId
 /queues
@@ -135,7 +139,9 @@ RPA 当前按四个菜单和四条路由实现：`/processes`、`/task-plans`、
 
 ### 4.6 任务计划列表与详情
 
-列表列：计划名称、流程、版本策略、指定/当前版本、触发方式、下次触发、Agent 策略、状态、最近结果、操作。
+列表列：计划名称、创建人、任务类型、执行时间、绑定版本号、状态、操作。执行时间统一展示：SCHEDULED 取 scheduledAt，CRON 取 nextFireAt，IMMEDIATE 取计划创建时间。列表不单独展示 Cron 表达式、原定时间、下次触发时间或最近执行摘要。计划状态由最近一次执行派生；`QUEUED` 展示“待运行”，后续展示“运行中”“成功”“失败”或“已取消”，不使用静态“已提交”代替执行状态。计划行内提供最近执行详情/日志及活动执行取消操作，不设独立执行记录菜单。
+
+执行详情日志使用服务端游标分页：默认每页 10 条，可选 30、50、100 条；按 `afterSeq/nextCursor/hasMore` 请求，界面提供上一页/下一页，来源、级别或页大小变化后返回第一页，并将选定页大小传给服务端 `limit`。
 
 详情顶部操作：立即触发、暂停/启用、编辑、克隆。编辑只影响未来执行。已有任务的参数、版本、Agent 快照不变。
 
@@ -164,13 +170,15 @@ RPA 当前按四个菜单和四条路由实现：`/processes`、`/task-plans`、
 
 实时日志提供级别、步骤、关键词过滤，暂停滚动、跳到最新、复制单行、下载 NDJSON。日志到达时不改变表格列宽。断线显示“正在重连”，恢复后从最后 `seq` 补拉。
 
-取消操作显示当前状态和含义。`RUNNING` 取消先进入 `CANCELLING`；若超过宽限时间仍未结束，允许管理员强制终止进程树。
+取消操作显示当前状态和含义。运行中的任务通过 `cancel_requested_at` 标记取消请求，Agent 结束子进程后转为 `CANCELLED`。
 
 ### 4.9 Agent 列表与详情
 
 列表列：名称、在线、版本、系统、用户会话、浏览器、标签、运行数、排队数、CPU/内存、最后心跳。
 
 详情：能力、当前任务、本地等待队列、历史任务、磁盘/缓存、浏览器 profile、更新状态、审计。可进行重命名、标签、禁用领取、清理空闲缓存、触发更新、撤销绑定。Web 不提供任意命令执行终端。
+
+Agent 页面标题栏提供当前桌面端版本和 Windows EXE/MSI 下载入口。Web 通过 API 下载私有 COS 中由 `desktop-agent/scripts/publish-cos.py` 发布的最新版；流程包与桌面包共用 `artifact_prefix` 根目录，桌面包位于 `desktop-agent/<version>/<sha256>/`。
 
 ### 4.10 OTP 队列与 Android 设备
 
@@ -227,3 +235,61 @@ web/
 - 日志断开重连不丢序号、不重复展示。
 - 敏感字段不出现在浏览器日志、URL、埋点和错误提示中。
 - Playwright 覆盖核心路径、权限、配置错误、Agent 离线和任务取消。
+
+
+## 中文用户名传输修复（2026-11-03）
+
+RPA Web 的 JSON 和 multipart 写请求均通过统一用户名请求头生成器发送 X-Username-UTF8。页面可接收 username 属性（缺省仍为 web-user，当前尚未接入登录身份）；版本发布人、计划创建人显示 API 返回的 createdBy 原文，支持中文。
+
+原生 file input 不将 Form 中的 File 回写到 DOM value；Form 通过 files[0] 收集，避免浏览器 InvalidStateError，使中文用户名上传链路可实际操作。
+
+任务创建表单按 Schema 显示每个字段的数据类型。`type:string, format:excel` 默认使用 Excel 上传控件，兼容的旧 `excelPath` 可选上传 Excel 或填写 Agent 本地路径。仅接受 `.xlsx/.xls` 且前端最多 20 MiB；上传成功显示原文件名，参数提交内部文件引用，不显示 COS key。取消/替换未绑定文件会清理上传草稿，正在上传期间禁用任务提交。
+
+
+## 从流程创建任务与入参校验（2026-11-03）
+
+流程列表和流程详情提供“创建任务”，禁用流程禁止创建。复用任务计划页面的创建弹窗，并预选流程；RPA 主菜单显示流程、任务计划、Agent 三个入口。
+创建时读取最新 PUBLISHED 版本的 parameterSchema，展示版本号、必填标记、中文说明、默认值。基础类型使用表单控件；对象/数组使用 JSON 编辑。服务端按最终绑定版本再次校验 JSON Schema（required/type/enum/范围/嵌套等），失败时不写入计划或执行，返回 422 PARAMETERS_INVALID 和 details（path/message）。Schema 无效返回 PARAMETER_SCHEMA_INVALID。
+客户端提交 expectedVersionId，服务端在创建事务中选择最新 PUBLISHED；若预览版本已变化，返回 409 TASK_PLAN_VERSION_CHANGED，要求重载并核对参数。创建成功固定绑定版本，后续发布不改变该计划。
+立即一次性任务使用 IMMEDIATE，创建后只生成一次执行；周期定时任务使用 CRON，Cron 必填并校验，固定北京时间，展示下次触发时间。一次性任务不展示暂停/恢复周期调度操作。参数文件路径指向执行 Agent 机器，平台不验证本机文件存在。
+用户已确认：一次性任务可立即执行（IMMEDIATE）或指定时间执行一次（SCHEDULED）；周期任务使用 CRON。SCHEDULED 使用 scheduledAt（必须带时区且晚于当前时间），前端按北京时间解释所选时间，后端转 UTC 存储 scheduled_at DATETIME(6)。非 SCHEDULED 禁止 scheduledAt；非 CRON 禁止 cronExpression。Scheduler 到期只生成一次执行，并原子完成已触发状态/next_fire_at 清空，暂停与恢复保留原定时间，已触发后禁止恢复。任务列表展示中文类型、原定时间、下次触发时间；创建后版本固定。数据库迁移 009 扩展类型枚举、增加 scheduled_at 中文描述并更新 CHECK，保留无外键及索引规范。
+
+生产构建新增日历/Schema 表单后，依赖统一进入 vendor 分包，避免 React、Ant Design、dayjs 及共享 CommonJS helper 形成循环依赖。除单元测试和构建外，实际浏览器加载构建产物验证创建任务入口与入参表单。
+
+
+## 带类型参数与 Excel 输入（2026-11-03）
+
+参数使用 JSON Schema 标准类型 string/integer/number/boolean/object/array，properties 的命名字段须声明 type（或 $ref/组合 Schema）。Excel 字段定义为 type:string + format:excel，不使用非标准 type:excel；Web 显示类型并提供上传控件，仍兼容手填 Agent 本地路径。旧已发布版本的 string excelPath 视为 Excel 字段，保留原版本快照不改写。
+上传链路：Web multipart POST /api/v1/task-input-files（processId、expectedVersionId、parameterName、file）；校验真实 XLSX/XLS 工作簿、扩展名、20 MiB 限制后上传 COS，保存 task_input_file 元数据，返回 reference=rpa-file://ID。计划/执行参数快照保存引用字符串，服务端核对文件所属版本、参数名和上传用户名，不接收任意 COS key/URL；定时任务重复使用相同不可变文件。
+Agent claim 返回 inputFiles 元数据；下载使用 POST /api/v1/executions/{executionId}/input-files/{fileId}/download，携带 agentId/leaseToken/leaseGeneration。服务器校验当前租约及执行快照实际引用该文件。Agent 下载并核对 SHA-256/字节数，保存到本次执行 input-files 目录；仅运行 input.json 将引用替换为绝对本地路径，数据库快照仍保留引用。失败记录 FAILED、错误码及 PLATFORM 日志，业务脚本不启动。
+COS 使用原 execution_prefix 下的 inputs/{id}/file.xlsx 或 file.xls；新增 task_input_file 表，26 位应用 ID、UTC DATETIME(6)、中文 COMMENT、无物理外键，长度超过 64 的列不建立索引。上传/删除写审计；已绑定计划的输入文件保留，禁止删除；未使用文件可由同一上传用户删除，Web 取消/替换草稿时清理。
+原流程仍以 excelPath 本地路径读取 Excel，无需理解 COS 或文件引用。新增/上传版本先验证参数类型；原已发布版本不批量重写。所有日期和展示时区按北京时间。
+
+
+## 任务参数表单与平台执行模式（2026-11-04）
+
+流程任务表单只展示参数 Schema 的 required 字段及显式标记 `x-task-visible: true` 的可选字段。流程详情/列表的创建入口固定当前流程；任务计划页新增任务允许选择流程。Chrome/Sincerely 与是否无头属于平台运行配置；自动化模式当前未接入 Agent，故不放入表单或 browser JSON。
+
+
+## 流程创建任务表单精简（2026-11-04）
+
+创建任务的流程参数表单只渲染 Schema.required 字段和显式 `x-task-visible: true` 的可选字段。PDD 普通 Web 创建表单只有 Excel 输入；不暴露 mode、过滤或延时调试参数。平台任务保留浏览器类型和 headless；未实现的 automationMode 不显示也不提交。
+
+
+
+## Agent 在线状态与租约恢复（2026-11-04）
+
+Agent 默认每 5 秒在 run_cycle 起始处向中心发送心跳。`agent_device.status` 是最后一次上报状态，不代表实时在线；有效在线以 `last_seen_at` 距服务端 UTC 当前时间不超过 30 秒计算。Agent 列表 API 返回过期 ONLINE 为 OFFLINE，领取接口也必须拒绝过期心跳，避免孤儿 Agent 接新任务。Web Agent 页面每 5 秒刷新机器列表。
+
+Tauri Agent 运行于当前登录 Windows 用户交互会话，以支持可见浏览器自动化；不是 Session 0 服务。自动启动复选框写入当前用户 Run 项，启动 watchdog 监护桌面进程；异常退出后自动重启，正常退出则停止。用户登出或关机后停止心跳。
+
+Agent claim 成功即进入 `RUNNING`；已领取租约过期转 `FAILED/AGENT_LEASE_EXPIRED`，不重新排队、不自动重领。只有未领取的 `QUEUED` 执行可以再次 claim。claim 和回收写 `PLATFORM` 日志。
+
+桌面 Agent 自动启动使用当前用户 Run 项；开启后启动 watchdog 监护桌面进程，异常退出后自动重启，正常退出则停止。服务端租约负责识别失联执行，Agent 重启后不重放已 claim 任务。
+
+
+## 执行状态最小集合（2026-11-04）
+
+Agent claim 成功即进入 `RUNNING`；本机准备和流程执行期间保持运行中。claim 后准备失败或租约/心跳过期转为 `FAILED`，不回队列、不自动重领。取消请求由 `cancel_requested_at` 表示，Agent 停止后完成为 `CANCELLED`。
+已领取执行租约/心跳过期转为 FAILED/AGENT_LEASE_EXPIRED 并清除租约，不回队列；版本不可用通过错误响应表示，不是执行状态。
+当前 Web 只展示 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED` 五种执行状态。领取、准备和取消请求不增加执行状态，分别由租约字段和 `cancel_requested_at` 表示。

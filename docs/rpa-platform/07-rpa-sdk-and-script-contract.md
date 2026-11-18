@@ -6,6 +6,8 @@
 
 ## 2. 脚本包
 
+CLI 支持直接指定流程目录，由 `create/publish --package <目录>` 自动构建临时 ZIP 后校验、上传；也兼容现有 ZIP。目录以 `rpa.yaml` 所在层为根。`validate` 同样支持目录；实际交给服务端的仍是 ZIP。自动排除项和限制以 MVP 发布 CLI 章节及 `apps/process-cli/README.md` 为准。
+
 ```text
 process-package.zip
   rpa.yaml
@@ -114,11 +116,13 @@ Agent 不介入上述任何步骤。
 }
 ```
 
-SDK 自动增加 `execution_id`、`attempt`、`seq`、时间和级别。字段脱敏规则覆盖 password、token、cookie、authorization、code、phone、sms、secret。
+SDK 自动增加 `execution_id`、`attempt`、`seq`、时间和级别。SDK 当前保留已有字段脱敏行为；平台执行日志唯一来源分类为 `logSource=PROCESS`，兼容接收旧 category 参数但不输出 `SYSTEM/BUSINESS` 分类。
 
 ## 8. 结果契约
 
-脚本必须最终调用 `context.complete()` 或 `context.fail()`。结果文件需通过版本 Schema 校验。未捕获异常由 Agent 包装为 `SCRIPT_UNHANDLED_EXCEPTION`；业务失败应使用稳定业务错误码。
+当前规范与模板见 [流程输出规范 v1](../../apps/process-cli/docs/result-schema.md)。默认按退出码记录成功/失败、日志始终采集；仅 outputs.enabled:true 的版本需要 Schema。开启时字段由流程定义，可选用 status/errorCode/message/data 模板；保留 PDD 自有结果结构，并维护成功/失败样例做完整本地校验。关闭时无需结果样例。
+
+当前 SDK 尚无已实现的 `context.complete()/context.fail()` 公开接口；脚本通过自身 Runtime 或原子文件写入向 `RPA_OUTPUT_FILE` 输出 JSON 对象，业务失败非零退出。Agent 当前只实现部分 Schema 校验，开启采集时非零退出也保留合法结果到 outputSnapshot，退出状态仍为失败；`SCRIPT_UNHANDLED_EXCEPTION` 是历史目标态，当前非零进程错误为 `PROCESS_EXIT_NONZERO`。逐项实际行为见规范第 6 节。
 
 ## 9. 兼容当前仓库
 
@@ -147,4 +151,23 @@ SDK 自动增加 `execution_id`、`attempt`、`seq`、时间和级别。字段�
 
 ## SDK 本地运行更新（2026-09-20）
 
-以 [14-sdk-local-runtime.md](14-sdk-local-runtime.md) 为本地运行、控制台日志与浏览器启动的现行契约。PDD 1.1.0 使用 SDK 本地直启，无需 RPA_BROWSER_SPEC_FILE。控制台日志包含系统/业务分类与商品上下文；结果改为 logOutput=console 和 executionId。旧文中的日志文件及强制 CDP 配置仅描述 1.0.0。平台托管、日志补报为后续扩展；本次 Web、HTTP API 与数据库表结构不变。
+以 [14-sdk-local-runtime.md](14-sdk-local-runtime.md) 为本地运行、控制台日志与浏览器启动的现行契约。PDD 1.1.0 使用 SDK 本地直启，无需 RPA_BROWSER_SPEC_FILE。历史 SDK 控制台的系统/业务分类仅用于旧版本地输出，不作为平台来源；当前 SDK 统一标记 `PROCESS`。平台执行服务负责实时采集、缓存和上报。历史平台托管/日志补报范围由当前日志模块任务清单覆盖。
+
+
+## 带类型参数与 Excel 输入（2026-11-03）
+
+参数使用 JSON Schema 标准类型 string/integer/number/boolean/object/array，properties 的命名字段须声明 type（或 $ref/组合 Schema）。Excel 字段定义为 type:string + format:excel，不使用非标准 type:excel；Web 显示类型并提供上传控件，仍兼容手填 Agent 本地路径。旧已发布版本的 string excelPath 视为 Excel 字段，保留原版本快照不改写。
+上传链路：Web multipart POST /api/v1/task-input-files（processId、expectedVersionId、parameterName、file）；校验真实 XLSX/XLS 工作簿、扩展名、20 MiB 限制后上传 COS，保存 task_input_file 元数据，返回 reference=rpa-file://ID。计划/执行参数快照保存引用字符串，服务端核对文件所属版本、参数名和上传用户名，不接收任意 COS key/URL；定时任务重复使用相同不可变文件。
+Agent claim 返回 inputFiles 元数据；下载使用 POST /api/v1/executions/{executionId}/input-files/{fileId}/download，携带 agentId/leaseToken/leaseGeneration。服务器校验当前租约及执行快照实际引用该文件。Agent 下载并核对 SHA-256/字节数，保存到本次执行 input-files 目录；仅运行 input.json 将引用替换为绝对本地路径，数据库快照仍保留引用。失败记录 FAILED、错误码及 PLATFORM 日志，业务脚本不启动。
+COS 使用原 execution_prefix 下的 inputs/{id}/file.xlsx 或 file.xls；新增 task_input_file 表，26 位应用 ID、UTC DATETIME(6)、中文 COMMENT、无物理外键，长度超过 64 的列不建立索引。上传/删除写审计；已绑定计划的输入文件保留，禁止删除；未使用文件可由同一上传用户删除，Web 取消/替换草稿时清理。
+原流程仍以 excelPath 本地路径读取 Excel，无需理解 COS 或文件引用。新增/上传版本先验证参数类型；原已发布版本不批量重写。所有日期和展示时区按北京时间。
+
+
+## 任务参数表单与平台执行模式（2026-11-04）
+
+任务参数表单以 schema.required 和 `x-task-visible: true` 决定哪些字段可见；其他可选流程参数留作实现默认值或开发期配置，不出现在普通 Web 任务请求。平台 Agent 提供 `RPA_EXECUTION_SOURCE=platform`；流程可据此应用正式执行语义，本地运行保持自己的调试默认值。
+
+
+## 流程创建任务表单精简（2026-11-04）
+
+Schema 普通任务表单默认只显示 required；可选属性需显式设置 `x-task-visible: true`。平台 Agent 设置 `RPA_EXECUTION_SOURCE=platform`；PDD 的正式发布动作由该可信运行来源决定，而非业务 parameters。

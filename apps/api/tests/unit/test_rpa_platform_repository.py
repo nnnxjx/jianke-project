@@ -40,6 +40,18 @@ def test_created_by_is_username_snapshot_and_publish_writes_audit(repo):
     assert ("PROCESS_VERSION_PUBLISHED", "李四") in actions
 
 
+def test_version_result_collection_requires_explicit_switch_and_schema(repo):
+    process = repo.create_process(code='result-switch', name='result-switch', created_by='tester')
+    args = dict(process_id=process.id, artifact_key='package.zip', artifact_sha256='a'*64,
+                artifact_size=1, parameter_schema={}, created_by='tester')
+    with pytest.raises(ValueError, match='RESULT_SCHEMA_REQUIRED'):
+        repo.publish_version(version='1.0.0', manifest={'outputs':{'enabled':True}}, **args)
+    disabled = repo.publish_version(version='1.0.1', manifest={}, result_schema={'type':'object'}, **args)
+    assert repo.get_version(disabled.id)['result_schema_json'] is None
+    enabled = repo.publish_version(version='1.0.2', manifest={'outputs':{'enabled':True}}, result_schema={'type':'object'}, **args)
+    assert repo.get_version(enabled.id)['result_schema_json']=={'type':'object'}
+
+
 def test_latest_published_resolves_once_and_plan_binding_never_drifts(repo):
     process = repo.create_process(code="fixed-version", name="固定版本", created_by="张三")
     v1 = publish(repo, process.id, "1.0.0")
@@ -75,7 +87,11 @@ def test_execution_log_uses_source_not_event_for_classification(repo):
     ])
     with repo.engine.connect() as conn:
         rows = conn.execute(select(execution_log).order_by(execution_log.c.seq)).mappings().all()
-    assert [(r["log_source"], r["event"]) for r in rows] == [("PLATFORM", "execution.claimed"), ("PROCESS", "order.opened")]
+    assert [(r["log_source"], r["event"]) for r in rows] == [
+        ("PLATFORM", "execution.created"),
+        ("PLATFORM", "execution.claimed"),
+        ("PROCESS", "order.opened"),
+    ]
     with pytest.raises(ValueError, match="INVALID_LOG_SOURCE"):
         repo.append_logs(execution["id"], [{"log_source": "SYSTEM", "event": "x", "message": "x"}])
 
@@ -92,7 +108,7 @@ def test_claim_and_lease_renewal_use_generation_and_token(repo):
     assert claimed is not None
     row, token = claimed
     assert row["id"] == execution["id"]
-    assert row["status"] == "LEASED"
+    assert row["status"] == "RUNNING"
     renewed = repo.renew_lease(execution_id=row["id"], agent_id="A" * 26, token=token, generation=row["lease_generation"])
     assert renewed["executionId"] == row["id"]
     with pytest.raises(ValueError, match="LEASE_INVALID"):

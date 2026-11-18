@@ -1,0 +1,72 @@
+# 京东健康极致建品 设计说明
+
+> 本文档描述 `jd-health-create-dpage` 流程的设计与实现要点，行为对齐 `src/jd_health_create_dpage`，并按 `processes/` 流程包规范重写为自包含包。
+
+## 1. 目标
+
+在京东健康商家后台，按 Excel 批量创建「极致发品」：
+
+1. 药品标品库查询 → 行内「建品」
+2. 建品页填写价格/库存 → 提交建品
+3. 回商品列表 → 切「已下架」→ 查询商品并轮询新行（约每 1.75s 检查，最多 30s，等待期间按需刷新两次）→ 点击「修改商品」
+4. 编辑页填写 搜索关键词 + 货号
+5. 销售属性规格 → SKU 详情 → 发货时效/运费模板 → 保存（提交并上架）
+
+### 标品库查询字段定位与校验
+
+查询字段仅在 `.fit-pro-table-search-query-filter form.fit-pro-form-query-filter` 内按固定 ID 定位：品牌 `brandName`、药品通用名 `genericName`、批准文号 `authorizedNo`、规格 `specification`、生产厂家 `manufacturer`，并核对同一表单内的 `label[for]` 文案。排除隐藏、禁用和只读输入框；候选必须唯一，否则停止填写，不退回文字或位置猜测。字段身份不依赖视口位置、中心点命中或遮挡检测。
+
+先取得目标句柄，再对同一元素滚动、清空输入和完整字符串回读；受控组件吞输入时使用原生 setter 与事件兜底。采集阶段明确清空品牌、通用名和规格，仅保留批准文号；建品阶段填写四个字段，空值也清空。提交前在同一查询表单统一回读四字段，任一缺失、歧义或值不符均停止本条（`STD_FORM_MISS` / `STD_FORM_MISMATCH`）。回车兜底同样走专用定位和提交前校验。
+
+## 2. 输入与参数
+
+参数走 JSON（`--input` 或 `RPA_INPUT_FILE`），结构见 `rpa.yaml` 的 `parameters`：
+
+| 参数 | 说明 |
+|---|---|
+| `excelPath` | 商品 Excel（`format: excel`，必填） |
+| `sheetName` | 工作表，缺省第一个 |
+| `mode` | `validate`（仅校验）/`publish`（完整流程，默认） |
+| `submitAction` | `list`=提交并上架（默认）/`draft`=保存草稿 |
+| `limit` | 最多处理条数，0=全部 |
+| `waitLoginSeconds` | 登录等待 |
+| `timeoutSeconds` | 单步超时（1–300） |
+| `normalizeBaseUrl` | 规格归一化服务地址，缺省 `PRICE_PULSE_BASE_URL` |
+| `precheckEnabled` | 是否做禁售+控价前置检查 |
+| `shopName` | 京东店铺名（留空自动读取） |
+| `browser` / `logging` | 浏览器与日志配置 |
+
+平台来源（`RPA_EXECUTION_SOURCE=platform`）由 `execution_inputs()` 强制 `mode=publish`，业务动作不可被参数降级。
+
+## 3. 规格归一化
+
+`modules/normalize.py`（原 `spec_normalize.py`）调用 PRICE_PULSE 归一化服务，对标准规格文本做归一化并预热采集文本，保证建品页填入与标品库一致的规格口径。
+
+## 4. 前置检查（自包含）
+
+原 `common.service.{banned_channel, price_precheck}` 的 HTTP 检查逻辑已**内联**到 `modules/precheck.py`：
+
+- 删除 Selenium 版 `read_shop_name`/`make_preflight`，新增 DrissionPage 读店铺名 `read_jd_shop_name` 与 `build_preflight`；
+- `BannedChannelClient` / `BannedChannelPreflight` / `check_one_product` 等原样保留；
+- 新增 `pd_isna` 轻量替代，避免非 Excel 行场景强依赖 pandas。
+
+由此流程包**不再 import common**，解压后 `uv sync` 即可独立运行。
+
+## 5. 结果采集
+
+`outputs.enabled: true`，结果落 `RPA_OUTPUT_FILE`（`Runtime.complete` 原子写）。结构见 `schemas/result.json`：
+
+- 顶层 `status` ∈ {SUCCEEDED, FAILED}，有任一条 FAILED/BLOCKED 即整体 FAILED；
+- `items[]`：`productId` / `row` / `status` ∈ {SUCCEEDED, SKIPPED, VALIDATED, BLOCKED, FAILED} / `errorCode` / `message` / `normalizedSpec` / `screenshot` / `durationMs`。
+
+同时逐行回写 Excel「结果」列，便于批量跑完在表格里统一查看。退出码：整体失败或异常均非零。
+
+## 6. 失败语义
+
+保存/提交并上架后，在现有 12 秒确认窗口内优先读取可见的 `.tips-list--error` 报错反馈面板。逐条采集 `.warning-title` 字段及 `.platform-tips-content` 完整文本，不使用短文本长度限制，也不要求滚动区域内每条提示位于视口中。面板已出现但详情尚未加载时继续等待，不以“报错信息”等通用标题提前结束；有完整详情即返回 `PUBLISH_FAILED`，将字段和原因写入 Excel「结果」列、结构化结果 `message` 及现有失败日志。不自动修改搜索关键词。面板无详情且未确认成功时，超时返回“报错反馈面板已出现，但未读取到具体原因”。原有成功页/成功提示和通用错误检测继续保留。
+
+| 场景 | errorCode | 写入「结果」列 |
+|---|---|---|
+| 禁售命中 | `BANNED_BLOCKED` | `禁售未通过: …` |
+| 控价低于最低价 | `PRICE_BLOCKED` | `控价未通过: …` |
+| 其它异常 | `PROCESS_FAILED`/具体 CODE | `失败(CODE): …` |

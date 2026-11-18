@@ -1,0 +1,5 @@
+{
+  "excelPath": "E:\\py-rpa\\data\\kuaishou.xlsx",
+  "workDir": "./kuaishou-work",
+  "waitLoginSeconds": 300
+}

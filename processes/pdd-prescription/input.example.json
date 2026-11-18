@@ -1,0 +1,9 @@
+{
+  "download_folder": "%USERPROFILE%/Downloads/pdd-prescription",
+  "accounts": [
+    {
+      "shopName": "店铺名称",
+      "username": "拼多多商家账号"
+    }
+  ]
+}

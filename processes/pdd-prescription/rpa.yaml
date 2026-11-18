@@ -1,0 +1,27 @@
+schemaVersion: 1
+code: pdd-prescription
+version: 0.1.0
+name: 拼多多处方历史补导独立流程
+description: 按日期分段导出拼多多历史处方并同步处方信息
+owner: rpa-team
+runtime:
+  python: "3.11.9"
+  entrypoint: src/main.py
+  lockfile: requirements.lock
+execution:
+  mode: SERIAL
+  timeoutSeconds: 14400
+  gracefulShutdownSeconds: 30
+  parallelLimitPerAgent: 1
+browsers:
+  allowed: [chrome]
+parameters:
+  type: object
+  required: [input]
+  properties:
+    input:
+      type: string
+      description: JSON 文件路径，结构参见 input.example.json
+      minLength: 1
+outputs:
+  enabled: false

@@ -1,3 +1,7 @@
+import os
+
+import base64
+
 import json
 import requests
 from requests.auth import HTTPBasicAuth
@@ -53,3 +57,26 @@ def rpawxwebhook(platform, partnername):
         headers={
         "Content-Type" :"application/json"
     })
+
+
+
+PRODUCT_DETAIL_URL = "http://service-gateway.internal.jianke.com/products/"
+
+def get_product_tag(product_id):
+    """取商品官网关键词 productTag；任何异常/无值都返回空字符串，便于调用方跳过。"""
+    try:
+        username = os.getenv("BANNED_CHANNEL_USERNAME", "mall_app")
+        password = os.getenv("BANNED_CHANNEL_PASSWORD", "JKapp.123")
+        credential = base64.b64encode(
+            "{}:{}".format(username, password).encode()
+        ).decode()
+        response = requests.get(
+            PRODUCT_DETAIL_URL + str(product_id),
+            headers={"Authorization": "Basic {}".format(credential)},
+            timeout=10,
+        )
+        response.raise_for_status()
+        tag = (response.json() or {}).get("productTag")
+        return str(tag).strip() if tag else ""
+    except Exception:
+        return ""

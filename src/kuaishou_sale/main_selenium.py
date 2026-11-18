@@ -21,6 +21,13 @@ from common.utils.driver import Driver, sincerely_detection, undriver_detection
 
 MAX_IMAGE_UPLOAD_COUNT = 9
 
+# 快手「商品短标题」输入框（基础信息模块内，placeholder：支持2-10个字（4-20个字符））
+SHORT_TITLE_KEYWORD_XPATH = (
+    '//div[contains(@class,"ShortTitle-inputWrap")]//input[@type="text"]'
+)
+# 快手短标题上限：10 个字 = 20 显示宽度（CJK 计 2）
+SHORT_TITLE_MAX_WIDTH = 20
+
 
 class KuaishouSaleSelenium:
     def __init__(self) -> None:
@@ -115,16 +122,29 @@ class KuaishouSaleSelenium:
         return element.text if element else ""
 
     def clear_input(self, xpath, timeout=10):
-        element = self.wait_for_element(xpath, timeout)
-        if not element:
-            return False
-        try:
-            element.clear()
-        except Exception:
-            pass
-        self.browser.execute_script("arguments[0].value = '';", element)
-        self.wait_after_ui_action()
-        return True
+        from selenium.common.exceptions import StaleElementReferenceException
+
+        for _ in range(3):
+            element = self.wait_for_element(xpath, timeout)
+            if not element:
+                return False
+            try:
+                element.clear()
+            except StaleElementReferenceException:
+                time.sleep(0.5)
+                continue
+            except Exception:
+                pass
+            try:
+                self.browser.execute_script("arguments[0].value = '';", element)
+            except StaleElementReferenceException:
+                time.sleep(0.5)
+                continue
+            except Exception:
+                pass
+            self.wait_after_ui_action()
+            return True
+        return False
 
     @staticmethod
     def _clean_text_value(value):
@@ -372,6 +392,8 @@ class KuaishouSaleSelenium:
         if not self.continue_to_product_info():
             return False
         self.wait_after_ui_action()
+        # OTC 商品同步官网搜索关键词到商品短标题（处方药跳过）
+        self.fill_short_title_keyword(product_id, flow_type)
         self.log_step("填写必填属性")
         if flow_type == "otc":
             if self.has_otc_title_control():
@@ -449,9 +471,21 @@ class KuaishouSaleSelenium:
             if not upload_input:
                 return self.set_error("上传失败,OTC主图上传区域未就绪")
 
-        try:
-            upload_input.send_keys("\n".join(image_paths))
-        except Exception:
+        from selenium.common.exceptions import StaleElementReferenceException
+
+        for _ in range(3):
+            try:
+                upload_input = self.wait_for_element(upload_input_xpath, 5)
+                if not upload_input:
+                    return self.set_error("上传失败,OTC主图上传区域未就绪")
+                upload_input.send_keys("\n".join(image_paths))
+                break
+            except StaleElementReferenceException:
+                time.sleep(0.5)
+                continue
+            except Exception:
+                return self.set_error("上传失败,OTC主图上传失败")
+        else:
             return self.set_error("上传失败,OTC主图上传失败")
 
         timeout = 15
@@ -535,6 +569,27 @@ class KuaishouSaleSelenium:
             return self.set_error("上传失败,无法填写OTC标题")
         return True
 
+    def fill_short_title_keyword(self, product_id, flow_type):
+        """OTC 商品把官网关键词(productTag)写入「商品短标题」；处方药不同步。
+
+        该字段非必填：字段不存在、取数为空、回填异常都只告警，不阻断上架。
+        """
+        if flow_type != "otc":
+            self.log_step("同步官网关键词", "处方药不同步")
+            return True
+        if not self.wait_for_element(SHORT_TITLE_KEYWORD_XPATH, 5):
+            self.log_step("同步官网关键词", "页面无商品短标题字段，跳过")
+            return True
+        tag = service.get_product_tag(product_id)
+        if not tag:
+            self.log_step("同步官网关键词", "未获取到商品关键词，跳过")
+            return True
+        tag = base.truncate_to_width(tag, SHORT_TITLE_MAX_WIDTH)
+        self.log_step("同步官网关键词", tag)
+        if not self.safe_type(SHORT_TITLE_KEYWORD_XPATH, tag):
+            self.log_step("同步官网关键词失败", "短标题写入失败")
+        return True
+
     def handle_otc_first_page(self, row, product_id):
         image_paths = self.get_product_image_paths(product_id)
         if not image_paths:
@@ -562,16 +617,50 @@ class KuaishouSaleSelenium:
             return self.set_error("上传失败,缺少商品首图链接")
         downloaded_paths = []
         for index, image_url in enumerate(usable_images):
-            downloaded_path = base.downloadImgByUrl(
-                image_url, f"{product_id}_otc_{index}.jpg"
-            )
+            # 走 OSS 服务端裁剪为 1:1 正方形（m_fill 居中填充后裁切），
+            # 不依赖本地 PIL，规避打包环境缺 PIL 导致裁剪失效的问题。
+            base_url = image_url.split("?")[0]
+            square_url = base_url + "?x-oss-process=image/resize,m_fill,w_800,h_800"
+            # 文件名带 _1x1 后缀，规避旧的长方形缓存文件
+            image_name = f"{product_id}_otc_{index}_1x1.jpg"
+            downloaded_path = base.downloadImgByUrl(square_url, image_name)
             if self._has_result(downloaded_path):
+                # 兜底：若服务端未裁剪（非 OSS 域名等），再用本地 PIL 裁一次
+                downloaded_path = self._to_square(downloaded_path)
                 downloaded_paths.append(downloaded_path)
                 if len(downloaded_paths) == MAX_IMAGE_UPLOAD_COUNT:
                     break
         if not downloaded_paths:
             return self.set_error("上传失败,下载商品主图失败")
         return downloaded_paths
+
+
+    @staticmethod
+    def _to_square(path, size=1000):
+        """把图片居中裁剪为 size×size 正方形，满足快手主图 1:1 规格（兜底用）。
+
+        已是正方形则直接返回原图（no-op）；PIL 不可用或处理异常时退回原图。
+        """
+        try:
+            from PIL import Image
+        except ImportError:
+            return path
+        try:
+            with Image.open(path) as img:
+                img = img.convert("RGB")
+                w, h = img.size
+                if w == h:
+                    return path
+                side = min(w, h)
+                left = (w - side) // 2
+                top = (h - side) // 2
+                img = img.crop((left, top, left + side, top + side))
+                img = img.resize((size, size), Image.LANCZOS)
+                img.save(path)
+            return path
+        except Exception:
+            return path
+
 
     def get_product_first_image(self, product_id):
         product = service.getProduct(product_id)

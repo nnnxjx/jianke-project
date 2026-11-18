@@ -1,6 +1,11 @@
 # -*- mode: python ; coding: utf-8 -*-
+#cd E:\py-rpa
+#$base = & .venv\Scripts\python.exe -c "import sys;print(sys.base_prefix)"
+#$env:TCL_LIBRARY = "$base\tcl\tcl9.0"
+#$env:TK_LIBRARY  = "$base\tcl\tk9.0"
+#pyinstaller pdd_sale.spec
 
-_version = '1.2.2'
+_version = '1.2.3'
 a = Analysis(
     ['src\\pdd_sale\\main.py'],
     pathex=['./src'],

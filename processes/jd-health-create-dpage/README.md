@@ -1,0 +1,101 @@
+# 京东健康极致建品（jd-health-create-dpage）
+
+使用 DrissionPage 在**京东健康商家后台**自动创建极致发品：药品标品库查询建品 → 规格/SKU/物流填写 → 提交并上架，含规格归一化与禁售+控价前置检查。
+
+本流程是 `src/jd_health_create_dpage` 按 `processes/` 标准包结构重写后的**自包含**版本：不再依赖仓库 `common` 包，禁售/控价 HTTP 检查已内联到 `src/modules/precheck.py`。
+
+## 目录结构
+
+```
+jd-health-create-dpage/
+├── rpa.yaml                # 流程清单（入口/参数/结果 Schema）
+├── pyproject.toml          # 依赖 + 内嵌 rpa-sdk wheel
+├── requirements.lock       # uv export 生成
+├── uv.lock
+├── build_package.py        # 打包为平台流程 ZIP（含 SDK wheel）
+├── build_exe.ps1            # Windows EXE 构建脚本
+├── jd-health-create-dpage.spec # PyInstaller 目录式 EXE 配置
+├── run-exe.bat              # EXE 交付目录中的启动器
+├── run-local.ps1            # 本地一键运行
+├── input.example.json      # 通用参数样例
+├── schemas/result.json     # 结果 Schema（开启采集）
+├── examples/               # 成功/失败结果样例
+├── src/
+│   ├── main.py             # 入口：--input/--output/--login-only 契约
+│   ├── modules/
+│   │   ├── catalog.py      # Excel 读写 / 规格解析 / FlowError
+│   │   ├── selectors.py    # 京东后台选择器与 JS 片段
+│   │   ├── normalize.py    # 规格归一化（HTTP 服务）
+│   │   ├── precheck.py     # 禁售+控价前置检查（自包含，原 common.service 内联）
+│   │   └── runtime.py      # 结果落盘 Runtime（原子写 RPA_OUTPUT_FILE）
+│   └── workflows/
+│       └── jd.py           # 京东后台页面对象 HealthPage
+└── tests/
+```
+
+## 本地运行
+
+```powershell
+# 1) 准备虚拟环境（首次）
+cd processes/jd-health-create-dpage
+uv sync --locked --no-dev        # 或 uv venv + uv pip install -r requirements.lock
+
+# 2) 运行
+python src/main.py --input input.example.json --output work/result.json
+# 仅打开登录窗口
+python src/main.py --login-only
+# 仅校验（不启浏览器）
+python src/main.py --input input.example.json --mode validate
+```
+
+## Windows EXE 交付
+
+在 Windows 开发机安装 Python 3.12 和 `uv`，于流程目录运行：
+
+```powershell
+.\build_exe.ps1
+```
+
+构建结果位于 `dist/jd-health-create-dpage/`。将整个目录压缩交给使用者，不能只发送 EXE；目录内还包含运行时依赖、`input.json` 和 `run.bat`。使用者将商品工作簿放入该目录并按需编辑 `input.json` 中的 `excelPath`、`workDir`，然后双击 `run.bat`。首次启动前需确认机器已安装 Chrome 或 sincerely Chromium，并可以访问流程需要的内部服务。
+
+此 EXE 是本机启动版，不替代 `build_package.py` 生成的平台流程 ZIP。EXE 默认使用旁边的 `work/` 保存运行结果与浏览器 profile，交付目录需要可写。
+
+## Excel 列口径
+
+- 必填：`商品ID`、`商品规格`、`通用名`、`价格`、`库存`、`商家sku`、`批准文号`、`适应症`、`用法用量`、`包装清单`、`禁忌`、`贮藏`、`性状`、`不良反应`、`药物相互作用`、`规格`（与建品页填写对应）。
+- 规格/价格/库存/商家sku 为第一组，第二组起为 `规格.1`/`价格.1`/…，最大组号由列名后缀自动探测。
+- 运行后回写「结果」列：`上传成功` / `禁售未通过: …` / `控价未通过: …` / `失败(CODE): …`。
+
+## 前置检查
+
+- 禁售检查：`precheck.py` 内联的 `BannedChannelPreflight`，命中禁售列表则 `BANNED_BLOCKED` 并断链，绝不继续上架。
+- 控价检查：`check_one_product`，低于最低价则 `PRICE_BLOCKED`。
+- 通过 `precheckEnabled=false` 可整体关闭；`shopName` 可直给，否则从已登录页面自动读取。
+
+## 环境变量（凭据）配置
+
+禁售 + 控价前置检查凭据**内置默认值，开箱即用**，无需逐台机器配置：
+
+- `BANNED_CHANNEL_USERNAME` / `BANNED_CHANNEL_PASSWORD`：默认 `mall_app` / `JKapp.123`
+- `PRICE_PRECHECK_AUTH`：默认 `ofc_app:f9b2b1dcd9c928de`（格式 `user:password`，代码内部 Base64）
+- `BANNED_CHANNEL_BASE_URL`（可选）：默认 `http://service-gateway.internal.jianke.com`
+- `BANNED_CHANNEL_TIMEOUT`（可选）：默认 `10`
+
+环境变量可覆盖默认值；未覆盖时直接使用内置默认值，前置检查照常执行（不再因缺失而跳过）。
+
+> `fetch_product_tag`（取商品搜索关键词）复用同一对 `BANNED_CHANNEL_USERNAME/PASSWORD`，无需单独配置。
+
+> 注：此包早期遵循 `rpa-yaml.md` 第 95 行"密钥不落地"约定（源码不内置任何默认值），现已改为内置默认值以省去逐台配置；如需生产隔离，仍可通过平台 Secret / Nacos 注入同名环境变量覆盖默认值。
+
+**本地联调**：默认值已可直接运行；如需覆盖，在 PowerShell 中导出后再启动（变量仅当前会话有效）：
+
+```powershell
+$env:BANNED_CHANNEL_USERNAME = "mall_app"
+$env:BANNED_CHANNEL_PASSWORD = "JKapp.123"
+$env:PRICE_PRECHECK_AUTH = "ofc_app:f9b2b1dcd9c928de"
+uv run python src/main.py --input input.example.json --mode validate
+```
+
+## 注意事项
+
+- 浏览器优先用 sincerely 的 Chromium（`LOCALAPPDATA/Chromium/Application/chrome.exe`），否则回退 Google Chrome；profile 目录自动配套。

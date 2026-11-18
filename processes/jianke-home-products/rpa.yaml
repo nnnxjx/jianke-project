@@ -27,4 +27,6 @@ parameters:
       maximum: 20
       default: 20
 outputs:
+  enabled: true
   resultSchema: schemas/result.json
+

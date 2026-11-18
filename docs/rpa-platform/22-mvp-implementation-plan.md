@@ -9,20 +9,25 @@
 | M2 计划 | IMMEDIATE/CRON 配置；创建时固定最新已发布版本；参数和浏览器快照 | 已完成（基础） | 版本固定回归测试 |
 | M3 执行控制 | 执行幂等、Agent claim、lease generation/token fencing、状态/日志/完成/取消接口 | 已完成 | claim/renew/complete/cancel API 测试 |
 | M4 Scheduler | API Pod 内 loop、Cron、`FIRE_ONCE`、`SKIP`、唯一约束兜底 | 已完成（核心） | Scheduler tick 单元测试；leader 接入待部署验证 |
-| M5 Agent 运行器 | Windows Agent 环境、流程进程、stdout/stderr、结果回传、绑定/心跳/领取管控 | 已完成（本地运行器，含 claim 制品下载、manifest 入口、PREPARING/RUNNING、取消轮询） | `test_agent_runtime.py`；Tauri/Job Object 待接入 |
+| M5 Agent 运行器 | Windows Tauri/Rust 桌面端、中心 API、绑定/心跳/领取/租约、Python 流程进程、stdout/stderr、结果回传、Job Object | 进行中：Rust claim/lease/流程子进程/日志和结果闭环已接入；原 Python 实现作为对照 | Rust 单元/契约测试、真实 Windows 执行验收；Job Object、持久离线 spool 待完成 |
 | M6 Web 控制台 | 流程/版本、计划、执行日志、Agent 绑定与管控 | 已完成（MVP 首版） | RPA 页面 Vitest、TypeScript 编译与 Vite 构建 |
 | M7 发布与运维 | MVP migration、COS/Nacos 配置、Scheduler 开关 | 已完成；开发和生产均按 Nacos 配置使用 COS | SQL/编译/构建冒烟；真实 COS/生产 MySQL 待部署验证 |
 
+2026-11-17 Web 任务计划更新：隐藏独立执行记录菜单，执行详情/日志继续从计划行访问；计划表格以绑定版本号和统一执行时间展示，不显示 Cron、原定时间、下次触发和最近执行摘要；执行日志采用服务端游标分页。
+
 ### 2026-09-09 流程包与 CLI 规则
+
+2026-11-03 更新：业务结果改为可选，默认只采集日志和退出状态；显式 outputs.enabled:true 才要求 Schema/输出文件。任务和验证见 [可选结果采集任务](../../apps/process-cli/docs/optional-results-tasks.md)，数据库沿用可空 Schema/输出列，无需迁移。
 
 - 新增流程必须提交完整 ZIP；Web 先调用 `package/inspect`，API 在 `with-version` 再次校验，成功后首版本直接 `PUBLISHED`。
 - `rpa.yaml` 的身份和可选展示元数据是首建事实来源，CLI 不提供同名覆盖参数。
-- 发布 CLI 位于 `apps/process-cli`，安装后使用 `rpa-process`；未安装时使用 `python scripts/rpa-process.py`。
+- 发布 CLI 及源码启动脚本均位于 `apps/process-cli`，安装后使用 `rpa-process`；未安装时使用 `python apps/process-cli/rpa-process.py`。根目录 `scripts/` 保留旧版本工具。
+- `create/publish --package` 和 `validate` 均支持目录及 ZIP：目录自动临时打包，校验后上传，退出清理；传输端保持现有 multipart ZIP 协议。
 
 ## 5. 2026-09-09 继续开发记录
 
 - `AgentHttpClient.upload_artifact`：按 API multipart 契约上传运行产物，自动推断 MIME 类型。
-- `LocalAgentRunner`：claim 后按 SHA-256 下载并安全解压流程包；优先使用服务端 `manifest.runtime.entrypoint`；运行前上报 `PREPARING`，进程启动后上报 `RUNNING`；轮询服务端 `CANCELLING/CANCELLED` 并终止本地进程。
+- `LocalAgentRunner`：claim 后按 SHA-256 下载并安全解压流程包；优先使用服务端 `manifest.runtime.entrypoint`；业务进程启动后上报 `RUNNING`；轮询取消请求并终止本地进程。
 - `scripts/migrate.py`：先创建 OTP 元数据，再幂等执行 RPA MVP SQL migration。
 - `main.py`：生产运行配置从 Nacos 读取 COS；单元测试可显式使用隔离适配器，禁止以未配置的本地存储作为生产默认值。
 

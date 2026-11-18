@@ -68,10 +68,13 @@ rpa-platform/
 
 ### WP-04 Tauri Agent
 
-- 托盘、登录、心跳、能力、claim。
-- uv/Python/venv、COS 下载、浏览器发现。
-- 串并行闸门、Job Object、取消、日志 spool。
-- Tauri updater 和 MSI 签名。
+- Tauri 2 单实例、窗口/托盘生命周期、登录绑定/能力检测、受限 UI commands。
+- Rust API client、DPAPI 凭证、心跳、claim、lease renew/fencing 和取消。
+- Rust 制品/输入下载校验、Python runtime/uv/venv 管理、浏览器发现、Job Object 执行监管。
+- Rust SQLite 日志/完成 outbox、结果 Schema 校验、离线补报和更新回滚。
+- Python 只作为流程 manifest 指定的子进程运行时，不再作为 Agent 服务依赖。
+- Tauri updater 与签名 EXE/MSI。
+- 迁移期以 Python 实现和既有 API/S7 证据对齐 Rust 行为，功能覆盖后再移除旧服务交付路径。
 
 ### WP-05 日志与可观测性
 
@@ -125,7 +128,7 @@ flowchart LR
 
 1. `FIXED + IMMEDIATE + SPECIFIED + SERIAL`：最小主链路。
 2. `LATEST_PUBLISHED + CRON + AUTO + PARALLEL`：完整调度链路。
-3. 发布不兼容 Schema：计划触发产生 `CONFIGURATION_ERROR`。
+3. 发布不兼容 Schema：计划触发返回 `PARAMETERS_INVALID` 错误码，不创建执行。
 4. Agent 离线、恢复、lease 过期、旧 Agent 上报被 fencing。
 5. 串行任务等待时后到并行任务不能插队。
 6. Android 断网上报恢复，两个执行竞争同一 channel_id 时第二个执行进入 `CHANNEL_BUSY`。

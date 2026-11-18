@@ -460,6 +460,12 @@ def test_validation_never_opens_browser(inputs, tmp_path):
     factory.assert_not_called()
 
 
+def test_platform_execution_forces_publish_and_local_mode_stays_development_config():
+    assert main.execution_inputs({'excelPath': 'items.xlsx', 'mode': 'validate'}, 'platform')['mode'] == 'publish'
+    assert main.execution_inputs({'excelPath': 'items.xlsx', 'mode': 'prepare'}, None)['mode'] == 'prepare'
+    assert main.execution_inputs({'excelPath': 'items.xlsx'}, None)['mode'] == 'publish'
+
+
 def test_click_without_success_is_page_timeout(tmp_path):
     runtime = Runtime(tmp_path)
     workflow = PddPage(Mock(), runtime)

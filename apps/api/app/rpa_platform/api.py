@@ -1,12 +1,23 @@
 from __future__ import annotations
 
-from fastapi import FastAPI, File, Form, Header, UploadFile, status
+from fastapi import Depends, FastAPI, File, Form, Header, Query, UploadFile, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
+from datetime import datetime, timezone
+import json
+from typing import Literal
+import re
+from pathlib import PurePosixPath
+from urllib.parse import quote
 
-from .repository import RpaPlatformRepository
+from .repository import RpaPlatformRepository, new_id
 from .package import validate_package
 from .storage import CosObjectKeyBuilder, ObjectStorage
+from .logs import log_response, normalize_entry
+from .output_policy import result_enabled
+from .parameters import ParameterValidationError
+from .input_files import MAX_INPUT_FILE_BYTES, REFERENCE_PREFIX, excel_fields, validate_excel
 import hashlib
 
 
@@ -38,12 +49,23 @@ class VersionStatusRequest(BaseModel):
 
 
 class TaskPlanCreateRequest(BaseModel):
+    expectedVersionId: str | None = None
     processId: str
     processVersionId: str | None = None
     agentId: str
     name: str = Field(min_length=1, max_length=128)
     triggerType: str
     cronExpression: str | None = None
+    scheduledAt: datetime | None = None
+    parameters: dict = Field(default_factory=dict)
+    browser: dict = Field(default_factory=dict)
+
+
+class SvcTaskCreateRequest(BaseModel):
+    username: str | None = Field(default=None, max_length=128)
+    requestId: str | None = Field(default=None, max_length=128)
+    expectedVersionId: str | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=128)
     parameters: dict = Field(default_factory=dict)
     browser: dict = Field(default_factory=dict)
 
@@ -58,14 +80,18 @@ class LeaseRenewRequest(BaseModel):
     leaseGeneration: int
 
 
+class ExecutionLeaseRequest(LeaseRenewRequest):
+    pass
+
+
 class ExecutionStatusRequest(LeaseRenewRequest):
-    status: str
+    status: Literal["RUNNING"] = "RUNNING"
     errorCode: str | None = None
     errorMessage: str | None = None
 
 
 class ExecutionCompleteRequest(LeaseRenewRequest):
-    status: str
+    status: Literal["SUCCEEDED", "FAILED", "CANCELLED"]
     exitCode: int
     output: dict | None = None
     errorCode: str | None = None
@@ -95,10 +121,14 @@ def _error(code: str, http_status: int) -> JSONResponse:
     return JSONResponse(status_code=http_status, content={"code": code})
 
 
-def _username(value: str | None) -> str:
-    if value is None or not value.strip():
-        raise ValueError("USERNAME_REQUIRED")
-    return value.strip()
+class UsernameParameterError(ValueError):
+    pass
+
+
+def _username(username: str | None = Query(default=None)) -> str:
+    if username is None or not username.strip():
+        raise UsernameParameterError("USERNAME_REQUIRED")
+    return username.strip()
 
 
 def _delete_storage_quietly(storage: ObjectStorage, key: str | None) -> None:
@@ -112,15 +142,27 @@ def _delete_storage_quietly(storage: ObjectStorage, key: str | None) -> None:
         pass
 
 
+def _utc_iso(value):
+    if value is None:
+        return None
+    aware = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+    return aware.isoformat().replace("+00:00", "Z")
+
+
 def _plan_response(row) -> dict:
     return {
         "id": row["id"],
         "processId": row["process_id"],
         "processVersionId": row["process_version_id"],
+        "processVersion": row.get("process_version"),
+        "executionTime": _utc_iso(row.get("scheduled_at") or row.get("next_fire_at") or row.get("created_at")),
         "agentId": row["agent_id"],
         "name": row["name"],
         "triggerType": row["trigger_type"],
         "cronExpression": row["cron_expression"],
+        "scheduledAt": _utc_iso(row.get("scheduled_at")),
+        "nextFireAt": _utc_iso(row.get("next_fire_at")),
+        "lastFireAt": _utc_iso(row.get("last_fire_at")),
         "parameters": row["parameters_json"],
         "browser": row["browser_json"],
         "enabled": bool(row["enabled"]),
@@ -139,7 +181,8 @@ def _version_response(row) -> dict:
         "artifactSize": row["artifact_size"],
         "manifest": row["manifest_json"],
         "parameterSchema": row["parameter_schema_json"],
-        "resultSchema": row["result_schema_json"],
+        "resultSchema": row["result_schema_json"] if result_enabled(row["manifest_json"]) else None,
+        "resultEnabled": result_enabled(row["manifest_json"]),
         "publishedAt": row["published_at"].isoformat() if row["published_at"] else None,
         "createdBy": row["created_by"],
     }
@@ -174,6 +217,7 @@ def _execution_response(row) -> dict:
         "artifactSha256": row["artifact_sha256"],
         "agentId": row["agent_id"],
         "status": row["status"],
+        "cancelRequested": row["cancel_requested_at"] is not None,
         "attempt": row["attempt"],
         "exitCode": row["exit_code"],
         "errorCode": row["error_code"],
@@ -190,9 +234,164 @@ def _execution_response(row) -> dict:
 def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, storage: ObjectStorage | None = None, key_builder: CosObjectKeyBuilder | None = None) -> None:
     storage = storage or ObjectStorage()
     key_builder = key_builder or CosObjectKeyBuilder()
+
+    @app.exception_handler(RequestValidationError)
+    async def request_validation_error(request, exc):
+        details = []
+        for error in exc.errors():
+            location = error.get("loc", ())
+            path = ".".join(str(part) for part in location[1:]) or "body"
+            details.append({"path": path, "message": error.get("msg", "Invalid request"), "type": error.get("type", "value_error")})
+        return JSONResponse(status_code=422, content={"code": "REQUEST_VALIDATION_FAILED", "details": details})
+
+    @app.exception_handler(UsernameParameterError)
+    async def username_parameter_error(request, exc):
+        return _error(str(exc), 422)
+
+    def desktop_agent_release():
+        try:
+            payload = json.loads(storage.get(key_builder.desktop_agent_latest_key()).decode("utf-8"))
+        except FileNotFoundError:
+            return None
+        except Exception:
+            return False
+        version = payload.get("version") if isinstance(payload, dict) else None
+        if (not isinstance(payload, dict) or not isinstance(version, str)
+                or re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?", version) is None
+                or not isinstance(payload.get("packages"), dict)):
+            return False
+        allowed_extensions = {"nsis": ".exe", "msi": ".msi"}
+        packages = {}
+        for package_format in ("nsis", "msi"):
+            item = payload["packages"].get(package_format)
+            if not isinstance(item, dict):
+                continue
+            object_key = item.get("objectKey")
+            filename = item.get("fileName")
+            digest = item.get("sha256")
+            size = item.get("sizeBytes")
+            safe_name = PurePosixPath(str(filename).replace("\\", "/")).name if isinstance(filename, str) else ""
+            if (not isinstance(object_key, str) or ".." in PurePosixPath(object_key).parts or not safe_name
+                    or not safe_name.lower().endswith(allowed_extensions[package_format])
+                    or not isinstance(digest, str) or re.fullmatch(r"[a-f0-9]{64}", digest) is None
+                    or not isinstance(size, int) or size <= 0):
+                return False
+            if object_key != key_builder.desktop_agent_package_key(version=version, sha256=digest, filename=safe_name):
+                return False
+            packages[package_format] = {**item, "fileName": safe_name}
+        if not packages:
+            return False
+        return {**payload, "packages": packages}
+
+    @app.get("/api/v1/desktop-agent/releases/latest")
+    def get_latest_desktop_agent_release():
+        release = desktop_agent_release()
+        if release is None:
+            return _error("DESKTOP_AGENT_RELEASE_NOT_FOUND", 404)
+        if release is False:
+            return _error("DESKTOP_AGENT_RELEASE_INVALID", 500)
+        return {
+            "version": release["version"],
+            "publishedAt": release.get("publishedAt"),
+            "packages": {
+                package_format: {
+                    "fileName": item["fileName"],
+                    "sha256": item["sha256"],
+                    "sizeBytes": item["sizeBytes"],
+                    "downloadUrl": f"/api/v1/desktop-agent/releases/latest/{package_format}",
+                }
+                for package_format, item in release["packages"].items()
+            },
+        }
+
+    @app.get("/api/v1/desktop-agent/releases/latest/{package_format}")
+    def download_latest_desktop_agent(package_format: str):
+        if package_format not in {"nsis", "msi"}:
+            return _error("DESKTOP_AGENT_PACKAGE_FORMAT_INVALID", 422)
+        release = desktop_agent_release()
+        if release is None:
+            return _error("DESKTOP_AGENT_RELEASE_NOT_FOUND", 404)
+        if release is False:
+            return _error("DESKTOP_AGENT_RELEASE_INVALID", 500)
+        package = release["packages"].get(package_format)
+        if package is None:
+            return _error("DESKTOP_AGENT_PACKAGE_NOT_FOUND", 404)
+        try:
+            content = storage.get(package["objectKey"])
+        except FileNotFoundError:
+            return _error("DESKTOP_AGENT_PACKAGE_NOT_FOUND", 404)
+        except Exception:
+            return _error("DESKTOP_AGENT_PACKAGE_UNAVAILABLE", 502)
+        if len(content) != package["sizeBytes"] or hashlib.sha256(content).hexdigest() != package["sha256"]:
+            return _error("DESKTOP_AGENT_PACKAGE_INTEGRITY_FAILED", 500)
+        filename = package["fileName"]
+        content_type = "application/vnd.microsoft.portable-executable" if package_format == "nsis" else "application/x-msi"
+        disposition = f"attachment; filename=\"{filename.encode('ascii', 'ignore').decode('ascii') or 'RpaAgent'}\"; filename*=UTF-8''{quote(filename)}"
+        return Response(content=content, media_type=content_type, headers={"Content-Disposition": disposition, "Content-Length": str(len(content)), "ETag": f'"{package["sha256"]}"', "Cache-Control": "no-store"})
+
     @app.get("/api/v1/processes")
     def list_processes():
         return {"items": [_process_response(row) for row in repository.list_processes()]}
+
+    @app.get("/svc/processes")
+    def svc_list_processes():
+        items = []
+        for row in repository.list_processes():
+            if not row["enabled"]:
+                continue
+            version = repository.latest_published_version(row["id"])
+            if version is None:
+                continue
+            items.append({
+                "id": row["id"], "code": row["code"], "name": row["name"],
+                "description": row["description"], "owner": row["owner"],
+                "latestVersionId": version["id"], "latestVersion": version["version"],
+                "parameterSchema": version["parameter_schema_json"],
+                "resultEnabled": result_enabled(version["manifest_json"]),
+            })
+        return {"items": items}
+
+    @app.post("/svc/processes/{process_id}/tasks", status_code=status.HTTP_201_CREATED)
+    def svc_create_task(
+        process_id: str,
+        request: SvcTaskCreateRequest,
+    ):
+        process_row = next((row for row in repository.list_processes() if row["id"] == process_id), None)
+        if process_row is None:
+            return _error("PROCESS_NOT_FOUND", 404)
+        if not process_row["enabled"]:
+            return _error("PROCESS_DISABLED", 409)
+        username = (request.username or "").strip() or "system"
+        from zoneinfo import ZoneInfo
+        now_bj = datetime.now(ZoneInfo("Asia/Shanghai"))
+        generated_name = f"{process_row['name']}-{now_bj:%Y%m%d-%H%M%S}-{new_id()[-6:]}"
+        browser = {
+            "type": "sincerely", "headless": False,
+            "profileMode": "named", "profileName": "default",
+            "downloadPolicy": "task_directory",
+            **request.browser,
+        }
+        try:
+            plan_id, version_id, execution, _ = repository.create_immediate_task(
+                process_id=process_id,
+                agent_id=None,
+                request_id=(request.requestId or "").strip() or new_id(),
+                created_by=username,
+                name=(request.name or "").strip() or generated_name,
+                expected_version_id=request.expectedVersionId,
+                parameters=request.parameters,
+                browser=browser,
+            )
+            plan = repository.get_task_plan(plan_id)
+            return {"processId": process_id, "processVersionId": version_id,
+                    "taskPlanId": plan_id, "executionId": execution["id"],
+                    "agentId": plan["agent_id"], "taskName": plan["name"],
+                    "status": execution["status"]}
+        except ParameterValidationError as exc:
+            return JSONResponse(status_code=422, content={"code": str(exc), "details": exc.details})
+        except ValueError as exc:
+            code = str(exc)
+            return _error(code, 404 if code in {"AGENT_NOT_FOUND", "PROCESS_NOT_FOUND"} else 409 if code in {"TASK_PLAN_VERSION_CHANGED", "NO_AVAILABLE_AGENT"} else 422)
 
     @app.get("/api/v1/processes/{process_id}")
     def get_process(process_id: str):
@@ -202,7 +401,7 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
         return {**_process_response(row), "versions": [_version_response(v) for v in repository.list_versions(process_id)]}
 
     @app.post("/api/v1/processes", status_code=status.HTTP_201_CREATED)
-    def create_process(request: ProcessCreateRequest, x_username: str | None = Header(default=None)):
+    def create_process(request: ProcessCreateRequest):
         # A process without an initial published version is not a valid MVP
         # resource. Keep the old route only to return an actionable migration
         # error for clients that still call it.
@@ -222,6 +421,7 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
                 "manifest": manifest,
                 "parameterSchema": validated.parameter_schema,
                 "resultSchema": validated.result_schema,
+                "resultEnabled": result_enabled(manifest),
                 "artifactSha256": validated.sha256,
                 "artifactSize": validated.size,
             }
@@ -236,13 +436,13 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
         description: str = Form(""),
         owner: str = Form(""),
         package: UploadFile = File(...),
-        x_username: str | None = Header(default=None),
+        x_username: str = Depends(_username),
     ):
         process_id = None
         key = None
         published_record = None
         try:
-            actor = _username(x_username)
+            actor = x_username
             content = await package.read()
             package_info = validate_package(content)
             manifest = package_info.manifest
@@ -291,7 +491,7 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
             return _error("PROCESS_CREATE_FAILED", 500)
 
     @app.post("/api/v1/processes/{process_id}/versions", status_code=status.HTTP_201_CREATED)
-    def publish_version(process_id: str, request: VersionPublishRequest, x_username: str | None = Header(default=None)):
+    def publish_version(process_id: str, request: VersionPublishRequest, x_username: str = Depends(_username)):
         try:
             record = repository.publish_version(
                 process_id=process_id,
@@ -302,7 +502,7 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
                 manifest=request.manifest,
                 parameter_schema=request.parameterSchema,
                 result_schema=request.resultSchema,
-                created_by=_username(x_username),
+                created_by=x_username,
             )
             return {"id": record.id, "processId": record.process_id, "version": record.version, "status": record.status, "artifactSha256": record.artifact_sha256}
         except ValueError as exc:
@@ -313,10 +513,10 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
         process_id: str,
         version: str,
         package: UploadFile = File(...),
-        x_username: str | None = Header(default=None),
+        x_username: str = Depends(_username),
     ):
         try:
-            actor = _username(x_username)
+            actor = x_username
             content = await package.read()
             process_row = next((row for row in repository.list_processes() if row["id"] == process_id), None)
             if process_row is None:
@@ -350,16 +550,16 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
         return {"items": [_version_response(row) for row in repository.list_versions(process_id)]}
 
     @app.patch("/api/v1/processes/{process_id}")
-    def update_process(process_id: str, request: ProcessUpdateRequest, x_username: str | None = Header(default=None)):
+    def update_process(process_id: str, request: ProcessUpdateRequest, x_username: str = Depends(_username)):
         try:
-            return _process_response(repository.update_process(process_id, name=request.name, description=request.description, owner=request.owner, actor=_username(x_username)))
+            return _process_response(repository.update_process(process_id, name=request.name, description=request.description, owner=request.owner, actor=x_username))
         except ValueError as exc:
             return _error(str(exc), 404 if str(exc) == "PROCESS_NOT_FOUND" else 422)
 
     @app.delete("/api/v1/processes/{process_id}")
-    def delete_process(process_id: str, x_username: str | None = Header(default=None)):
+    def delete_process(process_id: str, x_username: str = Depends(_username)):
         try:
-            versions = repository.delete_process(process_id, _username(x_username))
+            versions = repository.delete_process(process_id, x_username)
             for version in versions:
                 try:
                     storage.delete(version["artifact_key"])
@@ -367,7 +567,7 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
                     pass
             return {"id": process_id, "deleted": True}
         except ValueError as exc:
-            return _error(str(exc), 404)
+            return _error(str(exc), 404 if str(exc) == "EXECUTION_NOT_FOUND" else 409)
 
     @app.get("/api/v1/process-versions/{version_id}")
     def get_process_version(version_id: str):
@@ -392,23 +592,23 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
         )
 
     @app.post("/api/v1/process-versions/{version_id}/retire")
-    def retire_process_version(version_id: str, x_username: str | None = Header(default=None)):
+    def retire_process_version(version_id: str, x_username: str = Depends(_username)):
         try:
-            return _version_response(repository.retire_version(version_id, _username(x_username)))
+            return _version_response(repository.retire_version(version_id, x_username))
         except ValueError as exc:
             return _error(str(exc), 404)
 
     @app.patch("/api/v1/process-versions/{version_id}/status")
-    def update_process_version_status(version_id: str, request: VersionStatusRequest, x_username: str | None = Header(default=None)):
+    def update_process_version_status(version_id: str, request: VersionStatusRequest, x_username: str = Depends(_username)):
         try:
-            return _version_response(repository.set_version_status(version_id, request.status, _username(x_username)))
+            return _version_response(repository.set_version_status(version_id, request.status, x_username))
         except ValueError as exc:
             return _error(str(exc), 404 if str(exc) == "PROCESS_VERSION_NOT_FOUND" else 422)
 
     @app.delete("/api/v1/process-versions/{version_id}")
-    def delete_process_version(version_id: str, x_username: str | None = Header(default=None)):
+    def delete_process_version(version_id: str, x_username: str = Depends(_username)):
         try:
-            row, process_deleted = repository.delete_version(version_id, _username(x_username))
+            row, process_deleted = repository.delete_version(version_id, x_username)
             try:
                 storage.delete(row["artifact_key"])
             except (FileNotFoundError, OSError):
@@ -417,28 +617,94 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
         except ValueError as exc:
             return _error(str(exc), 404)
 
+    async def save_task_input_file(processId: str, expectedVersionId: str, parameterName: str, file: UploadFile, actor: str):
+        key = None
+        try:
+            version = repository.latest_published_version(processId)
+            if version is None:
+                raise ValueError('PUBLISHED_VERSION_NOT_FOUND')
+            if version['id'] != expectedVersionId:
+                raise ValueError('TASK_PLAN_VERSION_CHANGED')
+            if parameterName not in excel_fields(version['parameter_schema_json']):
+                raise ValueError('INPUT_FILE_PARAMETER_INVALID')
+            content = await file.read(MAX_INPUT_FILE_BYTES + 1)
+            name, extension, mime = validate_excel(file.filename, content)
+            file_id = new_id()
+            digest = hashlib.sha256(content).hexdigest()
+            key = key_builder.execution_key(execution_id='inputs', artifact_type=file_id, filename='file' + extension)
+            storage.put(key, content)
+            repository.register_input_file(file_id=file_id, version_id=version['id'], parameter_name=parameterName, file_name=name, object_key=key, digest=digest, size=len(content), content_type=mime, actor=actor)
+            return {'id': file_id, 'reference': REFERENCE_PREFIX + file_id, 'fileName': name, 'sha256': digest, 'sizeBytes': len(content), 'contentType': mime}
+        except ValueError as exc:
+            _delete_storage_quietly(storage, key)
+            return _error(str(exc), 409 if str(exc) == 'TASK_PLAN_VERSION_CHANGED' else 422)
+        except Exception:
+            _delete_storage_quietly(storage, key)
+            return _error('INPUT_FILE_UPLOAD_FAILED', 500)
+
+    @app.post('/svc/task-input-files', status_code=201)
+    async def svc_upload_task_input_file(
+        processId: str = Form(...),
+        expectedVersionId: str = Form(...),
+        parameterName: str = Form(...),
+        file: UploadFile = File(...),
+        username: str | None = Form(default=None),
+    ):
+        actor = (username or '').strip() or 'system'
+        return await save_task_input_file(processId, expectedVersionId, parameterName, file, actor)
+
+    @app.post('/api/v1/task-input-files', status_code=201)
+    async def upload_task_input_file(processId: str = Form(...), expectedVersionId: str = Form(...), parameterName: str = Form(...), file: UploadFile = File(...), actor: str = Depends(_username)):
+        return await save_task_input_file(processId, expectedVersionId, parameterName, file, actor)
+
+    @app.delete('/api/v1/task-input-files/{file_id}')
+    def delete_task_input_file(file_id: str, actor: str = Depends(_username)):
+        try:
+            row = repository.delete_input_file(file_id, actor)
+        except ValueError as exc:
+            return _error(str(exc), 409)
+        _delete_storage_quietly(storage, row['object_key'])
+        return {'id': file_id, 'deleted': True}
+
+    @app.post('/api/v1/executions/{execution_id}/input-files/{file_id}/download')
+    def download_task_input_file(execution_id: str, file_id: str, request: ExecutionLeaseRequest):
+        try:
+            row = repository.execution_input_file_for_lease(execution_id, request.agentId, request.leaseToken, request.leaseGeneration, file_id)
+            content = storage.get(row['object_key'])
+            if len(content) != row['size_bytes'] or hashlib.sha256(content).hexdigest() != row['sha256']:
+                raise ValueError('INPUT_FILE_HASH_MISMATCH')
+            return Response(content=content, media_type=row['content_type'])
+        except ValueError as exc:
+            return _error(str(exc), 409)
+        except Exception:
+            return _error('INPUT_FILE_DOWNLOAD_FAILED', 502)
+
     @app.post("/api/v1/task-plans", status_code=status.HTTP_201_CREATED)
-    def create_task_plan(request: TaskPlanCreateRequest, x_username: str | None = Header(default=None), x_request_id: str | None = Header(default=None)):
+    def create_task_plan(request: TaskPlanCreateRequest, x_username: str = Depends(_username), x_request_id: str | None = Header(default=None)):
         try:
             plan_id, _ = repository.create_task_plan(
                 process_id=request.processId,
                 process_version_id=request.processVersionId,
+                expected_version_id=request.expectedVersionId,
                 agent_id=request.agentId,
                 name=request.name,
                 trigger_type=request.triggerType,
                 cron_expression=request.cronExpression,
+                scheduled_at=request.scheduledAt,
                 parameters=request.parameters,
                 browser=request.browser,
-                created_by=_username(x_username),
+                created_by=x_username,
             )
             response = _plan_response(repository.get_task_plan(plan_id))
             if request.triggerType == "IMMEDIATE":
                 version = repository.get_version(response["processVersionId"])
-                execution, _ = repository.create_execution(plan_id=plan_id, request_id=x_request_id or f"plan:{plan_id}:immediate", process_version_id=version["id"], artifact_sha256=version["artifact_sha256"], input_snapshot=request.parameters, actor_id=_username(x_username))
+                execution, _ = repository.create_execution(plan_id=plan_id, request_id=x_request_id or f"plan:{plan_id}:immediate", process_version_id=version["id"], artifact_sha256=version["artifact_sha256"], input_snapshot=request.parameters, actor_id=x_username)
                 response["executionId"] = execution["id"]
             return response
+        except ParameterValidationError as exc:
+            return JSONResponse(status_code=422, content={"code": str(exc), "details": exc.details})
         except ValueError as exc:
-            return _error(str(exc), 422)
+            return _error(str(exc), 409 if str(exc) == "TASK_PLAN_VERSION_CHANGED" else 422)
 
     @app.get("/api/v1/task-plans/{plan_id}")
     def get_task_plan(plan_id: str):
@@ -448,22 +714,24 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
         return _plan_response(row)
 
     @app.post("/api/v1/task-plans/{plan_id}/pause")
-    def pause_plan(plan_id: str, x_username: str | None = Header(default=None)):
-        try: repository.set_plan_enabled(plan_id, False, _username(x_username)); return {"id": plan_id, "enabled": False}
-        except ValueError as exc: return _error(str(exc), 404)
+    def pause_plan(plan_id: str, x_username: str = Depends(_username)):
+        try: repository.set_plan_enabled(plan_id, False, x_username); return {"id": plan_id, "enabled": False}
+        except ValueError as exc: return _error(str(exc), 404 if str(exc) == "TASK_PLAN_NOT_FOUND" else 409)
 
     @app.post("/api/v1/task-plans/{plan_id}/resume")
-    def resume_plan(plan_id: str, x_username: str | None = Header(default=None)):
-        try: repository.set_plan_enabled(plan_id, True, _username(x_username)); return {"id": plan_id, "enabled": True}
-        except ValueError as exc: return _error(str(exc), 404)
+    def resume_plan(plan_id: str, x_username: str = Depends(_username)):
+        try: repository.set_plan_enabled(plan_id, True, x_username); return {"id": plan_id, "enabled": True}
+        except ValueError as exc: return _error(str(exc), 404 if str(exc) == "TASK_PLAN_NOT_FOUND" else 409)
 
     @app.get("/api/v1/task-plans")
     def list_task_plans():
         return {"items": [_plan_response(row) for row in repository.list_task_plans()]}
 
     @app.get("/api/v1/executions")
-    def list_executions():
-        return {"items": [_execution_response(row) for row in repository.list_executions()]}
+    def list_executions(agentId: str | None = None, limit: int | None = None):
+        if limit is not None and not 1 <= limit <= 500:
+            return _error("EXECUTION_QUERY_INVALID", 422)
+        return {"items": [_execution_response(row) for row in repository.list_executions(agent_id=agentId, limit=limit)]}
 
     @app.get("/api/v1/executions/{execution_id}")
     def get_execution(execution_id: str):
@@ -517,16 +785,22 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
         row, token = claimed
         version = repository.get_version(row["process_version_id"])
         plan = repository.get_task_plan(row["plan_id"]) if row["plan_id"] else None
+        manifest = version["manifest_json"] if version else {}
+        results_enabled = result_enabled(manifest)
         return {
             "execution": {
                 "id": row["id"], "planId": row["plan_id"], "processVersionId": row["process_version_id"],
-                "status": row["status"], "inputSnapshot": row["input_snapshot_json"],
+                "status": row["status"], "cancelRequested": row["cancel_requested_at"] is not None,
+                "inputSnapshot": row["input_snapshot_json"],
             },
             "lease": {"token": token, "generation": row["lease_generation"], "until": row["lease_until"].isoformat()},
             "artifact": {"downloadUrl": f"/api/v1/process-versions/{row['process_version_id']}/artifact", "sha256": version["artifact_sha256"] if version else row["artifact_sha256"]},
-            "manifest": version["manifest_json"] if version else {},
+            "manifest": manifest,
+            "resultEnabled": results_enabled,
+            "resultSchema": version["result_schema_json"] if version and results_enabled else None,
             "browser": plan["browser_json"] if plan else {},
             "parameters": row["input_snapshot_json"],
+            "inputFiles": [{"fileId": item["id"], "parameterName": item["parameter_name"], "fileName": item["file_name"], "sha256": item["sha256"], "sizeBytes": item["size_bytes"]} for item in repository.execution_input_files(row["id"])],
         }
 
     @app.post("/api/v1/executions/{execution_id}/lease/renew")
@@ -544,38 +818,68 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
         except ValueError as exc:
             return _error(str(exc), 409)
 
+    @app.post('/api/v1/executions/{execution_id}/input-preparation-failed')
+    def input_preparation_failed(execution_id: str, request: LeaseRenewRequest):
+        try:
+            repository.complete_execution(execution_id=execution_id, agent_id=request.agentId,
+                token=request.leaseToken, generation=request.leaseGeneration, status='FAILED',
+                exit_code=-1, error_code='INPUT_PREPARATION_FAILED', error_message='Agent 准备流程输入失败')
+            return {'executionId': execution_id, 'status': 'FAILED'}
+        except ValueError as exc:
+            return _error(str(exc), 409)
+
     @app.post("/api/v1/executions/{execution_id}/logs:batch")
     def append_logs(execution_id: str, request: LogBatchRequest):
         try:
-            return {"executionId": execution_id, "accepted": repository.append_logs(execution_id, request.entries, agent_id=request.agentId, token=request.leaseToken, generation=request.leaseGeneration)}
+            if len(request.entries) > 100 or len(json.dumps(request.entries, ensure_ascii=False).encode('utf-8')) > 512 * 1024:
+                raise ValueError('LOG_BATCH_TOO_LARGE')
+            for entry in request.entries:
+                normalize_entry(entry)
+            accepted = repository.append_logs(execution_id, request.entries, agent_id=request.agentId, token=request.leaseToken, generation=request.leaseGeneration)
+            return {"executionId": execution_id, "accepted": accepted, "acknowledgedEventIds": [entry['eventId'] for entry in request.entries if entry.get('eventId')]}
         except ValueError as exc:
-            return _error(str(exc), 409)
+            code = str(exc)
+            return _error(code, 404 if code == 'EXECUTION_NOT_FOUND' else 409 if code in {'LEASE_INVALID', 'LOG_REPLAY_EXPIRED', 'LOG_EVENT_CONFLICT'} else 422)
 
     @app.post("/api/v1/executions/{execution_id}/complete")
     def complete_execution(execution_id: str, request: ExecutionCompleteRequest):
         try:
-            repository.complete_execution(execution_id=execution_id, agent_id=request.agentId, token=request.leaseToken, generation=request.leaseGeneration, status=request.status, exit_code=request.exitCode, output=request.output, error_code=request.errorCode, error_message=request.errorMessage)
-            return {"executionId": execution_id, "status": request.status}
+            final_status = repository.complete_execution(execution_id=execution_id, agent_id=request.agentId, token=request.leaseToken, generation=request.leaseGeneration, status=request.status, exit_code=request.exitCode, output=request.output, error_code=request.errorCode, error_message=request.errorMessage)
+            return {"executionId": execution_id, "status": final_status}
         except ValueError as exc:
             return _error(str(exc), 409)
 
     @app.post("/api/v1/executions/{execution_id}/cancel")
-    def cancel_execution(execution_id: str, x_username: str | None = Header(default=None)):
-        try: return {"executionId": execution_id, "status": repository.cancel_execution(execution_id, _username(x_username))}
+    def cancel_execution(execution_id: str, x_username: str = Depends(_username)):
+        try: return {"executionId": execution_id, "status": repository.cancel_execution(execution_id, x_username)}
         except ValueError as exc: return _error(str(exc), 404)
 
     @app.get("/api/v1/executions/{execution_id}/logs")
-    def list_logs(execution_id: str, afterSeq: int = 0, logSource: str | None = None):
+    def list_logs(execution_id: str, afterSeq: int = 0, logSource: str | None = None, limit: int = 100, level: str | None = None, keyword: str | None = None, event: str | None = None, fromTime: str | None = None, toTime: str | None = None):
         try:
-            return {"items": [dict(row) for row in repository.list_logs(execution_id, after_seq=afterSeq, log_source=logSource)]}
+            if not 1 <= limit <= 500 or afterSeq < 0 or (keyword and len(keyword) > 200):
+                raise ValueError('LOG_QUERY_INVALID')
+            def parse_time(value):
+                if value is None: return None
+                try:
+                    stamp = datetime.fromisoformat(value.replace('Z', '+00:00'))
+                    if stamp.tzinfo is None: raise ValueError()
+                    return stamp.astimezone(timezone.utc).replace(tzinfo=None)
+                except ValueError:
+                    raise ValueError('LOG_TIME_INVALID')
+            start, end = parse_time(fromTime), parse_time(toTime)
+            if start and end and start > end: raise ValueError('LOG_QUERY_INVALID')
+            rows = repository.list_logs(execution_id, after_seq=afterSeq, log_source=logSource, limit=limit + 1, level=level, keyword=keyword, event=event, from_time=start, to_time=end)
+            return {"items": [log_response(row) for row in rows[:limit]], 'hasMore': len(rows) > limit, 'nextCursor': rows[min(len(rows), limit)-1]['seq'] if rows else afterSeq}
         except ValueError as exc:
-            return _error(str(exc), 422)
+            return _error(str(exc), 404 if str(exc) == 'EXECUTION_NOT_FOUND' else 422)
 
     @app.post("/api/v1/agents/bind-codes", status_code=status.HTTP_201_CREATED)
-    def create_bind_code(x_username: str | None = Header(default=None)):
+    def create_bind_code(x_username: str = Depends(_username)):
         try:
-            record_id, code, expires = repository.create_bind_code(_username(x_username))
-            return {"id": record_id, "code": code, "expiresAt": expires.isoformat()}
+            record_id, code, expires = repository.create_bind_code(x_username)
+            utc_expiry = expires.replace(tzinfo=timezone.utc) if expires.tzinfo is None else expires.astimezone(timezone.utc)
+            return {"id": record_id, "code": code, "expiresAt": utc_expiry.isoformat().replace('+00:00', 'Z')}
         except ValueError as exc:
             return _error(str(exc), 422)
 

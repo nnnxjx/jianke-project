@@ -21,6 +21,16 @@ class CosObjectKeyBuilder:
     def execution_key(self, *, execution_id: str, artifact_type: str, filename: str) -> str:
         return f"{_prefix(self.execution_prefix)}{execution_id}/{artifact_type}/{filename}"
 
+    def desktop_agent_prefix(self) -> str:
+        return f"{_prefix(self.artifact_prefix)}desktop-agent/"
+
+    def desktop_agent_package_key(self, *, version: str, sha256: str, filename: str) -> str:
+        name = Path(filename.replace("\\", "/")).name
+        return f"{self.desktop_agent_prefix()}{version}/{sha256}/{name}"
+
+    def desktop_agent_latest_key(self) -> str:
+        return f"{self.desktop_agent_prefix()}latest.json"
+
 
 class ObjectStorage:
     """Small storage boundary; local filesystem is used for MVP tests/dev."""

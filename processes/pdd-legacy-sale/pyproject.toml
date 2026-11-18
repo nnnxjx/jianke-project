@@ -1,0 +1,19 @@
+[project]
+name = "pdd-legacy-sale"
+version = "0.1.0"
+description = "独立环境运行的拼多多药品旧流程迁移版"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+  "beautifulsoup4==4.13.4",
+  "openpyxl==3.1.5",
+  "pandas==2.2.3",
+  "pyautogui==0.9.54",
+  "pyperclip==1.9.0",
+  "requests==2.32.3",
+  "selenium==4.25.0",
+  "undetected-chromedriver==3.5.5",
+  "webdriver-manager==4.0.2",
+]
+
+[tool.uv]
+package = false
