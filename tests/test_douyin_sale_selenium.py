@@ -2,19 +2,88 @@ import unittest
 import sys
 import unicodedata
 from pathlib import Path
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import MagicMock, PropertyMock, call, patch
 
 import pandas as pd
+from selenium.common.exceptions import TimeoutException
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.append(str(ROOT))
 
 from src.douyin_sale.main import DyShelvesSelenium
+
+from common.service import price_precheck
+
 from common.utils import base as base_util
 
 
 class TestDouyinSaleSelenium(unittest.TestCase):
+    @staticmethod
+    def _precheck_bot():
+        bot = DyShelvesSelenium.__new__(DyShelvesSelenium)
+        bot.browser = MagicMock()
+        bot.driver = MagicMock()
+        bot.driver.wait_for_element.return_value = object()
+        bot.excel_file = "dummy.xlsx"
+        bot.error_message = ""
+        bot.current_item_summary = ""
+        bot.prepare_platform_page = MagicMock(return_value=True)
+        bot.process_single_product = MagicMock(return_value=True)
+        return bot
+
+    def test_start_passes_real_douyin_rows_through_price_precheck(self):
+        bot = self._precheck_bot()
+        df = pd.DataFrame([
+            {"产品ID": "70921", "SPU": "6938711900033", "规格": "25μg*10片*2板", "价格": "23.9", "结果": ""},
+            {"产品ID": "855125", "SPU": "6924986300098", "规格": "10ml", "价格": "129.89", "结果": ""},
+        ])
+        preflight = MagicMock(shop_name="测试店铺")
+        preflight.check.return_value = MagicMock(allowed=True)
+        with (
+            patch("src.douyin_sale.main.base.readFiles", return_value=df),
+            patch("src.douyin_sale.main.base.writeFiles") as write_mock,
+            patch("src.douyin_sale.main.make_preflight", return_value=preflight),
+            patch.object(price_precheck, "fetch_price_rule", return_value=(None, None)) as fetch_mock,
+        ):
+            bot.start()
+
+        self.assertEqual(fetch_mock.call_args_list, [call("70921"), call("855125")])
+        self.assertEqual(bot.process_single_product.call_args_list, [
+            call("6938711900033", "70921", "23.9", "25μg*10片*2板"),
+            call("6924986300098", "855125", "129.89", "10ml"),
+        ])
+        self.assertEqual(df["结果"].tolist(), ["商品提交成功", "商品提交成功"])
+        write_mock.assert_called_once_with("dummy.xlsx", df)
+
+    def test_precheck_failures_log_the_current_product_and_stop_before_search(self):
+        bot = self._precheck_bot()
+        df = pd.DataFrame([
+            {"产品ID": "70921", "SPU": "6938711900033", "规格": "25μg*10片*2板", "价格": "23.9", "结果": ""},
+            {"产品ID": "855125", "SPU": "6924986300098", "规格": "10ml", "价格": "129.89", "结果": ""},
+        ])
+        preflight = MagicMock(shop_name="测试店铺")
+        preflight.check.side_effect = [
+            MagicMock(allowed=True),
+            MagicMock(allowed=False, message="禁售药，禁止上架"),
+        ]
+        with (
+            patch("src.douyin_sale.main.base.readFiles", return_value=df),
+            patch("src.douyin_sale.main.base.writeFiles"),
+            patch("src.douyin_sale.main.make_preflight", return_value=preflight),
+            patch("src.douyin_sale.main.check_one_product", return_value=(False, "控价不通过")),
+            patch("builtins.print") as print_mock,
+        ):
+            bot.start()
+
+        lines = [args.args[0] for args in print_mock.call_args_list]
+        self.assertTrue(any("70921" in line and "校验商品控价" in line for line in lines))
+        self.assertTrue(any("70921" in line and "处理结果" in line and "控价不通过" in line for line in lines))
+        self.assertTrue(any("855125" in line and "校验商品禁售" in line for line in lines))
+        self.assertTrue(any("855125" in line and "商品禁售前置拦截" in line for line in lines))
+        bot.process_single_product.assert_not_called()
+        self.assertEqual(df["结果"].tolist(), ["控价不通过", "禁售药，禁止上架"])
+
     @patch("builtins.print")
     def test_log_step_prints_item_summary(self, print_mock):
         bot = DyShelvesSelenium.__new__(DyShelvesSelenium)
@@ -38,12 +107,37 @@ class TestDouyinSaleSelenium(unittest.TestCase):
         bot.current_item_summary = ""
         bot.driver.wait_for_element.return_value = None
         bot.driver.find_element.return_value = None
+        bot.browser.current_url = "https://fxg.jinritemai.com/ffa/g/create"
+        bot.browser.window_handles = ["list", "edit"]
+        bot.log_step = MagicMock()
+        bot.ensure_platform_page_ready = MagicMock(return_value=False)
 
         result = bot.process_single_product("690123", "1001", "19.9", "10mg*12片")
 
         self.assertFalse(result)
         self.assertEqual(bot.error_message, "商品提交失败,标品搜索框不存在")
+        bot.log_step.assert_called_once_with(
+            "标品搜索框定位失败",
+            "URL=https://fxg.jinritemai.com/ffa/g/create | 窗口数=2",
+        )
         get_product_mock.assert_not_called()
+
+    def test_missing_search_error_survives_unavailable_browser_diagnostics(self):
+        bot = self._precheck_bot()
+        # Exercise the real single-product method, not the start() test stub.
+        del bot.process_single_product
+        bot.driver.wait_for_element.return_value = None
+        bot.log_step = MagicMock()
+        bot.ensure_platform_page_ready = MagicMock(return_value=False)
+        with patch.object(
+            type(bot.browser), "current_url", new_callable=PropertyMock, create=True,
+            side_effect=RuntimeError("window was closed"),
+        ):
+            result = bot.process_single_product("6938711900033", "70921", "23.9", "25μg*10片*2板")
+
+        self.assertFalse(result)
+        self.assertEqual(bot.error_message, "商品提交失败,标品搜索框不存在")
+        bot.log_step.assert_called_once_with("标品搜索框定位失败", "无法读取浏览器页面状态")
 
     @patch(
         "src.douyin_sale.main.base.downloadImgByUrl", return_value="D:/tmp/local_1.jpg"
@@ -257,7 +351,9 @@ class TestDouyinSaleSelenium(unittest.TestCase):
         self.assertIn("upload_actionAfter", delete_xpath)
         self.assertIn('normalize-space(.)="删除"', delete_xpath)
 
-    def test_price_item_sets_explicit_error_when_price_input_missing(self):
+    @patch("src.douyin_sale.main.WebDriverWait")
+    def test_price_item_sets_explicit_error_when_price_input_missing(self, wait_mock):
+        wait_mock.return_value.until.side_effect = TimeoutException()
         bot = DyShelvesSelenium.__new__(DyShelvesSelenium)
         bot.browser = MagicMock()
         bot.driver = MagicMock()

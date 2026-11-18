@@ -269,7 +269,7 @@ def get_specs(row, platform="pdd"):
 
         # 根据平台判断规格值格式
         if config.get("qty_is_fixed_one"):
-            # 单规格平台（天猫）：规格列是"100mg*60片"这类描述文本，
+            # 单规格平台（天猫/抖音）：规格列是"100mg*60片"这类描述文本，
             # 商品本身就是最小销售单位，购买数量恒为 1。
             # 不可从文本中提取数字：限价档位 minBuyQty 按"件"计，
             # 抠出 60 会让单价缩小 60 倍，导致控价误判。
@@ -279,7 +279,7 @@ def get_specs(row, platform="pdd"):
             match = re.search(r'(\d+)', str(qty))
             qty_num = float(match.group(1)) if match else 1.0
         else:
-            # 京东/快手/抖音：直接是数字
+            # 京东/快手：直接是数字
             qty_num = float(qty)
 
         specs.append({
@@ -289,7 +289,7 @@ def get_specs(row, platform="pdd"):
         })
         spec_num += 1
 
-        # 天猫只有单规格，跳出循环
+        # 单 SKU 平台只校验实际会上架的首组规格和价格。
         if config.get("single_spec_only"):
             break
 
