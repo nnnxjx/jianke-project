@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+.pytest_cache/
+result.json
+jd-non-drug-work/
+# 表单结构探测产物（HTML/JSON/Excel，含页面快照，不入库）
+probe/

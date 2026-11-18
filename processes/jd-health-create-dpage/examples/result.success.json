@@ -1,0 +1,18 @@
+{
+  "status": "SUCCEEDED",
+  "items": [
+    {
+      "productId": "123456",
+      "row": 2,
+      "status": "SUCCEEDED",
+      "errorCode": null,
+      "message": "上传成功",
+      "normalizedSpec": "20mg*6粒",
+      "screenshot": null,
+      "durationMs": 12345
+    }
+  ],
+  "errorCode": null,
+  "logOutput": "console",
+  "executionId": "local-abc"
+}

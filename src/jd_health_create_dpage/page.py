@@ -9,7 +9,7 @@
 步骤划分沿用原流程：
   1-3 药品标品库查询 → 行内建品
   4   建品页填价/库存 → 提交建品
-  5   回商品列表 → 切「已下架」→ 等 10 秒 + 刷新两次 → 第一行「修改商品」
+  5   回商品列表 → 切「已下架」→ 等 10 秒 + 刷新两次 → 搜索「品牌+通用名」→ 货号为空那行「修改商品」
   6   编辑页填 搜索关键词 + 货号
   7   销售属性规格 → SKU 详情 → 发货时效/运费模板 → 保存
 """
@@ -27,7 +27,8 @@ import requests
 from jd_selectors import (BOX_COUNT_JS, BUILD_JS, BUTTON_JS, CHECKBOX_JS,
                           CLEAR_MARKS, CLEAR_MARKS_JS, COL_FIELD_JS, DROPDOWN_JS,
                           DROPDOWN_OPEN_JS, DUMP_JS, ERRORS_JS, FIELD_JS,
-                          FIRST_EDIT_JS, HOME_URL, HUOHAO_JS, KEYWORD_JS, KIND_JS,
+                          HOME_URL, HUOHAO_JS, KEYWORD_JS, KIND_JS,
+                          LIST_NAME_INPUT_JS, LIST_PICK_EMPTY_HUOHAO_JS,
                        PRODUCT_LIST_URL,
                        PRODUCT_TAG_API_URL, QUERY_JS, RESULT_ROW_JS, SAVE_SUCCESS_JS,
                        SCROLL_JS, SEARCH_ROWS_JS, PAGINATION_JS,
@@ -505,7 +506,7 @@ class HealthPage:
         self.sleep(2, 4)
         # 查询成功但结果 0 条 = 标品库没有该商品
         if not self._wait_result_row(approval):
-            raise FlowError("STD_NOT_FOUND", f"标品库无批准文号 {approval} 的商品")
+            raise FlowError("STD_NOT_FOUND", "标品库中无该批准文号的商品")
         return approval
 
     def collect_std_candidates(self, row):
@@ -752,8 +753,23 @@ class HealthPage:
             return ""
 
     # ------------------------------------------------------------ 步骤 5
-    def back_and_edit(self):
-        """回商品列表 → 切「已下架」→ 等 10 秒 + 刷新两次 → 第一行「修改商品」。"""
+    @staticmethod
+    def _list_query(row):
+        """商品列表「商品名称」搜索词：品牌 + 通用名（截图：科复乐复方鱼腥草合剂）。"""
+        if row is None:
+            return ""
+        return (clean(row.get("品牌")) + clean(row.get("通用名"))).strip()
+
+    def _fill_list_name(self, query):
+        """填「商品名称」搜索框：先走专用 JS，退回通用字段定位。"""
+        result = self._locate(LIST_NAME_INPUT_JS, attempts=6)
+        if result.get("state") == "ok" and self._input_mark("商品名称", query):
+            self.log.info("list.search", f"已填商品名称搜索词: {query}")
+            return True
+        return self._fill_field("商品名称", query)
+
+    def back_and_edit(self, row=None):
+        """回商品列表 → 切「已下架」→ 等 10 秒 + 刷新两次 → 搜索「品牌+通用名」→ 货号为空那行「修改商品」。"""
         self.log.info("list.open", "打开商品列表")
         self.page.get(PRODUCT_LIST_URL)
         self.sleep(3, 5)
@@ -761,8 +777,8 @@ class HealthPage:
             self.log.warning("list.tab_miss", "未找到「已下架」页签，取当前页签第一行")
         self.sleep(2, 4)
         # 新建商品可能尚未入库：等 10 秒再刷新两次拉取最新数据
-        self.log.info("list.wait", "等 10 秒 + 刷新两次页面，确保新建商品已加载")
-        time.sleep(10)
+        self.log.info("list.wait", "等 20 秒 + 刷新两次页面，确保新建商品已加载")
+        time.sleep(20)
         for _ in range(2):
             self.page.refresh()
             self.sleep(2, 4)
@@ -770,9 +786,30 @@ class HealthPage:
         if not self._click_tab("已下架"):
             self.log.warning("list.tab_miss", "未找到「已下架」页签，取当前页签第一行")
         self.sleep(2, 4)
-        result = self._locate(FIRST_EDIT_JS, attempts=8)
-        if result.get("state") != "ok":
-            raise FlowError("EDIT_BTN_MISS", "商品列表无「修改商品」操作")
+        # 结果可能有多条：用「品牌+通用名」搜索，只点货号为空那行的「修改商品」
+        query = self._list_query(row)
+        if query:
+            if not self._fill_list_name(query):
+                raise FlowError("LIST_SEARCH_MISS", "未定位到「商品名称」搜索框")
+            self.sleep(0.4, 0.9)
+            if not self._click_button("查询"):
+                raise FlowError("LIST_QUERY_MISS", "未定位到商品列表「查询」按钮")
+            self.sleep(2, 4)
+        result = self._locate(LIST_PICK_EMPTY_HUOHAO_JS, attempts=12)
+        state = result.get("state")
+        if state in ("all-filled", "no-today-empty"):
+            raise FlowError("LIST_HUOHAO_FILLED",
+                            f"搜索结果共 {result.get('count')} 条，"
+                            f"无「今天创建且货号为空」的行（today={result.get('today')}），跳过本商品")
+        # 打印本次选中了哪一行：行号 / 创建时间 / 货号
+        sel_rows = result.get("rows") or []
+        if state == "ok" and sel_rows:
+            i = (result.get("rowIndex") or 1) - 1
+            picked = sel_rows[i] if 0 <= i < len(sel_rows) else {}
+            self.log.info("list.picked",
+                          f"选中第 {result.get('rowIndex')} 行 | 创建时间: {picked.get('created')} | 货号: {picked.get('huohao')}")
+        if state != "ok":
+            raise FlowError("EDIT_BTN_MISS", "商品列表无货号为空的「修改商品」操作")
         if not self._click_mark("edit", "1"):
             raise FlowError("EDIT_CLICK_FAILED", "点击「修改商品」失败")
         self.sleep(3, 5)
@@ -801,9 +838,9 @@ class HealthPage:
         规则：搜索关键词仅处方药页存在（OTC 页没有，会白等一轮边滚边找才返回
         absent）；货号两种页面都有，先填货号、再找关键词，货号不被那轮滚动拖住。
         """
-        title = self._build_title(row)
-        if title:
-            self._fill_title(title)
+        # title = self._build_title(row)
+        # if title:
+        #     self._fill_title(title)
         huohao = clean(product_id)
         if not huohao:
             raise FlowError("HUOHAO_EMPTY", "货号为空（商品ID 列为空）")

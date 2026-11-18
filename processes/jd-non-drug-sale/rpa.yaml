@@ -1,0 +1,58 @@
+schemaVersion: 1
+code: jd-non-drug-sale
+version: 0.1.0
+name: 京东非药类目上架
+description: 使用 DrissionPage 从 Excel 导入非药商品、选择类目、填写商品属性与规格并提交上架
+owner: rpa-team
+runtime:
+  python: 3.12.4
+  entrypoint: src/main.py
+  lockfile: requirements.lock
+execution:
+  mode: SERIAL
+  timeoutSeconds: 14400
+  gracefulShutdownSeconds: 15
+  parallelLimitPerAgent: 1
+browsers:
+  allowed: [chrome, sincerely]
+parameters:
+  type: object
+  required: [excelPath]
+  properties:
+    excelPath: {type: string, minLength: 1}
+    workDir: {type: string, minLength: 1}
+    browser:
+      type: object
+      properties:
+        type: {type: string, enum: [chrome, sincerely], default: chrome}
+        profileDir: {type: string}
+        executablePath: {type: string}
+        headless: {type: boolean, default: false}
+        keepOpen: {type: boolean, default: true}
+        startupTimeoutSeconds: {type: number, minimum: 1, maximum: 120, default: 30}
+    logging:
+      type: object
+      properties:
+        level: {type: string, enum: [DEBUG, INFO, WARNING, ERROR, CRITICAL], default: INFO}
+        format: {type: string, enum: [text, json], default: text}
+    sheetName: {type: string}
+    productIds: {type: array, items: {type: string}}
+    limit: {type: integer, minimum: 1}
+    categories: {type: array, items: {type: string}, description: 简表无类目列时的统一类目，至少三级}
+    stock: {type: integer, minimum: 0, description: 简表无库存列时的统一库存}
+    skipDuplicates: {type: boolean, default: false, description: 重复商品 ID 是否跳过而非报错}
+    brand: {type: string}
+    mode: {type: string, enum: [validate, prepare, publish], default: validate}
+    pricing:
+      type: object
+      properties:
+        jdPriceMultiplier: {type: number, exclusiveMinimum: 0}
+        marketPriceMultiplier: {type: number, exclusiveMinimum: 0}
+    waitLoginSeconds: {type: number, minimum: 1, maximum: 3600, default: 600}
+    transportName: {type: string}
+    timeoutSeconds: {type: number, minimum: 1, maximum: 300, default: 40}
+    selectors: {type: object, additionalProperties: {type: string}}
+outputs:
+  enabled: true
+  resultSchema: schemas/result.json
+

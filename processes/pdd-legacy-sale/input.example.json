@@ -1,0 +1,5 @@
+{
+  "excelPath": "E:\\py-rpa\\data\\pdd.xlsx",
+  "workDir": "./pdd-work",
+  "waitLoginSeconds": 120
+}
