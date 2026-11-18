@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>诊所预约海报 800*800 预览版</title>
+<style>
+*{
+    margin:0;
+    padding:0;
+    box-sizing: border-box;
+    font-family: "Microsoft Yahei", sans-serif;
+}
+body{
+    background:#f2f2f2;
+    display:flex;
+    justify-content:center;
+    padding:30px;
+}
+.poster{
+    width: 800px;
+    height: 800px;
+    background: #fff;
+    border-radius: 24px;
+    border: 12px solid #28c0c0;
+    overflow: hidden;
+    position: relative;
+    padding: 30px 20px;
+}
+.title-main{
+    font-size: 46px;
+    font-weight: bold;
+    text-align: center;
+    color:#111;
+    margin-bottom: 14px;
+}
+.drug-name{
+    font-size: 30px;
+    text-align: center;
+    color:#222;
+    line-height: 1.4;
+    margin-bottom: 30px;
+}
+.row-middle{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding:0 8px;
+}
+.left-box{
+    width: 42%;
+    position:relative;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+}
+.drug-img{
+    width: 400px;
+    height: 400px;
+    object-fit: contain;
+    display:block;
+    margin-left: 80px;
+}
+.img-text{
+    position: absolute;
+    left:0;
+    top:50%;
+    transform: translateY(-50%);
+    font-size: 40px;
+    font-weight:bold;
+    color:#000;
+    white-space: nowrap;
+}
+.right-box{
+    width: 52%;
+    display:flex;
+    flex-direction: column;
+    gap:30px;
+}
+.tag-item{
+    width: 250px;
+    background-color: #ff9900;
+    color:#ffffff;
+    font-size:30px;
+    font-weight:bold;
+    padding:12px 22px;
+    border-radius:16px;
+    display:flex;
+    align-items:center;
+    gap:14px;
+    margin-left: 75px;
+}
+.tag-item .check-box{
+    width:30px;
+    height:30px;
+    background:#fff;
+    border-radius:4px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    color:#ff9900;
+    font-weight:bold;
+    font-size:24px;
+}
+.bottom-bar{
+    position:absolute;
+    left:0;
+    bottom:0;
+    width:100%;
+    background:#255cb8;
+    color:white;
+    text-align:center;
+    padding:22px 14px;
+}
+.bottom-line1{
+    font-size:36px;
+    font-weight:bold;
+    margin-bottom:8px;
+}
+.bottom-line2{
+    font-size:20px;
+    opacity:0.9;
+}
+</style>
+</head>
+<body>
+<div class="poster">
+    <div class="title-main">广州本地诊所预约</div>
+    <div class="drug-name">菲若姆 小儿法罗培南钠颗粒 0.05g*6袋</div>
+    <div class="row-middle">
+        <div class="left-box">
+            <img class="drug-img" src="drug.jpg" alt="药品图">
+            <div class="img-text">【本诊所预约留药】</div>
+        </div>
+        <div class="right-box">
+            <div class="tag-item"><span class="check-box">✓</span>正规门诊</div>
+            <div class="tag-item"><span class="check-box">✓</span>药品保真</div>
+            <div class="tag-item"><span class="check-box">✓</span>快速登记</div>
+            <div class="tag-item"><span class="check-box">✓</span>预留药品</div>
+        </div>
+    </div>
+    <div class="bottom-bar">
+        <div class="bottom-line1">预约后诊所1小时内联系您</div>
+        <div class="bottom-line2">*诊所1小时内回复时间：周一至周五08:00至17:00</div>
+    </div>
+</div>
+</body>
+</html>

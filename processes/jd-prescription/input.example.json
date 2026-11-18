@@ -1,0 +1,10 @@
+{
+  "download_folder": "C:/Users/USERNAME/Downloads/jd-prescription",
+  "csv_folder": "C:/Users/USERNAME/Downloads/jd-prescription",
+  "accounts": [
+    {
+      "shopName": "店铺名称",
+      "username": "京东商家账号"
+    }
+  ]
+}

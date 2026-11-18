@@ -1,0 +1,37 @@
+schemaVersion: 1
+code: kuaishou-sale
+version: 0.1.0
+name: 快手商品上架 Selenium 独立流程
+description: 独立运行快手 Selenium 商品上架流程
+owner: rpa-team
+runtime:
+  python: "3.11.9"
+  entrypoint: src/main.py
+  lockfile: requirements.lock
+execution:
+  mode: SERIAL
+  timeoutSeconds: 14400
+  gracefulShutdownSeconds: 30
+  parallelLimitPerAgent: 1
+browsers:
+  allowed: [sincerely]
+parameters:
+  type: object
+  required: [excelPath]
+  properties:
+    excelPath:
+      type: string
+      format: excel
+      title: 商品 Excel
+      description: 上传快手商品工作簿，逐行结果同时写回原件与结果副本
+      minLength: 1
+    workDir:
+      type: string
+      description: 结果工作簿与图片缓存目录
+    waitLoginSeconds:
+      type: integer
+      minimum: 30
+      maximum: 3600
+      default: 300
+outputs:
+  enabled: false

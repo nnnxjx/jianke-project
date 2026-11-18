@@ -1,0 +1,104 @@
+schemaVersion: 1
+code: jd-health-create-dpage
+version: 0.1.0
+name: 京东健康极致建品
+description: 使用 DrissionPage 在京东健康商家后台创建极致发品（药品标品库查询建品、规格/SKU/物流填写并提交上架），含规格归一化与禁售+控价前置检查
+owner: rpa-team
+x-task-visible: true
+runtime:
+  python: 3.12.4
+  entrypoint: src/main.py
+  lockfile: requirements.lock
+execution:
+  mode: SERIAL
+  timeoutSeconds: 14400
+  gracefulShutdownSeconds: 15
+  parallelLimitPerAgent: 1
+browsers:
+  allowed: [chrome, sincerely]
+parameters:
+  type: object
+  required: [excelPath]
+  properties:
+    excelPath:
+      type: string
+      format: excel
+      title: 商品 Excel
+      description: 上传 .xlsx/.xls 文件，或填写执行 Agent 机器上的 Excel 路径
+      minLength: 1
+    sheetName:
+      type: string
+      description: 工作表名称，缺省取第一个
+    workDir:
+      type: string
+      description: 工作目录（日志/快照/运行态），缺省为流程内 work/
+    mode:
+      type: string
+      enum: [validate, publish]
+      default: publish
+      description: validate 仅校验 Excel + 规格归一化文本，不启浏览器
+    submitAction:
+      type: string
+      enum: [draft, list]
+      default: list
+      description: list=提交并上架，draft=仅保存草稿
+    limit:
+      type: integer
+      minimum: 0
+      description: 最多处理条数，0 或不填表示全部
+    waitLoginSeconds:
+      type: number
+      minimum: 1
+      maximum: 3600
+      default: 600
+    timeoutSeconds:
+      type: number
+      minimum: 1
+      maximum: 300
+      default: 40
+    normalizeBaseUrl:
+      type: string
+      description: 规格归一化服务地址，缺省取 PRICE_PULSE_BASE_URL 或默认服务
+    precheckEnabled:
+      type: boolean
+      default: true
+      description: 上架前是否做禁售+控价前置检查
+    shopName:
+      type: string
+      description: 京东店铺名，留空则从已登录页面自动读取
+    browser:
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [chrome, sincerely]
+          default: chrome
+        profileDir:
+          type: string
+        executablePath:
+          type: string
+        headless:
+          type: boolean
+          default: false
+        keepOpen:
+          type: boolean
+          default: true
+        startupTimeoutSeconds:
+          type: number
+          minimum: 1
+          maximum: 120
+          default: 60
+    logging:
+      type: object
+      properties:
+        level:
+          type: string
+          enum: [DEBUG, INFO, WARNING, ERROR, CRITICAL]
+          default: INFO
+        format:
+          type: string
+          enum: [text, json]
+          default: text
+outputs:
+  enabled: true
+  resultSchema: schemas/result.json

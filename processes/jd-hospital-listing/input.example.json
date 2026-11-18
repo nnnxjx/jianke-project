@@ -1,0 +1,30 @@
+{
+  "excelPath": "E:\\py-rpa\\data\\jd-hospital-listing.xlsx",
+  "sheetName": "Sheet1",
+  "workDir": "D:\\rpa-work\\jd-hospital-listing\\shop-01",
+  "mode": "publish",
+  "limit": 500,
+  "skipDuplicates": true,
+  "waitLoginSeconds": 600,
+  "categoryPath": ["医药", "药品卡药品", "便民预约核销卡", "其他便民预约核销卡"],
+  "storeGroup": "启石医院",
+  "verifyDays": 30,
+  "productApiBase": "https://fe-acgi.jianke.com/v2/products",
+  "jfsToolUrl": "https://ling.jd.com/v4/design?template=2082339893702303746&type=edit&zoneCode=shop_20254066",
+  "designDebug": false,
+  "submitAction": "list",
+  "precheckEnabled": true,
+  "skipPrecheckOnMissing": true,
+  "shopName": "",
+  "browser": {
+    "type": "sincerely",
+    "executablePath": "C:\\Users\\hwj\\AppData\\Local\\Chromium\\Application\\chrome.exe",
+    "profileDir": "C:\\Users\\hwj\\AppData\\Local\\Chromium\\User Data",
+    "headless": false,
+    "keepOpen": true
+  },
+  "logging": {
+    "level": "INFO",
+    "format": "text"
+  }
+}

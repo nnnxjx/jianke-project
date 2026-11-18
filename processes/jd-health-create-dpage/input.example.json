@@ -1,0 +1,24 @@
+{
+  "excelPath": "E:\\py-rpa\\data\\jd.xlsx",
+  "sheetName": "Sheet1",
+  "workDir": "work",
+  "mode": "publish",
+  "submitAction": "list",
+  "limit": 0,
+  "waitLoginSeconds": 600,
+  "timeoutSeconds": 40,
+  "normalizeBaseUrl": "",
+  "precheckEnabled": true,
+  "shopName": "",
+  "browser": {
+    "type": "chrome",
+    "executablePath": "",
+    "profileDir": "",
+    "headless": false,
+    "keepOpen": true
+  },
+  "logging": {
+    "level": "INFO",
+    "format": "text"
+  }
+}

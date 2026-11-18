@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "京东健康极致建品结果",
+  "type": "object",
+  "required": ["status", "items", "errorCode", "logOutput", "executionId"],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": ["SUCCEEDED", "FAILED"]
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["productId", "row", "status"],
+        "properties": {
+          "productId": {"type": "string"},
+          "row": {"type": "integer", "minimum": 1},
+          "status": {
+            "type": "string",
+            "enum": ["SUCCEEDED", "SKIPPED", "VALIDATED", "BLOCKED", "FAILED"]
+          },
+          "errorCode": {"type": ["string", "null"]},
+          "message": {"type": ["string", "null"]},
+          "normalizedSpec": {"type": ["string", "null"]},
+          "screenshot": {"type": ["string", "null"]},
+          "durationMs": {"type": "integer", "minimum": 0}
+        }
+      }
+    },
+    "errorCode": {"type": ["string", "null"]},
+    "logOutput": {"const": "console"},
+    "executionId": {"type": "string"}
+  }
+}

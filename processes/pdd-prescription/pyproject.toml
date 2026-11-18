@@ -1,0 +1,17 @@
+[project]
+name = "pdd-prescription"
+version = "0.1.0"
+description = "独立运行的拼多多处方历史补导流程"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+  "charset-normalizer==3.5.2",
+  "requests==2.32.3",
+  "selenium==4.25.0",
+  "webdriver-manager==4.0.2",
+]
+
+[dependency-groups]
+dev = ["pytest==8.3.5"]
+
+[tool.uv]
+package = false

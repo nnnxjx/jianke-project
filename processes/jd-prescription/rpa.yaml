@@ -1,0 +1,27 @@
+schemaVersion: 1
+code: jd-prescription
+version: 0.1.0
+name: 京东处方拉取独立流程
+description: 下载京东处方图片和处方列表并同步处方信息
+owner: rpa-team
+runtime:
+  python: "3.11.9"
+  entrypoint: src/main.py
+  lockfile: requirements.lock
+execution:
+  mode: SERIAL
+  timeoutSeconds: 14400
+  gracefulShutdownSeconds: 30
+  parallelLimitPerAgent: 1
+browsers:
+  allowed: [chrome, sincerely]
+parameters:
+  type: object
+  required: [input]
+  properties:
+    input:
+      type: string
+      description: JSON 文件路径，结构参见 input.example.json
+      minLength: 1
+outputs:
+  enabled: false

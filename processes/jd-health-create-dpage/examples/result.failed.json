@@ -1,0 +1,18 @@
+{
+  "status": "FAILED",
+  "items": [
+    {
+      "productId": "123456",
+      "row": 2,
+      "status": "BLOCKED",
+      "errorCode": "BANNED_BLOCKED",
+      "message": "禁售未通过: 禁售药，禁止上架",
+      "normalizedSpec": null,
+      "screenshot": null,
+      "durationMs": 820
+    }
+  ],
+  "errorCode": "PROCESS_FAILED",
+  "logOutput": "console",
+  "executionId": "local-abc"
+}

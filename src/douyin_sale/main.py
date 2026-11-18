@@ -5,10 +5,17 @@ DyShelves_selenium.py
 
 import multiprocessing
 import os
+import re
 import sys
 import time
+from urllib.parse import urlsplit
 
-from selenium.common.exceptions import NoSuchElementException, TimeoutException
+from selenium.common.exceptions import (
+    NoSuchElementException,
+    StaleElementReferenceException,
+    TimeoutException,
+    WebDriverException,
+)
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
@@ -31,8 +38,37 @@ from common.service.banned_channel import make_preflight, product_code_from_row
 WRITE_BATCH_SIZE = 10
 MIN_MAIN_IMAGE_COUNT = 3
 MAX_MAIN_IMAGE_COUNT = 5
+PLATFORM_URL = (
+    "https://fxg.jinritemai.com/ffa/g/spu-record?type=create"
+    "&btm_ppre=a0.b0.c0.d0&btm_pre=a0.b0.c0.d0"
+)
+PLATFORM_SEARCH_XPATH = (
+    '//div[@data-btm="c74711" and @style="display: block;"]'
+    '//span[@class="ecom-g-sp-input"]/input'
+)
+PLATFORM_QUERY_XPATH = (
+    '//div[@data-btm="c74711" and @style="display: block;"]//button[.="查询"]'
+)
+PRICE_SECTION_XPATH = '//div[@id="goodsEditScrollContainer-价格库存"]'
+PRICE_INPUT_XPATH = (
+    '//div[@attr-field-id="价格与库存"]'
+    '//td[contains(@class,"attr-column-field_price")]//input'
+)
+PACKAGE_VALUE_XPATH = (
+    PRICE_SECTION_XPATH
+    + '//*[normalize-space(.)="包装数量" or normalize-space(.)="*包装数量"]'
+    '/ancestor::div[.//input[@placeholder="填写并新增规格值"]][1]'
+    '//input[@placeholder="填写并新增规格值"]'
+)
+PACKAGE_QUANTITY_XPATH = (
+    '//*[contains(@class,"popover") or contains(@class,"popup") or @role="dialog"]'
+    '[.//*[contains(normalize-space(.),"包装数量")]]'
+    '//input[@placeholder="请输入"]'
+)
+
 SHORT_TITLE_MAX_LENGTH = 24
 SHORT_TITLE_KEYWORD_XPATH = '//div[@attr-field-id="导购短标题"]//input'
+
 AI_MATERIAL_TOOL_ROOT_XPATH = (
     '//*[normalize-space()="AI素材工具"]'
     '/ancestor::div[.//button[normalize-space()="上传" '
@@ -50,6 +86,10 @@ class DyShelvesSelenium:
         self.current_item_summary = ""
         self.excel_file = os.path.join(os.getcwd(), "data", "douyin.xlsx")
         self.banned_preflight = None
+        self.platform_window_handle = None
+        self.edit_window_handle = None
+        self.platform_unavailable = False
+        self.platform_failure_reason = ""
 
     @staticmethod
     def _has_result(value):
@@ -273,8 +313,16 @@ class DyShelvesSelenium:
         self.set_error(f"商品提交失败,{label}不存在")
         return None
 
-    def clear_and_type(self, xpath, value, label, timeout=10):
-        element = self._get_input_element(xpath, label, timeout)
+    def clear_and_type(self, xpath, value, label, timeout=10, *, visible_only=False):
+        if visible_only:
+            try:
+                element = WebDriverWait(self.browser, timeout).until(
+                    lambda _: self._single_available_element(xpath, editable=True)
+                )
+            except TimeoutException:
+                return self.set_error(f"商品提交失败,{label}不存在或不可编辑")
+        else:
+            element = self._get_input_element(xpath, label, timeout)
         if not element:
             return False
         try:
@@ -336,6 +384,10 @@ class DyShelvesSelenium:
             if "结果" not in dfs.columns:
                 dfs["结果"] = ""
             pending_write_count = 0
+            self.platform_window_handle = None
+            self.edit_window_handle = None
+            self.platform_unavailable = False
+            self.platform_failure_reason = ""
 
             self.browser.get("https://fxg.jinritemai.com/ffa/mshop/homepage/index")
             if not self.driver.wait_for_element(
@@ -360,12 +412,16 @@ class DyShelvesSelenium:
             if not self.prepare_platform_page():
                 print(self.error_message or "抖音标品页初始化失败")
                 return
+            self.platform_window_handle = self.browser.current_window_handle
 
             for idx, row in dfs.iterrows():
                 try:
                     if self._has_result(row["结果"]):
                         continue
 
+                    self.error_message = ""
+                    self.current_item_summary = self._format_item_summary(row)
+                    self.log_step("校验商品禁售")
                     decision = self.banned_preflight.check(
                         product_code_from_row(row, "产品ID")
                     )
@@ -376,6 +432,7 @@ class DyShelvesSelenium:
                         continue
 
 
+                    self.log_step("校验商品控价")
                     passed, msg = check_one_product(
                         row,
                         platform="douyin",
@@ -385,11 +442,10 @@ class DyShelvesSelenium:
 
                     if not passed:
                         dfs.at[idx, "结果"] = msg
+                        self.log_step("处理结果", msg)
                         base.writeFiles(self.excel_file, dfs)
                         continue
 
-                    self.error_message = ""
-                    self.current_item_summary = self._format_item_summary(row)
                     packing = (
                         self._clean_text(row["规格"]) if "规格" in dfs.columns else ""
                     )
@@ -415,10 +471,9 @@ class DyShelvesSelenium:
                     dfs.at[idx, "结果"] = error_message
                     self.log_step("处理结果", error_message)
                     pending_write_count += 1
-                finally:
-                    if len(self.browser.window_handles) > 1 and self.browser.current_window_handle != self.browser.window_handles[0]:
-                        self.browser.close()
-                        self.browser.switch_to.window(self.browser.window_handles[0])
+                if self.platform_unavailable:
+                    self.log_step("停止批次，保存已有结果", self.platform_failure_reason)
+                    break
                 if pending_write_count >= WRITE_BATCH_SIZE:
                     base.writeFiles(self.excel_file, dfs)
                     pending_write_count = 0
@@ -429,9 +484,7 @@ class DyShelvesSelenium:
             self.browser.quit()
 
     def prepare_platform_page(self):
-        self.browser.get(
-            "https://fxg.jinritemai.com/ffa/g/spu-record?type=create&btm_ppre=a0.b0.c0.d0&btm_pre=a0.b0.c0.d0"
-        )
+        self.browser.get(PLATFORM_URL)
         if not self.wait_for_xpath('//div[@id="rc-tabs-0-tab-platform"]', 30):
             return self.set_error("商品提交失败,平台标品页未打开")
         self.log_step("进入平台标品页")
@@ -448,23 +501,96 @@ class DyShelvesSelenium:
             return self.set_error("商品提交失败,未找到已上线状态选项")
         if not self.try_click('//div[@class="rc-virtual-list"]//div[@label="已上线"]'):
             return self.set_error("商品提交失败,无法选择已上线状态")
+        self.platform_window_handle = self.browser.current_window_handle
+        if not self._wait_for_platform_ready():
+            return self.set_error("商品提交失败,平台标品搜索区域未就绪")
         return True
+
+    def _platform_page_context(self):
+        try:
+            return (
+                f"URL={self.browser.current_url} | "
+                f"窗口数={len(self.browser.window_handles)}"
+            )
+        except Exception:
+            return "无法读取浏览器页面状态"
+
+    def _wait_for_platform_ready(self, timeout=30):
+        def ready(_browser):
+            try:
+                current_url = self.browser.current_url
+                if not isinstance(current_url, str):
+                    return False
+                url = urlsplit(current_url)
+                if url.hostname != "fxg.jinritemai.com" or url.path != "/ffa/g/spu-record":
+                    return False
+                searches = self._available_elements(PLATFORM_SEARCH_XPATH, editable=True)
+                queries = self._available_elements(PLATFORM_QUERY_XPATH)
+                return len(searches) == 1 and len(queries) == 1
+            except WebDriverException:
+                return False
+
+        try:
+            return bool(WebDriverWait(self.browser, timeout).until(ready))
+        except WebDriverException:
+            return False
+
+    def ensure_platform_page_ready(self, timeout=30):
+        try:
+            handle = self.platform_window_handle
+            if handle in self.browser.window_handles:
+                self.browser.switch_to.window(handle)
+                if self._wait_for_platform_ready(timeout):
+                    self.platform_unavailable = False
+                    return True
+            self.log_step("标品列表未就绪，恢复一次", self._platform_page_context())
+            if handle not in self.browser.window_handles:
+                self.browser.switch_to.new_window("tab")
+                self.platform_window_handle = self.browser.current_window_handle
+            else:
+                self.browser.switch_to.window(handle)
+            if self.prepare_platform_page() and self._wait_for_platform_ready(timeout):
+                self.platform_unavailable = False
+                self.log_step("标品列表恢复成功")
+                return True
+            reason = self.error_message or "列表搜索区域恢复后仍未就绪"
+        except Exception as exc:
+            reason = f"列表窗口恢复异常: {exc}"
+        self.platform_unavailable = True
+        self.platform_failure_reason = reason
+        self.log_step("标品列表恢复失败", f"{reason} | {self._platform_page_context()}")
+        return False
+
+    def return_to_platform_page(self):
+        product_error = self.error_message
+        try:
+            handle = self.edit_window_handle
+            if handle and handle in self.browser.window_handles:
+                self.browser.switch_to.window(handle)
+                self.browser.close()
+            self.edit_window_handle = None
+            return self.ensure_platform_page_ready()
+        except Exception as exc:
+            self.platform_unavailable = True
+            self.platform_failure_reason = f"关闭商品编辑页或返回列表失败: {exc}"
+            self.log_step("返回标品列表失败", self.platform_failure_reason)
+            return False
+        finally:
+            # A navigation failure must not rewrite a real product submission result.
+            self.error_message = product_error
 
     def process_single_product(self, spu, product_id, price, packing):
         try:
             self.error_message = ""
-            search_input_xpath = (
-                '//div[@data-btm="c74711" and @style="display: block;"]'
-                '//span[@class="ecom-g-sp-input"]/input'
-            )
-            if not self.wait_for_xpath(search_input_xpath, 10):
+            if not self.ensure_platform_page_ready():
+                self.log_step("标品搜索框定位失败", self._platform_page_context())
                 return self.set_error("商品提交失败,标品搜索框不存在")
             self.log_step("查找标品", spu)
-            if not self.clear_and_type(search_input_xpath, spu, "标品搜索框"):
-                return False
-            if not self.try_click(
-                '//div[@data-btm="c74711" and @style="display: block;"]//button[.="查询"]'
+            if not self.clear_and_type(
+                PLATFORM_SEARCH_XPATH, spu, "标品搜索框", visible_only=True
             ):
+                return False
+            if not self.try_click(PLATFORM_QUERY_XPATH):
                 return self.set_error("商品提交失败,标品查询失败")
 
             self.log_step("读取商品资料", product_id)
@@ -493,13 +619,20 @@ class DyShelvesSelenium:
                 '//div[@data-btm="c74711" and @style="display: block;"]'
                 '//tbody[@class="ecom-g-table-tbody"]/tr[1]//span[.="发布商品"]/a'
             )
-            handles = list(self.browser.window_handles)
+            handles = set(self.browser.window_handles)
             if not self.try_click(publish_xpath):
                 return self.set_error("商品提交失败,无法打开发布商品页")
 
             self.log_step("打开发布商品页")
-            self.wait.until(lambda d: len(d.window_handles) > len(handles))
-            self.browser.switch_to.window(self.browser.window_handles[-1])
+            def new_editor(_browser):
+                added = set(self.browser.window_handles) - handles
+                return next(iter(added)) if len(added) == 1 else False
+
+            try:
+                self.edit_window_handle = self.wait.until(new_editor)
+            except TimeoutException:
+                return self.set_error("商品提交失败,未找到唯一的新商品编辑标签页")
+            self.browser.switch_to.window(self.edit_window_handle)
             if not self.wait_for_xpath("//body", 10):
                 return self.set_error("商品提交失败,商品详情页未打开")
             item_images = base.getItemImages(
@@ -509,6 +642,9 @@ class DyShelvesSelenium:
         except Exception as e:
             self.log_step("异常", str(e))
             return self.set_error(f"商品提交失败,系统错误: {e}")
+        finally:
+            if getattr(self, "edit_window_handle", None):
+                self.return_to_platform_page()
 
 
     def fill_short_title_keyword(self, product_id, is_rx):
@@ -681,10 +817,115 @@ class DyShelvesSelenium:
             return False
         return True
 
+    def _available_elements(self, xpath, *, editable=False):
+        return [
+            element
+            for element in self.browser.find_elements(By.XPATH, xpath)
+            if element.is_displayed()
+            and element.is_enabled()
+            and (not editable or not element.get_attribute("readonly"))
+        ]
+
+    def _single_available_element(self, xpath, *, editable=False):
+        try:
+            elements = self._available_elements(xpath, editable=editable)
+            return elements[0] if len(elements) == 1 else False
+        except StaleElementReferenceException:
+            return False
+
+    def _one_package_selected(self):
+        values = [
+            "".join((field.get_attribute("value") or "").split())
+            for field in self._available_elements(PACKAGE_VALUE_XPATH)
+        ]
+        selected = [value for value in values if value]
+        return len(selected) == 1 and bool(
+            re.fullmatch(r"1(?:\.0+)?(?:[^\d.].*)?", selected[0])
+        )
+
+    def prepare_price_sku(self, timeout=10):
+        """Only fill the existing package field when no editable price row exists."""
+        def initial_state(_browser):
+            try:
+                prices = self._available_elements(PRICE_INPUT_XPATH, editable=True)
+                if prices:
+                    return "prices", prices
+                fields = self._available_elements(PACKAGE_VALUE_XPATH)
+                return ("package", fields) if fields else False
+            except StaleElementReferenceException:
+                return False
+
+        try:
+            state, elements = WebDriverWait(self.browser, timeout).until(initial_state)
+        except TimeoutException:
+            return self.set_error("商品提交失败,价格输入框不存在")
+        if state == "prices":
+            if len(elements) != 1:
+                return self.set_error("商品提交失败,存在多个价格行，无法确定目标SKU")
+            return True
+
+        try:
+            selected = [field for field in elements if field.get_attribute("value")]
+            if selected and not self._one_package_selected():
+                return self.set_error("商品提交失败,已有包装数量不是唯一的1个包装，无法自动修改")
+            if not selected:
+                if len(elements) != 1:
+                    return self.set_error("商品提交失败,存在多个包装数量输入框")
+                self.log_step("补填商品规格", "包装数量=1，保留页面已选单位")
+                elements[0].click()
+                try:
+                    quantity = WebDriverWait(self.browser, timeout).until(
+                        lambda _: self._single_available_element(
+                            PACKAGE_QUANTITY_XPATH, editable=True
+                        )
+                    )
+                except TimeoutException:
+                    return self.set_error("商品提交失败,包装数量输入框不存在或不可编辑")
+                quantity.clear()
+                quantity.send_keys(Keys.CONTROL, "a")
+                quantity.send_keys(Keys.DELETE)
+                quantity.send_keys("1")
+                quantity.send_keys(Keys.TAB)
+                # Click a non-interactive heading to commit the popover on blur.
+                headings = self._available_elements(
+                    PRICE_SECTION_XPATH
+                    + '//*[normalize-space(.)="价格库存" '
+                    'or normalize-space(.)="价格与库存" '
+                    'or normalize-space(.)="*价格与库存"]'
+                )
+                if not headings:
+                    return self.set_error("商品提交失败,无法提交包装数量")
+                headings[0].click()
+
+        except StaleElementReferenceException:
+            return self.set_error("商品提交失败,包装数量控件已更新，请重试")
+        except Exception as exc:
+            return self.set_error(f"商品提交失败,包装数量填写失败: {exc}")
+
+        def committed_state(_browser):
+            try:
+                prices = self._available_elements(PRICE_INPUT_XPATH, editable=True)
+                if len(prices) > 1:
+                    return "multiple"
+                if len(prices) == 1 and self._one_package_selected():
+                    return "ready"
+                return False
+            except StaleElementReferenceException:
+                return False
+
+        try:
+            state = WebDriverWait(self.browser, timeout).until(committed_state)
+        except TimeoutException:
+            return self.set_error("商品提交失败,包装数量未提交或未生成价格行")
+        if state == "multiple":
+            return self.set_error("商品提交失败,存在多个价格行，无法确定目标SKU")
+        self.log_step("商品规格已就绪", "已生成一个可编辑价格行")
+        return True
+
     def price_item(self, product_id, price, stock):
         try:
             move_ele = self.browser.find_element(
-                By.XPATH, '//div[@id="goodsEditScrollContainer-价格库存"]'
+                By.XPATH, PRICE_SECTION_XPATH
             )
             self.browser.execute_script(
                 'arguments[0].scrollIntoView({block: "center", behavior: "smooth", inline: "center"});',
@@ -693,22 +934,27 @@ class DyShelvesSelenium:
         except Exception:
             return self.set_error("商品提交失败,价格库存区域不存在")
 
+        if not self.prepare_price_sku():
+            return False
         if not self.clear_and_type(
-            '//div[@attr-field-id="价格与库存"]//td[contains(@class,"attr-column-field_price")]//input',
+            PRICE_INPUT_XPATH,
             price,
             "价格输入框",
+            visible_only=True,
         ):
             return False
         if not self.clear_and_type(
             '//div[@attr-field-id="价格与库存"]//td[contains(@class,"attr-column-field_code")]//input',
             product_id,
             "商家编码输入框",
+            visible_only=True,
         ):
             return False
         if not self.clear_and_type(
             '//div[@attr-field-id="价格与库存"]//td[contains(@class,"attr-column-field_stock_info")]//input',
             stock,
             "库存输入框",
+            visible_only=True,
         ):
             return False
         return True

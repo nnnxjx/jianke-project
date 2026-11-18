@@ -1173,3 +1173,78 @@ PAGE_STATE_JS = _iife(r"""
               centerHit: (top ? (top.id || top.className || top.tagName) : 'null').toString().slice(0, 30)}; });
   return {url: location.href, iframeCount: document.querySelectorAll('iframe').length, inputs: inputs};
 """)
+
+# ---------- 商品列表：定位「商品名称」搜索框 ----------
+# 列表页的搜索表单里「商品名称」标签后跟着一个 input；
+# 与 TITLE_JS 同口径：找文字以「商品名称」开头的标签，取其后第一个可见输入框，
+# 退回 placeholder 含「商品名称」。
+LIST_NAME_INPUT_JS = _iife(r"""
+  let host = [...document.querySelectorAll('label,span,div,th,td,p,em')].filter(vis)
+    .find(n => { const t = norm(n.textContent).replace(/[:：*]/g, '');
+                 return t === '商品名称' || t.startsWith('商品名称'); });
+  let inp = null;
+  if (host) {
+    const after = n => host.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING;
+    inp = [...document.querySelectorAll('input')].filter(vis).filter(topmost).find(after)
+       || [...document.querySelectorAll('input')].filter(vis).find(after);
+  }
+  if (!inp) {
+    inp = [...document.querySelectorAll('input')].filter(vis)
+      .find(n => (n.placeholder || '').includes('商品名称'));
+  }
+  if (!inp) return {state: 'no-input'};
+  inp.setAttribute('data-rpa-field', '商品名称');
+  return {state: 'ok', cls: cls(inp).slice(0, 50)};
+""")
+
+# 商品列表：按「货号」列挑货号为空的那行，点它的「修改商品」。
+# 多结果时（同名不同规格都叫「已下架」）只改货号还没填的那条，避免改错行。
+# 判定「货号列为空」：单元格文本为空 / 纯横线(-/—/–) / 暂无 / 无。
+LIST_PICK_EMPTY_HUOHAO_JS = _iife(r"""
+  const rows = [...document.querySelectorAll('tbody tr,[class*="table-row"]')].filter(vis)
+    .filter(r => [...r.querySelectorAll('a,span,button')]
+      .some(n => norm(n.textContent) === '修改商品'));
+  if (!rows.length) return {state: 'no-row'};
+  // 今天（北京时间 = UTC+8），只挑「今天创建」的行
+  const bj = new Date(Date.now() + 8 * 3600 * 1000);
+  const p2 = n => String(n).padStart(2, '0');
+  const todayStr = `${bj.getUTCFullYear()}-${p2(bj.getUTCMonth() + 1)}-${p2(bj.getUTCDate())}`;
+  // 货号判空：空 / 纯横线(-—–_) / 暂无 / 无 / 空
+  const isEmpty = t => { const s = (t || '').trim();
+    return !s || /^[-—–_]+$/.test(s) || s === '暂无' || s === '无' || s === '空'; };
+  // 货号嵌在商品信息卡里（<span>货号：X</span>），没有独立货号列：
+  // 直接定位「货号」叶子节点取它自己的文本，避免把整格文本误当货号
+  const readHuo = r => {
+    const leaf = [...r.querySelectorAll('span,div,p,td')].find(n =>
+      norm(n.textContent).indexOf('货号') >= 0 && n.children.length === 0);
+    if (leaf) return leaf.textContent.replace(/货号\s*[:：]?/, '').trim();
+    const m = text(r).match(/货号\s*[:：]?\s*([^\s|]+)/);
+    return m ? m[1].trim() : '';
+  };
+  // 创建时间：行内第一个 .base-time-content（即「创建时间」列）
+  // 原样保留页面时间（精确到秒），比对「今天」时只取前 10 位日期
+  const readCreated = r => {
+    const el = r.querySelector('.base-time-content');
+    const m = el ? (el.textContent || '').match(/\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?/) : null;
+    return m ? m[0] : '';
+  };
+  const info = rows.map(r => {
+    const h = readHuo(r);
+    const created = readCreated(r);
+    return {huohao: h, empty: isEmpty(h), created: created};
+  });
+  const hasDate = info.some(x => x.created);
+  const todayEmpty = info.filter(x => x.empty && (x.created || '').slice(0, 10) === todayStr);
+  let idx;
+  if (todayEmpty.length) idx = info.indexOf(todayEmpty[0]);
+  else if (!hasDate) idx = info.findIndex(x => x.empty);   // 拿不到日期则退回「第一条空货号」
+  else idx = -1;                                            // 有日期但今天没有空货号行
+  if (idx < 0) return {state: 'no-today-empty', count: rows.length, rows: info, today: todayStr};
+  const row = rows[idx];
+  const btns = [...row.querySelectorAll('a,span,button')].filter(vis)
+    .filter(n => norm(n.textContent) === '修改商品');
+  const c = btns.reduce((a, b) => (a.contains(b) ? b : a));
+  const clickable = c.closest('a,button') || c;
+  clickable.setAttribute('data-rpa-edit', '1');
+  return {state: 'ok', count: rows.length, rowIndex: idx + 1, rows: info, today: todayStr};
+""")
