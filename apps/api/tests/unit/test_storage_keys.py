@@ -19,6 +19,13 @@ def test_desktop_agent_packages_share_artifact_prefix_in_separate_release_tree()
     assert builder.desktop_agent_latest_key() == "rpa/artifacts/desktop-agent/latest.json"
 
 
+def test_android_otp_packages_share_artifact_prefix_in_separate_release_tree():
+    builder = CosObjectKeyBuilder("rpa/artifacts/", "rpa/executions/")
+    assert builder.android_otp_prefix() == "rpa/artifacts/android-otp/"
+    assert builder.android_otp_package_key(version="0.3.1", sha256="b" * 64, filename="jk-message.apk") == "rpa/artifacts/android-otp/0.3.1/" + "b" * 64 + "/jk-message.apk"
+    assert builder.android_otp_latest_key() == "rpa/artifacts/android-otp/latest.json"
+
+
 def test_cos_endpoint_url_is_split_for_qcloud_sdk():
     assert _cos_endpoint_config("https://cos.ap-guangzhou.myqcloud.com/", "rpa-platform-test-123") == {
         "Endpoint": "cos.ap-guangzhou.myqcloud.com",
@@ -34,3 +41,12 @@ def test_bucket_domain_is_not_prefixed_with_bucket_again():
         "Domain": "rpa-platform-test-123.cos.ap-guangzhou.myqcloud.com",
         "Scheme": "https",
     }
+
+
+def test_custom_cos_cname_is_passed_to_sdk_as_domain():
+    assert _cos_endpoint_config("https://apk-download.example.com", "rpa-platform-test-123") == {
+        "Domain": "apk-download.example.com",
+        "Scheme": "https",
+    }
+
+

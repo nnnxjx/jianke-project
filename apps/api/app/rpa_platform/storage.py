@@ -31,6 +31,16 @@ class CosObjectKeyBuilder:
     def desktop_agent_latest_key(self) -> str:
         return f"{self.desktop_agent_prefix()}latest.json"
 
+    def android_otp_prefix(self) -> str:
+        return f"{_prefix(self.artifact_prefix)}android-otp/"
+
+    def android_otp_package_key(self, *, version: str, sha256: str, filename: str) -> str:
+        name = Path(filename.replace("\\", "/")).name
+        return f"{self.android_otp_prefix()}{version}/{sha256}/{name}"
+
+    def android_otp_latest_key(self) -> str:
+        return f"{self.android_otp_prefix()}latest.json"
+
 
 class ObjectStorage:
     """Small storage boundary; local filesystem is used for MVP tests/dev."""
@@ -61,6 +71,7 @@ class CosObjectStorage:
             from qcloud_cos import CosConfig, CosS3Client
         except ImportError as exc:  # pragma: no cover - exercised only in deployed COS runtime
             raise RuntimeError("COS_SDK_NOT_INSTALLED") from exc
+        self.bucket = bucket
         config_args = _cos_endpoint_config(endpoint, bucket)
         config = CosConfig(
             Region=region,
@@ -69,7 +80,6 @@ class CosObjectStorage:
             **config_args,
         )
         self.client = CosS3Client(config)
-        self.bucket = bucket
 
     def put(self, key: str, content: bytes) -> str:
         self.client.put_object(Bucket=self.bucket, Body=content, Key=key)
@@ -91,7 +101,10 @@ def _cos_endpoint_config(endpoint: str | None, bucket: str) -> dict[str, str]:
     parsed = urlsplit(value if "://" in value else f"https://{value}")
     if not parsed.hostname:
         raise ValueError("COS_ENDPOINT_INVALID")
-    endpoint_field = "Domain" if parsed.hostname.lower().startswith(f"{bucket.lower()}.") else "Endpoint"
+    hostname = parsed.hostname.lower()
+    is_bucket_domain = hostname.startswith(f"{bucket.lower()}.")
+    is_cos_service_domain = hostname.startswith("cos.") and hostname.endswith((".myqcloud.com", ".tencentcos.cn"))
+    endpoint_field = "Endpoint" if is_cos_service_domain and not is_bucket_domain else "Domain"
     result = {endpoint_field: parsed.netloc}
     if parsed.scheme:
         result["Scheme"] = parsed.scheme

@@ -82,7 +82,7 @@ describe("RPA MVP console", () => {
     expect(screen.getByText("流程与版本")).toBeInTheDocument();
     expect(screen.getByText("计划")).toBeInTheDocument();
     expect(screen.queryByText("执行记录")).not.toBeInTheDocument();
-    expect(screen.getByText("Agent 机器")).toBeInTheDocument();
+    expect(screen.getByText("机器人列表")).toBeInTheDocument();
   });
 
   it("supports the three RPA sections with section-specific headings", async () => {
@@ -96,8 +96,8 @@ describe("RPA MVP console", () => {
     expect(screen.getByText("计划总数")).toBeInTheDocument();
     unmount();
     render(<RpaMvpPage section="agents" />);
-    await waitFor(() => expect(screen.getByText("Agent 管理")).toBeInTheDocument());
-    expect(screen.getByText("在线 Agent")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("机器人管理")).toBeInTheDocument());
+    expect(screen.getByText("在线机器人")).toBeInTheDocument();
   });
 
   it("refreshes the Agent list and online count while the Agent page is open", async () => {
@@ -112,23 +112,6 @@ describe("RPA MVP console", () => {
     expect(fetcher.mock.calls.length).toBeGreaterThan(initialCalls);
     unmount();
     vi.useRealTimers();
-  });
-
-  it("shows desktop installer downloads from the latest published release on the Agent page", async () => {
-    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
-      const path = new URL(String(input), "http://localhost").pathname;
-      const payload = path === "/api/v1/desktop-agent/releases/latest"
-        ? { version: "0.2.1", packages: {
-            nsis: { fileName: "RPA Agent.exe", sizeBytes: 1200, downloadUrl: "/api/v1/desktop-agent/releases/latest/nsis" },
-            msi: { fileName: "RPA Agent.msi", sizeBytes: 1400, downloadUrl: "/api/v1/desktop-agent/releases/latest/msi" },
-          } }
-        : { items: [] };
-      return Promise.resolve(new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } }));
-    }));
-    render(<RpaMvpPage section="agents" />);
-    await waitFor(() => expect(screen.getByText("桌面端 v0.2.1")).toBeInTheDocument());
-    expect(screen.getByRole("link", { name: "下载 EXE" })).toHaveAttribute("href", "/api/v1/desktop-agent/releases/latest/nsis");
-    expect(screen.getByRole("link", { name: "下载 MSI" })).toHaveAttribute("href", "/api/v1/desktop-agent/releases/latest/msi");
   });
 
   it("renders an expired Agent heartbeat as offline after the next page refresh", async () => {

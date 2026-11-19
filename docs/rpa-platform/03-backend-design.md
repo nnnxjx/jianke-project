@@ -97,6 +97,10 @@ flowchart TD
 
 ## 4. Agent 路由
 
+### 客户端安装包分发
+
+Android OTP APK 与桌面机器人 EXE/MSI 作为不可变对象写入 COS 的共享 `artifact_prefix`，分别使用 `android-otp/` 和 `desktop-agent/` 目录。发布流程先上传按版本和 SHA-256 命名的包，再写 `latest.json`；API 从清单返回文件元数据和下载路由，不泄露 COS key。下载时重新校验字节数和 SHA-256。APK 发布入口为 `apps/android-otp/scripts/publish-cos.py`。
+
 ### 指定 Agent
 
 只路由给 `agent_id`。离线、浏览器能力不满足、Agent 禁止领取时保留排队并记录 `queue_reason`。管理员可重派单次执行，但不修改计划。

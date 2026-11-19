@@ -71,6 +71,8 @@ GET  /api/v1/process-versions/{id}/plan-impact-preview
 
 `GET /api/v1/desktop-agent/releases/latest` 返回最新版本与可用安装格式元数据；`GET /api/v1/desktop-agent/releases/latest/{format}` 下载 `nsis`（EXE）或 `msi` 安装包。安装包对象保存在共用 `artifact_prefix` 下的 `desktop-agent/<version>/<sha256>/<filename>`，最新清单位于 `desktop-agent/latest.json`；API 不向 Web 暴露 COS key。发布通过 `apps/desktop-agent/scripts/publish-cos.py` 完成。
 
+Android OTP APK 分发：`GET /api/v1/android-otp/releases/latest` 返回版本、文件名、大小、SHA-256 和下载地址；`GET /api/v1/android-otp/releases/latest/apk` 下载 APK。对象保存在共用 `artifact_prefix` 下的 `android-otp/<version>/<sha256>/<filename>`，最新清单位于 `android-otp/latest.json`。发布脚本 `apps/android-otp/scripts/publish-cos.py` 先上传 APK，再更新清单。清单缺失返回 `ANDROID_OTP_RELEASE_NOT_FOUND`（404），清单无效返回 `ANDROID_OTP_RELEASE_INVALID`（500），对象缺失返回 `ANDROID_OTP_PACKAGE_NOT_FOUND`（404），对象不可用返回 `ANDROID_OTP_PACKAGE_UNAVAILABLE`（502），大小或 SHA-256 不匹配返回 `ANDROID_OTP_PACKAGE_INTEGRITY_FAILED`（500）。
+
 ```text
 POST /svc/task-input-files
 GET  /api/v1/task-plans
@@ -372,7 +374,7 @@ SVC 不指定 Agent 时先创建 `PENDING_ASSIGNMENT`。Scheduler 仅从在线�
 
 ## 从流程创建任务与入参校验（2026-11-03）
 
-流程列表和流程详情提供“创建任务”，禁用流程禁止创建。复用任务计划页面的创建弹窗，并预选流程；RPA 主菜单显示流程、任务计划、Agent 三个入口，执行详情从任务计划访问。
+流程列表和流程详情提供“创建任务”，禁用流程禁止创建。复用任务计划页面的创建弹窗，并预选流程；RPA 主菜单显示流程、任务计划、机器人管理和客户端安装包入口，执行详情从任务计划访问。
 创建时读取最新 PUBLISHED 版本的 parameterSchema，展示版本号、必填标记、中文说明、默认值。基础类型使用表单控件；对象/数组使用 JSON 编辑。服务端按最终绑定版本再次校验 JSON Schema（required/type/enum/范围/嵌套等），失败时不写入计划或执行，返回 422 PARAMETERS_INVALID 和 details（path/message）。Schema 无效返回 PARAMETER_SCHEMA_INVALID。
 客户端提交 expectedVersionId，服务端在创建事务中选择最新 PUBLISHED；若预览版本已变化，返回 409 TASK_PLAN_VERSION_CHANGED，要求重载并核对参数。创建成功固定绑定版本，后续发布不改变该计划。
 立即一次性任务使用 IMMEDIATE，创建后只生成一次执行；周期定时任务使用 CRON，Cron 必填并校验，固定北京时间。任务计划列表将类型相关时间统一映射到 executionTime；Cron、scheduledAt、nextFireAt 仍属于 API 调度契约。一次性任务不展示暂停/恢复周期调度操作。参数文件路径指向执行 Agent 机器，平台不验证本机文件存在。

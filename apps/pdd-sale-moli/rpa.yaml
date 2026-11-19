@@ -1,0 +1,35 @@
+schemaVersion: 1
+code: pdd-sale-moli
+version: 0.1.0
+name: 拼多多药品上架（Moli）
+description: 使用 Moli 内核独立运行拼多多药品上架，保留旧版业务逻辑
+owner: rpa-team
+runtime:
+  python: "3.11.9"
+  entrypoint: src/main.py
+  lockfile: requirements.lock
+execution:
+  mode: SERIAL
+  timeoutSeconds: 14400
+  gracefulShutdownSeconds: 30
+  parallelLimitPerAgent: 1
+parameters:
+  type: object
+  required: [excelPath]
+  properties:
+    excelPath:
+      type: string
+      format: excel
+      title: 商品 Excel
+      description: 上传旧版拼多多商品工作簿，逐行结果同时写回原件与结果副本
+      minLength: 1
+    workDir:
+      type: string
+      description: 结果工作簿与图片缓存目录，缺省使用执行目录下 pdd-work
+    waitLoginSeconds:
+      type: integer
+      minimum: 30
+      maximum: 3600
+      default: 120
+outputs:
+  enabled: false

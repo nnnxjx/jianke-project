@@ -11,7 +11,7 @@
 ## Web 结构规范
 
 - 使用 React + TypeScript + Ant Design + React Router。
-- RPA 菜单固定为 `/processes`、`/task-plans`、`/executions`、`/agents`；队列和 AK/SK 保持独立菜单。
+- RPA 菜单包含 `/processes`、`/task-plans`、`/agents`、`/downloads`；`/agents` 菜单文案为“机器人管理”，队列和 AK/SK 保持独立菜单。
 - 统一使用 `Sider + Header + Content` 外壳。页面标题、说明和主要新增动作放在 Header 右侧；Content 放统计、筛选和表格。
 - 流程列表操作为“创建任务、编辑、详情、删除”，不提供流程级启停按钮。流程状态由版本状态派生：存在 `PUBLISHED` 版本为“启动”，否则为“禁用”。版本启停和删除在流程详情中完成。
 - Modal 的 `okText`、`cancelText` 必须显式设置为中文；错误统一使用中文错误码映射和 message toast。

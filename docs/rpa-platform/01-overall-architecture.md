@@ -167,6 +167,8 @@ CLI/Web 在请求边界编码 Unicode 用户名，API 使用统一依赖解码�
 ## 从流程创建任务与入参校验（2026-11-03）
 
 流程列表和流程详情提供“创建任务”，禁用流程禁止创建。复用任务计划页面的创建弹窗，并预选流程；主菜单仍保持四个。
+
+客户端安装包独立存放在共享 `artifact_prefix` 下：Android OTP 使用 `android-otp/<version>/<sha256>/<filename>`，桌面机器人使用 `desktop-agent/<version>/<sha256>/<filename>`；各自的 `latest.json` 发布清单仅在包上传成功后更新。Web `/downloads` 展示说明、版本、校验和及下载入口。Web `/agents` 的菜单和页面名称为“机器人管理”，后端资源仍称 Agent。
 创建时读取最新 PUBLISHED 版本的 parameterSchema，展示版本号、必填标记、中文说明、默认值。基础类型使用表单控件；对象/数组使用 JSON 编辑。服务端按最终绑定版本再次校验 JSON Schema（required/type/enum/范围/嵌套等），失败时不写入计划或执行，返回 422 PARAMETERS_INVALID 和 details（path/message）。Schema 无效返回 PARAMETER_SCHEMA_INVALID。
 客户端提交 expectedVersionId，服务端在创建事务中选择最新 PUBLISHED；若预览版本已变化，返回 409 TASK_PLAN_VERSION_CHANGED，要求重载并核对参数。创建成功固定绑定版本，后续发布不改变该计划。
 立即一次性任务使用 IMMEDIATE，创建后只生成一次执行；周期定时任务使用 CRON，Cron 必填并校验，固定北京时间，展示下次触发时间。一次性任务不展示暂停/恢复周期调度操作。参数文件路径指向执行 Agent 机器，平台不验证本机文件存在。

@@ -13,6 +13,8 @@
 | 任务计划 Task Plan | 由用户生产的执行计划，包含版本策略、参数、浏览器、Agent 策略和触发方式 | `DRAFT -> ENABLED -> PAUSED -> DISABLED` |
 | 任务执行 Task Execution | 一次实际执行，包含触发计划、解析后的版本、Agent、状态、日志和结果 | `QUEUED -> ... -> SUCCEEDED/FAILED/...` |
 | Windows Agent | 已绑定的一台可执行桌面流程的设备实例 | `PENDING -> ONLINE -> OFFLINE -> REVOKED` |
+| 机器人管理 | Web 中 Windows Agent 管理页的产品名称；接口和数据模型仍使用 Agent | 路由保持 `/agents` |
+| 客户端安装包 | Web 中查看和下载 Android OTP APK、桌面机器人 EXE/MSI 的页面 | `/downloads`；版本清单由 API 从 COS 提供 |
 | OTP 队列 | Android 上报验证码、流程 SDK 读取验证码的逻辑队列 | `ACTIVE -> DISABLED` |
 | OTP 消息 | 一条加密保存、可关联、可过期、只能消费一次的验证码消息 | `AVAILABLE -> RESERVED -> CONSUMED/EXPIRED` |
 

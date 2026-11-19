@@ -36,6 +36,8 @@ scheduler:
   lease_seconds: 30
 ```
 
+若需通过 Web/API 下载 APK 或 IPA，COS 默认 Bucket 域名会返回 `DownloadForbidden`。需先在 COS Bucket 绑定可访问的自定义域名并完成 DNS CNAME/HTTPS 配置，再将 Nacos `storage.endpoint` 设为该自定义域名（例如 `https://apk-download.example.com`）。API SDK 会把标准 `cos.<region>.myqcloud.com` 识别为 `Endpoint`，把 Bucket 域名或自定义 CNAME 识别为 `Domain`。只有填写配置而未在 COS 绑定域名和 DNS 时，下载仍不可用。
+
 上面的 YAML 是字段格式示例，不表示当前 Nacos 实际值。2026-10-30 通过运行配置读取确认：`storage.provider=cos`、Bucket 为 `rpa-platform-test-1308937102`、Scheduler 已启用。真实 COS 上传/下载和签名 URL 尚未在本次日志迁移中验证；密钥只从 Nacos 读取，不记录在本文。
 
 验证命令：
