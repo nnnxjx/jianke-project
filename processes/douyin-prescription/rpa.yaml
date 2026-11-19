@@ -1,6 +1,6 @@
 schemaVersion: 1
 code: douyin-prescription
-version: 0.1.0
+version: 0.1.1
 name: 抖音处方审核独立流程
 description: 登录抖店审核处方订单并同步处方信息
 owner: rpa-team

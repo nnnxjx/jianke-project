@@ -4,6 +4,7 @@ import logging
 import subprocess
 import tempfile
 import time
+from pathlib import Path
 
 curPath = os.path.abspath(os.path.dirname(__file__))
 rootPath = os.path.split(curPath)[0]
@@ -226,14 +227,28 @@ def _prepare_chromium_profile(userdata_path):
 
 
 def _get_resource_path(relative_path):
+    # 优先级：PyInstaller _MEIPASS → 从本文件向上找含 resources/ 的包根 → cwd
+    # 平台跑普通 Python 时 cwd 是 Agent 工作目录，不含 resources/；
+    # 不写死层级数，向上遍历找到 resources/ 的那一层即为包根。
+    candidates = []
     try:
-        base_path = sys._MEIPASS
+        candidates.append(Path(sys._MEIPASS))
     except Exception:
-        base_path = os.getcwd()
-    full_path = os.path.join(base_path, *relative_path.split("/"))
-    if not os.path.exists(full_path):
-        raise FileNotFoundError(f"Resource not found: {full_path}")
-    return full_path
+        pass
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        if (parent / "resources").is_dir():
+            candidates.append(parent)
+            break
+    candidates.append(Path.cwd())
+
+    for base in candidates:
+        full_path = base / Path(*relative_path.split("/"))
+        if full_path.exists():
+            return str(full_path)
+    raise FileNotFoundError(
+        f"Resource not found: {relative_path} (searched: {[str(c) for c in candidates]})"
+    )
 
 
 class _BaseResourceProxy:

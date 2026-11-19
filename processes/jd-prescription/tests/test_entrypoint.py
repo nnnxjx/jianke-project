@@ -93,3 +93,43 @@ def test_load_input_requires_account_username(tmp_path, monkeypatch):
 
     with pytest.raises(ValueError, match=r"accounts\[0\]\.username"):
         MODULE.load_input(path)
+
+
+@pytest.mark.parametrize("env_password", [None, " fallback "])
+def test_load_input_preserves_per_account_passwords(tmp_path, monkeypatch, env_password):
+    path = tmp_path / "input.json"
+    payload = {"accounts": [
+        {"username": "first", "password": " first-secret "},
+        {"username": "second", "password": "second-secret"},
+    ]}
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    if env_password is None:
+        monkeypatch.delenv("JD_PRESCRIPTION_PASSWORD", raising=False)
+    else:
+        monkeypatch.setenv("JD_PRESCRIPTION_PASSWORD", env_password)
+    result = MODULE.load_input(path)
+    assert [a["password"] for a in result["accounts"]] == ["first-secret", "second-secret"]
+    assert json.loads(path.read_text(encoding="utf-8")) == payload
+
+
+@pytest.mark.parametrize("password", [None, "", "   "])
+def test_load_input_empty_account_password_uses_environment(tmp_path, monkeypatch, password):
+    path = tmp_path / "input.json"
+    path.write_text(json.dumps({"accounts": [
+        {"username": "first", "password": "own-secret"},
+        {"username": "second", "password": password},
+    ]}), encoding="utf-8")
+    monkeypatch.setenv("JD_PRESCRIPTION_PASSWORD", " fallback ")
+    result = MODULE.load_input(path)
+    assert [a["password"] for a in result["accounts"]] == ["own-secret", "fallback"]
+
+
+def test_load_input_missing_password_identifies_account(tmp_path, monkeypatch):
+    path = tmp_path / "input.json"
+    path.write_text(json.dumps({"accounts": [
+        {"username": "first", "password": "own-secret"},
+        {"username": "second", "password": " "},
+    ]}), encoding="utf-8")
+    monkeypatch.setenv("JD_PRESCRIPTION_PASSWORD", " ")
+    with pytest.raises(ValueError, match=r"accounts\[1\] 缺少密码"):
+        MODULE.load_input(path)

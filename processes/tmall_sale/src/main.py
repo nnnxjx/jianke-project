@@ -410,15 +410,78 @@ class TmallShelve():
         raise RuntimeError(
           f"销售属性盒数未成功保存为{combined_value}，已中止当前商品上架；读取状态={last_state}"
         ) from exc
+      # 弹层必须真的消失，否则残留的遮罩会拦截后续导购图/提交按钮的点击
+      popup_xpath = (
+        '//div[contains(@class,"sell-info") and contains(@class,"overlay-info") '
+        'and not(contains(@style,"display: none"))]'
+      )
+      try:
+        WebDriverWait(self.browser, 5).until(
+          EC.invisibility_of_element_located((By.XPATH, popup_xpath))
+        )
+      except TimeoutException:
+        self.trace("sale_info: 盒数确认后弹层仍可见，强制清理")
+        self.browser.execute_script("""
+          document.querySelectorAll('[class*="overlay-info"], .mask, .next-overlay-backdrop')
+            .forEach(function (e) {
+              if (e.getClientRects().length > 0) e.style.pointerEvents = 'none';
+            });
+        """)
       self.trace(f"sale_info: 盒数已确认={combined_value}")
       return True
 
     def close_box_editor():
-      self.click_sale_control(
-        '//div[@id="struct-saleProp"]//span[@title="销售属性"]'
-        ' | //div[@id="sale-card"]//*[normalize-space(text())="销售信息"]',
-        '关闭盒数填写面板',
+      popup_xpath = (
+        '//div[contains(@class,"sell-info") and contains(@class,"overlay-info") '
+        'and not(contains(@style,"display: none"))]'
       )
+      def closed():
+        for ele in self.browser.find_elements(By.XPATH, popup_xpath):
+          try:
+            if ele.is_displayed():
+              return False
+          except StaleElementReferenceException:
+            continue
+        return True
+
+      if closed():
+        return
+      # 1) Escape 让 Next 组件按自身逻辑收起
+      try:
+        ActionChains(self.browser).send_keys(Keys.ESCAPE).perform()
+        WebDriverWait(self.browser, 5).until(lambda d: closed())
+        self.trace("sale_info: 盒数弹层已按 Escape 关闭")
+        return
+      except TimeoutException:
+        pass
+      # 2) outside-click：点弹层外的空白处
+      try:
+        self.browser.execute_script("""
+          (function () {
+            var x = 4, y = 4;
+            var t = document.elementFromPoint(x, y) || document.body;
+            ['mousedown', 'mouseup', 'click'].forEach(function (name) {
+              t.dispatchEvent(new MouseEvent(name, {
+                bubbles: true, cancelable: true, clientX: x, clientY: y
+              }));
+            });
+          })();
+        """)
+        WebDriverWait(self.browser, 5).until(lambda d: closed())
+        self.trace("sale_info: 盒数弹层已按 outside-click 关闭")
+        return
+      except TimeoutException:
+        pass
+      # 3) 仍关不掉：取消浮层与遮罩的命中能力，保证后续步骤不被拦截
+      self.browser.execute_script("""
+        document.querySelectorAll('[class*="overlay-info"]').forEach(function (e) {
+          if (e.getClientRects().length > 0) e.style.pointerEvents = 'none';
+        });
+        document.querySelectorAll('.mask, .next-overlay-backdrop').forEach(function (m) {
+          if (m.getClientRects().length > 0) m.style.pointerEvents = 'none';
+        });
+      """)
+      self.trace("sale_info: 盒数弹层无法关闭，已禁用其遮罩命中")
 
     overlay = self.driver.wait_for_element(overlay_xpath, 5)
     if overlay:
@@ -901,6 +964,10 @@ class TmallShelve():
 
   def image_info(self, df):
     self.trace("image_info: 开始填写图片信息")
+    # 清掉 sale_info/transfer_info 阶段残留的浮层（如盒数面板 mask），
+    # 否则会拦截导购图 image-empty 的点击。
+    self.driver.clickBlankArea()
+    time.sleep(1)
     element = self.browser.find_element(By.XPATH, '//div[@id="desc-card"]')
     self.browser.execute_script("arguments[0].scrollIntoView({block: 'center',behavior: 'smooth' , inline: 'center'});", element)
     id = df['商品编码']
@@ -908,7 +975,13 @@ class TmallShelve():
     image_first = image_first.split('.')[0]
     self.browser.execute_script('window.scrollBy(0,1500);')
     self.trace(f"image_info: 准备选择导购图，素材={image_first}")
-    self.driver.find_element('//div[@id="struct-guideImageGroup"]//div[@class="image-empty"]').click()
+    guide = self.driver.find_element('//div[@id="struct-guideImageGroup"]//div[@class="image-empty"]')
+    try:
+      guide.click()
+    except ElementClickInterceptedException as exc:
+      head = exc.msg.splitlines()[0] if exc.msg else ''
+      self.trace(f"image_info: 导购图点击被遮挡，改用JS点击: {head}")
+      self.browser.execute_script("arguments[0].click();", guide)
     self.trace("image_info: 导购图弹窗已触发，等待 image-v2 iframe")
     image_frame = WebDriverWait(self.browser, 30).until(EC.presence_of_element_located((By.XPATH, '//iframe[@id="image-v2"]')))
     self.browser.switch_to.frame(image_frame)

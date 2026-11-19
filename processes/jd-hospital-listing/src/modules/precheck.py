@@ -33,19 +33,26 @@ _COMMON_LOADED = False
 
 
 def _ensure_common_importable():
-    """把仓库 src 目录加入 sys.path，使 `import common.service...` 可用。
+    """优先用流程自带的 common 副本（平台包自包含），退回仓库根 common（本地/EXE）。
 
-    从本文件位置向上查找含 `src/common/service` 的目录，避免写死相对层级。
+    本文件在 <流程>/src/modules/precheck.py：
+    - 本地副本 = <流程>/src/common/service（与本文件同级的 src 下）
+    - 仓库副本 = 从本文件向上找 <仓库>/src/common/service
     """
     here = Path(__file__).resolve()
+    local_service = here.parent.parent / "common" / "service"
+    candidates = [local_service]
     for parent in [here, *here.parents]:
         candidate = parent / "src" / "common" / "service"
-        if candidate.is_dir():
-            root = str((parent / "src").resolve())
+        if candidate not in candidates:
+            candidates.append(candidate)
+    for service_dir in candidates:
+        if service_dir.is_dir():
+            root = str(service_dir.parent.parent.resolve())   # .../src
             if root not in sys.path:
                 sys.path.insert(0, root)
             return
-    raise RuntimeError("未找到仓库 src/common/service，无法导入公共检查模块")
+    raise RuntimeError("未找到 src/common/service（流程本地副本与仓库根均不存在），无法导入公共检查模块")
 
 
 def _load_common():

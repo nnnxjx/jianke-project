@@ -1,6 +1,6 @@
 schemaVersion: 1
 code: pdd-prescription
-version: 0.1.0
+version: 0.1.1
 name: 拼多多处方历史补导独立流程
 description: 按日期分段导出拼多多历史处方并同步处方信息
 owner: rpa-team

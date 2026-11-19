@@ -29,12 +29,37 @@ class Runtime:
         self.lock = self.work / ".run.lock"
 
     def __enter__(self):
+        if self.lock.exists():
+            try:
+                pid = int(self.lock.read_text(encoding="utf-8").strip())
+            except (ValueError, OSError):
+                pid = None
+            if pid is not None and self._pid_alive(pid):
+                raise FlowError("WORKDIR_BUSY", f"工作目录正在使用（PID={pid}）")
+            # 上次异常退出残留的陈旧锁：清理后继续
+            self.lock.unlink(missing_ok=True)
         try:
             with self.lock.open("x", encoding="utf-8") as f:
                 f.write(str(os.getpid()))
         except FileExistsError as exc:
             raise FlowError("WORKDIR_BUSY", "工作目录正在使用") from exc
         return self
+
+    @staticmethod
+    def _pid_alive(pid):
+        """跨平台判断 PID 是否仍在运行。"""
+        try:
+            if os.name == "nt":
+                import ctypes
+                handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)
+                if not handle:
+                    return False
+                ctypes.windll.kernel32.CloseHandle(handle)
+                return True
+            os.kill(pid, 0)
+            return True
+        except Exception:
+            return False
 
     def __exit__(self, *args):
         self.lock.unlink(missing_ok=True)

@@ -4,7 +4,7 @@
 
 ## 输入与凭据
 
-输入 JSON 结构参考 `input.example.json`，通过 `input` 参数传入文件路径。登录邮箱和店铺信息保存在输入 JSON；密码从 `DOUYIN_PRESCRIPTION_PASSWORD` 环境变量读取，不写入流程包。服务地址可通过输入中的 `serviceUrl` 或环境变量 `DOUYIN_PRESCRIPTION_SERVICE_URL` 设置。
+输入 JSON 结构参考 `input.example.json`，通过 `input` 参数传入文件路径。每个账号优先使用 JSON 中自己的非空 `password`（去除首尾空白），缺失或为空时使用 `DOUYIN_PRESCRIPTION_PASSWORD` 环境变量兜底；两者均为空时报告账号下标并在启动浏览器前失败。本地与平台使用相同规则，支持多店铺不同密码。服务地址可通过输入中的 `serviceUrl` 或环境变量 `DOUYIN_PRESCRIPTION_SERVICE_URL` 设置。
 
 本地运行时复制 `input.example.json` 为 `input.local.json` 并填写店铺邮箱等信息，在 `.env.local` 中填写密码，然后执行：
 
@@ -27,4 +27,4 @@ uv run --locked pytest -q tests
 python build_package.py
 ```
 
-生成的 `package.zip` 可通过仓库 `apps/process-cli/rpa-process.py` 校验并发布。不要把真实密码、Cookie 或凭据放进 JSON、代码或 ZIP。
+生成的 `package.zip` 可通过仓库 `apps/process-cli/rpa-process.py` 校验并发布。含真实密码的运行配置仅用于本地或 Agent，不得提交仓库或放进发布 ZIP；代码和样例不得包含真实密码、Cookie 或凭据。

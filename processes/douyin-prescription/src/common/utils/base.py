@@ -339,17 +339,25 @@ def getParamsToken(url, redirect_param):
 
 
 def get_resource_path(relative_path):
-    """获取资源文件的绝对路径"""
+    """获取资源文件的绝对路径（优先 PyInstaller → 流程包根 → cwd）。"""
+    candidates = []
     try:
-        base_path = sys._MEIPASS  # PyInstaller 的临时文件夹
+        candidates.append(Path(sys._MEIPASS))
     except Exception:
-        base_path = os.getcwd()
-    full_path = os.path.join(base_path, *relative_path.split("/"))
-
-    if not os.path.exists(full_path):
-        raise FileNotFoundError(f"Resource not found: {full_path}")
-
-    return full_path
+        pass
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        if (parent / "resources").is_dir():
+            candidates.append(parent)
+            break
+    candidates.append(Path.cwd())
+    for base in candidates:
+        full_path = base / Path(*relative_path.split("/"))
+        if full_path.exists():
+            return str(full_path)
+    raise FileNotFoundError(
+        f"Resource not found: {relative_path} (searched: {[str(c) for c in candidates]})"
+    )
 
 
 def wait_random_time(min_seconds=1, max_seconds=3):

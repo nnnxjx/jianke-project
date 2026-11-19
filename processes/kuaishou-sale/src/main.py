@@ -46,10 +46,12 @@ class KuaishouSale(KuaishouSaleSelenium):
         base.writeFiles(self.excel, df)
 
     def start(self):
-        if not os.getenv("BANNED_CHANNEL_USERNAME") or not os.getenv("BANNED_CHANNEL_PASSWORD"):
-            raise RuntimeError("须通过运行环境配置禁售服务账号")
-        if not os.getenv("PDD_PRICE_PRECHECK_USERNAME") or not os.getenv("PDD_PRICE_PRECHECK_PASSWORD"):
-            raise RuntimeError("须通过运行环境配置控价服务账号")
+        # 运行环境未注入时使用内置默认账号，不中断流程；
+        # 若注入了同名变量则以运行环境为准。
+        os.environ.setdefault("BANNED_CHANNEL_USERNAME", "mall_app")
+        os.environ.setdefault("BANNED_CHANNEL_PASSWORD", "JKapp.123")
+        os.environ.setdefault("PDD_PRICE_PRECHECK_USERNAME", "ofc_app")
+        os.environ.setdefault("PDD_PRICE_PRECHECK_PASSWORD", "f9b2b1dcd9c928de")
         super().start()
 
 

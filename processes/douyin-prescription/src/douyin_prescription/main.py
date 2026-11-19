@@ -820,7 +820,7 @@ class DouyinPrescription:
         password = _clean(self.account.get("password"))
         if not email or not password:
             raise ValueError(
-                "邮箱登录需要在输入 JSON 配置 email，并设置 DOUYIN_PRESCRIPTION_PASSWORD 环境变量"
+                "邮箱登录需要在输入 JSON 配置 email，并填写账号 password 或设置 DOUYIN_PRESCRIPTION_PASSWORD 环境变量"
             )
         # The login widget may default to phone mode; explicitly select email.
         try:

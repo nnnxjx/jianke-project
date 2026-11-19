@@ -232,6 +232,14 @@ def _base_dir():
     return Path(__file__).resolve().parent
 
 
+def _default_work_dir(base):
+    """平台运行时用用户数据目录，避免锁文件落在共享的流程包内。"""
+    if os.getenv("RPA_EXECUTION_SOURCE") == "platform":
+        root = os.environ.get("LOCALAPPDATA") or os.getenv("TEMP") or str(Path.home())
+        return Path(root) / "RpaAgent" / "work" / "jd-hospital-listing"
+    return base / "jd-hospital-work"
+
+
 def _find_browser(explicit=None):
     """定位浏览器，返回 (type, path)。与 jd_health_create_dpage 同逻辑：
     优先 sincere 的 Chromium，其次 Google Chrome；都没则返回 ("chrome", None) 交 SDK 探测。
@@ -261,7 +269,7 @@ def _default_inputs(base):
     return {
         "excelPath": str(repo_root / "data" / "jd-hospital-listing.xlsx"),
         "sheetName": "Sheet1",
-        "workDir": str(base / "jd-hospital-work"),
+        "workDir": str(_default_work_dir(base)),
         "mode": "publish",
         "limit": 500,
         "skipDuplicates": True,
@@ -375,7 +383,6 @@ def main(argv=None):
                 result = run(inputs, runtime)
         return 0 if result["status"] == "SUCCEEDED" else 1
     except Exception as exc:
-        import sys
         import traceback
         code = getattr(exc, "code", "INPUT_INVALID")
         detail = str(exc) if str(exc) else repr(exc)
