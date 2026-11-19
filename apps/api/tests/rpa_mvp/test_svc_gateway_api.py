@@ -36,8 +36,16 @@ def test_svc_create_task_uses_latest_version_and_requires_no_auth_header():
     assert body['executionId']
     execution = client.get(f"/api/v1/executions/{body['executionId']}").json()
     plan = client.get(f"/api/v1/task-plans/{body['taskPlanId']}").json()
+    assert execution['status'] == 'PENDING_ASSIGNMENT'
+    assert execution['agentId'] is None
+    assert body['agentId'] is None
+    assert plan['agentId'] is None
+    from app.rpa_platform.scheduler import Scheduler
+    Scheduler(client.app.state.rpa_repository).tick()
+    execution = client.get(f"/api/v1/executions/{body['executionId']}").json()
     assert execution['status'] == 'QUEUED'
-    assert body['agentId'] == plan['agentId'] == agent['agentId']
+    assert execution['agentId'] == agent['agentId']
+    assert execution['agentName'] == 'gateway-agent'
     assert body['taskName'].startswith('svc-create-')
     assert plan['createdBy'] == '网关操作员'
     assert plan['browser'] == {
@@ -182,7 +190,9 @@ def test_execution_history_includes_queued_work_bound_through_its_plan():
     }).json()
     created = client.post('/svc/processes/' + process_id + '/tasks', json={'parameters': {}})
     assert created.status_code == 201, created.text
-    assert created.json()['agentId'] == agent['agentId']
+    assert created.json()['agentId'] is None
+    from app.rpa_platform.scheduler import Scheduler
+    Scheduler(client.app.state.rpa_repository).tick()
 
     response = client.get('/api/v1/executions', params={'agentId': agent['agentId'], 'limit': 100})
 
@@ -227,7 +237,11 @@ def test_svc_assigns_task_to_agent_with_lowest_queued_and_running_load():
     response = client.post(f'/svc/processes/{process_id}/tasks', json={'parameters': {}})
 
     assert response.status_code == 201, response.text
-    assert response.json()['agentId'] == least_loaded_agent
+    assert response.json()['agentId'] is None
+    from app.rpa_platform.scheduler import Scheduler
+    Scheduler(repo).tick()
+    assigned = client.get(f"/api/v1/executions/{response.json()['executionId']}").json()
+    assert assigned['agentId'] == least_loaded_agent
 
 
 def test_svc_assigns_to_least_loaded_agent_even_when_its_existing_task_is_running():
@@ -251,8 +265,10 @@ def test_svc_assigns_to_least_loaded_agent_even_when_its_existing_task_is_runnin
     response = client.post(f'/svc/processes/{process_id}/tasks', json={'parameters': {}})
 
     assert response.status_code == 201, response.text
-    assert response.json()['agentId'] == agent['agentId']
-    assert repo.get_execution(response.json()['executionId'])['status'] == 'QUEUED'
+    assert response.json()['agentId'] is None
+    from app.rpa_platform.scheduler import Scheduler
+    Scheduler(repo).tick()
+    assert repo.get_execution(response.json()['executionId'])['status'] == 'PENDING_ASSIGNMENT'
 
 
 def test_svc_assignment_ignores_agent_state_and_uses_agent_id_only_for_load_ties():
@@ -274,20 +290,24 @@ def test_svc_assignment_ignores_agent_state_and_uses_agent_id_only_for_load_ties
     with repo.engine.begin() as conn:
         conn.execute(update(agent_device).where(agent_device.c.id == first['agentId']).values(status='OFFLINE', receive_enabled=False))
         conn.execute(update(agent_device).where(agent_device.c.id == second['agentId']).values(status='ONLINE', receive_enabled=True))
-    expected = min(first['agentId'], second['agentId'])
-
     response = client.post(f'/svc/processes/{process_id}/tasks', json={'parameters': {}})
 
     assert response.status_code == 201, response.text
-    assert response.json()['agentId'] == expected
-    assert repo.get_execution(response.json()['executionId'])['status'] == 'QUEUED'
+    assert response.json()['agentId'] is None
+    from app.rpa_platform.scheduler import Scheduler
+    Scheduler(repo).tick()
+    execution = repo.get_execution(response.json()['executionId'])
+    assert execution['status'] == 'QUEUED'
+    assert execution['agent_id'] == second['agentId']
 
 
-def test_svc_returns_error_when_no_eligible_sincerely_agent_exists():
+def test_svc_keeps_task_pending_when_no_eligible_agent_exists():
     client = make_client()
     process_id = create_process_with_package(client, 'svc-no-agent')
 
     response = client.post(f'/svc/processes/{process_id}/tasks', json={'parameters': {}})
 
-    assert response.status_code == 409
-    assert response.json()['code'] == 'NO_AVAILABLE_AGENT'
+    assert response.status_code == 201
+    execution = client.get(f"/api/v1/executions/{response.json()['executionId']}").json()
+    assert execution['status'] == 'PENDING_ASSIGNMENT'
+    assert execution['agentId'] is None

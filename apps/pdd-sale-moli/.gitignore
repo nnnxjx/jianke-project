@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+/pdd-work/
+*-result.xlsx
+/package.zip
+/.env.local
+/.runtime/
+/moli-server.log

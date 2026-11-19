@@ -27,6 +27,8 @@
 | `excelPath` | 商品 Excel（`format: excel`，必填） |
 | `sheetName` | 工作表，缺省第一个 |
 | `mode` | `validate`（仅校验）/`publish`（完整流程，默认） |
+
+平台运行时，桌面 Agent 的 `RPA_BROWSER_SPEC_FILE` 是浏览器类型、可执行路径、profile 和 headless 设置的权威来源；流程入口读取后按指定类型启动，不因本机同时安装 Sincerely 而覆盖计划中的 Chrome。未指定浏览器类型的本地运行维持 Sincerely 优先的自动探测。
 | `submitAction` | `list`=提交并上架（默认）/`draft`=保存草稿 |
 | `limit` | 最多处理条数，0=全部 |
 | `waitLoginSeconds` | 登录等待 |

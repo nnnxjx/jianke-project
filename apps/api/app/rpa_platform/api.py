@@ -62,6 +62,7 @@ class TaskPlanCreateRequest(BaseModel):
 
 
 class SvcTaskCreateRequest(BaseModel):
+    agentId: str | None = None
     username: str | None = Field(default=None, max_length=128)
     requestId: str | None = Field(default=None, max_length=128)
     expectedVersionId: str | None = None
@@ -206,7 +207,7 @@ def _process_response(row) -> dict:
     }
 
 
-def _execution_response(row) -> dict:
+def _execution_response(row, agent_name: str | None = None) -> dict:
     if row is None:
         return {}
     return {
@@ -216,6 +217,7 @@ def _execution_response(row) -> dict:
         "processVersionId": row["process_version_id"],
         "artifactSha256": row["artifact_sha256"],
         "agentId": row["agent_id"],
+        "agentName": agent_name,
         "status": row["status"],
         "cancelRequested": row["cancel_requested_at"] is not None,
         "attempt": row["attempt"],
@@ -283,6 +285,25 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
             return False
         return {**payload, "packages": packages}
 
+    def download_release_package(package: dict, *, not_found_code: str, unavailable_code: str,
+                                 integrity_code: str, fallback_name: str, content_type: str):
+        try:
+            content = storage.get(package["objectKey"])
+        except FileNotFoundError:
+            return _error(not_found_code, 404)
+        except Exception:
+            return _error(unavailable_code, 502)
+        if len(content) != package["sizeBytes"] or hashlib.sha256(content).hexdigest() != package["sha256"]:
+            return _error(integrity_code, 500)
+        filename = package["fileName"]
+        disposition = f"attachment; filename=\"{filename.encode('ascii', 'ignore').decode('ascii') or fallback_name}\"; filename*=UTF-8''{quote(filename)}"
+        return Response(content=content, media_type=content_type, headers={
+            "Content-Disposition": disposition,
+            "Content-Length": str(len(content)),
+            "ETag": f'"{package["sha256"]}"',
+            "Cache-Control": "no-store",
+        })
+
     @app.get("/api/v1/desktop-agent/releases/latest")
     def get_latest_desktop_agent_release():
         release = desktop_agent_release()
@@ -316,18 +337,76 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
         package = release["packages"].get(package_format)
         if package is None:
             return _error("DESKTOP_AGENT_PACKAGE_NOT_FOUND", 404)
-        try:
-            content = storage.get(package["objectKey"])
-        except FileNotFoundError:
-            return _error("DESKTOP_AGENT_PACKAGE_NOT_FOUND", 404)
-        except Exception:
-            return _error("DESKTOP_AGENT_PACKAGE_UNAVAILABLE", 502)
-        if len(content) != package["sizeBytes"] or hashlib.sha256(content).hexdigest() != package["sha256"]:
-            return _error("DESKTOP_AGENT_PACKAGE_INTEGRITY_FAILED", 500)
-        filename = package["fileName"]
         content_type = "application/vnd.microsoft.portable-executable" if package_format == "nsis" else "application/x-msi"
-        disposition = f"attachment; filename=\"{filename.encode('ascii', 'ignore').decode('ascii') or 'RpaAgent'}\"; filename*=UTF-8''{quote(filename)}"
-        return Response(content=content, media_type=content_type, headers={"Content-Disposition": disposition, "Content-Length": str(len(content)), "ETag": f'"{package["sha256"]}"', "Cache-Control": "no-store"})
+        return download_release_package(
+            package,
+            not_found_code="DESKTOP_AGENT_PACKAGE_NOT_FOUND",
+            unavailable_code="DESKTOP_AGENT_PACKAGE_UNAVAILABLE",
+            integrity_code="DESKTOP_AGENT_PACKAGE_INTEGRITY_FAILED",
+            fallback_name="RpaAgent",
+            content_type=content_type,
+        )
+
+    def android_otp_release():
+        try:
+            payload = json.loads(storage.get(key_builder.android_otp_latest_key()).decode("utf-8"))
+        except FileNotFoundError:
+            return None
+        except Exception:
+            return False
+        version = payload.get("version") if isinstance(payload, dict) else None
+        package = payload.get("package") if isinstance(payload, dict) else None
+        if (not isinstance(payload, dict) or not isinstance(version, str)
+                or re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?", version) is None
+                or not isinstance(package, dict)):
+            return False
+        object_key = package.get("objectKey")
+        filename = package.get("fileName")
+        digest = package.get("sha256")
+        size = package.get("sizeBytes")
+        safe_name = PurePosixPath(str(filename).replace("\\", "/")).name if isinstance(filename, str) else ""
+        if (not isinstance(object_key, str) or ".." in PurePosixPath(object_key).parts or not safe_name
+                or not safe_name.lower().endswith(".apk")
+                or not isinstance(digest, str) or re.fullmatch(r"[a-f0-9]{64}", digest) is None
+                or not isinstance(size, int) or size <= 0
+                or object_key != key_builder.android_otp_package_key(version=version, sha256=digest, filename=safe_name)):
+            return False
+        return {**payload, "package": {**package, "fileName": safe_name}}
+
+    @app.get("/api/v1/android-otp/releases/latest")
+    def get_latest_android_otp_release():
+        release = android_otp_release()
+        if release is None:
+            return _error("ANDROID_OTP_RELEASE_NOT_FOUND", 404)
+        if release is False:
+            return _error("ANDROID_OTP_RELEASE_INVALID", 500)
+        package = release["package"]
+        return {
+            "version": release["version"],
+            "publishedAt": release.get("publishedAt"),
+            "package": {
+                "fileName": package["fileName"],
+                "sha256": package["sha256"],
+                "sizeBytes": package["sizeBytes"],
+                "downloadUrl": "/api/v1/android-otp/releases/latest/apk",
+            },
+        }
+
+    @app.get("/api/v1/android-otp/releases/latest/apk")
+    def download_latest_android_otp_apk():
+        release = android_otp_release()
+        if release is None:
+            return _error("ANDROID_OTP_RELEASE_NOT_FOUND", 404)
+        if release is False:
+            return _error("ANDROID_OTP_RELEASE_INVALID", 500)
+        return download_release_package(
+            release["package"],
+            not_found_code="ANDROID_OTP_PACKAGE_NOT_FOUND",
+            unavailable_code="ANDROID_OTP_PACKAGE_UNAVAILABLE",
+            integrity_code="ANDROID_OTP_PACKAGE_INTEGRITY_FAILED",
+            fallback_name="android-otp.apk",
+            content_type="application/vnd.android.package-archive",
+        )
 
     @app.get("/api/v1/processes")
     def list_processes():
@@ -374,7 +453,7 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
         try:
             plan_id, version_id, execution, _ = repository.create_immediate_task(
                 process_id=process_id,
-                agent_id=None,
+                agent_id=request.agentId,
                 request_id=(request.requestId or "").strip() or new_id(),
                 created_by=username,
                 name=(request.name or "").strip() or generated_name,
@@ -731,14 +810,14 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
     def list_executions(agentId: str | None = None, limit: int | None = None):
         if limit is not None and not 1 <= limit <= 500:
             return _error("EXECUTION_QUERY_INVALID", 422)
-        return {"items": [_execution_response(row) for row in repository.list_executions(agent_id=agentId, limit=limit)]}
+        return {"items": [_execution_response(row, repository.get_agent_name(row["agent_id"])) for row in repository.list_executions(agent_id=agentId, limit=limit)]}
 
     @app.get("/api/v1/executions/{execution_id}")
     def get_execution(execution_id: str):
         row = repository.get_execution(execution_id)
         if row is None:
             return _error("EXECUTION_NOT_FOUND", 404)
-        return _execution_response(row)
+        return _execution_response(row, repository.get_agent_name(row["agent_id"]))
 
     @app.get("/api/v1/executions/{execution_id}/artifacts")
     def list_execution_artifacts(execution_id: str):

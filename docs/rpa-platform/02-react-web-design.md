@@ -33,7 +33,7 @@ RPA 页面时间统一固定在 `Asia/Shanghai` 显示。接口 ISO 时间的 `Z
 
 ### MVP 页面基线
 
-RPA 菜单和路由显示流程、任务计划、Agent 三个入口：`/processes`、`/task-plans`、`/agents`。执行记录不设独立菜单，任务计划行内打开最近执行详情和日志；历史执行 API 保持可用。页面统一复用 `Sider + Header + Content` 外壳；页面主要新增动作放在 Header 右侧，Content 内先放统计和表格，不放刷新按钮。流程列表操作为编辑、详情、删除；流程状态由版本状态派生，版本启停和删除在详情中完成。
+RPA 菜单和路由显示流程、任务计划、机器人管理、客户端安装包四个入口：`/processes`、`/task-plans`、`/agents`、`/downloads`。`/agents` 的产品文案为“机器人管理”，API 与数据模型继续使用 Agent。执行记录不设独立菜单，任务计划行内打开最近执行详情和日志；历史执行 API 保持可用。页面统一复用 `Sider + Header + Content` 外壳；页面主要新增动作放在 Header 右侧，Content 内先放统计和表格，不放刷新按钮。流程列表操作为编辑、详情、删除；流程状态由版本状态派生，版本启停和删除在详情中完成。
 
 ```text
 /dashboard
@@ -45,6 +45,7 @@ RPA 菜单和路由显示流程、任务计划、Agent 三个入口：`/processe
   /task-plans/:planId
 /agents
   /agents/:agentId
+/downloads
 /queues
 /access-keys
 /otp/devices
@@ -141,7 +142,7 @@ RPA 菜单和路由显示流程、任务计划、Agent 三个入口：`/processe
 
 列表列：计划名称、创建人、任务类型、执行时间、绑定版本号、状态、操作。执行时间统一展示：SCHEDULED 取 scheduledAt，CRON 取 nextFireAt，IMMEDIATE 取计划创建时间。列表不单独展示 Cron 表达式、原定时间、下次触发时间或最近执行摘要。计划状态由最近一次执行派生；`QUEUED` 展示“待运行”，后续展示“运行中”“成功”“失败”或“已取消”，不使用静态“已提交”代替执行状态。计划行内提供最近执行详情/日志及活动执行取消操作，不设独立执行记录菜单。
 
-执行详情日志使用服务端游标分页：默认每页 10 条，可选 30、50、100 条；按 `afterSeq/nextCursor/hasMore` 请求，界面提供上一页/下一页，来源、级别或页大小变化后返回第一页，并将选定页大小传给服务端 `limit`。
+执行详情日志使用 Ant Design `Pagination` 和服务端游标分页：默认每页 10 条，可选 30、50、100 条；按 `afterSeq/nextCursor/hasMore` 请求，来源、级别或页大小变化后返回第一页，并将选定页大小传给服务端 `limit`。
 
 详情顶部操作：立即触发、暂停/启用、编辑、克隆。编辑只影响未来执行。已有任务的参数、版本、Agent 快照不变。
 
@@ -178,7 +179,7 @@ RPA 菜单和路由显示流程、任务计划、Agent 三个入口：`/processe
 
 详情：能力、当前任务、本地等待队列、历史任务、磁盘/缓存、浏览器 profile、更新状态、审计。可进行重命名、标签、禁用领取、清理空闲缓存、触发更新、撤销绑定。Web 不提供任意命令执行终端。
 
-Agent 页面标题栏提供当前桌面端版本和 Windows EXE/MSI 下载入口。Web 通过 API 下载私有 COS 中由 `desktop-agent/scripts/publish-cos.py` 发布的最新版；流程包与桌面包共用 `artifact_prefix` 根目录，桌面包位于 `desktop-agent/<version>/<sha256>/`。
+“客户端安装包”页集中说明并下载健客短信接收器 Android OTP APK 与 Windows 桌面机器人 EXE/MSI。Android OTP 使用 `GET /api/v1/android-otp/releases/latest` 查询、`GET /api/v1/android-otp/releases/latest/apk` 下载；发布脚本为 `apps/android-otp/scripts/publish-cos.py`。桌面机器人使用 `GET /api/v1/desktop-agent/releases/latest` 查询及 `GET /api/v1/desktop-agent/releases/latest/{format}` 下载；发布脚本为 `apps/desktop-agent/scripts/publish-cos.py`。两者使用共享 `artifact_prefix` 下各自隔离的目录和 `latest.json` 清单；API 校验对象路径、大小与 SHA-256，不向 Web 暴露 COS key。
 
 ### 4.10 OTP 队列与 Android 设备
 
@@ -248,7 +249,7 @@ RPA Web 的 JSON 和 multipart 写请求均通过统一用户名请求头生成�
 
 ## 从流程创建任务与入参校验（2026-11-03）
 
-流程列表和流程详情提供“创建任务”，禁用流程禁止创建。复用任务计划页面的创建弹窗，并预选流程；RPA 主菜单显示流程、任务计划、Agent 三个入口。
+流程列表和流程详情提供“创建任务”，禁用流程禁止创建。复用任务计划页面的创建弹窗，并预选流程；RPA 主菜单显示流程、任务计划、机器人管理和客户端安装包入口。
 创建时读取最新 PUBLISHED 版本的 parameterSchema，展示版本号、必填标记、中文说明、默认值。基础类型使用表单控件；对象/数组使用 JSON 编辑。服务端按最终绑定版本再次校验 JSON Schema（required/type/enum/范围/嵌套等），失败时不写入计划或执行，返回 422 PARAMETERS_INVALID 和 details（path/message）。Schema 无效返回 PARAMETER_SCHEMA_INVALID。
 客户端提交 expectedVersionId，服务端在创建事务中选择最新 PUBLISHED；若预览版本已变化，返回 409 TASK_PLAN_VERSION_CHANGED，要求重载并核对参数。创建成功固定绑定版本，后续发布不改变该计划。
 立即一次性任务使用 IMMEDIATE，创建后只生成一次执行；周期定时任务使用 CRON，Cron 必填并校验，固定北京时间，展示下次触发时间。一次性任务不展示暂停/恢复周期调度操作。参数文件路径指向执行 Agent 机器，平台不验证本机文件存在。
@@ -292,4 +293,4 @@ Agent claim 成功即进入 `RUNNING`；已领取租约过期转 `FAILED/AGENT_L
 
 Agent claim 成功即进入 `RUNNING`；本机准备和流程执行期间保持运行中。claim 后准备失败或租约/心跳过期转为 `FAILED`，不回队列、不自动重领。取消请求由 `cancel_requested_at` 表示，Agent 停止后完成为 `CANCELLED`。
 已领取执行租约/心跳过期转为 FAILED/AGENT_LEASE_EXPIRED 并清除租约，不回队列；版本不可用通过错误响应表示，不是执行状态。
-当前 Web 只展示 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED` 五种执行状态。领取、准备和取消请求不增加执行状态，分别由租约字段和 `cancel_requested_at` 表示。
+当前 Web 展示 `PENDING_ASSIGNMENT`（待分配）、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED` 六种执行状态。执行详情同时显示当前执行 Agent 名称和 ID；待分配时显示“待分配”。

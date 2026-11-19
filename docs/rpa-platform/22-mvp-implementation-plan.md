@@ -14,6 +14,7 @@
 | M7 发布与运维 | MVP migration、COS/Nacos 配置、Scheduler 开关 | 已完成；开发和生产均按 Nacos 配置使用 COS | SQL/编译/构建冒烟；真实 COS/生产 MySQL 待部署验证 |
 
 2026-11-17 Web 任务计划更新：隐藏独立执行记录菜单，执行详情/日志继续从计划行访问；计划表格以绑定版本号和统一执行时间展示，不显示 Cron、原定时间、下次触发和最近执行摘要；执行日志采用服务端游标分页。
+2026-11-19 客户端安装包：新增 `/downloads` 安装包页展示 Android OTP APK 和桌面机器人 EXE/MSI；APK 通过 `apps/android-otp/scripts/publish-cos.py` 发布到 COS，版本清单和下载由 `/api/v1/android-otp/releases/latest` 提供；`/agents` 菜单文案改为“机器人管理”。
 
 ### 2026-09-09 流程包与 CLI 规则
 

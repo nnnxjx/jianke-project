@@ -13,6 +13,8 @@
 | 任务计划 Task Plan | 由用户生产的执行计划，包含版本策略、参数、浏览器、Agent 策略和触发方式 | `DRAFT -> ENABLED -> PAUSED -> DISABLED` |
 | 任务执行 Task Execution | 一次实际执行，包含触发计划、解析后的版本、Agent、状态、日志和结果 | `QUEUED -> ... -> SUCCEEDED/FAILED/...` |
 | Windows Agent | 已绑定的一台可执行桌面流程的设备实例 | `PENDING -> ONLINE -> OFFLINE -> REVOKED` |
+| 机器人管理 | Web 中 Windows Agent 管理页的产品名称；接口和数据模型仍使用 Agent | 路由保持 `/agents` |
+| 客户端安装包 | Web 中查看和下载 Android OTP APK、桌面机器人 EXE/MSI 的页面 | `/downloads`；版本清单由 API 从 COS 提供 |
 | OTP 队列 | Android 上报验证码、流程 SDK 读取验证码的逻辑队列 | `ACTIVE -> DISABLED` |
 | OTP 消息 | 一条加密保存、可关联、可过期、只能消费一次的验证码消息 | `AVAILABLE -> RESERVED -> CONSUMED/EXPIRED` |
 
@@ -119,6 +121,6 @@ Agent claim 成功即进入 `RUNNING`；已领取租约过期转 `FAILED/AGENT_L
 
 ## 执行状态最小集合（2026-11-04）
 
-TaskExecution.status 仅有 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。新执行初始为 `QUEUED`；Agent claim 成功即转 `RUNNING`，本机输入、制品及 venv 准备阶段也属于运行阶段。claim 后准备/启动失败转为 `FAILED` 并写 `PLATFORM` 日志。已领取租约过期转 `FAILED/AGENT_LEASE_EXPIRED`，不回队列、不自动重放。取消通过 `cancel_requested_at` 表达，Agent 停止执行后确认为 `CANCELLED`。
+TaskExecution.status 使用 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。无指定 Agent 的 SVC 执行初始为 `PENDING_ASSIGNMENT`；Scheduler 选定在线、心跳有效、允许接收且空闲的 Agent 后绑定任务并转为 `QUEUED`。无可用 Agent 时保持待分配。Agent claim 成功即转 `RUNNING`，本机输入、制品及 venv 准备阶段也属于运行阶段。claim 后准备/启动失败转为 `FAILED` 并写 `PLATFORM` 日志。已领取租约过期转 `FAILED/AGENT_LEASE_EXPIRED`，不回队列、不自动重放。取消通过 `cancel_requested_at` 表达，Agent 停止执行后确认为 `CANCELLED`。
 已领取执行租约/心跳过期转为 FAILED/AGENT_LEASE_EXPIRED 并清除租约，不回队列；版本不可用通过错误响应表示，不是执行状态。
-当前数据库/API/Agent/Web 执行状态统一为 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。Migration 011 将历史值归并到这五种状态；旧状态仅作为迁移输入，不属于当前状态枚举。
+当前数据库/API/Agent/Web 执行状态统一为 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。Migration 012 增加待分配状态并允许计划暂不绑定 Agent；Migration 011 归并历史状态。

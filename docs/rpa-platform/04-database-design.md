@@ -6,6 +6,8 @@
 
 > **当前 MVP 数据库基线**：仓库实际迁移以 `migrations/007_rpa_mvp_schema.sql`、`008_execution_log_reliability.sql` 和 `mvp_platform_schema.sql` 为准。MVP 不创建物理外键；本文件中旧的目标态 SQL 外键仅作为历史设计草案，不得照此执行。新字段必须带中文 COMMENT，长度大于 64 的字符串不直接建索引。
 
+客户端安装包分发不新增数据库表或列。APK 与桌面安装器的版本、文件名、SHA-256 和大小保存在 COS `artifact_prefix` 下的各自 `latest.json` 清单中，API 下载时校验对象完整性。
+
 任务 Excel 输入表由 `apps/api/migrations/010_task_input_file.sql` 创建。没有物理外键；仅对长度 26 的 `process_version_id` 创建普通索引。
 
 - 生产基线为 MySQL 8.0+，当前开发库使用 MariaDB 10.2 兼容验证。
@@ -435,6 +437,6 @@ COS 使用原 execution_prefix 下的 inputs/{id}/file.xlsx 或 file.xls；新�
 
 ## 执行状态（2026-11-05）
 
-TaskExecution.status 仅有 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。claim 成功即转为 `RUNNING` 并写 `started_at`；本机输入、制品及 venv 准备阶段均保持 `RUNNING`。Agent 进程启动后的状态上报是幂等确认。取消通过 `cancel_requested_at` 表达，Agent 停止执行后置为 `CANCELLED`。
+TaskExecution.status 包含 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。Scheduler 分配 Agent 前保持 `PENDING_ASSIGNMENT`，claim 成功即转为 `RUNNING` 并写 `started_at`；本机输入、制品及 venv 准备阶段均保持 `RUNNING`。Agent 进程启动后的状态上报是幂等确认。取消通过 `cancel_requested_at` 表达，Agent 停止执行后置为 `CANCELLED`。
 已领取执行的租约/心跳过期统一转为 `FAILED/AGENT_LEASE_EXPIRED`，清除租约且不回队列；只有从未领取的 `QUEUED` 执行可以被 claim。取消中的已领取执行租约过期转为 `CANCELLED`。
-当前数据库/API/Agent/Web 执行状态统一为 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`；旧值仅在 Migration 011 中作为迁移输入，不属于当前状态枚举。
+当前数据库/API/Agent/Web 执行状态统一为 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`；Migration 012 增加待分配状态，旧值仅在 Migration 011 中作为迁移输入。

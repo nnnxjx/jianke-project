@@ -71,6 +71,8 @@ GET  /api/v1/process-versions/{id}/plan-impact-preview
 
 `GET /api/v1/desktop-agent/releases/latest` 返回最新版本与可用安装格式元数据；`GET /api/v1/desktop-agent/releases/latest/{format}` 下载 `nsis`（EXE）或 `msi` 安装包。安装包对象保存在共用 `artifact_prefix` 下的 `desktop-agent/<version>/<sha256>/<filename>`，最新清单位于 `desktop-agent/latest.json`；API 不向 Web 暴露 COS key。发布通过 `apps/desktop-agent/scripts/publish-cos.py` 完成。
 
+Android OTP APK 分发：`GET /api/v1/android-otp/releases/latest` 返回版本、文件名、大小、SHA-256 和下载地址；`GET /api/v1/android-otp/releases/latest/apk` 下载 APK。对象保存在共用 `artifact_prefix` 下的 `android-otp/<version>/<sha256>/<filename>`，最新清单位于 `android-otp/latest.json`。发布脚本 `apps/android-otp/scripts/publish-cos.py` 先上传 APK，再更新清单。清单缺失返回 `ANDROID_OTP_RELEASE_NOT_FOUND`（404），清单无效返回 `ANDROID_OTP_RELEASE_INVALID`（500），对象缺失返回 `ANDROID_OTP_PACKAGE_NOT_FOUND`（404），对象不可用返回 `ANDROID_OTP_PACKAGE_UNAVAILABLE`（502），大小或 SHA-256 不匹配返回 `ANDROID_OTP_PACKAGE_INTEGRITY_FAILED`（500）。
+
 ```text
 POST /svc/task-input-files
 GET  /api/v1/task-plans
@@ -341,9 +343,9 @@ Content-Type: application/json
 }
 ```
 
-SVC 自动分配仅基于每台已绑定、未撤销 Agent 当前分配的 `QUEUED + RUNNING` 执行数升序选择；不按在线状态、心跳新鲜度、领取开关、交互会话或浏览器能力筛选，也不排除已有运行任务的 Agent。任务量相同时仅按 Agent ID 稳定排序。分配给离线/暂停领取 Agent 的执行保持 `QUEUED`；Agent claim 接口仍执行原有在线/心跳/允许领取/能力准入校验。没有已绑定 Agent 时返回 `409 NO_AVAILABLE_AGENT`，不创建计划或执行。
+SVC 不指定 Agent 时先创建 `PENDING_ASSIGNMENT`。Scheduler 仅从在线、30 秒心跳有效、允许领取且无 `RUNNING` 执行的 Agent 中按 `QUEUED + RUNNING` 执行数升序选择，任务量相同时按 Agent ID 稳定排序；无候选时保持待分配，不拒绝任务创建。
 
-服务端选择请求处理时最新的 `PUBLISHED` 版本，在同一创建事务中校验 `expectedVersionId`、参数 Schema 及输入文件引用，然后创建 `IMMEDIATE` 计划和唯一一次 `QUEUED` 执行；计划固定该版本及选中的 `agentId`。创建者用户名按前述规则写入审计和 `createdBy`。相同 `requestId` 的重试返回已创建的计划/执行标识，不重复创建。该接口不提供周期调度参数。
+服务端选择请求处理时最新的 `PUBLISHED` 版本，在同一创建事务中校验 `expectedVersionId`、参数 Schema 及输入文件引用，然后创建 `IMMEDIATE` 计划和唯一一次 `PENDING_ASSIGNMENT` 执行；Scheduler 分配后写入计划及执行 `agentId` 并转 `QUEUED`。创建者用户名按前述规则写入审计和 `createdBy`。相同 `requestId` 的重试返回已创建的计划/执行标识，不重复创建。该接口不提供周期调度参数。
 
 任务名称候选格式：
 
@@ -367,12 +369,12 @@ SVC 自动分配仅基于每台已绑定、未撤销 Agent 当前分配的 `QUEU
 | 409 / 422 | `INPUT_FILE_*` | 输入文件引用、归属或绑定校验失败；具体错误码及状态码见“带类型参数与 Excel 输入”。 |
 | 422 | `REQUEST_VALIDATION_FAILED` | Content-Type、JSON 结构或字段长度/类型不符合请求模型；`details` 不包含原始请求体/上传文件内容。 |
 
-`GET /svc/processes` 仅返回 `200`。`POST` 成功为 `201`；错误响应不创建计划或执行。自动分配只比较已绑定 Agent 的 `QUEUED + RUNNING` 任务量，不根据 Agent 状态筛选；即使 Agent 正在运行任务也可以继续分配，新增执行保持 `QUEUED`。Agent 在线、心跳和领取状态在 claim 阶段校验。没有已绑定 Agent 时返回 `NO_AVAILABLE_AGENT`。
+`GET /svc/processes` 仅返回 `200`。`POST` 成功为 `201`；错误响应不创建计划或执行。SVC 不指定 Agent 时先创建 `PENDING_ASSIGNMENT` 执行，Scheduler 仅从 ONLINE、心跳 30 秒内有效、`receive_enabled=true` 且当前无 `RUNNING` 执行的 Agent 中选择，按 `QUEUED + RUNNING` 负载升序、Agent ID 稳定排序。分配后绑定计划和执行并转为 `QUEUED`；无候选时保持待分配，不返回 `NO_AVAILABLE_AGENT`。
 
 
 ## 从流程创建任务与入参校验（2026-11-03）
 
-流程列表和流程详情提供“创建任务”，禁用流程禁止创建。复用任务计划页面的创建弹窗，并预选流程；RPA 主菜单显示流程、任务计划、Agent 三个入口，执行详情从任务计划访问。
+流程列表和流程详情提供“创建任务”，禁用流程禁止创建。复用任务计划页面的创建弹窗，并预选流程；RPA 主菜单显示流程、任务计划、机器人管理和客户端安装包入口，执行详情从任务计划访问。
 创建时读取最新 PUBLISHED 版本的 parameterSchema，展示版本号、必填标记、中文说明、默认值。基础类型使用表单控件；对象/数组使用 JSON 编辑。服务端按最终绑定版本再次校验 JSON Schema（required/type/enum/范围/嵌套等），失败时不写入计划或执行，返回 422 PARAMETERS_INVALID 和 details（path/message）。Schema 无效返回 PARAMETER_SCHEMA_INVALID。
 客户端提交 expectedVersionId，服务端在创建事务中选择最新 PUBLISHED；若预览版本已变化，返回 409 TASK_PLAN_VERSION_CHANGED，要求重载并核对参数。创建成功固定绑定版本，后续发布不改变该计划。
 立即一次性任务使用 IMMEDIATE，创建后只生成一次执行；周期定时任务使用 CRON，Cron 必填并校验，固定北京时间。任务计划列表将类型相关时间统一映射到 executionTime；Cron、scheduledAt、nextFireAt 仍属于 API 调度契约。一次性任务不展示暂停/恢复周期调度操作。参数文件路径指向执行 Agent 机器，平台不验证本机文件存在。
@@ -453,6 +455,6 @@ Agent claim 成功即进入 `RUNNING`；已领取租约过期转 `FAILED/AGENT_L
 
 ## 执行状态最小集合（2026-11-04）
 
-TaskExecution.status 仅有 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。claim 事务立即置 `RUNNING` 并写 `started_at`；本机包/输入下载和 venv 准备阶段均为运行中。Agent 进程启动后的 `RUNNING` 上报是幂等确认。取消通过 `cancel_requested_at` 表达，Agent 停止执行后完成为 `CANCELLED`。
+TaskExecution.status 使用 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。调度分配前保持待分配；claim 事务立即置 `RUNNING` 并写 `started_at`；本机包/输入下载和 venv 准备阶段均为运行中。Agent 进程启动后的 `RUNNING` 上报是幂等确认。取消通过 `cancel_requested_at` 表达，Agent 停止执行后完成为 `CANCELLED`。
 已领取执行租约/心跳过期转为 FAILED/AGENT_LEASE_EXPIRED 并清除租约，不回队列；版本不可用通过错误响应表示，不是执行状态。
-当前 API 执行状态只有 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。`VERSION_UNAVAILABLE` 是版本不可用错误码，不是执行状态；Migration 011 只在兼容迁移时读取并归并旧状态值。
+当前 API 执行状态为 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。执行详情提供实际执行 Agent 的 `agentId`、`agentName`，未分配/未领取时为 null。Migration 012 加入待分配状态。

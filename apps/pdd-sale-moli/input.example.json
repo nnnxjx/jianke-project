@@ -1,0 +1,5 @@
+{
+  "excelPath": "D:\\RPA\\data\\pdd.xlsx",
+  "workDir": "D:\\RPA\\pdd-moli-work",
+  "waitLoginSeconds": 120
+}

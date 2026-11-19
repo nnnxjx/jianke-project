@@ -634,7 +634,7 @@ fn run_claimed(
             if line == "\0" {
                 ended_streams += 1;
             } else {
-                logs.push(log_entry(&stream, &line));
+                append_output_line(&mut logs, &stream, &line);
             }
         }
         if logs.len() >= 25 || Instant::now() >= next_flush {
@@ -671,7 +671,7 @@ fn run_claimed(
                 if line == "\0" {
                     ended_streams += 1;
                 } else {
-                    logs.push(log_entry(&stream, &line));
+                    append_output_line(&mut logs, &stream, &line);
                 }
             }
             if ended_streams >= 2 {
@@ -830,8 +830,8 @@ fn run_uv_command<'a>(
         run,
         spool,
         event,
-        "执行 uv 运行时命令",
-        json!({"workingDirectory": cwd.to_string_lossy()}),
+        uv_progress_message(event),
+        json!({"pythonEnvironment": python.to_string_lossy()}),
     );
     let output = Command::new(uv).args(args).current_dir(cwd).output();
     let Ok(output) = output else {
@@ -845,55 +845,54 @@ fn run_uv_command<'a>(
         );
         return false;
     };
-    for line in output
-        .stdout
+    let stderr_tail = output_last_line(&output.stderr);
+    let succeeded = output.status.success();
+    let mut fields = json!({"pythonEnvironment": python.to_string_lossy()});
+    if !succeeded {
+        fields["exitCode"] = json!(output.status.code());
+    }
+    if !succeeded {
+        if let Some(tail) = stderr_tail {
+            fields["stderrTail"] = Value::String(tail);
+        }
+    }
+    platform_event(
+        creds,
+        run,
+        spool,
+        event,
+        uv_result_message(event, succeeded),
+        fields,
+    );
+    succeeded
+}
+
+fn uv_progress_message(event: &str) -> &'static str {
+    match event {
+        "environment.uv_sync" => "正在安装流程依赖",
+        "environment.uv_venv" => "正在创建 Python 虚拟环境",
+        _ => "正在准备流程运行环境",
+    }
+}
+
+fn uv_result_message(event: &str, succeeded: bool) -> &'static str {
+    match (event, succeeded) {
+        ("environment.uv_sync", true) => "流程依赖安装完成",
+        ("environment.uv_sync", false) => "流程依赖安装失败",
+        ("environment.uv_venv", true) => "Python 虚拟环境创建完成",
+        ("environment.uv_venv", false) => "Python 虚拟环境创建失败",
+        (_, true) => "流程运行环境准备完成",
+        (_, false) => "流程运行环境准备失败",
+    }
+}
+
+fn output_last_line(bytes: &[u8]) -> Option<String> {
+    bytes
         .split(|byte| *byte == b'\n')
-        .filter(|line| !line.is_empty())
-    {
-        let message = String::from_utf8_lossy(line)
-            .trim_end_matches('\r')
-            .chars()
-            .take(16000)
-            .collect::<String>();
-        platform_event(
-            creds,
-            run,
-            spool,
-            event,
-            &message,
-            json!({"stream": "stdout"}),
-        );
-    }
-    for line in output
-        .stderr
-        .split(|byte| *byte == b'\n')
-        .filter(|line| !line.is_empty())
-    {
-        let message = String::from_utf8_lossy(line)
-            .trim_end_matches('\r')
-            .chars()
-            .take(16000)
-            .collect::<String>();
-        platform_event(
-            creds,
-            run,
-            spool,
-            event,
-            &message,
-            json!({"stream": "stderr", "level": "ERROR"}),
-        );
-    }
-    if !output.status.success() {
-        platform_event(
-            creds,
-            run,
-            spool,
-            event,
-            "uv 命令返回失败",
-            json!({"exitCode": output.status.code(), "pythonEnvironment": python.to_string_lossy()}),
-        );
-    }
-    output.status.success()
+        .rev()
+        .map(|line| String::from_utf8_lossy(line).trim().to_string())
+        .find(|line| !line.is_empty())
+        .map(|line| line.chars().take(2000).collect())
 }
 
 fn safe_extract(bytes: &[u8], destination: &Path) -> Result<(), String> {
@@ -1039,6 +1038,24 @@ fn spawn_reader(
 
 fn log_entry(channel: &str, line: &str) -> Value {
     json!({"eventId": Uuid::new_v4().simple().to_string(), "eventTime": Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true), "logSource": "PROCESS", "level": "INFO", "event": channel, "message": line.chars().take(16000).collect::<String>()})
+}
+
+fn append_output_line(logs: &mut Vec<Value>, channel: &str, line: &str) {
+    if !is_structured_log(line) {
+        if let Some(last) = logs.last_mut().filter(|entry| entry["event"] == channel && entry["message"].as_str().unwrap_or("").chars().count() + line.chars().count() + 1 < 16000) {
+            let message = last["message"].as_str().unwrap_or("").to_owned();
+            last["message"] = format!("{message}\n{line}").into();
+            return;
+        }
+    }
+    logs.push(log_entry(channel, line));
+}
+
+fn is_structured_log(line: &str) -> bool {
+    serde_json::from_str::<Value>(line).ok().is_some_and(|value| {
+        value.get("event").and_then(Value::as_str).is_some()
+            && value.get("message").and_then(Value::as_str).is_some()
+    })
 }
 
 #[derive(Debug)]
@@ -1611,9 +1628,50 @@ mod tests {
     }
 
     #[test]
+    fn uv_output_is_summarized_to_one_log_detail() {
+        let error = b"Resolved 25 packages\r\nInstalled 25 packages\r\n";
+        assert_eq!(
+            super::uv_progress_message("environment.uv_sync"),
+            "正在安装流程依赖"
+        );
+        assert_eq!(
+            super::uv_result_message("environment.uv_sync", true),
+            "流程依赖安装完成"
+        );
+        assert_eq!(
+            super::uv_result_message("environment.uv_sync", false),
+            "流程依赖安装失败"
+        );
+        assert_eq!(
+            super::output_last_line(error).as_deref(),
+            Some("Installed 25 packages")
+        );
+    }
+
+    #[test]
     fn process_output_reader_keeps_utf8_and_survives_invalid_bytes() {
         assert_eq!(decode_process_line("价格缺失\n".as_bytes()), "价格缺失");
         assert!(decode_process_line(&[0x94, b'X']).contains('\u{fffd}'));
+    }
+
+    #[test]
+    fn consecutive_output_lines_are_kept_in_one_multiline_log_message() {
+        let mut logs = Vec::new();
+        super::append_output_line(&mut logs, "stderr", "Traceback (most recent call last):");
+        super::append_output_line(&mut logs, "stderr", "  File \"worker.py\", line 12");
+        super::append_output_line(&mut logs, "stderr", "ValueError: failed");
+
+        assert_eq!(logs.len(), 1);
+        assert_eq!(logs[0]["message"], "Traceback (most recent call last):\n  File \"worker.py\", line 12\nValueError: failed");
+    }
+
+    #[test]
+    fn structured_json_log_events_remain_separate() {
+        let mut logs = Vec::new();
+        super::append_output_line(&mut logs, "stdout", r#"{"event":"one","message":"first"}"#);
+        super::append_output_line(&mut logs, "stdout", r#"{"event":"two","message":"second"}"#);
+
+        assert_eq!(logs.len(), 2);
     }
 
     #[test]

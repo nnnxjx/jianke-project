@@ -17,7 +17,7 @@ from env_manager import EnvironmentManager, EnvironmentSpec
 from browser_manager import BrowserManager
 from artifact_manager import download_and_extract
 from spool import DurableLogQueue
-from log_pipeline import normalize_line
+from log_pipeline import append_output_line
 from input_file_manager import materialize_input_files
 
 
@@ -284,7 +284,7 @@ class LocalAgentRunner:
                     if line is None:
                         ended_streams.add(channel)
                     elif not log_error:
-                        pending.extend(normalize_line(line, channel))
+                        append_output_line(pending, line, channel)
                 except queue.Empty:
                     pass
                 if len(pending) >= 25 or time.monotonic() - last_send >= 0.5:

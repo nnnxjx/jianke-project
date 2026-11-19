@@ -98,4 +98,4 @@ uv run python src/main.py --input input.example.json --mode validate
 
 ## 注意事项
 
-- 浏览器优先用 sincerely 的 Chromium（`LOCALAPPDATA/Chromium/Application/chrome.exe`），否则回退 Google Chrome；profile 目录自动配套。
+- 平台运行优先遵循 Agent 下发的浏览器类型和可执行文件；没有平台规格时，本地运行优先用 sincerely 的 Chromium（`LOCALAPPDATA/Chromium/Application/chrome.exe`），否则回退 Google Chrome。指定类型未安装时明确报错，不静默切换；profile 目录自动配套。

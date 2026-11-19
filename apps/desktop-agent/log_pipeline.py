@@ -38,3 +38,13 @@ def normalize_line(line: str, channel: str) -> list[dict]:
              'level': level, 'event': str(data['event'])[:128] if data else 'legacy.' + channel,
              'step': str(data['step'])[:128] if data and data.get('step') is not None else None,
              'message': chunk, 'fields': fields} for chunk in chunks]
+
+
+def append_output_line(entries: list[dict], line: str, channel: str) -> None:
+    rows = normalize_line(line, channel)
+    if (len(rows) == 1 and rows[0]['event'] == 'legacy.' + channel and entries
+            and entries[-1]['event'] == rows[0]['event']
+            and len(entries[-1]['message']) + len(rows[0]['message']) + 1 < 16000):
+        entries[-1]['message'] += '\n' + rows[0]['message']
+        return
+    entries.extend(rows)

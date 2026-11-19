@@ -15,6 +15,7 @@ class Scheduler:
     def tick(self, now: datetime | None = None) -> int:
         now = now or utc_now()
         self.repository.recover_expired_leases(now)
+        assigned = self.repository.assign_pending_executions(now)
         created = 0
         for plan in self.repository.list_due_plans(now):
             if plan["trigger_type"] == "SCHEDULED":
@@ -29,4 +30,4 @@ class Scheduler:
             # occurrences are therefore coalesced into at most this one execution.
             next_fire = next_cron_fire_utc(plan["cron_expression"], now)
             self.repository.advance_plan(plan["id"], next_fire, now)
-        return created
+        return created + assigned

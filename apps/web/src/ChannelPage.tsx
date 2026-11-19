@@ -3,6 +3,7 @@ import { App as AntApp, Button, Card, Descriptions, Dropdown, Form, Input, Input
 import type { TableProps } from "antd";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { RpaMvpPage } from "./RpaMvpPage";
+import { ClientDownloadsPage } from "./ClientDownloadsPage";
 const AccessKeyManager = lazy(() => import("./AccessKeyManager").then(({ AccessKeyManager: component }) => ({ default: component })));
 
 const { Header, Sider, Content } = Layout;
@@ -16,7 +17,7 @@ const normalizeQueueName = (value: string) => value.trim().toLocaleLowerCase();
 export function ChannelPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const activePath = ["/processes", "/task-plans", "/agents"].includes(location.pathname) ? location.pathname : location.pathname === "/access-keys" ? "/access-keys" : "/queues";
+  const activePath = ["/processes", "/task-plans", "/agents", "/downloads"].includes(location.pathname) ? location.pathname : location.pathname === "/access-keys" ? "/access-keys" : "/queues";
   const [narrowLayout, setNarrowLayout] = useState(false);
   const [siderCollapsed, setSiderCollapsed] = useState(false);
   const [queues, setQueues] = useState<Queue[]>([]);
@@ -112,7 +113,7 @@ export function ChannelPage() {
           mode="inline"
           selectedKeys={[activePath]}
           onClick={({ key }) => { navigate(String(key)); if (narrowLayout) setSiderCollapsed(true); }}
-          items={[{ key: "/queues", label: "队列管理" }, { key: "/access-keys", label: "AK/SK 管理" }, { key: "/processes", label: "流程管理" }, { key: "/task-plans", label: "任务计划" }, { key: "/agents", label: "Agent 管理" }]}
+          items={[{ key: "/queues", label: "队列管理" }, { key: "/access-keys", label: "AK/SK 管理" }, { key: "/processes", label: "流程管理" }, { key: "/task-plans", label: "任务计划" }, { key: "/agents", label: "机器人管理" }, { key: "/downloads", label: "客户端安装包" }]}
         />
       </Sider>
       <Layout>
@@ -126,6 +127,7 @@ export function ChannelPage() {
           <Route path="/task-plans" element={<RpaMvpPage section="plans" />} />
           <Route path="/executions" element={<Navigate to="/task-plans" replace />} />
           <Route path="/agents" element={<RpaMvpPage section="agents" />} />
+          <Route path="/downloads" element={<ClientDownloadsPage />} />
           <Route path="/access-keys" element={<Suspense fallback={<div className="route-loading"><Spin /></div>}><AccessKeyManager /></Suspense>} />
           <Route path="/queues" element={<>
             <Header className="topbar">

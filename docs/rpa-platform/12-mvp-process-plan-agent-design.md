@@ -33,7 +33,7 @@
 | 流程管理 | 创建首版本、编辑、查看、删除流程；状态由版本派生 |
 | 流程版本 | 上传 ZIP、manifest 校验、上传即发布、启用/停用/删除、查看版本 |
 | 计划配置 | 立即执行、Cron 定时执行、暂停/恢复、手工触发 |
-| Agent 管理 | 绑定设备、心跳、在线状态、暂停领取、解绑 |
+| 机器人管理（Agent） | 绑定设备、心跳、在线状态、暂停领取、解绑 |
 | 任务执行 | Agent 轮询、领取、准备环境、启动、取消、完成 |
 | 运行记录 | 状态、耗时、退出码、错误摘要、基础日志和输出结果 |
 | 浏览器 | Agent 检测 Chrome/Sincerely，按计划选择一个浏览器 |
@@ -1331,7 +1331,7 @@ CREATE TABLE IF NOT EXISTS task_plan (
   id VARCHAR(26) NOT NULL COMMENT '任务计划主键，应用生成的 ULID',
   process_id VARCHAR(26) NOT NULL COMMENT '流程 ID',
   process_version_id VARCHAR(26) NOT NULL COMMENT '创建计划时解析并固定的流程版本 ID',
-  agent_id VARCHAR(26) NOT NULL COMMENT '固定执行 Agent ID',
+  agent_id VARCHAR(26) NULL COMMENT '待分配或固定执行 Agent ID',
   name VARCHAR(128) NOT NULL COMMENT '计划名称',
   trigger_type ENUM('IMMEDIATE','SCHEDULED','CRON') NOT NULL COMMENT '触发类型，立即执行、指定时间单次或 Cron',
   cron_expression VARCHAR(128) NULL COMMENT 'Cron 表达式，仅周期任务填写',
@@ -1360,7 +1360,7 @@ CREATE TABLE IF NOT EXISTS task_execution (
   process_version_id VARCHAR(26) NOT NULL COMMENT '本次实际使用的流程版本 ID',
   artifact_sha256 CHAR(64) NOT NULL COMMENT '本次实际使用流程包的 SHA-256 指纹',
   agent_id VARCHAR(26) NULL COMMENT '领取并执行该任务的 Agent ID',
-  status ENUM('QUEUED','RUNNING','SUCCEEDED','FAILED','CANCELLED') NOT NULL DEFAULT 'QUEUED' COMMENT '任务执行状态：排队、运行中、成功、失败、取消',
+  status ENUM('PENDING_ASSIGNMENT','QUEUED','RUNNING','SUCCEEDED','FAILED','CANCELLED') NOT NULL DEFAULT 'QUEUED' COMMENT '任务执行状态：待分配、排队、运行中、成功、失败、取消',
   attempt INT UNSIGNED NOT NULL DEFAULT 1 COMMENT '执行尝试次数，MVP 固定为 1',
   lease_token_hash CHAR(64) NULL COMMENT '当前租约 Token 的 SHA-256 哈希',
   lease_generation BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '租约 fencing 递增版本',
@@ -1590,5 +1590,5 @@ Agent claim 成功即进入 `RUNNING`；已领取租约过期转 `FAILED/AGENT_L
 
 ## 执行状态最小集合（2026-11-04）
 
-TaskExecution.status 仅有 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。claim 成功即转 `RUNNING` 并写 `started_at`；本机输入、制品及 venv 准备阶段也属于运行阶段。Agent 进程启动后的状态上报是幂等确认。claim 后准备失败或已领取租约/心跳过期转为 `FAILED`，不回队列、不自动重放。取消通过 `cancel_requested_at` 表达，Agent 停止执行后确认为 `CANCELLED`。版本不可用通过错误响应表示，不是执行状态。
-当前数据库/API/Agent/Web 执行状态只有 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。Migration 011 将历史记录映射到这五种状态；当前业务错误以 `error_code` 或 HTTP 错误响应表示。
+TaskExecution.status 包含 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。无 Agent 的 SVC 新执行先进入待分配；Scheduler 选定空闲在线 Agent 后转 `QUEUED`。claim 成功即转 `RUNNING` 并写 `started_at`；本机输入、制品及 venv 准备阶段也属于运行阶段。Agent 进程启动后的状态上报是幂等确认。claim 后准备失败或已领取租约/心跳过期转为 `FAILED`，不回队列、不自动重放。取消通过 `cancel_requested_at` 表达，Agent 停止执行后确认为 `CANCELLED`。版本不可用通过错误响应表示，不是执行状态。
+当前数据库/API/Agent/Web 执行状态为 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。Migration 012 增加待分配状态并允许任务计划 agent_id 为空；Migration 011 归并历史状态。

@@ -37,20 +37,51 @@ from modules.selectors import HOME_URL
 from workflows.jd import HealthPage, clean
 
 
-def _find_browser(explicit=None):
-    """定位浏览器可执行文件，返回 (type, path)。优先 sincerely 的 Chromium，其次 Google Chrome。"""
+def _find_browser(explicit=None, preferred=None):
+    """定位浏览器可执行文件；平台显式指定时按指定类型，不做静默切换。"""
+    if preferred not in {None, "chrome", "sincerely"}:
+        raise FlowError("BROWSER_CONFIG_INVALID", "浏览器类型须为 chrome 或 sincerely")
     if explicit:
-        return "chrome", os.path.abspath(explicit)
+        path = os.path.abspath(os.path.expandvars(explicit))
+        if not os.path.isfile(path):
+            raise FlowError("BROWSER_NOT_FOUND", f"指定的浏览器不存在：{path}")
+        return preferred or "chrome", path
     local = os.environ.get("LOCALAPPDATA") or ""
-    candidate = os.path.join(local, "Chromium", "Application", "chrome.exe")
-    if os.path.isfile(candidate):
-        return "sincerely", candidate
-    for base in (os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)"), local):
-        if base:
-            chrome = os.path.join(base, "Google", "Chrome", "Application", "chrome.exe")
-            if os.path.isfile(chrome):
-                return "chrome", chrome
+    sincerely = os.path.join(local, "Chromium", "Application", "chrome.exe")
+    chrome_candidates = [
+        os.path.join(base, "Google", "Chrome", "Application", "chrome.exe")
+        for base in (os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)"), local)
+        if base
+    ]
+    if preferred == "sincerely":
+        if os.path.isfile(sincerely):
+            return "sincerely", sincerely
+        raise FlowError("BROWSER_NOT_FOUND", "未找到计划指定的 Sincerely Chromium")
+    if preferred == "chrome":
+        for candidate in chrome_candidates:
+            if os.path.isfile(candidate):
+                return "chrome", candidate
+        raise FlowError("BROWSER_NOT_FOUND", "未找到计划指定的 Google Chrome")
+    if os.path.isfile(sincerely):
+        return "sincerely", sincerely
+    for chrome in chrome_candidates:
+        if os.path.isfile(chrome):
+            return "chrome", chrome
     return "chrome", None
+
+
+def _browser_config(inputs):
+    config = dict(inputs.get("browser") or {})
+    spec_path = os.getenv("RPA_BROWSER_SPEC_FILE")
+    if spec_path:
+        try:
+            spec = json.loads(Path(spec_path).read_text(encoding="utf-8-sig"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise FlowError("BROWSER_CONFIG_INVALID", "平台下发的浏览器配置文件无法读取") from exc
+        if not isinstance(spec, dict):
+            raise FlowError("BROWSER_CONFIG_INVALID", "平台下发的浏览器配置须为 JSON 对象")
+        config.update(spec)
+    return config
 
 
 def execution_inputs(inputs, source):
@@ -197,8 +228,8 @@ def main(argv=None):
 
         # 浏览器配置（自动探测 + 配套 profile）
         local_appdata = os.environ.get("LOCALAPPDATA") or ""
-        browser_config = dict(inputs.get("browser", {}))
-        btype, exe = _find_browser(browser_config.get("executablePath"))
+        browser_config = _browser_config(inputs)
+        btype, exe = _find_browser(browser_config.get("executablePath"), browser_config.get("type"))
         browser_config["type"] = btype
         browser_config["executablePath"] = exe
         if browser_config.get("profileDir"):

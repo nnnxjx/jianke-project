@@ -82,7 +82,7 @@ describe("RPA MVP console", () => {
     expect(screen.getByText("流程与版本")).toBeInTheDocument();
     expect(screen.getByText("计划")).toBeInTheDocument();
     expect(screen.queryByText("执行记录")).not.toBeInTheDocument();
-    expect(screen.getByText("Agent 机器")).toBeInTheDocument();
+    expect(screen.getByText("机器人列表")).toBeInTheDocument();
   });
 
   it("supports the three RPA sections with section-specific headings", async () => {
@@ -96,8 +96,8 @@ describe("RPA MVP console", () => {
     expect(screen.getByText("计划总数")).toBeInTheDocument();
     unmount();
     render(<RpaMvpPage section="agents" />);
-    await waitFor(() => expect(screen.getByText("Agent 管理")).toBeInTheDocument());
-    expect(screen.getByText("在线 Agent")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("机器人管理")).toBeInTheDocument());
+    expect(screen.getByText("在线机器人")).toBeInTheDocument();
   });
 
   it("refreshes the Agent list and online count while the Agent page is open", async () => {
@@ -112,23 +112,6 @@ describe("RPA MVP console", () => {
     expect(fetcher.mock.calls.length).toBeGreaterThan(initialCalls);
     unmount();
     vi.useRealTimers();
-  });
-
-  it("shows desktop installer downloads from the latest published release on the Agent page", async () => {
-    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
-      const path = new URL(String(input), "http://localhost").pathname;
-      const payload = path === "/api/v1/desktop-agent/releases/latest"
-        ? { version: "0.2.1", packages: {
-            nsis: { fileName: "RPA Agent.exe", sizeBytes: 1200, downloadUrl: "/api/v1/desktop-agent/releases/latest/nsis" },
-            msi: { fileName: "RPA Agent.msi", sizeBytes: 1400, downloadUrl: "/api/v1/desktop-agent/releases/latest/msi" },
-          } }
-        : { items: [] };
-      return Promise.resolve(new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } }));
-    }));
-    render(<RpaMvpPage section="agents" />);
-    await waitFor(() => expect(screen.getByText("桌面端 v0.2.1")).toBeInTheDocument());
-    expect(screen.getByRole("link", { name: "下载 EXE" })).toHaveAttribute("href", "/api/v1/desktop-agent/releases/latest/nsis");
-    expect(screen.getByRole("link", { name: "下载 MSI" })).toHaveAttribute("href", "/api/v1/desktop-agent/releases/latest/msi");
   });
 
   it("renders an expired Agent heartbeat as offline after the next page refresh", async () => {
@@ -173,17 +156,18 @@ describe("RPA MVP console", () => {
     await waitFor(() => expect(screen.getByText("第一页日志")).toBeInTheDocument());
     expect(logRequests[0].searchParams.get("limit")).toBe("10");
     expect(screen.getByText("暂无业务结果，请查看状态和日志")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "上一页" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    expect(document.querySelector(".ant-modal .ant-pagination-prev button")).toBeDisabled();
+    fireEvent.click(document.querySelector(".ant-modal .ant-pagination-item-2")!);
     await waitFor(() => expect(screen.getByText("第二条")).toBeInTheDocument());
-    expect(screen.getByText("第 2 页，每页 10 条")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "上一页" }));
+    expect(document.querySelector(".ant-modal .ant-pagination-item-2")).toHaveClass("ant-pagination-item-active");
+    fireEvent.click(document.querySelector(".ant-modal .ant-pagination-item-1")!);
+    await waitFor(() => expect(logRequests.at(-1)?.searchParams.get("afterSeq")).toBe("0"));
     await waitFor(() => expect(screen.getByText("第一页日志")).toBeInTheDocument());
-    fireEvent.mouseDown(screen.getByRole("combobox", { name: "每页条数" }));
+    fireEvent.mouseDown(screen.getAllByRole("combobox").at(-1)!);
     fireEvent.click(await screen.findByText("30 条/页"));
     await waitFor(() => expect(logRequests.at(-1)?.searchParams.get("limit")).toBe("30"));
     expect(logRequests.at(-1)?.searchParams.get("afterSeq")).toBe("0");
-    expect(screen.getByText("第 1 页，每页 30 条")).toBeInTheDocument();
+    expect(document.querySelector(".ant-modal .ant-pagination-item-1")).toHaveClass("ant-pagination-item-active");
   });
 
   it("shows the latest execution state on its plan and opens its logs from the plan row", async () => {
@@ -192,7 +176,7 @@ describe("RPA MVP console", () => {
       let payload: unknown = { items: [] };
       if (path === "/api/v1/task-plans") payload = { items: [{ id: "plan-1", name: "Excel 商品任务", triggerType: "IMMEDIATE", enabled: true, processVersionId: "version-id", processVersion: "0.1.0", executionTime: "2026-11-13T01:00:00Z" }] };
       if (path === "/api/v1/executions") payload = { items: [{ id: "exec-1", planId: "plan-1", processVersionId: "v1", status: "QUEUED", createdAt: "2026-11-13T01:00:00Z" }] };
-      if (path === "/api/v1/executions/exec-1") payload = { id: "exec-1", planId: "plan-1", processVersionId: "v1", status: "QUEUED", inputSnapshot: { excelPath: "rpa-file://file-1" } };
+      if (path === "/api/v1/executions/exec-1") payload = { id: "exec-1", planId: "plan-1", processVersionId: "v1", status: "QUEUED", agentId: "agent-1", agentName: "执行机器01", inputSnapshot: { excelPath: "rpa-file://file-1" } };
       if (path.endsWith("/logs")) payload = { items: [{ seq: 1, logSource: "PLATFORM", level: "INFO", event: "process.started", message: "流程 Python 子进程已启动", eventTime: "2026-11-13T01:00:01Z" }], nextCursor: 1, hasMore: false };
       return Promise.resolve(new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } }));
     }));
@@ -207,6 +191,7 @@ describe("RPA MVP console", () => {
     expect(screen.queryByText("最近执行")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "详情和日志" }));
     await waitFor(() => expect(screen.getByText("流程 Python 子进程已启动")).toBeInTheDocument());
+    expect(screen.getByText("执行机器01 (agent-1)")).toBeInTheDocument();
   });
 
   it("refreshes the plan execution status while the task-plan view is open", async () => {

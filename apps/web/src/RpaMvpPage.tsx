@@ -1,15 +1,14 @@
 import { TaskPlanModal } from "./TaskPlanModal";
 import { useEffect, useState } from "react";
-import { Button, Card, Descriptions, Form, Input, InputNumber, Layout, Modal, Popconfirm, Select, Space, Table, Tabs, Tag, Typography, message } from "antd";
+import { Button, Card, Descriptions, Form, Input, InputNumber, Layout, Modal, Pagination, Popconfirm, Select, Space, Table, Tabs, Tag, Typography, message } from "antd";
 
 type Process = { id: string; code: string; name: string; description?: string; owner?: string; enabled: boolean; latestVersion?: string; versionCount?: number; versionList?: string; latestVersionStatus?: string; updatedAt?: string; createdAt?: string };
 type Version = { id: string; processId: string; version: string; status: string; artifactSha256: string; artifactSize: number; publishedAt?: string; createdBy?: string };
-type Plan = { id: string; processId: string; processVersionId: string; processVersion?: string; agentId: string; name: string; triggerType: "IMMEDIATE" | "SCHEDULED" | "CRON"; cronExpression?: string; scheduledAt?: string; nextFireAt?: string; executionTime?: string; lastFireAt?: string; enabled: boolean; createdBy: string; parameters?: Record<string, unknown>; browser?: Record<string, unknown> };
-type ExecutionStatus = "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED";
-type Execution = { id: string; planId?: string; processVersionId: string; agentId?: string; status: ExecutionStatus; createdAt?: string; outputSnapshot?: Record<string, unknown>; inputSnapshot?: Record<string, unknown>; errorCode?: string; errorMessage?: string; exitCode?: number };
+type Plan = { id: string; processId: string; processVersionId: string; processVersion?: string; agentId?: string | null; name: string; triggerType: "IMMEDIATE" | "SCHEDULED" | "CRON"; cronExpression?: string; scheduledAt?: string; nextFireAt?: string; executionTime?: string; lastFireAt?: string; enabled: boolean; createdBy: string; parameters?: Record<string, unknown>; browser?: Record<string, unknown> };
+type ExecutionStatus = "PENDING_ASSIGNMENT" | "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED";
+type Execution = { id: string; planId?: string; processVersionId: string; agentId?: string; agentName?: string; status: ExecutionStatus; createdAt?: string; outputSnapshot?: Record<string, unknown>; inputSnapshot?: Record<string, unknown>; errorCode?: string; errorMessage?: string; exitCode?: number };
 type Agent = { id: string; name: string; status: string; receive_enabled: boolean; last_seen_at?: string };
 type Log = { seq: number; eventTime?: string; event_time?: string; logSource?: "PLATFORM" | "PROCESS"; log_source?: "PLATFORM" | "PROCESS"; level: string; event: string; message: string; fields?: Record<string, unknown> };
-type DesktopRelease = { version: string; publishedAt?: string; packages?: Partial<Record<"nsis" | "msi", { fileName: string; sha256: string; sizeBytes: number; downloadUrl: string }>> };
 
 const usernamePath = (path: string, username: string) => {
   const separator = path.includes("?") ? "&" : "?";
@@ -38,7 +37,6 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
   const [plans, setPlans] = useState<Plan[]>([]);
   const [executions, setExecutions] = useState<Execution[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
-  const [desktopRelease, setDesktopRelease] = useState<DesktopRelease | null>(null);
   const [versions, setVersions] = useState<Version[]>([]);
   const [selectedProcess, setSelectedProcess] = useState<Process | null>(null);
   const [selectedExecution, setSelectedExecution] = useState<Execution | null>(null);
@@ -123,26 +121,12 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
       setProcesses(p.items); setPlans(pl.items); setExecutions(e.items); setAgents(a.items);
     } catch (err) { reportError(err, "数据加载失败，请稍后重试"); }
   };
-  const loadDesktopRelease = async () => {
-    try { setDesktopRelease(await api<DesktopRelease>("/api/v1/desktop-agent/releases/latest")); }
-    catch (err) {
-      setDesktopRelease(null);
-      if (!(err instanceof Error) || err.message !== "DESKTOP_AGENT_RELEASE_NOT_FOUND") reportError(err, "桌面端版本信息加载失败");
-    }
-  };
   useEffect(() => {
     void loadAll();
     if (section !== "agents" && section !== "plans") return;
     const timer = window.setInterval(() => { void loadAll(); }, 5000);
     return () => window.clearInterval(timer);
   }, [section]);
-  useEffect(() => {
-    if (section !== "agents") return;
-    void loadDesktopRelease();
-    const timer = window.setInterval(() => void loadDesktopRelease(), 60000);
-    return () => window.clearInterval(timer);
-  }, [section, username]);
-
   const createProcess = async (values: { code: string; name: string; version?: string; package?: { file?: File }; description?: string; owner?: string }) => {
     if (editingProcessId) {
       try { await api(`/api/v1/processes/${editingProcessId}`, { method: "PATCH", body: JSON.stringify({ name: values.name, description: values.description ?? "", owner: values.owner ?? "" }) }); processForm.resetFields(); setProcessOpen(false); setEditingProcessId(null); toast.success("流程信息已保存"); await loadAll(); } catch (err) { reportError(err, "流程保存失败，请稍后重试"); }
@@ -185,28 +169,29 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
     setLogSource(source); setLogLevel(level); setLogs([]); setLogCursor(0); setLogPage(1); setLogPageCursors([0]);
     if (selectedExecution) void loadLogs(selectedExecution.id, source, level).catch((err) => reportError(err, "执行日志加载失败，请稍后重试"));
   };
-  const changeLogPageSize = (pageSize: number) => {
-    setLogPageSize(pageSize); setLogs([]); setLogCursor(0); setLogPage(1); setLogPageCursors([0]);
-    if (selectedExecution) void loadLogs(selectedExecution.id, logSource, logLevel, 0, pageSize).catch((err) => reportError(err, "执行日志加载失败，请稍后重试"));
-  };
-  const changeLogPage = (direction: "previous" | "next") => {
+  const changeLogPage = (page: number, pageSize: number) => {
     if (!selectedExecution) return;
-    if (direction === "previous" && logPage > 1) {
-      const cursors = logPageCursors.slice(0, -1);
-      const cursor = cursors[cursors.length - 1] ?? 0;
-      setLogPageCursors(cursors); setLogPage((page) => page - 1);
+    if (pageSize !== logPageSize) {
+      setLogPageSize(pageSize); setLogs([]); setLogCursor(0); setLogPage(1); setLogPageCursors([0]);
+      void loadLogs(selectedExecution.id, logSource, logLevel, 0, pageSize).catch((err) => reportError(err, "执行日志加载失败，请稍后重试"));
+      return;
+    }
+    if (page < logPage) {
+      const cursors = logPageCursors.slice(0, page);
+      const cursor = cursors[page - 1] ?? 0;
+      setLogPageCursors(cursors); setLogPage(page);
       void loadLogs(selectedExecution.id, logSource, logLevel, cursor).catch((err) => reportError(err, "执行日志加载失败，请稍后重试"));
       return;
     }
-    if (direction === "next" && logsHaveMore) {
+    if (page > logPage && logsHaveMore) {
       const cursor = logCursor;
-      setLogPageCursors((current) => [...current, cursor]); setLogPage((page) => page + 1);
+      setLogPageCursors((current) => [...current.slice(0, logPage), cursor]); setLogPage(page);
       void loadLogs(selectedExecution.id, logSource, logLevel, cursor).catch((err) => reportError(err, "执行日志加载失败，请稍后重试"));
     }
   };
   useEffect(() => {
     if (!selectedExecution) return;
-    const activeStatuses: ExecutionStatus[] = ["QUEUED", "RUNNING"];
+    const activeStatuses: ExecutionStatus[] = ["PENDING_ASSIGNMENT", "QUEUED", "RUNNING"];
     if (!activeStatuses.includes(selectedExecution.status)) return;
     const timer = window.setInterval(() => {
       void api<Execution>(`/api/v1/executions/${selectedExecution.id}`).then(setSelectedExecution).catch((err) => reportError(err, "执行状态刷新失败，请稍后重试"));
@@ -218,7 +203,8 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
   const latestExecutionForPlan = (planId: string) => executions
     .filter((execution) => execution.planId === planId)
     .sort((left, right) => (right.createdAt ?? "").localeCompare(left.createdAt ?? ""))[0];
-  const executionLabel = (status?: ExecutionStatus) => status === "QUEUED" ? "待运行"
+  const executionLabel = (status?: ExecutionStatus) => status === "PENDING_ASSIGNMENT" ? "待分配"
+    : status === "QUEUED" ? "待运行"
     : status === "RUNNING" ? "运行中"
       : status === "SUCCEEDED" ? "成功"
         : status === "FAILED" ? "失败"
@@ -229,11 +215,11 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
 
   return <>
     {contextHolder}
-    <Header className="topbar"><div><Typography.Title level={4}>{section === "processes" ? "流程管理" : section === "plans" ? "任务计划" : section === "agents" ? "Agent 管理" : "流程运行平台"}</Typography.Title><Typography.Text type="secondary">{section === "processes" ? "维护流程目录并发布可执行版本" : section === "plans" ? "配置流程版本、浏览器和触发策略" : section === "agents" ? "绑定并管控桌面 Agent 机器" : "流程、计划与桌面 Agent"}</Typography.Text></div><Space>{section === "agents" && desktopRelease && <><Typography.Text type="secondary">桌面端 v{desktopRelease.version}</Typography.Text>{desktopRelease.packages?.nsis && <Button href={desktopRelease.packages.nsis.downloadUrl} download>下载 EXE</Button>}{desktopRelease.packages?.msi && <Button href={desktopRelease.packages.msi.downloadUrl} download>下载 MSI</Button>}</>}{section === "processes" && <Button type="primary" onClick={() => { setEditingProcessId(null); processForm.resetFields(); setPackageMetadataFields({ name: false, description: false, owner: false }); setProcessOpen(true); }}>新增流程</Button>}{section === "plans" && <Button type="primary" onClick={() => openTaskCreation()}>新增任务</Button>}{section === "agents" && <Button type="primary" onClick={() => void createBindCode()}>生成绑定码</Button>}</Space></Header>
+    <Header className="topbar"><div><Typography.Title level={4}>{section === "processes" ? "流程管理" : section === "plans" ? "任务计划" : section === "agents" ? "机器人管理" : "流程运行平台"}</Typography.Title><Typography.Text type="secondary">{section === "processes" ? "维护流程目录并发布可执行版本" : section === "plans" ? "配置流程版本、浏览器和触发策略" : section === "agents" ? "绑定并管控桌面机器人" : "流程、计划与桌面机器人"}</Typography.Text></div><Space>{section === "processes" && <Button type="primary" onClick={() => { setEditingProcessId(null); processForm.resetFields(); setPackageMetadataFields({ name: false, description: false, owner: false }); setProcessOpen(true); }}>新增流程</Button>}{section === "plans" && <Button type="primary" onClick={() => openTaskCreation()}>新增任务</Button>}{section === "agents" && <Button type="primary" onClick={() => void createBindCode()}>生成绑定码</Button>}</Space></Header>
     <Content className="content-area"><div className="rpa-page">
       {section === "processes" && <div className="rpa-stats"><Card><Typography.Text type="secondary">流程总数</Typography.Text><Typography.Title level={3}>{processes.length}</Typography.Title></Card><Card><Typography.Text type="secondary">启用流程</Typography.Text><Typography.Title level={3}>{processes.filter((item) => item.enabled).length}</Typography.Title></Card></div>}
       {section === "plans" && <div className="rpa-stats"><Card><Typography.Text type="secondary">计划总数</Typography.Text><Typography.Title level={3}>{plans.length}</Typography.Title></Card><Card><Typography.Text type="secondary">启用调度</Typography.Text><Typography.Title level={3}>{plans.filter((item) => item.enabled && item.triggerType !== "IMMEDIATE").length}</Typography.Title></Card></div>}
-      {section === "agents" && <div className="rpa-stats"><Card><Typography.Text type="secondary">Agent 总数</Typography.Text><Typography.Title level={3}>{agents.length}</Typography.Title></Card><Card><Typography.Text type="secondary">在线 Agent</Typography.Text><Typography.Title level={3}>{agents.filter((item) => item.status === "ONLINE").length}</Typography.Title></Card></div>}
+      {section === "agents" && <div className="rpa-stats"><Card><Typography.Text type="secondary">机器人总数</Typography.Text><Typography.Title level={3}>{agents.length}</Typography.Title></Card><Card><Typography.Text type="secondary">在线机器人</Typography.Text><Typography.Title level={3}>{agents.filter((item) => item.status === "ONLINE").length}</Typography.Title></Card></div>}
     <Tabs activeKey={section} renderTabBar={section ? () => <></> : undefined} items={[
       { key: "processes", label: "流程与版本", children: <Table rowKey="id" dataSource={processes} columns={[{ title: "编码", dataIndex: "code" }, { title: "名称", dataIndex: "name" }, { title: "最新版本", dataIndex: "latestVersion", render: (v: string) => v || "-" }, { title: "版本列表", dataIndex: "versionList", render: (v: string) => v || "-" }, { title: "状态", dataIndex: "enabled", render: (v: boolean) => <Tag color={v ? "green" : "default"}>{v ? "启动" : "禁用"}</Tag> }, { title: "更新时间", dataIndex: "updatedAt", render: format }, { title: "操作", render: (_: unknown, row: Process) => <Space><Button type="link" disabled={!row.enabled} onClick={() => openTaskCreation(row.id)}>创建任务</Button><Button type="link" onClick={() => openEditProcess(row)}>编辑</Button><Button type="link" onClick={() => void openVersions(row)}>详情</Button><Popconfirm title="确认删除此流程及其所有版本？" onConfirm={() => void deleteProcess(row)}><Button type="link" danger>删除</Button></Popconfirm></Space> }]} /> },
       { key: "plans", label: "计划", children: <Table rowKey="id" dataSource={plans} columns={[
@@ -253,12 +239,12 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
           const latest = latestExecutionForPlan(row.id);
           return <Space>
             {latest && <Button type="link" onClick={() => void openExecution(latest)}>详情和日志</Button>}
-            {latest && ["QUEUED", "RUNNING"].includes(latest.status) && <Button type="link" danger onClick={() => void cancelExecution(latest)}>取消执行</Button>}
+            {latest && ["PENDING_ASSIGNMENT", "QUEUED", "RUNNING"].includes(latest.status) && <Button type="link" danger onClick={() => void cancelExecution(latest)}>取消执行</Button>}
             {row.triggerType !== "IMMEDIATE" && !(row.triggerType === "SCHEDULED" && row.lastFireAt) && <Button type="link" onClick={() => void setPlan(row)}>{row.enabled ? "暂停" : "恢复"}</Button>}
           </Space>;
         } },
       ]} /> },
-      { key: "agents", label: "Agent 机器", children: <Table rowKey="id" dataSource={agents} columns={[{ title: "机器", dataIndex: "name" }, { title: "状态", dataIndex: "status", render: (v: string) => <Tag color={v === "ONLINE" ? "green" : v === "REVOKED" ? "red" : "default"}>{v}</Tag> }, { title: "领取", dataIndex: "receive_enabled", render: (v: boolean) => v ? "允许" : "暂停" }, { title: "最近心跳", dataIndex: "last_seen_at", render: format }, { title: "操作", render: (_: unknown, row: Agent) => <Space>{row.receive_enabled ? <Button type="link" onClick={() => void controlAgent(row, "pause-receive")}>暂停领取</Button> : <Button type="link" onClick={() => void controlAgent(row, "resume-receive")}>恢复领取</Button>}<Button type="link" danger onClick={() => void controlAgent(row, "revoke")}>撤销</Button></Space> }]} /> },
+      { key: "agents", label: "机器人列表", children: <Table rowKey="id" dataSource={agents} columns={[{ title: "机器", dataIndex: "name" }, { title: "状态", dataIndex: "status", render: (v: string) => <Tag color={v === "ONLINE" ? "green" : v === "REVOKED" ? "red" : "default"}>{v}</Tag> }, { title: "领取", dataIndex: "receive_enabled", render: (v: boolean) => v ? "允许" : "暂停" }, { title: "最近心跳", dataIndex: "last_seen_at", render: format }, { title: "操作", render: (_: unknown, row: Agent) => <Space>{row.receive_enabled ? <Button type="link" onClick={() => void controlAgent(row, "pause-receive")}>暂停领取</Button> : <Button type="link" onClick={() => void controlAgent(row, "resume-receive")}>恢复领取</Button>}<Button type="link" danger onClick={() => void controlAgent(row, "revoke")}>撤销</Button></Space> }]} /> },
     ]} />
       </div></Content>
     <Modal title={editingProcessId ? "编辑流程" : "新增流程"} open={processOpen} onCancel={() => { setProcessOpen(false); setEditingProcessId(null); }} onOk={() => processForm.submit()} okText={editingProcessId ? "保存" : "创建"} cancelText="取消"><Form form={processForm} layout="vertical" onFinish={createProcess}><Form.Item label="首个流程包" name={["package", "file"]} getValueProps={() => ({})} getValueFromEvent={(event: { target: HTMLInputElement }) => event.target.files?.[0]} rules={[{ required: !editingProcessId, message: "请先上传流程 ZIP 包" }]}><input type="file" accept=".zip,application/zip" disabled={Boolean(editingProcessId) || packageInspecting} onChange={(event) => { const file = event.target.files?.[0]; if (file) void inspectProcessPackage(file); }} /></Form.Item><Form.Item label="流程编码（来自流程包）" name="code" rules={[{ required: true }]}><Input disabled /></Form.Item><Form.Item label="流程名称（来自流程包）" name="name" rules={[{ required: true }]}><Input disabled /></Form.Item><Form.Item label="流程说明" name="description"><Input.TextArea rows={3} disabled={!editingProcessId && packageMetadataFields.description} /></Form.Item><Form.Item label="负责人" name="owner"><Input disabled={!editingProcessId && packageMetadataFields.owner} /></Form.Item>{!editingProcessId && <Form.Item label="首个版本号（来自流程包）" name="version" rules={[{ required: true }]}><Input disabled /></Form.Item>}</Form></Modal>
@@ -270,6 +256,7 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
       {selectedExecution && <>
         <Descriptions bordered size="small" items={[
           { key: "status", label: "状态", children: executionLabel(selectedExecution.status) },
+          { key: "agent", label: "执行 Agent", children: selectedExecution.agentId ? `${selectedExecution.agentName || "未知 Agent"} (${selectedExecution.agentId})` : "待分配" },
           { key: "exit", label: "退出码", children: selectedExecution.exitCode ?? "-" },
           { key: "input", label: "输入", children: <pre>{JSON.stringify(selectedExecution.inputSnapshot ?? {}, null, 2)}</pre> },
           { key: "output", label: "输出", children: <pre>{selectedExecution.outputSnapshot == null ? "暂无业务结果，请查看状态和日志" : JSON.stringify(selectedExecution.outputSnapshot, null, 2)}</pre> },
@@ -278,21 +265,27 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
         <Space style={{ margin: "12px 0" }}>
           <Select allowClear placeholder="日志来源" value={logSource} onChange={(value) => changeLogFilter(value, logLevel)} options={[{ value: "PLATFORM", label: "平台日志" }, { value: "PROCESS", label: "流程日志" }]} />
           <Select allowClear placeholder="日志级别" value={logLevel} onChange={(value) => changeLogFilter(logSource, value)} options={["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"].map((value) => ({ value, label: value }))} />
-          <Select aria-label="每页条数" value={logPageSize} onChange={changeLogPageSize} options={[10, 30, 50, 100].map((value) => ({ value, label: `${value} 条/页` }))} />
         </Space>
         <Table rowKey="seq" dataSource={logs} pagination={false} columns={[
           { title: "序号", dataIndex: "seq" },
           { title: "来源", dataIndex: "logSource", render: (value: string) => <Tag>{value}</Tag> },
           { title: "级别", dataIndex: "level" },
           { title: "事件", dataIndex: "event" },
-          { title: "消息", dataIndex: "message", render: (value: string) => <Typography.Text copyable>{value}</Typography.Text> },
+          { title: "消息", dataIndex: "message", render: (value: string) => <Typography.Text copyable style={{ whiteSpace: "pre-wrap" }}>{value}</Typography.Text> },
           { title: "时间", dataIndex: "eventTime", render: format },
         ]} />
-        <Space style={{ marginTop: 12 }}>
-          <Button disabled={logPage <= 1} onClick={() => changeLogPage("previous")}>上一页</Button>
-          <Typography.Text type="secondary">第 {logPage} 页，每页 {logPageSize} 条</Typography.Text>
-          <Button disabled={!logsHaveMore} onClick={() => changeLogPage("next")}>下一页</Button>
-        </Space>
+        <Pagination
+          style={{ marginTop: 12, textAlign: "right" }}
+          current={logPage}
+          pageSize={logPageSize}
+          pageSizeOptions={["10", "30", "50", "100"]}
+          showSizeChanger
+          showQuickJumper={false}
+          total={logsHaveMore ? logPage * logPageSize + 1 : (logPage - 1) * logPageSize + logs.length}
+          showTotal={() => logsHaveMore ? `第 ${logPage} 页` : `共 ${(logPage - 1) * logPageSize + logs.length} 条`}
+          locale={{ prev_page: "上一页", next_page: "下一页", items_per_page: "条/页", page: "页" }}
+          onChange={changeLogPage}
+        />
       </>}
     </Modal>
   </>;

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import os
+import json
 import sys
 from pathlib import Path
 
@@ -25,6 +26,43 @@ def test_module_imports():
     assert all(callable(x) for x in (read_rows, write_results, max_spec_num, build_normalize_text,
                                      with_normalized_spec, check_one_product, build_preflight, clean))
     assert FlowError is not None
+
+
+def test_platform_browser_spec_overrides_local_sincerely_detection(tmp_path, monkeypatch):
+    from main import _browser_config, _find_browser
+
+    local = tmp_path / "local"
+    sincerely = local / "Chromium" / "Application" / "chrome.exe"
+    sincerely.parent.mkdir(parents=True)
+    sincerely.touch()
+    chrome = tmp_path / "Program Files" / "Google" / "Chrome" / "Application" / "chrome.exe"
+    chrome.parent.mkdir(parents=True)
+    chrome.touch()
+    spec = tmp_path / "browser.json"
+    spec.write_text(json.dumps({"type": "chrome", "headless": False}), encoding="utf-8")
+    monkeypatch.setenv("LOCALAPPDATA", str(local))
+    monkeypatch.setenv("PROGRAMFILES", str(tmp_path / "Program Files"))
+    monkeypatch.setenv("PROGRAMFILES(X86)", "")
+    monkeypatch.setenv("RPA_BROWSER_SPEC_FILE", str(spec))
+
+    config = _browser_config({"browser": {"type": "sincerely", "keepOpen": True}})
+    browser_type, executable = _find_browser(config.get("executablePath"), config.get("type"))
+
+    assert browser_type == "chrome"
+    assert executable == str(chrome)
+    assert config["keepOpen"] is True
+
+
+def test_browser_discovery_does_not_silently_substitute_requested_type(tmp_path, monkeypatch):
+    from main import _find_browser
+    from modules.catalog import FlowError
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "empty"))
+    monkeypatch.setenv("PROGRAMFILES", str(tmp_path / "empty-program-files"))
+    monkeypatch.setenv("PROGRAMFILES(X86)", "")
+    with pytest.raises(FlowError) as caught:
+        _find_browser(preferred="chrome")
+    assert caught.value.code == "BROWSER_NOT_FOUND"
 
 
 def test_clean_handles_nan():
