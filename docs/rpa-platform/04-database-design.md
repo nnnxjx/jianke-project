@@ -435,6 +435,6 @@ COS 使用原 execution_prefix 下的 inputs/{id}/file.xlsx 或 file.xls；新�
 
 ## 执行状态（2026-11-05）
 
-TaskExecution.status 仅有 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。claim 成功即转为 `RUNNING` 并写 `started_at`；本机输入、制品及 venv 准备阶段均保持 `RUNNING`。Agent 进程启动后的状态上报是幂等确认。取消通过 `cancel_requested_at` 表达，Agent 停止执行后置为 `CANCELLED`。
+TaskExecution.status 包含 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。Scheduler 分配 Agent 前保持 `PENDING_ASSIGNMENT`，claim 成功即转为 `RUNNING` 并写 `started_at`；本机输入、制品及 venv 准备阶段均保持 `RUNNING`。Agent 进程启动后的状态上报是幂等确认。取消通过 `cancel_requested_at` 表达，Agent 停止执行后置为 `CANCELLED`。
 已领取执行的租约/心跳过期统一转为 `FAILED/AGENT_LEASE_EXPIRED`，清除租约且不回队列；只有从未领取的 `QUEUED` 执行可以被 claim。取消中的已领取执行租约过期转为 `CANCELLED`。
-当前数据库/API/Agent/Web 执行状态统一为 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`；旧值仅在 Migration 011 中作为迁移输入，不属于当前状态枚举。
+当前数据库/API/Agent/Web 执行状态统一为 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`；Migration 012 增加待分配状态，旧值仅在 Migration 011 中作为迁移输入。

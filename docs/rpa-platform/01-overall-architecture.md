@@ -196,6 +196,6 @@ Agent claim 成功即进入 RUNNING；Scheduler 检查已领取执行的过期�
 
 ## 执行状态最小集合（2026-11-04）
 
-执行状态只有 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。执行创建时为 `QUEUED`；Agent claim 成功后立即进入 `RUNNING`，本机准备与流程运行均属于运行阶段。已领取任务在准备失败或租约过期时转为 `FAILED`，不回队列。取消请求用 `cancel_requested_at` 表示，Agent 停止后置为 `CANCELLED`。
+执行状态包括 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。SVC 未指定 Agent 时执行创建为 `PENDING_ASSIGNMENT`，Scheduler 为在线空闲 Agent 分配后转 `QUEUED`；Agent claim 成功后立即进入 `RUNNING`，本机准备与流程运行均属于运行阶段。已领取任务在准备失败或租约过期时转为 `FAILED`，不回队列。取消请求用 `cancel_requested_at` 表示，Agent 停止后置为 `CANCELLED`。
 已领取执行租约/心跳过期转为 FAILED/AGENT_LEASE_EXPIRED 并清除租约，不回队列；版本不可用通过错误响应表示，不是执行状态。
-当前数据库/API/Agent/Web 执行状态统一为 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。Migration 011 将历史值归并到这五种状态；旧状态仅作为迁移输入，不属于当前状态枚举。
+当前数据库/API/Agent/Web 执行状态统一为 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。Migration 012 增加待分配状态；Migration 011 归并历史状态。

@@ -83,15 +83,17 @@ def test_started_expired_claim_becomes_failed_unknown_and_is_not_requeued(monkey
     assert events[-1] == 'execution.lease_expired_failed'
 
 
-def test_status_contract_has_only_the_minimal_five_values(monkeypatch):
+def test_status_contract_includes_pending_assignment(monkeypatch):
     from pathlib import Path
     repo, _now, execution_id = create_execution(monkeypatch)
-    valid = {'QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELLED'}
+    valid = {'PENDING_ASSIGNMENT', 'QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELLED'}
     assert repo.get_execution(execution_id)['status'] in valid
     sql = (Path(__file__).resolve().parents[2] / 'migrations/007_rpa_mvp_schema.sql').read_text(encoding='utf-8')
     migration = (Path(__file__).resolve().parents[2] / 'migrations/011_minimal_execution_status.sql').read_text(encoding='utf-8')
     assert "status ENUM('QUEUED','RUNNING','SUCCEEDED','FAILED','CANCELLED')" in sql
-    assert "ENUM('QUEUED','RUNNING','SUCCEEDED','FAILED','CANCELLED')" in migration
+    pending_migration = (Path(__file__).resolve().parents[2] / 'migrations/012_pending_assignment.sql').read_text(encoding='utf-8')
+    assert "ENUM('PENDING_ASSIGNMENT','QUEUED','RUNNING','SUCCEEDED','FAILED','CANCELLED')" in pending_migration
+    assert "MODIFY COLUMN agent_id VARCHAR(26) NULL" in pending_migration
     assert "WHERE status IN ('LEASED','PREPARING','CANCELLING') AND cancel_requested_at IS NOT NULL" in migration
     assert "WHERE status IN ('LEASED','PREPARING','CANCELLING') AND cancel_requested_at IS NULL" in migration
     assert not any(item in sql for item in ('ENUM(\'QUEUED\',\'LEASED\'', 'ENUM(\'QUEUED\',\'PREPARING\''))

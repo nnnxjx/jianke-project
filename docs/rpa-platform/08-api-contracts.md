@@ -341,9 +341,9 @@ Content-Type: application/json
 }
 ```
 
-SVC 自动分配仅基于每台已绑定、未撤销 Agent 当前分配的 `QUEUED + RUNNING` 执行数升序选择；不按在线状态、心跳新鲜度、领取开关、交互会话或浏览器能力筛选，也不排除已有运行任务的 Agent。任务量相同时仅按 Agent ID 稳定排序。分配给离线/暂停领取 Agent 的执行保持 `QUEUED`；Agent claim 接口仍执行原有在线/心跳/允许领取/能力准入校验。没有已绑定 Agent 时返回 `409 NO_AVAILABLE_AGENT`，不创建计划或执行。
+SVC 不指定 Agent 时先创建 `PENDING_ASSIGNMENT`。Scheduler 仅从在线、30 秒心跳有效、允许领取且无 `RUNNING` 执行的 Agent 中按 `QUEUED + RUNNING` 执行数升序选择，任务量相同时按 Agent ID 稳定排序；无候选时保持待分配，不拒绝任务创建。
 
-服务端选择请求处理时最新的 `PUBLISHED` 版本，在同一创建事务中校验 `expectedVersionId`、参数 Schema 及输入文件引用，然后创建 `IMMEDIATE` 计划和唯一一次 `QUEUED` 执行；计划固定该版本及选中的 `agentId`。创建者用户名按前述规则写入审计和 `createdBy`。相同 `requestId` 的重试返回已创建的计划/执行标识，不重复创建。该接口不提供周期调度参数。
+服务端选择请求处理时最新的 `PUBLISHED` 版本，在同一创建事务中校验 `expectedVersionId`、参数 Schema 及输入文件引用，然后创建 `IMMEDIATE` 计划和唯一一次 `PENDING_ASSIGNMENT` 执行；Scheduler 分配后写入计划及执行 `agentId` 并转 `QUEUED`。创建者用户名按前述规则写入审计和 `createdBy`。相同 `requestId` 的重试返回已创建的计划/执行标识，不重复创建。该接口不提供周期调度参数。
 
 任务名称候选格式：
 
@@ -367,7 +367,7 @@ SVC 自动分配仅基于每台已绑定、未撤销 Agent 当前分配的 `QUEU
 | 409 / 422 | `INPUT_FILE_*` | 输入文件引用、归属或绑定校验失败；具体错误码及状态码见“带类型参数与 Excel 输入”。 |
 | 422 | `REQUEST_VALIDATION_FAILED` | Content-Type、JSON 结构或字段长度/类型不符合请求模型；`details` 不包含原始请求体/上传文件内容。 |
 
-`GET /svc/processes` 仅返回 `200`。`POST` 成功为 `201`；错误响应不创建计划或执行。自动分配只比较已绑定 Agent 的 `QUEUED + RUNNING` 任务量，不根据 Agent 状态筛选；即使 Agent 正在运行任务也可以继续分配，新增执行保持 `QUEUED`。Agent 在线、心跳和领取状态在 claim 阶段校验。没有已绑定 Agent 时返回 `NO_AVAILABLE_AGENT`。
+`GET /svc/processes` 仅返回 `200`。`POST` 成功为 `201`；错误响应不创建计划或执行。SVC 不指定 Agent 时先创建 `PENDING_ASSIGNMENT` 执行，Scheduler 仅从 ONLINE、心跳 30 秒内有效、`receive_enabled=true` 且当前无 `RUNNING` 执行的 Agent 中选择，按 `QUEUED + RUNNING` 负载升序、Agent ID 稳定排序。分配后绑定计划和执行并转为 `QUEUED`；无候选时保持待分配，不返回 `NO_AVAILABLE_AGENT`。
 
 
 ## 从流程创建任务与入参校验（2026-11-03）
@@ -453,6 +453,6 @@ Agent claim 成功即进入 `RUNNING`；已领取租约过期转 `FAILED/AGENT_L
 
 ## 执行状态最小集合（2026-11-04）
 
-TaskExecution.status 仅有 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。claim 事务立即置 `RUNNING` 并写 `started_at`；本机包/输入下载和 venv 准备阶段均为运行中。Agent 进程启动后的 `RUNNING` 上报是幂等确认。取消通过 `cancel_requested_at` 表达，Agent 停止执行后完成为 `CANCELLED`。
+TaskExecution.status 使用 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。调度分配前保持待分配；claim 事务立即置 `RUNNING` 并写 `started_at`；本机包/输入下载和 venv 准备阶段均为运行中。Agent 进程启动后的 `RUNNING` 上报是幂等确认。取消通过 `cancel_requested_at` 表达，Agent 停止执行后完成为 `CANCELLED`。
 已领取执行租约/心跳过期转为 FAILED/AGENT_LEASE_EXPIRED 并清除租约，不回队列；版本不可用通过错误响应表示，不是执行状态。
-当前 API 执行状态只有 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。`VERSION_UNAVAILABLE` 是版本不可用错误码，不是执行状态；Migration 011 只在兼容迁移时读取并归并旧状态值。
+当前 API 执行状态为 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。执行详情提供实际执行 Agent 的 `agentId`、`agentName`，未分配/未领取时为 null。Migration 012 加入待分配状态。

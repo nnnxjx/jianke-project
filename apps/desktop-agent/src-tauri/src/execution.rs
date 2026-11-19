@@ -634,7 +634,7 @@ fn run_claimed(
             if line == "\0" {
                 ended_streams += 1;
             } else {
-                logs.push(log_entry(&stream, &line));
+                append_output_line(&mut logs, &stream, &line);
             }
         }
         if logs.len() >= 25 || Instant::now() >= next_flush {
@@ -671,7 +671,7 @@ fn run_claimed(
                 if line == "\0" {
                     ended_streams += 1;
                 } else {
-                    logs.push(log_entry(&stream, &line));
+                    append_output_line(&mut logs, &stream, &line);
                 }
             }
             if ended_streams >= 2 {
@@ -1038,6 +1038,24 @@ fn spawn_reader(
 
 fn log_entry(channel: &str, line: &str) -> Value {
     json!({"eventId": Uuid::new_v4().simple().to_string(), "eventTime": Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true), "logSource": "PROCESS", "level": "INFO", "event": channel, "message": line.chars().take(16000).collect::<String>()})
+}
+
+fn append_output_line(logs: &mut Vec<Value>, channel: &str, line: &str) {
+    if !is_structured_log(line) {
+        if let Some(last) = logs.last_mut().filter(|entry| entry["event"] == channel && entry["message"].as_str().unwrap_or("").chars().count() + line.chars().count() + 1 < 16000) {
+            let message = last["message"].as_str().unwrap_or("").to_owned();
+            last["message"] = format!("{message}\n{line}").into();
+            return;
+        }
+    }
+    logs.push(log_entry(channel, line));
+}
+
+fn is_structured_log(line: &str) -> bool {
+    serde_json::from_str::<Value>(line).ok().is_some_and(|value| {
+        value.get("event").and_then(Value::as_str).is_some()
+            && value.get("message").and_then(Value::as_str).is_some()
+    })
 }
 
 #[derive(Debug)]
@@ -1634,6 +1652,26 @@ mod tests {
     fn process_output_reader_keeps_utf8_and_survives_invalid_bytes() {
         assert_eq!(decode_process_line("价格缺失\n".as_bytes()), "价格缺失");
         assert!(decode_process_line(&[0x94, b'X']).contains('\u{fffd}'));
+    }
+
+    #[test]
+    fn consecutive_output_lines_are_kept_in_one_multiline_log_message() {
+        let mut logs = Vec::new();
+        super::append_output_line(&mut logs, "stderr", "Traceback (most recent call last):");
+        super::append_output_line(&mut logs, "stderr", "  File \"worker.py\", line 12");
+        super::append_output_line(&mut logs, "stderr", "ValueError: failed");
+
+        assert_eq!(logs.len(), 1);
+        assert_eq!(logs[0]["message"], "Traceback (most recent call last):\n  File \"worker.py\", line 12\nValueError: failed");
+    }
+
+    #[test]
+    fn structured_json_log_events_remain_separate() {
+        let mut logs = Vec::new();
+        super::append_output_line(&mut logs, "stdout", r#"{"event":"one","message":"first"}"#);
+        super::append_output_line(&mut logs, "stdout", r#"{"event":"two","message":"second"}"#);
+
+        assert_eq!(logs.len(), 2);
     }
 
     #[test]

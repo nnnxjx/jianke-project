@@ -62,6 +62,7 @@ class TaskPlanCreateRequest(BaseModel):
 
 
 class SvcTaskCreateRequest(BaseModel):
+    agentId: str | None = None
     username: str | None = Field(default=None, max_length=128)
     requestId: str | None = Field(default=None, max_length=128)
     expectedVersionId: str | None = None
@@ -206,7 +207,7 @@ def _process_response(row) -> dict:
     }
 
 
-def _execution_response(row) -> dict:
+def _execution_response(row, agent_name: str | None = None) -> dict:
     if row is None:
         return {}
     return {
@@ -216,6 +217,7 @@ def _execution_response(row) -> dict:
         "processVersionId": row["process_version_id"],
         "artifactSha256": row["artifact_sha256"],
         "agentId": row["agent_id"],
+        "agentName": agent_name,
         "status": row["status"],
         "cancelRequested": row["cancel_requested_at"] is not None,
         "attempt": row["attempt"],
@@ -374,7 +376,7 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
         try:
             plan_id, version_id, execution, _ = repository.create_immediate_task(
                 process_id=process_id,
-                agent_id=None,
+                agent_id=request.agentId,
                 request_id=(request.requestId or "").strip() or new_id(),
                 created_by=username,
                 name=(request.name or "").strip() or generated_name,
@@ -731,14 +733,14 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
     def list_executions(agentId: str | None = None, limit: int | None = None):
         if limit is not None and not 1 <= limit <= 500:
             return _error("EXECUTION_QUERY_INVALID", 422)
-        return {"items": [_execution_response(row) for row in repository.list_executions(agent_id=agentId, limit=limit)]}
+        return {"items": [_execution_response(row, repository.get_agent_name(row["agent_id"])) for row in repository.list_executions(agent_id=agentId, limit=limit)]}
 
     @app.get("/api/v1/executions/{execution_id}")
     def get_execution(execution_id: str):
         row = repository.get_execution(execution_id)
         if row is None:
             return _error("EXECUTION_NOT_FOUND", 404)
-        return _execution_response(row)
+        return _execution_response(row, repository.get_agent_name(row["agent_id"]))
 
     @app.get("/api/v1/executions/{execution_id}/artifacts")
     def list_execution_artifacts(execution_id: str):

@@ -292,4 +292,4 @@ Agent claim 成功即进入 `RUNNING`；已领取租约过期转 `FAILED/AGENT_L
 
 Agent claim 成功即进入 `RUNNING`；本机准备和流程执行期间保持运行中。claim 后准备失败或租约/心跳过期转为 `FAILED`，不回队列、不自动重领。取消请求由 `cancel_requested_at` 表示，Agent 停止后完成为 `CANCELLED`。
 已领取执行租约/心跳过期转为 FAILED/AGENT_LEASE_EXPIRED 并清除租约，不回队列；版本不可用通过错误响应表示，不是执行状态。
-当前 Web 只展示 `QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED` 五种执行状态。领取、准备和取消请求不增加执行状态，分别由租约字段和 `cancel_requested_at` 表示。
+当前 Web 展示 `PENDING_ASSIGNMENT`（待分配）、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED` 六种执行状态。执行详情同时显示当前执行 Agent 名称和 ID；待分配时显示“待分配”。

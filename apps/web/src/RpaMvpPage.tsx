@@ -4,9 +4,9 @@ import { Button, Card, Descriptions, Form, Input, InputNumber, Layout, Modal, Pa
 
 type Process = { id: string; code: string; name: string; description?: string; owner?: string; enabled: boolean; latestVersion?: string; versionCount?: number; versionList?: string; latestVersionStatus?: string; updatedAt?: string; createdAt?: string };
 type Version = { id: string; processId: string; version: string; status: string; artifactSha256: string; artifactSize: number; publishedAt?: string; createdBy?: string };
-type Plan = { id: string; processId: string; processVersionId: string; processVersion?: string; agentId: string; name: string; triggerType: "IMMEDIATE" | "SCHEDULED" | "CRON"; cronExpression?: string; scheduledAt?: string; nextFireAt?: string; executionTime?: string; lastFireAt?: string; enabled: boolean; createdBy: string; parameters?: Record<string, unknown>; browser?: Record<string, unknown> };
-type ExecutionStatus = "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED";
-type Execution = { id: string; planId?: string; processVersionId: string; agentId?: string; status: ExecutionStatus; createdAt?: string; outputSnapshot?: Record<string, unknown>; inputSnapshot?: Record<string, unknown>; errorCode?: string; errorMessage?: string; exitCode?: number };
+type Plan = { id: string; processId: string; processVersionId: string; processVersion?: string; agentId?: string | null; name: string; triggerType: "IMMEDIATE" | "SCHEDULED" | "CRON"; cronExpression?: string; scheduledAt?: string; nextFireAt?: string; executionTime?: string; lastFireAt?: string; enabled: boolean; createdBy: string; parameters?: Record<string, unknown>; browser?: Record<string, unknown> };
+type ExecutionStatus = "PENDING_ASSIGNMENT" | "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED";
+type Execution = { id: string; planId?: string; processVersionId: string; agentId?: string; agentName?: string; status: ExecutionStatus; createdAt?: string; outputSnapshot?: Record<string, unknown>; inputSnapshot?: Record<string, unknown>; errorCode?: string; errorMessage?: string; exitCode?: number };
 type Agent = { id: string; name: string; status: string; receive_enabled: boolean; last_seen_at?: string };
 type Log = { seq: number; eventTime?: string; event_time?: string; logSource?: "PLATFORM" | "PROCESS"; log_source?: "PLATFORM" | "PROCESS"; level: string; event: string; message: string; fields?: Record<string, unknown> };
 type DesktopRelease = { version: string; publishedAt?: string; packages?: Partial<Record<"nsis" | "msi", { fileName: string; sha256: string; sizeBytes: number; downloadUrl: string }>> };
@@ -207,7 +207,7 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
   };
   useEffect(() => {
     if (!selectedExecution) return;
-    const activeStatuses: ExecutionStatus[] = ["QUEUED", "RUNNING"];
+    const activeStatuses: ExecutionStatus[] = ["PENDING_ASSIGNMENT", "QUEUED", "RUNNING"];
     if (!activeStatuses.includes(selectedExecution.status)) return;
     const timer = window.setInterval(() => {
       void api<Execution>(`/api/v1/executions/${selectedExecution.id}`).then(setSelectedExecution).catch((err) => reportError(err, "执行状态刷新失败，请稍后重试"));
@@ -219,7 +219,8 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
   const latestExecutionForPlan = (planId: string) => executions
     .filter((execution) => execution.planId === planId)
     .sort((left, right) => (right.createdAt ?? "").localeCompare(left.createdAt ?? ""))[0];
-  const executionLabel = (status?: ExecutionStatus) => status === "QUEUED" ? "待运行"
+  const executionLabel = (status?: ExecutionStatus) => status === "PENDING_ASSIGNMENT" ? "待分配"
+    : status === "QUEUED" ? "待运行"
     : status === "RUNNING" ? "运行中"
       : status === "SUCCEEDED" ? "成功"
         : status === "FAILED" ? "失败"
@@ -254,7 +255,7 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
           const latest = latestExecutionForPlan(row.id);
           return <Space>
             {latest && <Button type="link" onClick={() => void openExecution(latest)}>详情和日志</Button>}
-            {latest && ["QUEUED", "RUNNING"].includes(latest.status) && <Button type="link" danger onClick={() => void cancelExecution(latest)}>取消执行</Button>}
+            {latest && ["PENDING_ASSIGNMENT", "QUEUED", "RUNNING"].includes(latest.status) && <Button type="link" danger onClick={() => void cancelExecution(latest)}>取消执行</Button>}
             {row.triggerType !== "IMMEDIATE" && !(row.triggerType === "SCHEDULED" && row.lastFireAt) && <Button type="link" onClick={() => void setPlan(row)}>{row.enabled ? "暂停" : "恢复"}</Button>}
           </Space>;
         } },
@@ -271,6 +272,7 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
       {selectedExecution && <>
         <Descriptions bordered size="small" items={[
           { key: "status", label: "状态", children: executionLabel(selectedExecution.status) },
+          { key: "agent", label: "执行 Agent", children: selectedExecution.agentId ? `${selectedExecution.agentName || "未知 Agent"} (${selectedExecution.agentId})` : "待分配" },
           { key: "exit", label: "退出码", children: selectedExecution.exitCode ?? "-" },
           { key: "input", label: "输入", children: <pre>{JSON.stringify(selectedExecution.inputSnapshot ?? {}, null, 2)}</pre> },
           { key: "output", label: "输出", children: <pre>{selectedExecution.outputSnapshot == null ? "暂无业务结果，请查看状态和日志" : JSON.stringify(selectedExecution.outputSnapshot, null, 2)}</pre> },
@@ -285,7 +287,7 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
           { title: "来源", dataIndex: "logSource", render: (value: string) => <Tag>{value}</Tag> },
           { title: "级别", dataIndex: "level" },
           { title: "事件", dataIndex: "event" },
-          { title: "消息", dataIndex: "message", render: (value: string) => <Typography.Text copyable>{value}</Typography.Text> },
+          { title: "消息", dataIndex: "message", render: (value: string) => <Typography.Text copyable style={{ whiteSpace: "pre-wrap" }}>{value}</Typography.Text> },
           { title: "时间", dataIndex: "eventTime", render: format },
         ]} />
         <Pagination

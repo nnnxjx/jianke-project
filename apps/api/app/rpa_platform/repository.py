@@ -331,7 +331,7 @@ class RpaPlatformRepository:
             row = conn.execute(select(task_execution).where(task_execution.c.id == execution_id)).mappings().first()
             if row is None: raise ValueError("EXECUTION_NOT_FOUND")
             if row["status"] in {"SUCCEEDED", "FAILED", "CANCELLED"}: return row["status"]
-            new_status = "CANCELLED" if row["status"] == "QUEUED" and row["lease_token_hash"] is None else row["status"]
+            new_status = "CANCELLED" if row["status"] in {"PENDING_ASSIGNMENT", "QUEUED"} and row["lease_token_hash"] is None else row["status"]
             values = {"cancel_requested_at": utc_now()}
             if new_status == "CANCELLED": values["status"] = "CANCELLED"; values["finished_at"] = utc_now()
             conn.execute(update(task_execution).where(task_execution.c.id == execution_id).values(**values))
@@ -418,28 +418,7 @@ class RpaPlatformRepository:
                 raise ValueError("PUBLISHED_VERSION_NOT_FOUND")
             if expected_version_id is not None and expected_version_id != version["id"]:
                 raise ValueError("TASK_PLAN_VERSION_CHANGED")
-            if agent_id is None:
-                candidates = conn.execute(select(agent_device).where(
-                    agent_device.c.token_hash.is_not(None),
-                    agent_device.c.status != "REVOKED",
-                ).order_by(agent_device.c.last_seen_at.desc(), agent_device.c.id).with_for_update()).mappings().all()  # noqa: E712
-                loads = []
-                for candidate in candidates:
-                    rows = conn.execute(select(task_execution.c.status).select_from(
-                        task_execution.outerjoin(task_plan, task_execution.c.plan_id == task_plan.c.id)
-                    ).where(
-                        or_(
-                            task_execution.c.agent_id == candidate["id"],
-                            and_(task_execution.c.agent_id.is_(None), task_plan.c.agent_id == candidate["id"]),
-                        ),
-                        task_execution.c.status.in_(("QUEUED", "RUNNING")),
-                    )).scalars().all()
-                    loads.append((len(rows), candidate["id"]))
-                if not loads:
-                    raise ValueError("NO_AVAILABLE_AGENT")
-                loads.sort(key=lambda item: (item[0], item[1]))
-                agent_id = loads[0][1]
-            else:
+            if agent_id is not None:
                 agent = conn.execute(select(agent_device.c.status).where(
                     agent_device.c.id == agent_id
                 )).first()
@@ -462,18 +441,69 @@ class RpaPlatformRepository:
                 id=execution_id, plan_id=plan_id, request_id=request_id,
                 request_id_hash=request_hash, scheduled_fire_time=None,
                 process_version_id=version["id"], artifact_sha256=version["artifact_sha256"],
-                status="QUEUED", attempt=1, lease_generation=0,
+                status="QUEUED" if agent_id else "PENDING_ASSIGNMENT", attempt=1, lease_generation=0,
                 input_snapshot_json=parameters, created_at=now,
             ))
             self._audit(conn, "TASK_PLAN_CREATED", "TASK_PLAN", plan_id, created_by,
                         None, {"process_version_id": version["id"], "trigger_type": "IMMEDIATE"})
             self._audit(conn, "TASK_EXECUTION_CREATED", "TASK_EXECUTION", execution_id,
                         created_by, None, {"plan_id": plan_id, "process_version_id": version["id"]})
-            self._platform_log(conn, execution_id, "execution.created", "QUEUED")
+            initial_status = "QUEUED" if agent_id else "PENDING_ASSIGNMENT"
+            self._platform_log(conn, execution_id, "execution.created", initial_status)
             execution = conn.execute(select(task_execution).where(
                 task_execution.c.id == execution_id
             )).mappings().one()
             return plan_id, version["id"], execution, True
+
+    def assign_pending_executions(self, now: datetime | None = None) -> int:
+        now = now or utc_now()
+        cutoff = now - timedelta(seconds=AGENT_HEARTBEAT_TIMEOUT_SECONDS)
+        assigned = 0
+        with self.engine.begin() as conn:
+            pending = conn.execute(select(task_execution).where(
+                task_execution.c.status == "PENDING_ASSIGNMENT",
+                task_execution.c.cancel_requested_at.is_(None),
+            ).order_by(task_execution.c.created_at, task_execution.c.id).with_for_update()).mappings().all()
+            for execution in pending:
+                candidates = conn.execute(select(agent_device).where(
+                    agent_device.c.status == "ONLINE",
+                    agent_device.c.last_seen_at > cutoff,
+                    agent_device.c.receive_enabled == True,  # noqa: E712
+                    agent_device.c.token_hash.is_not(None),
+                ).order_by(agent_device.c.id).with_for_update()).mappings().all()
+                loads = []
+                for candidate in candidates:
+                    statuses = conn.execute(select(task_execution.c.status).select_from(
+                        task_execution.outerjoin(task_plan, task_execution.c.plan_id == task_plan.c.id)
+                    ).where(
+                        or_(task_execution.c.agent_id == candidate["id"],
+                            and_(task_execution.c.agent_id.is_(None), task_plan.c.agent_id == candidate["id"])),
+                        task_execution.c.status.in_(("QUEUED", "RUNNING")),
+                    )).scalars().all()
+                    if "RUNNING" not in statuses:
+                        loads.append((len(statuses), candidate["id"]))
+                if not loads:
+                    continue
+                _, agent_id = min(loads)
+                result = conn.execute(update(task_execution).where(
+                    task_execution.c.id == execution["id"],
+                    task_execution.c.status == "PENDING_ASSIGNMENT",
+                ).values(agent_id=agent_id, status="QUEUED"))
+                if result.rowcount != 1:
+                    continue
+                if execution["plan_id"]:
+                    conn.execute(update(task_plan).where(
+                        task_plan.c.id == execution["plan_id"], task_plan.c.agent_id.is_(None),
+                    ).values(agent_id=agent_id, updated_at=now))
+                self._platform_log(conn, execution["id"], "execution.assigned", "任务已分配 Agent", fields={"agentId": agent_id})
+                assigned += 1
+        return assigned
+
+    def get_agent_name(self, agent_id: str | None) -> str | None:
+        if not agent_id:
+            return None
+        with self.engine.connect() as conn:
+            return conn.execute(select(agent_device.c.name).where(agent_device.c.id == agent_id)).scalar_one_or_none()
 
     def register_input_file(self, *, file_id, version_id, parameter_name, file_name, object_key, digest, size, content_type, actor):
         with self.engine.begin() as conn:
@@ -511,7 +541,7 @@ class RpaPlatformRepository:
     def input_file_for_lease(self, execution_id, file_id, agent_id, token, generation):
         with self.engine.begin() as conn:
             execution = self._assert_lease(conn, execution_id, agent_id, token, generation)
-            if execution['status'] not in {'QUEUED', 'RUNNING'}:
+            if execution['status'] not in {'PENDING_ASSIGNMENT', 'QUEUED', 'RUNNING'}:
                 raise ValueError('LEASE_INVALID')
             version = conn.execute(select(process_version).where(process_version.c.id == execution['process_version_id'])).mappings().one()
             rows = self._input_files(conn, version, execution['input_snapshot_json'])
@@ -550,7 +580,7 @@ class RpaPlatformRepository:
 
     def active_execution_for_plan(self, plan_id: str):
         with self.engine.connect() as conn:
-            return conn.execute(select(task_execution).where(task_execution.c.plan_id == plan_id, task_execution.c.status.in_(("QUEUED", "RUNNING"))).limit(1)).mappings().first()
+            return conn.execute(select(task_execution).where(task_execution.c.plan_id == plan_id, task_execution.c.status.in_(("PENDING_ASSIGNMENT", "QUEUED", "RUNNING"))).limit(1)).mappings().first()
 
     def list_due_plans(self, now: datetime | None = None):
         now = now or utc_now()
@@ -706,6 +736,8 @@ class RpaPlatformRepository:
             row = None
             for candidate in queued:
                 if candidate["cancel_requested_at"] is not None:
+                    continue
+                if candidate["agent_id"] is not None and candidate["agent_id"] != agent_id:
                     continue
                 if candidate["plan_id"] is None:
                     row = candidate

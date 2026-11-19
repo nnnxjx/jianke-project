@@ -138,9 +138,9 @@ HTTP `201 Created`：
 | `processVersionId` | string | 本次计划和执行实际绑定的流程版本 ID。以此字段作为创建结果的最终版本事实。 |
 | `taskPlanId` | string | 创建的立即任务计划 ID。 |
 | `executionId` | string | 本次唯一执行 ID，可用于后续执行详情/日志查询。 |
-| `status` | string | 创建后执行状态，当前为 `QUEUED`；Agent 领取后转为 `RUNNING`，最终进入 `SUCCEEDED`、`FAILED` 或 `CANCELLED`。 |
+| `status` | string | 创建后为 `PENDING_ASSIGNMENT`；Scheduler 分配在线空闲 Agent 后转 `QUEUED`，Agent 领取后转 `RUNNING`，最终进入 `SUCCEEDED`、`FAILED` 或 `CANCELLED`。 |
 
-此接口创建 `IMMEDIATE` 类型计划，并同时创建一条初始状态为 `QUEUED` 的执行。版本和指定 Agent 固定在计划中；后续发布新版本不会改变本计划绑定。该接口不是“只建计划”，也不支持 CRON 或指定未来执行时间。
+此接口创建 `IMMEDIATE` 类型计划，并同时创建一条初始状态为 `PENDING_ASSIGNMENT` 的执行。Scheduler 查询有效在线且空闲的 Agent，优先分配当前任务量较少者；无可用 Agent 时执行保持待分配。后续发布新版本不会改变本计划绑定。该接口不是“只建计划”，也不支持 CRON 或指定未来执行时间。
 
 ## 5. 错误响应及处理
 

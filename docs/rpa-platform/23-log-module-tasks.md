@@ -25,6 +25,8 @@
 
 ## 本期契约
 
+流程 stdout/stderr 的连续换行内容在 Agent 批次刷新时保留为多行 message；Web 消息单元按预格式显示换行，避免堆栈行被视觉拆散。
+
 ### 真实环境验证（2026-11-02）
 
 S7 增加可重复执行的 opt-in live 用例：同时设置 `RPA_CONFIG_SOURCE=nacos`、`RPA_RUN_MYSQL_LIVE=1`、`RPA_RUN_AGENT_COS_LIVE=1` 才执行。通过真实 MySQL/COS、独立 DPAPI 凭据、uv venv、真实 HTTP 中心和本机执行服务验证上传包→绑定→立即计划→运行→增量日志→结果→幂等→运行附件→清理。用例的本机 API 实例禁用调度器，避免接管已有定时计划；不改变 Nacos 的 Scheduler 配置。不运行业务浏览器操作。本用例仅删除本次生成的精确资源 ID 与 COS key，不扫描或清理已有资源。

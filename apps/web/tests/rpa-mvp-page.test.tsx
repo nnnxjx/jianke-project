@@ -193,7 +193,7 @@ describe("RPA MVP console", () => {
       let payload: unknown = { items: [] };
       if (path === "/api/v1/task-plans") payload = { items: [{ id: "plan-1", name: "Excel 商品任务", triggerType: "IMMEDIATE", enabled: true, processVersionId: "version-id", processVersion: "0.1.0", executionTime: "2026-11-13T01:00:00Z" }] };
       if (path === "/api/v1/executions") payload = { items: [{ id: "exec-1", planId: "plan-1", processVersionId: "v1", status: "QUEUED", createdAt: "2026-11-13T01:00:00Z" }] };
-      if (path === "/api/v1/executions/exec-1") payload = { id: "exec-1", planId: "plan-1", processVersionId: "v1", status: "QUEUED", inputSnapshot: { excelPath: "rpa-file://file-1" } };
+      if (path === "/api/v1/executions/exec-1") payload = { id: "exec-1", planId: "plan-1", processVersionId: "v1", status: "QUEUED", agentId: "agent-1", agentName: "执行机器01", inputSnapshot: { excelPath: "rpa-file://file-1" } };
       if (path.endsWith("/logs")) payload = { items: [{ seq: 1, logSource: "PLATFORM", level: "INFO", event: "process.started", message: "流程 Python 子进程已启动", eventTime: "2026-11-13T01:00:01Z" }], nextCursor: 1, hasMore: false };
       return Promise.resolve(new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } }));
     }));
@@ -208,6 +208,7 @@ describe("RPA MVP console", () => {
     expect(screen.queryByText("最近执行")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "详情和日志" }));
     await waitFor(() => expect(screen.getByText("流程 Python 子进程已启动")).toBeInTheDocument());
+    expect(screen.getByText("执行机器01 (agent-1)")).toBeInTheDocument();
   });
 
   it("refreshes the plan execution status while the task-plan view is open", async () => {
