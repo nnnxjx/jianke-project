@@ -7,7 +7,7 @@ sys.path.insert(0, str(ROOT / "src"))
 import main as entry
 
 
-def test_main_uses_input_json_and_result_copy(tmp_path, monkeypatch):
+def test_main_uses_input_json_and_writes_both_excels(tmp_path, monkeypatch):
     source = tmp_path / "douyin.xlsx"
     source.write_bytes(b"source")
     input_path = tmp_path / "input.json"
@@ -18,8 +18,9 @@ def test_main_uses_input_json_and_result_copy(tmp_path, monkeypatch):
     events = []
 
     class FakeBot:
-        def __init__(self, excel_file, wait_login_seconds):
-            events.append((Path(excel_file), wait_login_seconds))
+        def __init__(self, excel_file, wait_login_seconds, result_excel=None):
+            events.append((Path(excel_file), wait_login_seconds,
+                           Path(result_excel) if result_excel else None))
             self.browser = None
 
         def start(self):
@@ -27,8 +28,7 @@ def test_main_uses_input_json_and_result_copy(tmp_path, monkeypatch):
 
     monkeypatch.setattr(entry, "DouyinSale", FakeBot)
     assert entry.main(["--input", str(input_path)]) == 0
-    assert source.read_bytes() == b"source"
-    assert events == [(tmp_path / "work" / "douyin-result.xlsx", 300), "start"]
+    assert events == [(source, 300, tmp_path / "work" / "douyin-result.xlsx"), "start"]
 
 
 def test_main_reports_missing_credentials_without_starting_browser(tmp_path, monkeypatch, capsys):
@@ -40,7 +40,7 @@ def test_main_reports_missing_credentials_without_starting_browser(tmp_path, mon
     class FakeBot:
         browser = None
 
-        def __init__(self, excel_file, wait_login_seconds):
+        def __init__(self, excel_file, wait_login_seconds, result_excel=None):
             pass
 
         def start(self):

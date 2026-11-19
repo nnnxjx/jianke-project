@@ -229,6 +229,12 @@ class TmallShelve():
         self.save_results(dfs)
         
       except Exception as e:
+          traceback.print_exc()
+          self.trace(
+              f"行处理异常: productId={df.get('商品编码')} "
+              f"url={getattr(self.browser, 'current_url', '')} "
+              f"type={type(e).__name__} detail={getattr(e, 'msg', None)!r}"
+          )
           if self.is_browser_closed_error(e):
               print(f"检测到浏览器已关闭，停止任务，不再标记剩余 Excel 数据: {e}")
               break
@@ -1246,8 +1252,17 @@ class TmallShelve():
     )
     self.close_guide_overlay()
     self.trace("upload_images: 准备打开主图素材弹窗")
-    self.driver.safe_click('//div[@class="image-list"]//div[@class="drag-item"]')
-    WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@id="images-v2-media-popup-content"]')))
+    if not self.driver.safe_click('//div[@class="image-list"]//div[@class="drag-item"]'):
+      raise RuntimeError("主图：未找到主图缩略图(drag-item)，无法打开素材弹窗")
+    try:
+      WebDriverWait(self.browser, 60).until(
+          EC.visibility_of_element_located((By.XPATH, '//div[@id="images-v2-media-popup-content"]')),
+          f"主图：点击缩略图后 60s 未出现素材弹窗；url={self.browser.current_url}",
+      )
+    except (TimeoutException, WebDriverException) as exc:
+      self.trace(f"upload_images: 弹窗诊断 url={self.browser.current_url} "
+                 f"title={self.browser.title} type={type(exc).__name__} msg={getattr(exc, 'msg', None)!r}")
+      raise RuntimeError(f"主图：素材弹窗未打开（{type(exc).__name__}）") from exc
     self.trace("upload_images: 主图素材弹窗已打开，准备切入 mainImagesGroup iframe")
     self.browser.switch_to.frame('mainImagesGroup')
     self.trace("upload_images: 已切入主图上传 iframe，准备点击本地上传")
