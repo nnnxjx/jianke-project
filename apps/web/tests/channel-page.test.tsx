@@ -15,11 +15,15 @@ describe("队列管理", () => {
     { queueId: "queue-jd", queueName: "京东验证码", pendingCount: 4, consumedCount: 164, consumeOrder: "FIFO", messageTtlMinutes: 10, remark: "", createdAt: "2026-07-15" },
   ];
 
+  const channelItems = [
+    { channelId: "ch-pdd-1", phoneNumber: "+8613800138000", queueId: "queue-pdd", senderPattern: "拼多多", keywordPatterns: ["验证码"], ttlSeconds: 600, deviceId: "device-1" },
+  ];
+
   beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn((input: string) => Promise.resolve({
       ok: true,
       status: 200,
-      json: async () => input.includes("/messages") ? { items: [], total: 0 } : { items: queueItems },
+      json: async () => input.includes("/messages") ? { items: [], total: 0 } : input.includes("/channels") ? { items: channelItems } : { items: queueItems },
     })));
   });
 
@@ -53,6 +57,15 @@ describe("队列管理", () => {
     expect(screen.getByText("队列详情：拼多多验证码")).toBeInTheDocument();
     expect(screen.getByText("消息列表")).toBeInTheDocument();
     expect(screen.getByText("暂无消息")).toBeInTheDocument();
+  });
+
+  it("shows associated channels with phone and device in queue detail", async () => {
+    renderPage();
+    fireEvent.click((await screen.findAllByRole("button", { name: "详情" }))[0]);
+    expect(await screen.findByText("关联通道")).toBeInTheDocument();
+    expect(await screen.findByText("ch-pdd-1")).toBeInTheDocument();
+    expect(screen.getByText("+8613800138000")).toBeInTheDocument();
+    expect(screen.getByText("device-1")).toBeInTheDocument();
   });
 
   it("creates a queue with message ttl configuration", async () => {

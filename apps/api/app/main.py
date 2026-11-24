@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from scalar_fastapi import get_scalar_api_reference
 
 from .access_keys import AccessKeyAuthenticationError, AccessKeyNotFoundError, DeviceAuthenticationError
-from .otp.domain import ChannelBusyError
+from .otp.domain import ChannelBusyError, IdempotencyConflictError, PhoneBusyError, SessionExpiredError
 from .db import repository_from_env
 from .otp.repository import OtpRepository, QueueNameConflictError
 from .rpa_platform.api import register_rpa_routes
@@ -25,12 +25,23 @@ class ChannelCreateRequest(BaseModel):
     senderPattern: str
     keywordPatterns: list[str] = Field(min_length=1)
     ttlSeconds: int = Field(gt=0)
+    codeRegex: str | None = None
+
+
+class ChannelUpdateRequest(BaseModel):
+    """Partial update: omitted fields keep the stored channel value."""
+
+    senderPattern: str | None = None
+    keywordPatterns: list[str] | None = Field(default=None, min_length=1)
+    ttlSeconds: int | None = Field(default=None, gt=0)
+    codeRegex: str | None = None
 
 
 class SessionCreateRequest(BaseModel):
     channelId: str
     executionId: str
-    timeoutSeconds: int = Field(gt=0)
+    timeoutSeconds: int = Field(gt=0, le=600)
+    requestId: str | None = Field(default=None, max_length=64)
 
 
 class MessageCreateRequest(BaseModel):
@@ -148,6 +159,7 @@ def create_app(repository: OtpRepository, *, rpa_repository: RpaPlatformReposito
     def message_response(message) -> dict:
         return {
             "messageId": message.message_id,
+            "channelId": message.channel_id,
             "status": message.status,
             "enqueuedAt": message.created_at.isoformat() if message.created_at else None,
             "expiresAt": message.expires_at.isoformat() if message.expires_at else None,
@@ -188,6 +200,19 @@ def create_app(repository: OtpRepository, *, rpa_repository: RpaPlatformReposito
         if not authorization or not authorization.startswith("Bearer "):
             raise DeviceAuthenticationError("DEVICE_TOKEN_INVALID")
         return repository.authenticate_device(authorization.removeprefix("Bearer ").strip())
+
+    def channel_response(channel) -> dict:
+        return {
+            "channelId": channel.channel_id,
+            "phoneNumber": channel.phone_number,
+            "queueId": channel.queue_id,
+            "senderPattern": channel.config.sender_pattern,
+            "keywordPatterns": list(channel.config.keyword_patterns),
+            "codeRegex": channel.config.code_regex,
+            "ttlSeconds": channel.config.ttl_seconds,
+            "matchMode": channel.config.match_mode,
+            "deviceId": channel.device_id,
+        }
 
     @app.get("/api/v1/access-keys")
     def list_access_keys() -> dict:
@@ -268,7 +293,9 @@ def create_app(repository: OtpRepository, *, rpa_repository: RpaPlatformReposito
                 sender_pattern=request.senderPattern,
                 keyword_patterns=tuple(request.keywordPatterns),
                 ttl_seconds=request.ttlSeconds,
+                code_regex=request.codeRegex,
                 device_id=device.device_id,
+                require_existing_queue=True,
             )
         except DeviceAuthenticationError as exc:
             return error(str(exc), 401)
@@ -277,6 +304,64 @@ def create_app(repository: OtpRepository, *, rpa_repository: RpaPlatformReposito
         except ValueError as exc:
             return error(str(exc), 422)
         return {"channelId": channel.channel_id, "matchMode": channel.config.match_mode}
+
+    @app.get("/api/v1/otp/device/channels")
+    def list_device_channels(authorization: str | None = Header(default=None)) -> dict:
+        try:
+            device = authenticate_device(authorization)
+        except DeviceAuthenticationError as exc:
+            return error(str(exc), 401)
+        return {"items": [channel_response(item) for item in repository.list_channels(device_id=device.device_id)]}
+
+    @app.get("/api/v1/otp/device/channels/{channel_id}")
+    def get_device_channel(channel_id: str, authorization: str | None = Header(default=None)) -> dict:
+        try:
+            device = authenticate_device(authorization)
+            channel = repository._channel(channel_id)
+            if channel.device_id != device.device_id:
+                return error("DEVICE_CHANNEL_FORBIDDEN", 403)
+            return channel_response(channel)
+        except DeviceAuthenticationError as exc:
+            return error(str(exc), 401)
+        except KeyError as exc:
+            return error(str(exc.args[0]), 404)
+
+    @app.patch("/api/v1/otp/device/channels/{channel_id}")
+    def update_device_channel(channel_id: str, request: ChannelUpdateRequest, authorization: str | None = Header(default=None)) -> dict:
+        try:
+            device = authenticate_device(authorization)
+            channel = repository._channel(channel_id)
+            if channel.device_id != device.device_id:
+                return error("DEVICE_CHANNEL_FORBIDDEN", 403)
+            provided = request.model_fields_set
+            updated = repository.update_channel(
+                channel_id,
+                sender_pattern=(request.senderPattern or "") if "senderPattern" in provided else channel.config.sender_pattern,
+                keyword_patterns=tuple(request.keywordPatterns or ()) if "keywordPatterns" in provided else channel.config.keyword_patterns,
+                code_regex=request.codeRegex if "codeRegex" in provided else channel.config.code_regex,
+                ttl_seconds=request.ttlSeconds if request.ttlSeconds is not None else channel.config.ttl_seconds,
+            )
+            return channel_response(updated)
+        except DeviceAuthenticationError as exc:
+            return error(str(exc), 401)
+        except KeyError as exc:
+            return error(str(exc.args[0]), 404)
+        except ValueError as exc:
+            return error(str(exc), 422)
+
+    @app.post("/api/v1/otp/device/channels/{channel_id}/retire")
+    def retire_device_channel(channel_id: str, authorization: str | None = Header(default=None)) -> dict:
+        try:
+            device = authenticate_device(authorization)
+            channel = repository._channel(channel_id)
+            if channel.device_id != device.device_id:
+                return error("DEVICE_CHANNEL_FORBIDDEN", 403)
+            repository.retire_channel(channel_id)
+            return {"channelId": channel_id, "status": "RETIRED"}
+        except DeviceAuthenticationError as exc:
+            return error(str(exc), 401)
+        except KeyError as exc:
+            return error(str(exc.args[0]), 404)
 
     @app.post("/api/v1/otp/device/messages")
     def ingest_device_message(request: MessageCreateRequest, authorization: str | None = Header(default=None)) -> JSONResponse:
@@ -295,6 +380,8 @@ def create_app(repository: OtpRepository, *, rpa_repository: RpaPlatformReposito
             return error(str(exc.args[0]), 404)
         except PermissionError as exc:
             return error(str(exc), 403)
+        except IdempotencyConflictError as exc:
+            return error(str(exc), 409)
         except ValueError as exc:
             return error(str(exc), 422)
         return JSONResponse(status_code=200 if duplicate else 201, content={"messageId": message.message_id})
@@ -357,6 +444,15 @@ def create_app(repository: OtpRepository, *, rpa_repository: RpaPlatformReposito
             return error(str(exc.args[0]), 404)
         return {"items": [message_response(item) for item in items], "page": page, "pageSize": pageSize, "total": total}
 
+    @app.get("/api/v1/otp/queues/{queue_id}/channels")
+    def list_queue_channels(queue_id: str) -> dict:
+        """Channels bound to a queue, for Web queue-detail diagnostics."""
+        try:
+            repository.get_queue(queue_id)
+        except KeyError as exc:
+            return error(str(exc.args[0]), 404)
+        return {"items": [channel_response(item) for item in repository.list_channels(queue_id=queue_id)]}
+
     @app.post("/api/v1/otp/channels", status_code=status.HTTP_201_CREATED)
     def create_channel(request: ChannelCreateRequest) -> dict[str, str]:
         try:
@@ -366,6 +462,7 @@ def create_app(repository: OtpRepository, *, rpa_repository: RpaPlatformReposito
                 sender_pattern=request.senderPattern,
                 keyword_patterns=tuple(request.keywordPatterns),
                 ttl_seconds=request.ttlSeconds,
+                code_regex=request.codeRegex,
             )
         except ValueError as exc:
             return error(str(exc), 422)
@@ -374,11 +471,18 @@ def create_app(repository: OtpRepository, *, rpa_repository: RpaPlatformReposito
     @app.post("/api/v1/otp/sessions", status_code=status.HTTP_201_CREATED)
     def create_session(request: SessionCreateRequest) -> dict[str, str]:
         try:
-            session = repository.open_session(request.channelId, request.executionId)
+            session = repository.open_session(
+                request.channelId, request.executionId,
+                timeout_seconds=request.timeoutSeconds, request_id=request.requestId,
+            )
         except KeyError as exc:
             return error(str(exc.args[0]), 404)
+        except PhoneBusyError as exc:
+            return error(str(exc), 409)
         except ChannelBusyError as exc:
             return error(str(exc), 409)
+        except ValueError as exc:
+            return error(str(exc), 422)
         except RuntimeError as exc:
             return error(str(exc), 410)
         return {"sessionId": session.session_id, "channelId": session.channel_id}
@@ -400,6 +504,8 @@ def create_app(repository: OtpRepository, *, rpa_repository: RpaPlatformReposito
             )
         except KeyError as exc:
             return error(str(exc.args[0]), 404)
+        except IdempotencyConflictError as exc:
+            return error(str(exc), 409)
         except ValueError as exc:
             return error(str(exc), 422)
         except RuntimeError as exc:
@@ -417,6 +523,8 @@ def create_app(repository: OtpRepository, *, rpa_repository: RpaPlatformReposito
             return error(str(exc.args[0]), 404)
         except LookupError as exc:
             return error(str(exc), 408)
+        except SessionExpiredError as exc:
+            return error(str(exc), 410)
         except RuntimeError as exc:
             return error(str(exc), 410)
         return {"messageId": message.message_id, "content": message.body, "sender": message.sender}

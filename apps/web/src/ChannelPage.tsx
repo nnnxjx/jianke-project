@@ -3,12 +3,14 @@ import { App as AntApp, Button, Card, Descriptions, Dropdown, Form, Input, Input
 import type { TableProps } from "antd";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { RpaMvpPage } from "./RpaMvpPage";
+import { mapOtpError, readApiError } from "./errorMessages";
 const AccessKeyManager = lazy(() => import("./AccessKeyManager").then(({ AccessKeyManager: component }) => ({ default: component })));
 
 const { Header, Sider, Content } = Layout;
 export interface Queue { queueId: string; queueName: string; pendingCount: number; consumedCount: number; consumeOrder: "FIFO" | "LIFO"; messageTtlMinutes: number; remark: string; status?: "ACTIVE"; createdAt: string; }
 interface QueueForm { queueName: string; consumeOrder: "FIFO" | "LIFO"; messageTtlMinutes: number; remark?: string; }
-interface QueueMessage { messageId: string; status: string; enqueuedAt: string; expiresAt?: string; consumedAt?: string; consumer?: string; sender?: string; content?: string; }
+interface QueueMessage { messageId: string; channelId?: string; status: string; enqueuedAt: string; expiresAt?: string; consumedAt?: string; consumer?: string; sender?: string; content?: string; }
+interface QueueChannel { channelId: string; phoneNumber: string; queueId: string; senderPattern: string; keywordPatterns: string[]; codeRegex?: string | null; ttlSeconds: number; deviceId?: string | null; }
 const apiBase = "";
 const formatDate = (value?: string) => value ? new Date(value).toLocaleString("zh-CN") : "-";
 const normalizeQueueName = (value: string) => value.trim().toLocaleLowerCase();
@@ -29,6 +31,7 @@ export function ChannelPage() {
   const [messages, setMessages] = useState<QueueMessage[]>([]);
   const [messageTotal, setMessageTotal] = useState(0);
   const [messagePage, setMessagePage] = useState(1);
+  const [channels, setChannels] = useState<QueueChannel[]>([]);
   const [form] = Form.useForm<QueueForm>();
   const [messageApi, contextHolder] = message.useMessage();
   const selected = queues.find((queue) => queue.queueId === selectedId) ?? null;
@@ -52,7 +55,12 @@ export function ChannelPage() {
     if (typeof fetch === "undefined") return;
     fetch(apiBase + "/api/v1/otp/queues/" + queueId + "/messages?page=" + page + "&pageSize=10").then((response) => response.ok ? response.json() : Promise.reject()).then((payload) => { setMessages(Array.isArray(payload.items) ? payload.items : []); setMessageTotal(Number(payload.total ?? 0)); }).catch(() => { setMessages([]); setMessageTotal(0); });
   }
-  function openDetail(queue: Queue) { setSelectedId(queue.queueId); setDetailOpen(true); setMessagePage(1); setMessages([]); setMessageTotal(0); loadMessages(queue.queueId); }
+  function loadChannels(queueId: string) {
+    setChannels([]);
+    if (typeof fetch === "undefined") return;
+    fetch(apiBase + "/api/v1/otp/queues/" + queueId + "/channels").then((response) => response.ok ? response.json() : Promise.reject()).then((payload) => { setChannels(Array.isArray(payload.items) ? payload.items : []); }).catch(() => { setChannels([]); });
+  }
+  function openDetail(queue: Queue) { setSelectedId(queue.queueId); setDetailOpen(true); setMessagePage(1); setMessages([]); setMessageTotal(0); loadMessages(queue.queueId); loadChannels(queue.queueId); }
   function openCreate() { setSelectedId(null); setEditingId(null); form.resetFields(); form.setFieldsValue({ consumeOrder: "FIFO", messageTtlMinutes: 5 }); setFormOpen(true); }
   function openEdit(queue: Queue) { setSelectedId(queue.queueId); setEditingId(queue.queueId); form.setFieldsValue({ queueName: queue.queueName, consumeOrder: queue.consumeOrder, messageTtlMinutes: queue.messageTtlMinutes, remark: queue.remark }); setFormOpen(true); }
   async function save(values: QueueForm) {
@@ -61,12 +69,14 @@ export function ChannelPage() {
     try {
       const response = typeof fetch === "undefined" ? null : await fetch(path, { method: editingId ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       if (response && !response.ok) {
-        const errorPayload = await response.json().catch(() => ({}));
-        if (response.status === 409 && errorPayload.code === "QUEUE_NAME_EXISTS") {
-          form.setFields([{ name: "queueName", errors: ["队列名称已存在"] }]);
+        let code: string | undefined;
+        try { code = (await response.json()).code; } catch { /* non-JSON body */ }
+        if (response.status === 409 && code === "QUEUE_NAME_EXISTS") {
+          form.setFields([{ name: "queueName", errors: [mapOtpError("QUEUE_NAME_EXISTS")] }]);
           return;
         }
-        throw new Error("QUEUE_SAVE_FAILED");
+        messageApi.error(mapOtpError(code, "保存失败，请稍后重试"));
+        return;
       }
       const result = response ? await response.json() : null;
       const queue: Queue = result?.queueId ? result : { queueId: editingId || "queue-" + Date.now(), queueName: values.queueName, pendingCount: selected?.pendingCount || 0, consumedCount: selected?.consumedCount || 0, consumeOrder: values.consumeOrder, messageTtlMinutes: values.messageTtlMinutes, remark: values.remark || "", createdAt: new Date().toISOString() };
@@ -74,7 +84,16 @@ export function ChannelPage() {
       setFormOpen(false); messageApi.success(editingId ? "队列配置已保存" : "队列已创建");
     } catch { messageApi.error("保存失败，请稍后重试"); }
   }
-  async function remove(queue: Queue) { try { if (typeof fetch !== "undefined") { const response = await fetch(apiBase + "/api/v1/otp/queues/" + queue.queueId, { method: "DELETE" }); if (!response.ok) throw new Error("QUEUE_DELETE_FAILED"); loadQueues(search); } else setQueues((items) => items.filter((item) => item.queueId !== queue.queueId)); setDetailOpen(false); messageApi.success("队列已删除"); } catch { messageApi.error("删除失败，请稍后重试"); } }
+  async function remove(queue: Queue) {
+    try {
+      if (typeof fetch !== "undefined") {
+        const response = await fetch(apiBase + "/api/v1/otp/queues/" + queue.queueId, { method: "DELETE" });
+        if (!response.ok) { messageApi.error(await readApiError(response, "删除失败，请稍后重试")); return; }
+        loadQueues(search);
+      } else setQueues((items) => items.filter((item) => item.queueId !== queue.queueId));
+      setDetailOpen(false); messageApi.success("队列已删除");
+    } catch { messageApi.error("删除失败，请稍后重试"); }
+  }
   function compactQueueActions(queue: Queue) {
     return <Dropdown
       trigger={["click"]}
@@ -98,8 +117,16 @@ export function ChannelPage() {
     { title: "消息失效时长（分钟）", dataIndex: "messageTtlMinutes", width: "13%", align: "right", className: "queue-secondary-lg", onHeaderCell: () => ({ className: "queue-secondary-lg" }) }, { title: "备注", dataIndex: "remark", width: "8%", ellipsis: true, className: "queue-secondary-lg", onHeaderCell: () => ({ className: "queue-secondary-lg" }), render: (value: string) => value ? <Tooltip title={value}><span className="remark-cell">{value}</span></Tooltip> : "-" },
     { title: "操作", key: "actions", width: "18%", render: (_, queue) => <><Space size={4} className="queue-actions desktop-row-actions"><Button type="link" onClick={() => openDetail(queue)}>详情</Button><Button type="link" onClick={() => openEdit(queue)}>编辑</Button><Popconfirm title="确认删除此队列？" onConfirm={() => remove(queue)}><Button type="link" danger>删除</Button></Popconfirm></Space><span className="mobile-row-actions">{compactQueueActions(queue)}</span></> },
   ];
+  const channelColumns: TableProps<QueueChannel>["columns"] = [
+    { title: "通道 ID", dataIndex: "channelId", width: 180 },
+    { title: "手机号", dataIndex: "phoneNumber", render: (value: string) => value || "-" },
+    { title: "设备", dataIndex: "deviceId", render: (value?: string | null) => value || "-" },
+    { title: "发送方匹配", dataIndex: "senderPattern" },
+    { title: "关键字", dataIndex: "keywordPatterns", render: (value: string[]) => Array.isArray(value) ? value.join("、") : "-" },
+    { title: "有效期（秒）", dataIndex: "ttlSeconds", align: "right" },
+  ];
   const messageColumns: TableProps<QueueMessage>["columns"] = [
-    { title: "消息 ID", dataIndex: "messageId", width: 180 }, { title: "状态", dataIndex: "status", render: (value: string) => <Tag color={value === "CONSUMED" ? "success" : value === "EXPIRED" ? "default" : "processing"}>{value}</Tag> },
+    { title: "消息 ID", dataIndex: "messageId", width: 180 }, { title: "通道 ID", dataIndex: "channelId", width: 160, render: (value?: string) => value || "-" }, { title: "状态", dataIndex: "status", render: (value: string) => <Tag color={value === "CONSUMED" ? "success" : value === "EXPIRED" ? "default" : "processing"}>{value}</Tag> },
     { title: "入队时间", dataIndex: "enqueuedAt", render: formatDate }, { title: "失效时间", dataIndex: "expiresAt", render: formatDate }, { title: "消费时间", dataIndex: "consumedAt", render: formatDate }, { title: "消费者", dataIndex: "consumer", render: (value?: string) => value || "-" }, { title: "发送方", dataIndex: "sender", render: (value?: string) => value || "-" }, { title: "消息内容", dataIndex: "content", ellipsis: true },
   ];
   return <AntApp>
@@ -149,7 +176,7 @@ export function ChannelPage() {
       </Layout>
     </Layout>
     <Modal title={selected ? "队列详情：" + selected.queueName : "队列详情"} open={detailOpen} onCancel={() => setDetailOpen(false)} footer={null} width={1100} destroyOnHidden>
-      {selected && <><Descriptions bordered column={{ xs: 1, sm: 2 }} items={[{ key: "id", label: "队列 ID", children: selected.queueId }, { key: "name", label: "队列名称", children: selected.queueName }, { key: "pending", label: "待消费", children: selected.pendingCount }, { key: "consumed", label: "已消费", children: selected.consumedCount }, { key: "order", label: "消费顺序", children: selected.consumeOrder === "FIFO" ? "先进先出" : "后进先出" }, { key: "ttl", label: "消息失效时长", children: selected.messageTtlMinutes + " 分钟" }, { key: "remark", label: "备注", children: selected.remark || "-" }]} /><Typography.Title level={5} className="message-title">消息列表</Typography.Title><Table rowKey="messageId" columns={messageColumns} dataSource={messages} scroll={{ x: 1000 }} locale={{ emptyText: "暂无消息" }} pagination={{ current: messagePage, pageSize: 10, total: messageTotal, onChange: (page) => { setMessagePage(page); loadMessages(selected.queueId, page); } }} /></>}
+      {selected && <><Descriptions bordered column={{ xs: 1, sm: 2 }} items={[{ key: "id", label: "队列 ID", children: selected.queueId }, { key: "name", label: "队列名称", children: selected.queueName }, { key: "pending", label: "待消费", children: selected.pendingCount }, { key: "consumed", label: "已消费", children: selected.consumedCount }, { key: "order", label: "消费顺序", children: selected.consumeOrder === "FIFO" ? "先进先出" : "后进先出" }, { key: "ttl", label: "消息失效时长", children: selected.messageTtlMinutes + " 分钟" }, { key: "remark", label: "备注", children: selected.remark || "-" }]} /><Typography.Title level={5} className="message-title">关联通道</Typography.Title><Table rowKey="channelId" columns={channelColumns} dataSource={channels} scroll={{ x: 900 }} locale={{ emptyText: "暂无关联通道" }} pagination={false} size="small" /><Typography.Title level={5} className="message-title">消息列表</Typography.Title><Table rowKey="messageId" columns={messageColumns} dataSource={messages} scroll={{ x: 1000 }} locale={{ emptyText: "暂无消息" }} pagination={{ current: messagePage, pageSize: 10, total: messageTotal, onChange: (page) => { setMessagePage(page); loadMessages(selected.queueId, page); } }} /></>}
     </Modal>
     <Modal title={editingId ? "编辑队列" : "新增队列"} open={formOpen} onCancel={() => setFormOpen(false)} onOk={() => form.submit()} okText="保存" cancelText="取消" destroyOnHidden>
       <Form form={form} layout="vertical" onFinish={save}>

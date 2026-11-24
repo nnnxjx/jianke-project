@@ -10,8 +10,8 @@ from uuid import uuid4
 from sqlalchemy import Engine, delete, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
-from .domain import ChannelBusyError, ChannelConfig, OtpChannel, OtpMessage, OtpSession, ParsedOtp, parse_message
-from .schema import api_access_key, otp_active_session, otp_channel, otp_device, otp_message, otp_session, otp_queue
+from .domain import ChannelBusyError, ChannelConfig, IdempotencyConflictError, OtpChannel, OtpMessage, OtpSession, ParsedOtp, PhoneBusyError, SessionExpiredError, parse_message, phone_hash
+from .schema import api_access_key, otp_active_phone_session, otp_active_session, otp_channel, otp_device, otp_message, otp_queue, otp_session
 from ..access_keys import AccessKeyAuthenticationError, AccessKeyNotFoundError, DeviceAuthenticationError, DeviceBinding, AccessKeyRecord, generate_access_key, generate_device_binding, hash_secret, utc_now
 
 
@@ -248,10 +248,14 @@ class OtpRepository:
             rows = connection.execute(query.order_by(otp_message.c.created_at.desc(), otp_message.c.id.desc()).offset((page - 1) * page_size).limit(page_size)).mappings().all()
         return [self._message(row) for row in rows], total
 
-    def create_channel(self, *, phone_number, queue_id, sender_pattern, keyword_patterns, ttl_seconds, code_regex=None, device_id=None):
+    def create_channel(self, *, phone_number, queue_id, sender_pattern, keyword_patterns, ttl_seconds, code_regex=None, device_id=None, require_existing_queue=False):
         with self.engine.begin() as connection:
-            existing_queue = connection.execute(select(otp_queue).where(otp_queue.c.id == queue_id)).first()
+            existing_queue = connection.execute(select(otp_queue.c.id).where(otp_queue.c.id == queue_id)).first()
             if existing_queue is None:
+                if require_existing_queue:
+                    # Device channel creation must reference a queue managed on the
+                    # platform; auto-creating one hides configuration mistakes.
+                    raise KeyError("QUEUE_NOT_FOUND")
                 connection.execute(insert(otp_queue).values(id=queue_id, name=queue_id, consume_order="FIFO", remark="", message_ttl_minutes=5, created_at=datetime.now(timezone.utc).replace(tzinfo=None)))
         channel = OtpChannel(
             channel_id=f"ch-{uuid4().hex}",
@@ -287,28 +291,203 @@ class OtpRepository:
             device_id=row["device_id"],
         )
 
-    def open_session(self, channel_id: str, execution_id: str) -> OtpSession:
-        self._channel(channel_id)
-        session = OtpSession(f"ses-{uuid4().hex}", channel_id, execution_id)
+    def list_channels(self, *, device_id: str | None = None, queue_id: str | None = None) -> list[OtpChannel]:
+        query = select(otp_channel).where(otp_channel.c.enabled.is_(True))
+        if device_id is not None:
+            query = query.where(otp_channel.c.device_id == device_id)
+        if queue_id is not None:
+            query = query.where(otp_channel.c.queue_id == queue_id)
+        with self.engine.connect() as connection:
+            rows = connection.execute(query.order_by(otp_channel.c.id)).mappings().all()
+        return [
+            OtpChannel(
+                channel_id=row["id"], phone_number=row["phone_number"], queue_id=row["queue_id"],
+                config=ChannelConfig(row["sender_pattern"], tuple(json.loads(row["keyword_patterns"])), row.get("code_regex"), row["ttl_seconds"]),
+                device_id=row["device_id"],
+            )
+            for row in rows
+        ]
+
+    def update_channel(self, channel_id: str, *, sender_pattern: str, keyword_patterns: tuple[str, ...], code_regex: str | None, ttl_seconds: int) -> OtpChannel:
+        """Update matching rules only; phone number and queue are immutable."""
+        current = self._channel(channel_id)
+        config = ChannelConfig(sender_pattern, tuple(keyword_patterns), code_regex, ttl_seconds, current.config.match_mode)
+        with self.engine.begin() as connection:
+            enabled = connection.execute(select(otp_channel.c.enabled).where(otp_channel.c.id == channel_id)).scalar_one_or_none()
+            if enabled is None:
+                raise KeyError("CHANNEL_NOT_FOUND")
+            if not enabled:
+                raise ValueError("CHANNEL_RETIRED")
+            connection.execute(update(otp_channel).where(otp_channel.c.id == channel_id).values(
+                sender_pattern=sender_pattern,
+                keyword_patterns=json.dumps(list(keyword_patterns), ensure_ascii=False),
+                code_regex=code_regex,
+                ttl_seconds=ttl_seconds,
+            ))
+        return OtpChannel(channel_id, current.phone_number, current.queue_id, config, current.device_id)
+
+    def retire_channel(self, channel_id: str) -> None:
+        """Logically retire a channel; keep message/session history intact.
+
+        Retiring an already retired channel is a no-op so App retries after a
+        lost response stay idempotent.
+        """
+        with self.engine.begin() as connection:
+            enabled = connection.execute(select(otp_channel.c.enabled).where(otp_channel.c.id == channel_id)).scalar_one_or_none()
+            if enabled is None:
+                raise KeyError("CHANNEL_NOT_FOUND")
+            if enabled:
+                connection.execute(update(otp_channel).where(otp_channel.c.id == channel_id).values(enabled=False))
+
+    def open_session(self, channel_id: str, execution_id: str, timeout_seconds: int = 120, request_id: str | None = None) -> OtpSession:
+        """Atomically occupy the phone and channel, then create the session.
+
+        The database unique constraints are the concurrency source of truth:
+        ux_otp_active_phone_hash enforces phone-level mutual exclusion and the
+        otp_active_session primary key enforces the existing channel-level one.
+        Expired channel/phone holds are reclaimed in the same transaction so a
+        crashed client recovers without manual cleanup.
+        """
+        if timeout_seconds <= 0:
+            raise ValueError("timeout_seconds must be positive")
+        # A blank request id is not an idempotency key; storing it would create a
+        # unique (channel_id, '') row and permanently block the channel.
+        request_key = (request_id or "").strip() or None
+        channel = self._channel(channel_id)
+        phone_hash_value = phone_hash(channel.phone_number)
         now = datetime.now(timezone.utc).replace(tzinfo=None)
+        if request_key:
+            replay = self._replay_session(channel_id, request_key, now)
+            if replay is not None:
+                return replay
+        session = OtpSession(f"ses-{uuid4().hex}", channel_id, execution_id)
+        expires_at = now + timedelta(seconds=timeout_seconds)
+        ulid = self._new_ulid()
         try:
             with self.engine.begin() as connection:
-                connection.execute(insert(otp_session).values(id=session.session_id, channel_id=channel_id, execution_id=execution_id, status="WAITING", created_at=now))
+                enabled = connection.execute(select(otp_channel.c.enabled).where(otp_channel.c.id == channel_id)).scalar_one()
+                if not enabled:
+                    raise ValueError("CHANNEL_RETIRED")
+                self._reclaim_expired_sessions(connection, now, channel_id, phone_hash_value)
+                connection.execute(delete(otp_active_phone_session).where(
+                    otp_active_phone_session.c.phone_hash == phone_hash_value,
+                    otp_active_phone_session.c.expires_at <= now,
+                ))
+                connection.execute(insert(otp_session).values(
+                    id=session.session_id, channel_id=channel_id, execution_id=execution_id,
+                    status="WAITING", created_at=now, expires_at=expires_at, request_id=request_key,
+                ))
                 connection.execute(insert(otp_active_session).values(channel_id=channel_id, session_id=session.session_id, created_at=now))
+                connection.execute(insert(otp_active_phone_session).values(
+                    id=ulid, phone_hash=phone_hash_value, session_id=session.session_id,
+                    channel_id=channel_id, created_at=now, expires_at=expires_at,
+                ))
         except IntegrityError as exc:
+            # A concurrent request with the same idempotency key may have won the
+            # insert race; replay it instead of reporting a busy phone/channel.
+            if request_key:
+                replay = self._replay_session(channel_id, request_key, now)
+                if replay is not None:
+                    return replay
+            # Distinguish by the actual occupying row so callers get a stable
+            # code independent of the database's error-message wording.
+            # Channel lock is checked first to preserve the legacy CHANNEL_BUSY
+            # semantics when the same channel is contended.
+            with self.engine.connect() as check:
+                channel_holder = check.execute(select(otp_active_session.c.session_id).where(
+                    otp_active_session.c.channel_id == channel_id,
+                )).first()
+                if channel_holder is not None and channel_holder.session_id != session.session_id:
+                    raise ChannelBusyError("CHANNEL_BUSY") from exc
+                phone_holder = check.execute(select(otp_active_phone_session.c.session_id).where(
+                    otp_active_phone_session.c.phone_hash == phone_hash_value,
+                    otp_active_phone_session.c.expires_at > now,
+                )).first()
+                if phone_holder is not None and phone_holder.session_id != session.session_id:
+                    raise PhoneBusyError("PHONE_BUSY") from exc
             raise ChannelBusyError("CHANNEL_BUSY") from exc
         return session
 
+    def _replay_session(self, channel_id: str, request_id: str, now: datetime) -> OtpSession | None:
+        """Return the active Session created by an earlier request with the same key."""
+        with self.engine.connect() as connection:
+            row = connection.execute(select(otp_session).where(
+                otp_session.c.channel_id == channel_id,
+                otp_session.c.request_id == request_id,
+                otp_session.c.status == "WAITING",
+            )).mappings().first()
+        if row is None or row["expires_at"] is None or row["expires_at"] <= now:
+            return None
+        return OtpSession(row["id"], row["channel_id"], row["execution_id"])
+
+    @staticmethod
+    def _reclaim_expired_sessions(connection, now: datetime, channel_id: str, phone_hash_value: str) -> None:
+        """Release channel and phone locks held by expired Sessions.
+
+        Only the locks that can block this request are reclaimed (same channel
+        or same phone) to keep the transaction small.
+        """
+        expired_ids = connection.execute(
+            select(otp_session.c.id).where(
+                otp_session.c.status == "WAITING",
+                otp_session.c.expires_at.is_not(None),
+                otp_session.c.expires_at <= now,
+                or_(
+                    otp_session.c.channel_id == channel_id,
+                    otp_session.c.id.in_(select(otp_active_phone_session.c.session_id).where(
+                        otp_active_phone_session.c.phone_hash == phone_hash_value,
+                    )),
+                ),
+            ).with_for_update()
+        ).scalars().all()
+        if not expired_ids:
+            return
+        connection.execute(update(otp_session).where(otp_session.c.id.in_(expired_ids)).values(status="EXPIRED"))
+        connection.execute(delete(otp_active_session).where(otp_active_session.c.session_id.in_(expired_ids)))
+        connection.execute(delete(otp_active_phone_session).where(otp_active_phone_session.c.session_id.in_(expired_ids)))
+
     def close_session(self, session_id: str) -> None:
+        """Release locks only if this session still owns them (idempotent)."""
         with self.engine.begin() as connection:
-            row = connection.execute(select(otp_session.c.channel_id).where(otp_session.c.id == session_id)).first()
+            row = connection.execute(select(otp_session.c.channel_id).where(
+                otp_session.c.id == session_id,
+                otp_session.c.status == "WAITING",
+            )).first()
             if row is None:
                 return
-            connection.execute(update(otp_session).where(otp_session.c.id == session_id).values(status="CLOSED"))
-            connection.execute(delete(otp_active_session).where(otp_active_session.c.channel_id == row.channel_id))
+            connection.execute(update(otp_session).where(
+                otp_session.c.id == session_id,
+                otp_session.c.status == "WAITING",
+            ).values(status="CLOSED"))
+            connection.execute(delete(otp_active_session).where(
+                otp_active_session.c.channel_id == row.channel_id,
+                otp_active_session.c.session_id == session_id,
+            ))
+            connection.execute(delete(otp_active_phone_session).where(
+                otp_active_phone_session.c.session_id == session_id,
+            ))
+
+    @staticmethod
+    def _new_ulid() -> str:
+        """26-character Crockford ULID with a time prefix and random entropy."""
+        alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+        timestamp = int(datetime.now(timezone.utc).timestamp() * 1000)
+        chars = []
+        for _ in range(10):
+            chars.append(alphabet[timestamp % 32])
+            timestamp //= 32
+        while len(chars) < 26:
+            chars.append(alphabet[secrets.randbelow(32)])
+        return "".join(reversed(chars))
 
     def ingest(self, *, device_id, idempotency_key, channel_id, sender, body):
         channel = self._channel(channel_id)
+        with self.engine.connect() as connection:
+            enabled = connection.execute(select(otp_channel.c.enabled).where(otp_channel.c.id == channel_id)).scalar_one_or_none()
+        if enabled is None:
+            raise KeyError("CHANNEL_NOT_FOUND")
+        if not enabled:
+            raise ValueError("CHANNEL_RETIRED")
         if channel.device_id is not None and channel.device_id != device_id:
             raise PermissionError("DEVICE_CHANNEL_FORBIDDEN")
         parsed = parse_message(OtpMessage(sender=sender, body=body), channel.config)
@@ -326,21 +505,32 @@ class OtpRepository:
             sender=sender,
             content=body,
         )
-        duplicate = False
-        existing = None
         try:
             with self.engine.begin() as connection:
                 existing = connection.execute(select(otp_message).where(otp_message.c.device_id == device_id, otp_message.c.idempotency_key == idempotency_key)).mappings().one_or_none()
-                if existing is None:
-                    connection.execute(insert(otp_message).values(**values))
+                if existing is not None:
+                    self._ensure_same_message(existing, channel_id, sender, body)
+                    return self._message(existing), True
+                connection.execute(insert(otp_message).values(**values))
         except IntegrityError:
-            duplicate = True
-
-        if existing is not None or duplicate:
+            # A concurrent retry inserted first; replay only if it is the same report.
             with self.engine.connect() as connection:
-                existing = connection.execute(select(otp_message).where(otp_message.c.device_id == device_id, otp_message.c.idempotency_key == idempotency_key)).mappings().one()
+                existing = connection.execute(select(otp_message).where(otp_message.c.device_id == device_id, otp_message.c.idempotency_key == idempotency_key)).mappings().first()
+            if existing is None:
+                raise
+            self._ensure_same_message(existing, channel_id, sender, body)
             return self._message(existing), True
         return StoredMessage(message_id, channel_id, idempotency_key, parsed, created_at=self._aware(now), expires_at=self._aware(values["expires_at"]), sender=sender, body=body), False
+
+    @staticmethod
+    def _ensure_same_message(existing, channel_id: str, sender: str, body: str) -> None:
+        """A reused idempotency key must describe exactly the same report."""
+        if (
+            existing["channel_id"] != channel_id
+            or existing.get("sender", "") != sender
+            or existing.get("content", "") != body
+        ):
+            raise IdempotencyConflictError("IDEMPOTENCY_CONFLICT")
 
     def _message(self, row):
         return StoredMessage(
@@ -350,32 +540,55 @@ class OtpRepository:
         )
 
     def wait_code(self, session_id: str):
+        expired_session = False
         with self.engine.begin() as connection:
             session = connection.execute(select(otp_session).where(otp_session.c.id == session_id, otp_session.c.status == "WAITING").with_for_update()).mappings().one_or_none()
             if session is None:
                 raise KeyError("SESSION_NOT_FOUND")
             now = datetime.now(timezone.utc).replace(tzinfo=None)
-            connection.execute(update(otp_message).where(otp_message.c.status == "AVAILABLE", otp_message.c.expires_at <= now).values(status="EXPIRED"))
-            channel = self._channel(session["channel_id"])
-            queue = self.get_queue(channel.queue_id)
-            order = otp_message.c.created_at.asc() if queue.consume_order == "FIFO" else otp_message.c.created_at.desc()
-            message = connection.execute(
-                select(otp_message)
-                .where(
-                    otp_message.c.channel_id == session["channel_id"],
-                    otp_message.c.status == "AVAILABLE",
-                    otp_message.c.created_at >= session["created_at"],
-                )
-                .order_by(order)
-                .limit(1)
-                .with_for_update()
-            ).mappings().first()
-            if message is None:
-                raise LookupError("OTP_TIMEOUT")
-            connection.execute(update(otp_message).where(otp_message.c.id == message["id"], otp_message.c.status == "AVAILABLE").values(status="CONSUMED", consumed_at=now, consumer=session["execution_id"]))
-            connection.execute(update(otp_session).where(otp_session.c.id == session_id).values(status="CLOSED"))
-            connection.execute(delete(otp_active_session).where(otp_active_session.c.channel_id == session["channel_id"]))
-            return self._message(message), message["content"]
+            # Server-side expiry is authoritative; do not rely on SDK timing.
+            if session.get("expires_at") and session["expires_at"] <= now:
+                expired_session = True
+                connection.execute(update(otp_session).where(otp_session.c.id == session_id).values(status="EXPIRED"))
+                connection.execute(delete(otp_active_session).where(
+                    otp_active_session.c.channel_id == session["channel_id"],
+                    otp_active_session.c.session_id == session_id,
+                ))
+                connection.execute(delete(otp_active_phone_session).where(
+                    otp_active_phone_session.c.session_id == session_id,
+                ))
+            else:
+                connection.execute(update(otp_message).where(otp_message.c.status == "AVAILABLE", otp_message.c.expires_at <= now).values(status="EXPIRED"))
+                channel = self._channel(session["channel_id"])
+                queue = self.get_queue(channel.queue_id)
+                order = otp_message.c.created_at.asc() if queue.consume_order == "FIFO" else otp_message.c.created_at.desc()
+                message = connection.execute(
+                    select(otp_message)
+                    .where(
+                        otp_message.c.channel_id == session["channel_id"],
+                        otp_message.c.status == "AVAILABLE",
+                        otp_message.c.created_at >= session["created_at"],
+                    )
+                    .order_by(order)
+                    .limit(1)
+                    .with_for_update()
+                ).mappings().first()
+                if message is None:
+                    raise LookupError("OTP_TIMEOUT")
+                connection.execute(update(otp_message).where(otp_message.c.id == message["id"], otp_message.c.status == "AVAILABLE").values(status="CONSUMED", consumed_at=now, consumer=session["execution_id"]))
+                connection.execute(update(otp_session).where(otp_session.c.id == session_id).values(status="CLOSED"))
+                connection.execute(delete(otp_active_session).where(
+                    otp_active_session.c.channel_id == session["channel_id"],
+                    otp_active_session.c.session_id == session_id,
+                ))
+                connection.execute(delete(otp_active_phone_session).where(
+                    otp_active_phone_session.c.session_id == session_id,
+                ))
+                result = (self._message(message), message["content"])
+        # Raise after commit so the expiry cleanup is persisted.
+        if expired_session:
+            raise SessionExpiredError("OTP_SESSION_EXPIRED")
+        return result
 
     def consume(self, message_id: str):
         expired = False

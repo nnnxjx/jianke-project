@@ -96,7 +96,7 @@ Agent 通过签名下载 URL 只读 artifacts，执行附件通过短期上传 U
 - React：指定版本、定时计划、暂停、重试、配置错误。
 - Agent：首次 venv、缓存复用、浏览器启动、取消和断网补报。
 - Android：绑定、采集、outbox、恢复网络、设备撤销。
-- OTP：两个执行竞争同一通道时只有一个活动 Session，第二个执行返回 `CHANNEL_BUSY`。
+- OTP：当前两个执行竞争同一通道时只有一个活动 Session，第二个执行返回 `CHANNEL_BUSY`；本期改造后（本期已实施，MySQL live 已验证、真机待验证）同手机号不同 channel 竞争返回 `PHONE_BUSY`，不同手机号并行。
 
 ### 混沌和压力
 
