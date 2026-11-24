@@ -13,3 +13,19 @@ def test_result_values_are_skipped_only_when_nonempty():
     assert not KuaishouSaleSelenium._has_result("")
     assert not KuaishouSaleSelenium._has_result(None)
     assert not KuaishouSaleSelenium._has_result("nan")
+
+def test_zoom_steps_mapping():
+    from common.utils.driver import _ZOOM_STEPS
+
+    assert _ZOOM_STEPS[100] == 0
+    assert _ZOOM_STEPS[90] == 1
+    assert _ZOOM_STEPS[80] == 2
+
+
+def test_unsupported_zoom_rejected():
+    import pytest
+
+    from common.utils.driver import set_page_zoom
+
+    with pytest.raises(ValueError):
+        set_page_zoom(None, 85)
