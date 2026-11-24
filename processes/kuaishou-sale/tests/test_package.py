@@ -10,6 +10,7 @@ def test_runtime_contract_and_selenium_source_exist():
     assert (ROOT / ".python-version").read_text(encoding="utf-8").strip() == "3.11.9"
     assert (ROOT / "src" / "kuaishou_sale" / "main_selenium.py").is_file()
     assert (ROOT / "resources" / "stealth.min.js").is_file()
+    assert (ROOT / "schemas" / "result.json").is_file()
 
 
 def test_package_excludes_user_data_and_old_versioned_driver():
@@ -25,7 +26,9 @@ def test_package_excludes_user_data_and_old_versioned_driver():
         assert "src/main.py" in names
         assert "src/kuaishou_sale/main_selenium.py" in names
         assert "src/common/utils/driver.py" in names
+        assert "src/common/utils/result.py" in names
         assert "resources/stealth.min.js" in names
+        assert "schemas/result.json" in names
         assert "run-local.ps1" in names
         assert not any(name.lower().endswith((".xlsx", ".xls", ".exe")) for name in names)
         assert not any("__pycache__" in name or name.endswith(".pyc") for name in names)

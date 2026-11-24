@@ -30,7 +30,7 @@ SHORT_TITLE_MAX_WIDTH = 20
 
 
 class KuaishouSaleSelenium:
-    def __init__(self) -> None:
+    def __init__(self, result_writer=None) -> None:
         self.browser = undriver_detection()
         self.driver = Driver(self.browser)
         self.excel = os.path.join(os.getcwd(), "data", "kuaishou.xlsx")
@@ -39,9 +39,22 @@ class KuaishouSaleSelenium:
         self._browser_quit = False
         self.current_item_summary = ""
         self.banned_preflight = None
+        self.result_writer = result_writer
 
     def save_results(self, df):
         base.writeFiles(self.excel, df)
+
+    def _record(self, row, index, status, error_code=None, message=None, started=None):
+        if self.result_writer is None:
+            return
+        try:
+            product_id = str(product_code_from_row(row, "商品ID"))
+        except Exception:
+            product_id = self._clean_text_value(row.get("商品ID", "")) if hasattr(row, "get") else ""
+        duration_ms = round((time.monotonic() - started) * 1000) if started is not None else 0
+        self.result_writer.record(product_id, int(index) + 1, status,
+                                  error_code=error_code, message=message,
+                                  duration_ms=duration_ms)
 
     @staticmethod
     def _has_result(value):
@@ -218,9 +231,10 @@ class KuaishouSaleSelenium:
                 return
 
             for index, row in df.iterrows():
+                if self._has_result(row["结果"]):
+                    continue
+                started = time.monotonic()
                 try:
-                    if self._has_result(row["结果"]):
-                        continue
                     decision = self.banned_preflight.check(
                         product_code_from_row(row, "商品ID")
                     )
@@ -228,6 +242,8 @@ class KuaishouSaleSelenium:
                         df.at[index, "结果"] = decision.message
                         self.log_step("商品禁售前置拦截", decision.message)
                         self.save_results(df)
+                        self._record(row, index, "BLOCKED", "BANNED_BLOCKED",
+                                     decision.message, started=started)
                         continue
 
 
@@ -241,6 +257,8 @@ class KuaishouSaleSelenium:
                     if not passed:
                         df.at[index, "结果"] = msg
                         self.save_results(df)
+                        self._record(row, index, "BLOCKED", "PRICE_BLOCKED",
+                                     msg, started=started)
                         continue
 
                     self.error_message = ""
@@ -258,12 +276,18 @@ class KuaishouSaleSelenium:
                     df.at[index, "结果"] = "上传成功" if result else self.error_message
                     self.log_step("处理结果", df.at[index, "结果"])
                     self.save_results(df)
+                    self._record(row, index,
+                                 "SUCCEEDED" if result else "FAILED",
+                                 None if result else "PROCESS_FAILED",
+                                 df.at[index, "结果"], started=started)
                 except Exception as e:
                     error_message = f"上传失败,系统错误: {str(e)}"
                     self.error_message = error_message
                     df.at[index, "结果"] = error_message
                     self.log_step("处理结果", error_message)
                     self.save_results(df)
+                    self._record(row, index, "FAILED", "PROCESS_FAILED",
+                                 error_message, started=started)
         finally:
             if self.browser and not self._browser_quit:
                 self.browser.quit()

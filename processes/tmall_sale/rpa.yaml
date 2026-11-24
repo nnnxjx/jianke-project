@@ -1,6 +1,6 @@
 schemaVersion: 1
 code: tmall-sale
-version: 1.0.1
+version: 1.0.2
 name: 天猫极致建品
 description: 使用 Selenium/undetected-chromedriver 在天猫商家后台进行极致建品（商品上架），含禁售+控价前置检查
 owner: rpa-team

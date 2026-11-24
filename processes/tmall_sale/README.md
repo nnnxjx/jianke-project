@@ -22,4 +22,13 @@
 
 ## 任务参数
 - `excelPath`（必填）：商品 Excel 路径
-- `workDir`（可选）：结果 Excel（`<excel名>-result.xlsx`）写入目录
+- `workDir`（可选）：工作目录，结果 Excel（`<excel名>-result.xlsx`）与结果 JSON（`result.json`）均写入此处
+
+## 结果 JSON
+平台执行时 Agent 注入 `RPA_OUTPUT_FILE`，流程把结构化结果写到该路径；本地可用 `--output` 指定：
+
+```powershell
+python src/main.py --input input.example.json --output result.json
+```
+
+结果结构与 `schemas/result.json` 对齐：`status` / `items[]` / `errorCode` / `logOutput` / `executionId`；每条商品一条 `item`（`productId` / `row` / `status` / `errorCode` / `message` / `durationMs`），每处理完一条即增量落盘。

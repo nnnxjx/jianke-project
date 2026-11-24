@@ -70,6 +70,29 @@ def _find_browser(explicit=None, preferred=None):
     return "chrome", None
 
 
+# 固定的登录态目录名：所有任务共用同一个 profile，不再按 shopName 隔离。
+# 沿用原有目录名（原为「方舟健客大药房旗舰店」的哈希），保留当前已登录的账号。
+FIXED_PROFILE_DIR = "rpa_jd_6d4de0f7647439dc"
+
+
+def _profile_for_shop( platform: str = "jd", browser_type: str = "chrome") -> str:
+    """返回固定的登录态目录，忽略 shopName。
+
+    优先用 RPA_PROFILE_DIR 环境变量指定的完整路径；否则在浏览器数据目录下用 FIXED_PROFILE_DIR。
+    目录与流程包版本无关，重新发版不会丢失登录态。
+    """
+    override = os.environ.get("RPA_PROFILE_DIR")
+    if override:
+        return os.path.abspath(os.path.expandvars(override))
+    local = os.environ.get("LOCALAPPDATA") or os.path.join(
+        os.path.expanduser("~"), "AppData", "Local")
+    root = os.environ.get("RPA_PROFILE_ROOT")
+    if not root:
+        vendor = "Chromium" if browser_type == "sincerely" else os.path.join("Google", "Chrome")
+        root = os.path.join(local, vendor)
+    return os.path.join(os.path.expandvars(root), FIXED_PROFILE_DIR)
+
+
 def _browser_config(inputs):
     config = dict(inputs.get("browser") or {})
     spec_path = os.getenv("RPA_BROWSER_SPEC_FILE")
@@ -233,17 +256,23 @@ def main(argv=None):
         browser_config["type"] = btype
         browser_config["executablePath"] = exe
         if browser_config.get("profileDir"):
+            # 显式指定的 profileDir 优先（高级用法）
             browser_config["profileDir"] = os.path.abspath(os.path.expandvars(browser_config["profileDir"]))
-        elif btype == "sincerely":
-            browser_config["profileDir"] = os.path.join(local_appdata, "Chromium", "User Data")
         else:
-            base_dir = (os.path.dirname(sys.executable)
-                        if getattr(sys, "frozen", False) else str(Path(__file__).resolve().parent))
-            browser_config["profileDir"] = os.path.join(base_dir, ".rpa", "browser-profile")
+            # 固定登录态目录，与 shopName 无关
+            browser_config["profileDir"] = _profile_for_shop(
+                platform="jd", browser_type=btype)
         browser_config.setdefault("headless", False)
-        browser_config.setdefault("keepOpen", True)
+        browser_config.setdefault("keepOpen", False)
         browser_config.setdefault("startupTimeoutSeconds", 60)
         inputs["browser"] = browser_config
+        if args.login_only or inputs.get("mode") != "validate":
+            if Path(browser_config["profileDir"]).exists():
+                log.get_logger("entrypoint", "SYSTEM").info(
+                    "profile.cached", f"找到已存登录态目录: {browser_config['profileDir']}")
+            else:
+                log.get_logger("entrypoint", "SYSTEM").info(
+                    "profile.new", f"未找到登录态，将跳转登录页: {browser_config['profileDir']}")
 
         timeout = float(inputs.get("timeoutSeconds", 40))
         if not math.isfinite(timeout) or not 1 <= timeout <= 300:
@@ -306,6 +335,7 @@ def main(argv=None):
             limit = int(inputs.get("limit", 0) or 0)
             with browser.open(browser_config) as session:
                 page = HealthPage(session.page, logger, timeout=timeout, max_spec_num=spec_count)
+                runtime.log("login.profile", f"当前 profileDir={browser_config.get('profileDir')}; 配置 shopName={clean(inputs.get('shopName') or '') or '(空)'}", "login")
                 try:
                     shop_name = page.login(timeout=float(inputs.get("waitLoginSeconds", 600)))
                 except FlowError as exc:
@@ -313,6 +343,7 @@ def main(argv=None):
                     runtime.log("login.failed", str(exc), "login", errorCode=exc.code)
                     runtime.complete([], exc.code)
                     return 1
+
                 preflight = build_preflight(page, {**inputs, "shopName": inputs.get("shopName") or shop_name},
                                             timeout=timeout)
                 for index, row in df.iterrows():
@@ -367,7 +398,8 @@ def main(argv=None):
                         else:
                             text = f"{type(exc).__name__}: {exc}"
                         df.at[index, "结果"] = text
-                        item.update(status="BLOCKED" if code in ("BANNED_BLOCKED", "PRICE_BLOCKED") else "FAILED",
+                        item.update(status="BLOCKED" if code in ("BANNED_BLOCKED", "PRICE_BLOCKED", "STD_NOT_FOUND",
+                                                                 "APPROVAL_EMPTY") else "FAILED",
                                     errorCode=code, message=text)
                         logger.error("product.failed", text, errorCode=code, productId=product_id)
                         status = 1
