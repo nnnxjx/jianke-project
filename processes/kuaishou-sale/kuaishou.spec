@@ -5,7 +5,7 @@
     uv run --project . --with pyinstaller==6.19.0 python -m PyInstaller kuaishou.spec --noconfirm --clean
 
 产物：
-    dist\\kuaishou-sale-0.1.0.exe
+    dist\\kuaishou-sale-1.6.4.exe
 
 说明：
   - 入口使用流程包 src/main.py，而不是旧仓库 src/kuaishou_sale/main.py。
@@ -20,7 +20,7 @@ from PyInstaller.utils.hooks import collect_all
 _root = _os.path.abspath(SPECPATH)
 _src = _os.path.join(_root, "src")
 _icon = _os.path.join(_root, "..", "..", "resources", "icon", "ks.ico")
-_version = "1.6.3"
+_version = "1.6.4"
 
 _datas, _binaries, _hidden = [], [], []
 

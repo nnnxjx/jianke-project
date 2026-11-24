@@ -16,7 +16,7 @@ sys.path.append(rootPath)
 from common.service import service
 from common.service.banned_channel import make_preflight, product_code_from_row
 from common.utils import base
-from common.utils.driver import Driver, sincerely_detection, undriver_detection
+from common.utils.driver import Driver, sincerely_detection, set_page_zoom, undriver_detection
 
 
 MAX_IMAGE_UPLOAD_COUNT = 9
@@ -204,6 +204,8 @@ class KuaishouSaleSelenium:
             # The shop header is rendered on the seller home, not the standard
             # product page used by the existing shelving flow.
             self.browser.get("https://syt.kwaixiaodian.com/zones/home")
+            # 统一缩放到 90%：不同机器的分辨率/系统缩放不一致，放大时虚拟列表渲染不足
+            set_page_zoom(self.browser, 90, log=self.log_step)
             if not self.wait_for_element('//div[@id="DropDownContainer"]', self.wait_login_seconds):
                 self.set_error("请先登录快手小店后台")
                 print(self.error_message)
@@ -223,6 +225,8 @@ class KuaishouSaleSelenium:
 
 
             self.browser.get("https://s.kwaixiaodian.com/zone/standard/manage-spu-list")
+            # 缩放按域名记忆，syt 与 s 是两个域名，商品管理页要再设置一次
+            set_page_zoom(self.browser, 90, log=self.log_step)
             if not self.wait_for_element(
                 '//div[@class="kwaishop-tianhe-standard-pc-tabs-content-holder"]', 120
             ):
@@ -232,6 +236,8 @@ class KuaishouSaleSelenium:
 
             for index, row in df.iterrows():
                 if self._has_result(row["结果"]):
+                    if self.result_writer is not None:
+                        self.result_writer.skip()
                     continue
                 started = time.monotonic()
                 try:

@@ -985,3 +985,118 @@ class Driver:
             except Exception:
                 return False
         return False
+
+# ---------------------------------------------------------------- 页面缩放
+# 快手后台用虚拟列表 + 固定浮层，视口越小渲染出来的行/选项越少。不同机器的分辨率、
+# Windows 缩放和浏览器缩放又不一致，所以进入页面后统一把浏览器缩放设为 90%，
+# 把 CSS 视口换回来。
+#
+# 注意：Chrome 的缩放是浏览器级快捷键，WebDriver 注入的按键不会触发（实测无效），
+# 只能用 pyautogui 发真实按键；发之前必须把浏览器窗口切到前台，否则会缩放别的程序。
+_ZOOM_STEPS = {100: 0, 90: 1, 80: 2, 75: 3, 67: 4}
+_CHROME_WINDOW_SUFFIXES = ("Sincerely", "Google Chrome", "Chromium")
+
+
+def _visible_top_windows():
+    """枚举可见顶层窗口，返回 [(hwnd, title)]；仅 Windows 可用。"""
+    if not sys.platform.startswith("win"):
+        return []
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    windows = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def _callback(hwnd, _lparam):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return True
+        buffer = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, buffer, length + 1)
+        windows.append((int(hwnd), buffer.value))
+        return True
+
+    user32.EnumWindows(_callback, 0)
+    return windows
+
+
+def _focus_chrome_window(browser) -> bool:
+    """把当前 Selenium 浏览器窗口切到前台，按“文档标题 + 浏览器后缀”匹配。"""
+    if not sys.platform.startswith("win"):
+        return False
+    import ctypes
+
+    user32 = ctypes.windll.user32
+    document_title = (browser.title or "").strip()
+    if not document_title:
+        return False
+    target = None
+    for hwnd, title in _visible_top_windows():
+        if not any(title.endswith(suffix) for suffix in _CHROME_WINDOW_SUFFIXES):
+            continue
+        if title == f"{document_title} - Sincerely" or title.startswith(document_title):
+            target = hwnd
+            break
+    if target is None:
+        return False
+    if user32.GetForegroundWindow() == target:
+        return True
+    user32.ShowWindow(target, 9)  # SW_RESTORE
+    try:
+        user32.SetForegroundWindow(target)
+    except Exception:
+        return False
+    time.sleep(0.4)
+    return user32.GetForegroundWindow() == target
+
+
+def set_page_zoom(browser, percent: int = 90, log=None) -> bool:
+    """把浏览器页面缩放设为指定百分比（100/90/80/75/67），并校验实际生效。
+
+    返回是否成功；失败只记日志、不抛异常，避免影响主流程。
+    """
+    steps = _ZOOM_STEPS.get(percent)
+    if steps is None:
+        raise ValueError(f"不支持的缩放比例: {percent}")
+    try:
+        import pyautogui
+    except Exception as exc:  # noqa: BLE001
+        if log:
+            log(f"页面缩放失败: pyautogui 不可用 ({exc})")
+        return False
+    pyautogui.FAILSAFE = False
+    if not _focus_chrome_window(browser):
+        if log:
+            log("页面缩放跳过: 浏览器窗口不在前台")
+        return False
+
+    def viewport():
+        return browser.execute_script(
+            "return [window.innerWidth, window.innerHeight, window.devicePixelRatio];"
+        )
+
+    try:
+        pyautogui.hotkey("ctrl", "0")
+        time.sleep(0.5)
+        base = viewport()
+        for _ in range(steps):
+            pyautogui.hotkey("ctrl", "-")
+            time.sleep(0.4)
+        after = viewport()
+    except Exception as exc:  # noqa: BLE001
+        if log:
+            log(f"页面缩放失败: {exc}")
+        return False
+
+    base_dpr = base[2] or 1
+    ratio = after[2] / base_dpr if base_dpr else 0
+    ok = abs(ratio - percent / 100) <= 0.03
+    if log:
+        log(
+            f"页面缩放 {percent}%: dpr {base[2]:.2f}->{after[2]:.2f}, "
+            f"视口 {after[0]}x{after[1]}" + ("" if ok else "（未生效）")
+        )
+    return ok
