@@ -20,7 +20,7 @@ from PyInstaller.utils.hooks import collect_all
 _root = _os.path.abspath(SPECPATH)
 _src = _os.path.join(_root, "src")
 _icon = _os.path.join(_root, "..", "..", "resources", "icon", "ks.ico")
-_version = "1.6.3"
+_version = "1.6.9"
 
 _datas, _binaries, _hidden = [], [], []
 
