@@ -48,7 +48,7 @@ rpa-platform/
 │  │  │  │  ├─ otp_queues/              # 队列授权和队列管理
 │  │  │  │  ├─ otp_channels/            # 手机号、发送方、关键字、codeRegex
 │  │  │  │  ├─ otp_messages/            # 消息幂等、TTL、状态和消费
-│  │  │  │  ├─ otp_sessions/            # 单 channel_id 活动 Session 锁
+│  │  │  │  ├─ otp_sessions/            # 单 channel_id 活动 Session 锁；本期改造增加手机号级占用
 │  │  │  │  ├─ audit/                  # 设备、规则、消费和撤销审计
 │  │  │  │  └─ health/                 # 健康检查和运行指标
 │  │  │  ├─ db/
@@ -369,7 +369,7 @@ flowchart LR
 | M2 | OTP API、Web 队列/通道页 | 能配置手机号、关键字和验证码规则 |
 | M3 | Android 采集、Room outbox、WorkManager | 断网不丢消息，恢复后幂等上报 |
 | M4 | `rpa_sdk` Session/等待/消费 | 脚本先锁通道，再拿到一次性验证码 |
-| M5 | OTP 联调和安全验收 | 同一通道多开不串码，第二个执行得到 `CHANNEL_BUSY` |
+| M5 | OTP 联调和安全验收 | 当前：同一通道多开不串码，第二个执行得到 `CHANNEL_BUSY`；本期改造后（本期已实施，MySQL live 已验证、真机待验证）：同手机号不同 channel 竞争返回 `PHONE_BUSY`，不同手机号并行 |
 | M6 | Tauri Agent、COS、venv-builder | 完整平台可领取任务并在独立 venv 执行 |
 
 ## 7. 本轮确认项
@@ -379,3 +379,12 @@ flowchart LR
 3. 完整平台是否由 Tauri Agent 负责 Python 版本缓存、venv 创建和依赖安装。
 4. 是否确认 API 保存 OTP 事实状态，Redis 只做锁和通知。
 5. 是否确认同一 `channel_id` 固定 `CHANNEL_SERIAL`，不再设计关联字段并发匹配。
+
+## 8. 单手机号多队列改造（本期目标，2026-11-23）
+
+已评审通过、本期已实施（MySQL live 已验证、真机待验证），D01–D09 全部采纳评审稿推荐方案。本期不是把 `queueId` 改成数组，而是增加 App 多规则管理、服务端手机号级互斥和完整 channel 生命周期。
+
+- 目标关系：一个手机号多个 channel，一个 channel 仍单 queue 单套规则；同一规范化手机号在当前平台范围内最多一个活动 Session，不同手机号并行。
+- 实施顺序（详见 [06-android-otp-design.md](rpa-platform/06-android-otp-design.md) 第 11 节及各分册改造章节）：先更新正式设计及 API 契约 → 数据库迁移、手机号互斥、Session 超时与 channel 生命周期 → SDK 先申请 Session 再发送 → App 多 profile、配置迁移、唯一命中与错误展示 → 本期 Web 展示与跨端联调 → 升级服务端并处理旧活动 Session 后再开放 App 多 channel 配置。
+- 升级约束：多 channel 数据存在后不能直接回退到仅 channel 互斥的旧服务并继续接收新 Session；需验证升级与回退流程并保留旧单 channel 可用性。
+- 本期不含：设备—队列授权体系、加密 outbox + WorkManager、Redis 手机号短锁（可选优化，不作唯一正确性保证）、同一短信投递多个队列、codeRegex 参与路由。

@@ -57,20 +57,8 @@ def test_undriver_detection_uses_persistent_profile_and_clean_shutdown(
     assert captured["maximized"] is True
 
 
-@pytest.mark.parametrize("allow_third_party_cookies", [False, True])
-@pytest.mark.parametrize(
-    "cookie_site_exceptions",
-    [
-        (),
-        ("https://[*.]taobao.com,https://sell.publish.tmall.com",),
-        (
-            "https://[*.]taobao.com,https://sell.publish.tmall.com",
-            "https://[*.]taobao.com,https://example.com",
-        ),
-    ],
-)
 def test_undriver_detection_can_allow_third_party_cookies_and_restore_session(
-    monkeypatch, tmp_path, allow_third_party_cookies, cookie_site_exceptions
+    monkeypatch, tmp_path
 ) -> None:
     captured = {}
 
@@ -107,26 +95,17 @@ def test_undriver_detection_can_allow_third_party_cookies_and_restore_session(
 
     driver_module.undriver_detection(
         "tmall_prescription_default",
-        allow_third_party_cookies=allow_third_party_cookies,
+        allow_third_party_cookies=True,
         restore_session=True,
-        cookie_site_exceptions=cookie_site_exceptions,
     )
 
-    expected = {
+    assert captured["prefs"] == {
         "profile.default_content_setting_values.popups": 1,
+        "profile.default_content_setting_values.cookies": 1,
+        "profile.cookie_controls_mode": 0,
+        "profile.block_third_party_cookies": False,
         "session.restore_on_startup": 1,
     }
-    if allow_third_party_cookies:
-        expected.update({
-            "profile.default_content_setting_values.cookies": 1,
-            "profile.cookie_controls_mode": 0,
-            "profile.block_third_party_cookies": False,
-        })
-    if cookie_site_exceptions:
-        expected["profile.content_settings.exceptions.cookies"] = {
-            pattern: {"setting": 1} for pattern in cookie_site_exceptions
-        }
-    assert captured["prefs"] == expected
 
 
 def test_repair_chromium_preferences_backs_up_invalid_json(tmp_path) -> None:

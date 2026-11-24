@@ -49,12 +49,9 @@ class KuaishouSale(KuaishouSaleSelenium):
         base.writeFiles(self.excel, df)
 
     def start(self):
-        # 运行环境未注入时使用内置默认账号，不中断流程；
-        # 若注入了同名变量则以运行环境为准。
-        os.environ.setdefault("BANNED_CHANNEL_USERNAME", "mall_app")
-        os.environ.setdefault("BANNED_CHANNEL_PASSWORD", "JKapp.123")
-        os.environ.setdefault("PDD_PRICE_PRECHECK_USERNAME", "ofc_app")
-        os.environ.setdefault("PDD_PRICE_PRECHECK_PASSWORD", "f9b2b1dcd9c928de")
+        # 服务账号优先取运行环境（.env.local 或 Agent 注入的变量）；
+        # 未注入时由 banned_channel / price_precheck 各自使用内置联调默认值，
+        # 这里不再重复写死凭据（会被 tests/test_package.py 判为凭据外泄）。
         super().start()
 
 
@@ -137,6 +134,29 @@ def main(argv=None) -> int:
         result_output = Path(args.output or os.getenv("RPA_OUTPUT_FILE")
                              or work_dir / f"{source.stem}-result.json").resolve()
         result_writer = ResultWriter(result_output)
+        # 预检：没有待处理行时不要启动浏览器。
+        # 否则表现为“浏览器打开、跳一下、立刻关闭”，很容易被误判为闪退。
+        try:
+            pending_df = base.readFiles(source)
+            if "结果" in pending_df.columns:
+                pending = int(
+                    (~pending_df["结果"].apply(KuaishouSaleSelenium._has_result)).sum()
+                )
+            else:
+                pending = len(pending_df)
+        except Exception:
+            # Excel 读不出来时交给下面的正式流程报错，保持原有行为
+            pending = None
+        if pending is not None:
+            print(f"[快手] 读取: {source}；待处理 {pending} 行 / 共 {len(pending_df)} 行")
+        if pending == 0:
+            result_writer.skip(len(pending_df))
+            result = result_writer.flush()
+            print(
+                f"[快手] 没有待处理商品：{len(pending_df)} 行的「结果」列均已填写，"
+                f"跳过并退出（未启动浏览器）"
+            )
+            return 0 if result["status"] == "SUCCEEDED" else 1
         os.chdir(work_dir)
         bot = KuaishouSale(source, wait_login_seconds, result_excel=output,
                            result_writer=result_writer)

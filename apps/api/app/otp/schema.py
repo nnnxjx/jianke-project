@@ -55,6 +55,7 @@ otp_channel = Table(
     Column("code_regex", String(512), nullable=True, comment="验证码正则表达式"),
     Column("ttl_seconds", Integer, nullable=False, comment="消息有效期（秒）"),
     Column("match_mode", String(32), nullable=False, default="CHANNEL_SERIAL", comment="匹配模式"),
+    Column("enabled", Boolean, nullable=False, default=True, comment="通道启用状态，退役为false"),
     comment="OTP短信通道表",
 )
 
@@ -85,6 +86,9 @@ otp_session = Table(
     Column("execution_id", String(64), nullable=False, comment="关联任务执行 ID"),
     Column("status", String(32), nullable=False, default="WAITING", comment="会话状态"),
     Column("created_at", DateTime, nullable=False, comment="创建时间"),
+    Column("expires_at", DateTime, nullable=True, comment="Session服务端到期时间UTC"),
+    Column("request_id", String(64), nullable=True, comment="客户端幂等请求号"),
+    UniqueConstraint("channel_id", "request_id", name="ux_otp_session_channel_request"),
     comment="OTP会话表",
 )
 
@@ -97,4 +101,18 @@ otp_active_session = Table(
     Column("session_id", String(64), nullable=False, unique=True, comment="活动会话 ID"),
     Column("created_at", DateTime, nullable=False, comment="创建时间"),
     comment="活动OTP会话锁表",
+)
+
+# TASK-020: 手机号级活动 Session 占用。phone_hash 为规范化手机号（E.164）的
+# SHA-256，唯一约束由数据库保证；MySQL 是并发事实源，Redis 不作为唯一保证。
+otp_active_phone_session = Table(
+    "otp_active_phone_session",
+    metadata,
+    Column("id", String(26), primary_key=True, comment="主键，应用生成的26位ULID"),
+    Column("phone_hash", String(64), nullable=False, unique=True, comment="规范化手机号的SHA-256十六进制值"),
+    Column("session_id", String(64), nullable=False, index=True, comment="当前持有者Session ID"),
+    Column("channel_id", String(64), nullable=False, comment="当前channel ID"),
+    Column("created_at", DateTime, nullable=False, comment="占用开始时间UTC"),
+    Column("expires_at", DateTime, nullable=False, comment="占用到期时间UTC"),
+    comment="OTP手机号活动占用表",
 )

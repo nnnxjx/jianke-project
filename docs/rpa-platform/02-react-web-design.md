@@ -187,6 +187,8 @@ OTP 队列页面展示名称、编码、授权流程、Android 写入设备、�
 
 Android 设备页面展示绑定状态、应用版本、权限、队列、最后同步、outbox 数量和错误。管理员可生成一次性绑定二维码和撤销设备。
 
+> 本期改造目标（本期已实施，MySQL live 已验证、真机待验证）：若 Web 展示或调用 channel／Session 相关接口，需按 [08-api-contracts.md](08-api-contracts.md) 增加 `PHONE_BUSY`、`DEVICE_CHANNEL_FORBIDDEN`、channel 失效等中文错误映射；队列详情可同步展示设备／手机号／channel 便于排障。独立的 Web channel 管理页面、设备—队列授权关系属于待确认／独立扩展，首期不新增菜单，App 管理 channel 即可满足。
+
 ## 5. 全局交互
 
 ### 5.1 加载与错误

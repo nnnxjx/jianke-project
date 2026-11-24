@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 from urllib.parse import quote
+import os
 import re
 import time
 
@@ -15,6 +16,14 @@ class OtpError(RuntimeError):
 
 class OtpChannelBusy(OtpError):
     pass
+
+
+class OtpPhoneBusy(OtpError):
+    """The normalized phone already has an active platform session."""
+
+
+class OtpSessionExpired(OtpError):
+    """The session reached its server-side expiry and cannot consume a code."""
 
 
 class OtpTimeout(OtpError):
@@ -106,6 +115,13 @@ class OtpSession:
             if status == 408:
                 self.close()
                 raise OtpTimeout(payload.get("code", "OTP_TIMEOUT"))
+            if status == 410 and payload.get("code") == "OTP_SESSION_EXPIRED":
+                # Server-side expiry already released the locks; stop polling.
+                self._closed = True
+                raise OtpSessionExpired("OTP_SESSION_EXPIRED")
+            if status == 410 and payload.get("code") == "OTP_EXPIRED":
+                self.close()
+                raise OtpError("OTP_EXPIRED")
             if status != 200:
                 self.close()
                 raise OtpError(payload.get("code", "OTP_WAIT_FAILED"))
@@ -143,13 +159,32 @@ class OtpClient:
             raise OtpError(payload.get("code", "OTP_QUEUE_MESSAGES_FAILED"))
         return payload
 
-    def open_session(self, *, channel: str, timeout_seconds: int = 120) -> OtpSession:
-        status, payload = self.transport.post(
-            "/api/v1/otp/sessions",
-            {"channelId": channel, "executionId": "current", "timeoutSeconds": timeout_seconds},
-        )
+    def open_session(
+        self,
+        *,
+        channel: str,
+        timeout_seconds: int = 120,
+        execution_id: str | None = None,
+        request_id: str | None = None,
+    ) -> OtpSession:
+        """Occupy the phone before the caller sends the verification code.
+
+        ``request_id`` is an optional idempotency key: retrying with the same key
+        replays the active Session instead of raising ``CHANNEL_BUSY``.
+        """
+        body: dict[str, Any] = {
+            "channelId": channel,
+            "executionId": execution_id or os.getenv("RPA_EXECUTION_ID", "current"),
+            "timeoutSeconds": timeout_seconds,
+        }
+        if request_id:
+            body["requestId"] = request_id
+        status, payload = self.transport.post("/api/v1/otp/sessions", body)
+        if status == 409 and payload.get("code") == "PHONE_BUSY":
+            # Do not trigger send-code when the phone is held by another flow.
+            raise OtpPhoneBusy("PHONE_BUSY")
         if status == 409 and payload.get("code") == "CHANNEL_BUSY":
             raise OtpChannelBusy("CHANNEL_BUSY")
-        if status != 201:
+        if status not in (200, 201):
             raise OtpError(payload.get("code", "OTP_SESSION_FAILED"))
         return OtpSession(self, str(payload["sessionId"]), str(payload["channelId"]), timeout_seconds)

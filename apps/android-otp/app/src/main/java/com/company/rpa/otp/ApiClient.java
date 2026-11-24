@@ -19,6 +19,24 @@ public final class ApiClient {
     public record QueueOption(String queueId, String queueName) {
         @Override public String toString() { return queueName + " (" + queueId + ")"; }
     }
+    public record ChannelOption(String channelId, String phoneNumber, String queueId, String queueName,
+                                String senderPattern, String keywords, String codeRegex, int ttlSeconds,
+                                String matchMode) {}
+
+    /** Stable API failure carrying the server error code for mapping. */
+    public static final class ApiException extends IOException {
+        private final String code;
+        private final int status;
+
+        public ApiException(String code, int status) {
+            super(code);
+            this.code = code;
+            this.status = status;
+        }
+
+        public String code() { return code; }
+        public int status() { return status; }
+    }
 
     private final String baseUrl;
 
@@ -53,6 +71,17 @@ public final class ApiClient {
             String senderPattern,
             List<String> keywords
     ) throws Exception {
+        return createChannel(deviceToken, phoneNumber, queueId, senderPattern, keywords, null);
+    }
+
+    public String createChannel(
+            String deviceToken,
+            String phoneNumber,
+            String queueId,
+            String senderPattern,
+            List<String> keywords,
+            String codeRegex
+    ) throws Exception {
         JSONArray keywordPatterns = new JSONArray();
         for (String keyword : keywords) keywordPatterns.put(keyword);
         JSONObject body = new JSONObject()
@@ -61,7 +90,55 @@ public final class ApiClient {
                 .put("senderPattern", senderPattern)
                 .put("keywordPatterns", keywordPatterns)
                 .put("ttlSeconds", 600);
+        if (codeRegex != null && !codeRegex.isBlank()) body.put("codeRegex", codeRegex);
         return request("POST", "/api/v1/otp/device/channels", deviceToken, body).getString("channelId");
+    }
+
+    public List<ChannelOption> listChannels(String deviceToken) throws Exception {
+        JSONObject response = request("GET", "/api/v1/otp/device/channels", deviceToken, null);
+        JSONArray items = response.optJSONArray("items");
+        List<ChannelOption> channels = new ArrayList<>();
+        if (items == null) return channels;
+        for (int index = 0; index < items.length(); index++) {
+            JSONObject item = items.optJSONObject(index);
+            if (item == null) continue;
+            channels.add(new ChannelOption(
+                    item.optString("channelId", ""),
+                    item.optString("phoneNumber", ""),
+                    item.optString("queueId", ""),
+                    item.optString("queueName", ""),
+                    item.optString("senderPattern", ""),
+                    String.join(",", jsonToList(item.optJSONArray("keywordPatterns"))),
+                    item.optString("codeRegex", ""),
+                    item.optInt("ttlSeconds", 600),
+                    item.optString("matchMode", "CHANNEL_SERIAL")
+            ));
+        }
+        return channels;
+    }
+
+    /**
+     * PATCH only the fields the App edits. Omitted fields keep their stored
+     * value, so editing a rule never clears codeRegex or resets the TTL.
+     */
+    public void updateChannel(String deviceToken, String channelId, String senderPattern, List<String> keywords) throws Exception {
+        JSONArray keywordPatterns = new JSONArray();
+        for (String keyword : keywords) keywordPatterns.put(keyword);
+        JSONObject body = new JSONObject()
+                .put("senderPattern", senderPattern)
+                .put("keywordPatterns", keywordPatterns);
+        request("PATCH", "/api/v1/otp/device/channels/" + channelId, deviceToken, body);
+    }
+
+    public void retireChannel(String deviceToken, String channelId) throws Exception {
+        request("POST", "/api/v1/otp/device/channels/" + channelId + "/retire", deviceToken, null);
+    }
+
+    private static List<String> jsonToList(JSONArray array) {
+        List<String> values = new ArrayList<>();
+        if (array == null) return values;
+        for (int index = 0; index < array.length(); index++) values.add(String.valueOf(array.opt(index)));
+        return values;
     }
 
     public void uploadMessage(
@@ -97,10 +174,11 @@ public final class ApiClient {
             int status = connection.getResponseCode();
             String responseBody = read(status >= 400 ? connection.getErrorStream() : connection.getInputStream());
             if (status < 200 || status >= 300) {
-                String code = responseBody;
-                try { code = new JSONObject(responseBody).optString("code", responseBody); }
+                String code = "";
+                try { code = new JSONObject(responseBody).optString("code", ""); }
                 catch (Exception ignored) {}
-                throw new IOException("HTTP " + status + ": " + code);
+                if (code.isBlank()) code = "HTTP_" + status;
+                throw new ApiException(code, status);
             }
             return responseBody.isBlank() ? new JSONObject() : new JSONObject(responseBody);
         } finally {

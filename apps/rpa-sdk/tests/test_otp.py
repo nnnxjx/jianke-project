@@ -1,6 +1,14 @@
 import pytest
 
-from rpa_sdk.otp import OtpChannelBusy, OtpClient, OtpTimeout, RequestsTransport, extract_code
+from rpa_sdk.otp import (
+    OtpChannelBusy,
+    OtpClient,
+    OtpPhoneBusy,
+    OtpSessionExpired,
+    OtpTimeout,
+    RequestsTransport,
+    extract_code,
+)
 
 
 class FakeTransport:
@@ -134,3 +142,70 @@ def test_wait_timeout_releases_session():
         session.wait_code()
 
     assert transport.calls[-1] == ("DELETE", "/api/v1/otp/sessions/session-1")
+
+
+def test_phone_busy_is_stable_sdk_error_without_sending_code():
+    transport = FakeTransport([(409, {"code": "PHONE_BUSY"})])
+
+    with pytest.raises(OtpPhoneBusy, match="PHONE_BUSY"):
+        OtpClient(transport).open_session(channel="ch-1")
+
+    # Only the session request was made; no wait/consume/send flow is triggered.
+    assert transport.calls == [
+        ("POST", "/api/v1/otp/sessions", {"channelId": "ch-1", "executionId": "current", "timeoutSeconds": 120}),
+    ]
+
+
+def test_channel_busy_remains_compatible():
+    transport = FakeTransport([(409, {"code": "CHANNEL_BUSY"})])
+
+    with pytest.raises(OtpChannelBusy, match="CHANNEL_BUSY"):
+        OtpClient(transport).open_session(channel="ch-1")
+
+
+def test_session_expiry_stops_polling_and_is_stable_error():
+    transport = FakeTransport([
+        (201, {"sessionId": "session-1", "channelId": "ch-1"}),
+        (410, {"code": "OTP_SESSION_EXPIRED"}),
+    ])
+    session = OtpClient(transport).open_session(channel="ch-1")
+
+    with pytest.raises(OtpSessionExpired, match="OTP_SESSION_EXPIRED"):
+        session.wait_code()
+
+    # Server already released locks; SDK must not keep polling or re-close.
+    assert [call[0] for call in transport.calls] == ["POST", "GET"]
+
+
+def test_open_session_sends_timeout_seconds_to_server():
+    transport = FakeTransport([(201, {"sessionId": "session-1", "channelId": "ch-1"})])
+
+    session = OtpClient(transport).open_session(channel="ch-1", timeout_seconds=45)
+
+    assert session.timeout_seconds == 45
+    assert transport.calls[0][2]["timeoutSeconds"] == 45
+
+
+def test_open_session_sends_execution_and_request_id():
+    transport = FakeTransport([(201, {"sessionId": "session-1", "channelId": "ch-1"})])
+
+    OtpClient(transport).open_session(channel="ch-1", execution_id="exec-9", request_id="req-9")
+
+    body = transport.calls[0][2]
+    assert body["executionId"] == "exec-9"
+    assert body["requestId"] == "req-9"
+
+
+def test_open_session_omits_request_id_when_not_provided():
+    transport = FakeTransport([(201, {"sessionId": "session-1", "channelId": "ch-1"})])
+
+    OtpClient(transport).open_session(channel="ch-1")
+
+    assert "requestId" not in transport.calls[0][2]
+
+
+def test_phone_busy_and_session_expired_are_exported():
+    from rpa_sdk import OtpPhoneBusy as ExportedPhoneBusy, OtpSessionExpired as ExportedExpired
+
+    assert ExportedPhoneBusy is OtpPhoneBusy
+    assert ExportedExpired is OtpSessionExpired
