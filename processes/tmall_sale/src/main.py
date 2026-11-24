@@ -131,6 +131,10 @@ return window.__tmallCategorySearchState
 """
 
 
+class PrecheckUnavailable(RuntimeError):
+  code = 'PRECHECK_UNAVAILABLE'
+
+
 class TmallShelve():
   def __init__(self, excel_path=None, work_dir=None):
         self.platform = 1
@@ -196,8 +200,7 @@ class TmallShelve():
     except Exception as exc:
         self.error_message = f'禁售校验失败，禁止上架：无法读取店铺名称: {exc}'
         self.trace(self.error_message)
-        runtime.complete([], "PRECHECK_UNAVAILABLE")
-        return items
+        raise PrecheckUnavailable(self.error_message) from exc
 
     dfs = base.readFiles(self.excel)
     if '结果' not in dfs.columns:
@@ -1435,24 +1438,26 @@ def main(argv=None):
       excel_path = excel_path or cfg.get('excelPath')
       work_dir = work_dir or cfg.get('workDir')
 
-  # 兜底：没有任何配置时，依次在脚本/可执行文件同级、流程包根、仓库根、cwd 下找 data/tmall.xlsx
-  if not excel_path:
-      _base = (
-          Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False)
-          else Path(__file__).resolve().parent
-      )
-      for _candidate in (_base / 'data' / 'tmall.xlsx',
-                         _base.parent / 'data' / 'tmall.xlsx',
-                         _base.parents[2] / 'data' / 'tmall.xlsx',
-                         Path.cwd() / 'data' / 'tmall.xlsx'):
-          if _candidate.is_file():
-              excel_path = str(_candidate)
+  if not excel_path and not args.login_only:
+      frozen = getattr(sys, 'frozen', False)
+      base_dir = Path(sys.executable if frozen else __file__).resolve().parent
+      search_dirs = [base_dir, base_dir.parent]
+      if not frozen:
+          search_dirs.extend(base_dir.parents[2:3])  # 源码位于 processes/tmall_sale/src
+      search_dirs.append(Path.cwd())
+      for directory in search_dirs:
+          candidate = directory / 'data' / 'tmall.xlsx'
+          if candidate.is_file():
+              excel_path = str(candidate)
               break
 
   work = Path(work_dir or (Path(excel_path).resolve().parent if excel_path else Path.cwd()))
   runtime = Runtime(work, output=args.output)
   tmall = None
   try:
+      if not args.login_only and (not excel_path or not Path(excel_path).is_file()):
+          target = excel_path or 'data/tmall.xlsx'
+          raise FileNotFoundError(f'找不到商品 Excel：{target}。请用 --excelPath 指定表格的完整路径。')
       tmall = TmallShelve(excel_path, str(work))
       if args.login_only:
           tmall.browser.get('https://myseller.taobao.com/home.htm/QnworkbenchHome/')

@@ -23,7 +23,7 @@ _src = _os.path.join(_root, "src")
 _repo_root = _os.path.abspath(_os.path.join(_root, "..", ".."))
 _resources = _os.path.join(_repo_root, "resources")
 _icon = _os.path.join(_resources, "icon", "tmall.ico")
-_version = "1.1.0"
+_version = "1.1.9"
 
 _datas, _binaries, _hidden = [], [], []
 
