@@ -12,6 +12,7 @@ Excel 列（本流程专用，见 README / DESIGN）：
 from __future__ import annotations
 
 import json
+import re
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
@@ -60,6 +61,13 @@ def money(value, field):
     if amount <= 0:
         raise FlowError("INPUT_INVALID", f"{field}必须大于零")
     return str(amount)
+
+
+def quantity(spec_text):
+    """从 SKU 规格（语义为购买数量）里抠出首个正整数：'1'->1、'3盒'->3、'2瓶装'->2。"""
+    match = re.search(r"(\d+)", text(spec_text))
+    value = int(match.group(1)) if match else 1
+    return value if value > 0 else 1
 
 
 def build_title(product):
@@ -119,26 +127,53 @@ def read_products(inputs):
             spec = optional(row.get("商品规格")) or optional(row.get("规格"))
             skus = []
             # SKU 组：规格/价格/库存/商家sku（「规格」为第1组，.1/.2 为第2、3组）。
+            groups = []
             for suffix in ("", ".1", ".2"):
                 sku_spec = optional(row.get(f"规格{suffix}"))
-                if not sku_spec:
-                    continue
-                label = f"规格{suffix}" if suffix else "规格"
-                price_raw = optional(row.get(f"价格{suffix}"))
-                stock_raw = row.get(f"库存{suffix}")
+                if sku_spec:
+                    groups.append({
+                        "suffix": suffix,
+                        "label": f"规格{suffix}" if suffix else "规格",
+                        "spec": sku_spec,
+                        "price": optional(row.get(f"价格{suffix}")),
+                        "stock": row.get(f"库存{suffix}"),
+                    })
+
+            # 基准单价 = 第一组价格 ÷ 第一组数量；第一组没价格则无法推算后续组。
+            unit_price = None
+            if groups and groups[0]["price"]:
+                unit_price = number(groups[0]["price"]) / Decimal(quantity(groups[0]["spec"]))
+
+            for group in groups:
+                label, group_spec = group["label"], group["spec"]
+                price_raw, stock_raw = group["price"], group["stock"]
+                # 表格有价格直接用；只有空值时才按「基准单价 × 本组数量」自动计算。
+                if not price_raw and unit_price is not None:
+                    price_raw = str((unit_price * Decimal(quantity(group_spec))).quantize(
+                        Decimal("0.01"), rounding=ROUND_HALF_UP))
+                    log.get_logger("excel", "SYSTEM").info(
+                        "excel.price_derived", f"第 {index} 行 {label} 价格缺省，按单价×数量自动计算",
+                        step="excel", row=index, sku=label, price=price_raw)
                 if not price_raw:
-                    raise FlowError("INPUT_INVALID", f"第 {index} 行 {label} 缺少价格")
+                    raise FlowError("INPUT_INVALID",
+                                    f"第 {index} 行 {label} 缺少价格，且第一组无价格可推算单价")
+                # 库存表格有值用表格的，空值继承第一组。
+                if not optional(stock_raw) and skus:
+                    stock_raw = skus[0]["stock"]
+                    log.get_logger("excel", "SYSTEM").warning(
+                        "excel.stock_inherited", f"第 {index} 行 {label} 缺库存，继承第一组",
+                        step="excel", row=index, sku=label, stock=stock_raw)
                 if not optional(stock_raw):
                     raise FlowError("INPUT_INVALID", f"第 {index} 行 {label} 缺少库存")
                 sku_stock = number(stock_raw)
                 if sku_stock < 0 or sku_stock != sku_stock.to_integral_value():
                     raise FlowError("INPUT_INVALID", f"第 {index} 行 {label} 库存须为非负整数")
                 skus.append({
-                    "spec": sku_spec,
+                    "spec": group_spec,
                     "price": money(price_raw, "价格"),
                     "stock": str(int(sku_stock)),
-                    "skuCode": (optional(row.get(f"商家sku{suffix}"))
-                                or optional(row.get(f"商家SKU{suffix}")) or product_id),
+                    "skuCode": (optional(row.get(f"商家sku{group['suffix']}"))
+                                or optional(row.get(f"商家SKU{group['suffix']}")) or product_id),
                 })
             if not skus:
                 # 旧格式兜底：没有「规格」组时，用整行的 价格/库存 作为唯一 SKU。

@@ -164,14 +164,22 @@ def run(inputs, runtime, page_factory=None, image_tool_factory=ImageTool, workfl
                     source = run_step("listing.image", "准备主图",
                                       workflow.prepare_main_image,
                                       product, image_tool, runtime.work / "posters")
-                    if source is not None:
-                        item["jfs"] = source[1]  # 链接或本地文件路径，写回结果列
+                    if source is None:
+                        # 准备主图失败（接口 400/图片缺失等）：后续步骤都依赖主图，
+                        # 继续填只会留下半个商品。直接记录失败、写回结果列，跳到下一条。
+                        item.update(status="FAILED", errorCode="IMAGE_PREPARE_FAILED",
+                                    message="；".join(step_failures) or "准备主图失败")
+                        runtime.log("product.failed", item["message"], "result", level="ERROR",
+                                    productId=product["productId"],
+                                    errorCode="IMAGE_PREPARE_FAILED")
+                        finalize(item)
+                        continue
+                    item["jfs"] = source[1]  # 链接或本地文件路径，写回结果列
                     run_step("listing.category", "选择类目", workflow.select_category, category_path)
                     run_step("listing.title", "填写标题", workflow.fill_title, product)
                     run_step("listing.brand", "填写品牌", workflow.fill_brand_item, product)
-                    if source is not None:
-                        run_step("listing.main_image", "上传主图",
-                                 workflow.upload_main_image, source)
+                    run_step("listing.main_image", "上传主图",
+                             workflow.upload_main_image, source)
                     # 「主图类目」已由上游/人工填好，不再重复定位（其入口仅主图上传后
                     # 才出现且易误判），直接切「销售属性」页签继续填规格与 SKU。
                     run_step("listing.sku", "填写规格与 SKU", workflow.fill_spec_sku, product)

@@ -51,8 +51,11 @@ def _load_template() -> Template:
     return Template(_template_path().read_text(encoding="utf-8"))
 
 
-def _image_data_uri(path) -> str:
-    p = Path(path)
+def _image_data_uri(path_or_uri) -> str:
+    text = "" if path_or_uri is None else str(path_or_uri).strip()
+    if text.startswith("data:"):
+        return text
+    p = Path(text)
     if not p.exists():
         raise FlowError("IMAGE_INVALID", f"商品主图不存在: {p}")
     mime = {
@@ -63,14 +66,42 @@ def _image_data_uri(path) -> str:
     return f"data:{mime};base64,{b64}"
 
 
-def render_html(data: dict) -> str:
-    """把 data 渲染成完整 HTML 字符串（图片以 data URI 内嵌，避免路径问题）。
+def _clean(value) -> str:
+    text = "" if value is None else str(value).strip()
+    return "" if text.lower() in {"nan", "none", "null"} else text
 
-    模板中只有 drug_name / drug_img 两个动态位，其余文案已写死在模板里。
+
+def render_html(data: dict) -> str:
+    """渲染海报 HTML。
+
+    入参：
+      title  —— 标题（不含规格），优先使用
+      spec   —— 规格，如 0.5ml:25mg
+      drug_img —— 图片路径或 data URI
+      drug_name —— 兼容旧用法「品牌 药品名 规格」，未传 title 时使用
     """
+    raw = _clean(data.get("title") or data.get("drug_name") or "")
+    spec = _clean(data.get("spec") or "")
+    title = raw
+    # 未显式给规格时，从末尾「空格 + 数字开头的片段」拆出规格
+    if not spec and " " in raw:
+        head, tail = raw.rsplit(" ", 1)
+        if tail and tail[0].isdigit():
+            title, spec = head, tail
+    if not title:
+        raise FlowError("POSTER_TITLE_EMPTY", "缺少标题（title / drug_name）")
+    image = data.get("drug_img") or ""
+    if not image:
+        raise FlowError("POSTER_IMAGE_EMPTY", "缺少商品图（drug_img）")
+
+    extra = {k: v for k, v in data.items()
+             if k not in {"title", "spec", "drug_name", "drug_img"}}
     return _load_template().render(
-        drug_name=data["drug_name"],
-        drug_img=_image_data_uri(data["drug_img"]),
+        title=title,
+        spec=spec,
+        drug_name=raw,          # 兼容旧模板
+        drug_img=_image_data_uri(image),
+        **extra,
     )
 
 
@@ -114,13 +145,19 @@ def compose_poster(data: dict, out_png, browser: "ChromiumPage | None" = None,
 
 def _main():
     ap = argparse.ArgumentParser(description="本地合成京东主图（Chromium 渲染预览）")
-    ap.add_argument("--drug", required=True, help="药品名称+规格")
-    ap.add_argument("--img", required=True, help="商品白底主图路径")
+    ap.add_argument("--title", help="标题（不含规格），如：瑞达普 普乐司兰钠注射液")
+    ap.add_argument("--spec", help="规格，如：0.5ml:25mg")
+    ap.add_argument("--drug", help="兼容旧用法：品牌 药品名 规格（未传 --title 时使用）")
+    ap.add_argument("--img", required=True, help="商品白底主图路径或 data URI")
     ap.add_argument("--out", default="preview_poster.png")
     args = ap.parse_args()
+    if not (args.title or args.drug):
+        ap.error("必须提供 --title 或 --drug")
 
     data = {
-        "drug_name": args.drug,
+        "title": args.title or "",
+        "spec": args.spec or "",
+        "drug_name": args.drug or "",
         "drug_img": args.img,
     }
     out = compose_poster(data, args.out)

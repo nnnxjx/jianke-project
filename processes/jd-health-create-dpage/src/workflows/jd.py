@@ -78,6 +78,7 @@ class HealthPage:
         self.search_results = []            # 最近一次标品库查询跨页采集的全部结果行
         self._error_watch_step = ""         # 当前错误监听所属步骤
         self._error_watch_logged = set()    # 已写日志的错误，避免轮询时重复打印
+        self._dirty_page = False            # 上一条商品是否留下弹窗/页面污染
 
     # ------------------------------------------------------------ 基础设施
     def sleep(self, min_seconds=1, max_seconds=3):
@@ -588,8 +589,13 @@ class HealthPage:
         self.close_other_tabs()
         self.dismiss_leave_modal()
 
-        # 当前已经在标品库且表单可用：直接用，不再加载
-        if self._std_lib_ready():
+        self.dismiss_fit_modal()
+        dirty = getattr(self, "_dirty_page", False)
+        if dirty:
+            self._dirty_page = False
+            self.log.info("std.renavigate", "上一条商品留下弹窗，重新导航标品库")
+        # 只有干净页面才允许复用
+        if not dirty and self._std_lib_ready():
             self.log.info("std.reuse", "当前已在标品库且查询表单就绪，跳过导航")
             return True
 
@@ -690,6 +696,7 @@ class HealthPage:
         while time.monotonic() < deadline:
             errors = self._read_error_watch()
             if errors:
+                self.dismiss_fit_modal()      # 先清弹窗，避免污染下一条商品
                 self._raise_platform_error(
                     "STD_BUILD_REJECTED",
                     errors,
@@ -893,6 +900,7 @@ class HealthPage:
         while time.monotonic() < deadline:
             errors = self._read_error_watch()
             if errors:
+                self.dismiss_fit_modal()      # 先清弹窗，避免污染下一条商品
                 self._raise_platform_error(
                     "CREATE_REJECTED",
                     errors,
@@ -1868,6 +1876,25 @@ class HealthPage:
                       **{k: str(v)[:80] for k, v in info.items()})
         return True
 
+
+    def dismiss_fit_modal(self) -> bool:
+        """关闭京东 fit-modal「知道了」提示弹窗；关过就标记下一条必须重新导航。"""
+        closed = self.page.run_js(r"""
+          (() => {
+            const body = document.querySelector('.fit-modal-confirm-body');
+            if (!body) return false;
+            const btn = [...document.querySelectorAll('.fit-modal-confirm-btns button')]
+              .find(b => (b.innerText || '').indexOf('知道了') >= 0);
+            if (!btn) return false;
+            btn.click();
+            return true;
+          })()
+        """)
+        if closed:
+            self._dirty_page = True
+            self.log.info("dialog.fit_dismissed", "已关闭 fit-modal 提示弹窗")
+            self.sleep(0.3, 0.6)
+        return bool(closed)
 
     def dismiss_leave_modal(self):
         """尽力点掉可能存在的原生离开确认框（beforeunload 弹出的浏览器对话框）。

@@ -360,10 +360,16 @@ return {state: 'ok', accept: (inp.getAttribute('accept') || '').slice(0, 30),
 # 借鉴 jd-non-drug-sale 的 HEALTH_UPLOAD_FILES_JS：CDP setFileInputFiles 对 Vue
 # 组件静默无效（fileCount 恒 0），须 JS 直接赋值 input.files + dispatch change。
 MAIN_IMAGE_FILES_JS = """
-(function(arg){
+return (function(arg){
   const b64 = arg.b64, name = arg.name, type = arg.mime;
-  const input = document.querySelector('.shop-main-img input[type="file"]');
-  if(!input) return {ok:false, reason:'no-input'};
+  const inputs = [...document.querySelectorAll('input[type="file"]')];
+  const input = document.querySelector('.shop-sku-img-uploader input[type="file"]')
+             || document.querySelector('.shop-sku-spec-image input[type="file"]')
+             || document.querySelector('#skuTable input[type="file"]')
+             || inputs.find(i => /image/i.test(i.getAttribute('accept') || ''));
+  if(!input) return {ok:false, reason:'no-input',
+    inputs: inputs.map(i => ({cls: (i.parentElement && i.parentElement.className || '').toString().slice(0,60),
+                              accept: (i.getAttribute('accept') || '').slice(0,60)}))};
   const bin = atob(b64); const len = bin.length;
   const bytes = new Uint8Array(len);
   for(let i=0;i<len;i++) bytes[i]=bin.charCodeAt(i);
@@ -372,20 +378,24 @@ MAIN_IMAGE_FILES_JS = """
   input.files = dt.files;
   input.dispatchEvent(new Event('change', {bubbles:true}));
   input.dispatchEvent(new Event('input', {bubbles:true}));
-  return {ok:true, count: input.files ? input.files.length : 0};
+  return {ok:true, count: input.files ? input.files.length : 0,
+          recheck: input.files ? input.files.length : -1,
+          cls: (input.parentElement && input.parentElement.className || '').toString().slice(0,60)};
 })(arguments[0]);
 """
 
-# 上传进度：主图区里出现 <img> 缩略图即视为上传成功。
-# 真实容器是 .shop-main-img / .shop-upload（不是 shop-img-upload）；
-# 占位「+ 主图」是 <svg> 不是 <img>，故 img 数从 0 变正即完成。
+# 上传进度：新页面没有 .shop-main-img，主图区在「1:1主图 / SKU 表规格图」下。
+# 占位「+ 主图 / 上传图片」是 <svg>，故 img 数变正或 add-item 消失即视为完成。
 IMAGE_PROGRESS_JS = """
-const root = document.querySelector('.shop-main-img')
-          || document.querySelector('.shop-main-img-upload-wrapper')
-          || document.querySelector('[class*="shop-upload"]');
+const root = document.querySelector('.shop-sku-img-group')
+          || document.querySelector('.shop-sku-spec-image')
+          || document.querySelector('#skuTable')
+          || document.querySelector('.shop-main-img')
+          || document.querySelector('.shop-main-img-upload-wrapper');
 if (!root) return {zoneFound: false, imgCount: 0};
 return {zoneFound: true, imgCount: root.querySelectorAll('img').length,
         itemCount: root.querySelectorAll('[class*="upload-item"]').length,
+        addRemoved: !root.querySelector('.add-item'),
         loading: /(上传中|uploading)/i.test(root.textContent || '')};
 """
 
@@ -1316,24 +1326,25 @@ return !!(el && /is-checked/.test(el.className || ''));
         self._record("filled", "mainImage(jfs)")
 
     def _main_image_card(self):
-        """主图区「+ 主图」可点卡片（点击弹文件框）。真实 DOM：
-        .shop-main-img > .shop-upload > ul > li.shop-upload__upload__upload-logo。"""
-        for sel in (".shop-main-img [class*='upload-logo']",
-                    ".shop-main-img-upload-wrapper [class*='upload-logo']",
-                    "[class*='shop-main-img'] [class*='upload-logo']"):
+        """主图上传入口。新版京东后台无 .shop-main-img，入口在销售属性「1:1主图」
+        下的 .shop-sku-img-uploader.add-item，或 SKU 表规格图列的上传图片卡片。"""
+        for sel in (".shop-sku-img-uploader.add-item",
+                    "#skuTable .shop-img-upload__upload-logo",
+                    ".shop-img-upload__upload-logo",
+                    ".shop-main-img [class*='upload-logo']"):
             ele = self.page.ele(f"css:{sel}", timeout=0.5)
-            if ele is None:
+            if not ele:  # DrissionPage 找不到时返回 NoneElement（布尔值为 False）
                 continue
             try:
                 if ele.states.is_displayed:
                     return ele
             except Exception:  # noqa: BLE001
-                return ele
+                continue
         return None
 
     def _safe_click(self, ele, tag="", by_js=True):
         """点击元素。by_js=True 时用 JS 直接触发 DOM click，不依赖窗口可见（支持最小化运行）。"""
-        if ele is None:
+        if not ele:
             return False
         try:
             if by_js:
@@ -1345,6 +1356,65 @@ return !!(el && /is-checked/.test(el.className || ''));
         except Exception as exc:  # noqa: BLE001
             self.runtime.log("click.skipped", f"{tag} 点击跳过: {exc}", "actions", level="WARNING")
             return False
+
+    def _goto_product_images(self, tries=20):
+        """点顶部锚点导航「商品图片」，直接滚到主图模式/主图区（比盲滚可靠）。"""
+        info = None
+        for _ in range(tries):
+            info = self.page.run_js("""
+const vis = n => { const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+const navs = [...document.querySelectorAll('.head-navigation .nav')].filter(vis);
+const hit = navs.find(n => (n.textContent || '').replace(/\\s+/g, '').includes('商品图片'));
+if (!hit) return {state: 'notfound', navs: navs.map(n => (n.textContent || '').trim())};
+hit.setAttribute('data-nav-images', '1');
+return {state: 'ok', active: /active/.test(hit.className || '')};
+""")
+            if isinstance(info, dict) and info.get("state") == "ok":
+                nav = self.page.ele('css:[data-nav-images="1"]', timeout=2)
+                if nav and self._safe_click(nav, "navProductImages"):
+                    time.sleep(1.0)
+                    return info
+            step = self.page.run_js(SCROLL_STEP_JS) or {}
+            time.sleep(0.3)
+            if step.get("bottom") and not step.get("moved"):
+                break
+        self.runtime.log("image.nav", f"导航栏未找到「商品图片」: {info}", "images",
+                         level="WARNING")
+        return info
+
+    def _switch_single_main_image_mode(self):
+        """滚到商品图片区后，若选中的是「多套主图模式」，切到「一套主图模式」。"""
+        info = self.page.run_js("""
+const vis = n => { const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+const tabs = [...document.querySelectorAll('.shop-image-mode-switch [role="tab"]')].filter(vis);
+const single = tabs.find(t => (t.textContent || '').replace(/\\s+/g, '').includes('一套主图模式'));
+if (!single) return {state: 'notfound', tabs: tabs.map(t => (t.textContent || '').trim())};
+if (single.getAttribute('aria-selected') === 'true' || /is-active/.test(single.className || ''))
+  return {state: 'already'};
+single.setAttribute('data-main-mode-tab', '1');
+return {state: 'ok'};
+""")
+        if isinstance(info, dict) and info.get("state") == "ok":
+            tab = self.page.ele('css:[data-main-mode-tab="1"]', timeout=2)
+            if tab and self._safe_click(tab, "mainModeSingle"):
+                time.sleep(1.0)
+        return info
+
+    def _scroll_until_main_image_card(self, tries=20):
+        """逐步下滚，直到「主图」上传卡片真实出现且可见；滚到底没有则返回 None。"""
+        for _ in range(tries):
+            card = self._main_image_card()
+            if card:
+                try:
+                    if card.states.is_displayed:
+                        return card
+                except Exception:  # noqa: BLE001
+                    pass
+            info = self.page.run_js(SCROLL_STEP_JS) or {}
+            time.sleep(0.4)
+            if info.get("bottom") and not info.get("moved"):
+                break
+        return None
 
     def _upload_main_image_by_file(self, path):
         """本地文件上传主图（替代羚珑 JFS 链接）。
@@ -1360,15 +1430,20 @@ return !!(el && /is-checked/.test(el.className || ''));
         if not p.is_file():
             raise FlowError("IMAGE_MISSING", f"主图文件不存在: {p}")
 
-        # 1) 滚动逼出主图区（1:1 主图懒渲染，input 才进 DOM）
-        for _ in range(4):
-            self.page.run_js(SCROLL_JS.replace("__TEXT__", json.dumps("商品图片")))
-            self.page.run_js(SCROLL_JS.replace("__TEXT__", json.dumps("1:1主图")))
-            time.sleep(0.6)
-            if self._main_image_card() is not None:
-                break
+        # 1) 点顶部导航「商品图片」，滚到主图模式/主图区
+        self._goto_product_images()
 
-        # 2) 首选：JS 直写主图区 input（不触发 file chooser，不弹框，支持最小化）
+        # 2) 若当前是「多套主图模式」，切到「一套主图模式」——切完上传控件才渲染
+        mode = self._switch_single_main_image_mode()
+        self.runtime.log("image.mode", f"主图模式: {mode}", "images")
+
+        # 3) 切模式后 DOM 重渲染，重新定位「主图」上传卡片
+        card = self._scroll_until_main_image_card()
+        self.runtime.log("image.zone",
+                         "主图上传卡片已定位" if card else "切模式后仍未找到上传卡片",
+                         "images", level="INFO" if card else "WARNING")
+
+        # 4) 首选：JS 直写主图区 input（不触发 file chooser，不弹框，支持最小化）
         ok = self._set_main_image_files_js(str(p)) and self._wait_upload_done()
 
         # 3) 兜底：拖拽模拟（drop 事件，不触发 file chooser，不弹框）
@@ -1399,11 +1474,17 @@ return !!(el && /is-checked/.test(el.className || ''));
                             "主图上传失败：JS 直写、拖拽、图片空间均未生效")
 
         # 5) 第二轮：主图2/3/4（暂沿用图片空间弹框，多图直写待后续验证）
+        # 5) 第二轮：主图2/3/4（暂沿用图片空间弹框，多图直写待后续验证）
+        self.runtime.log("image.round2_wait", "主图1已上传，休眠 3 秒准备第二轮", "images",level="WARNING")
+        time.sleep(3)
+        self.runtime.log("image.round2_start", "开始第二轮：添加主图2/3", "images",
+                         names=["0276320320f043fa[1].png", "0276320320f1516e[1].png"],level="WARNING")
         try:
-            self._add_images_via_image_space(["主图2", "主图3.png"])
+            self._add_images_via_image_space(["0276320320f1516e[1].png","0276320320f1516e[1].png", "0276320320f043fa[1].png"])
         except Exception as exc:  # noqa: BLE001
             self.runtime.log("image.add_error", f"第二轮多选失败: {exc}", "images",
                              level="WARNING")
+        self.runtime.log("image.round2_end", "第二轮结束", "images",level="WARNING")
 
         self._record("filled", f"mainImage(file:{p.name})")
 
@@ -1858,21 +1939,14 @@ return !!(el && /is-checked/.test(el.className || ''));
                                          level="WARNING")
                         continue
                 else:
-                    card = None
-                    for _ in range(4):
-                        self.page.run_js(SCROLL_JS.replace("__TEXT__", json.dumps("商品图片")))
-                        self.page.run_js(SCROLL_JS.replace("__TEXT__", json.dumps("1:1主图")))
-                        time.sleep(0.4)
-                        card = self._main_image_card()
-                        if card is not None:
-                            break
-                    if card is None:
+                    card = self._scroll_until_main_image_card(tries=12)
+                    if not card:
                         self.runtime.log("image.add_no_card",
                                          f"[{i}] 未定位 +主图 卡片，跳过 {nm}", "images",
                                          level="WARNING")
                         continue
                     self._safe_click(card, f"mainImageCard-{i}")
-                time.sleep(1.4)
+                time.sleep(2)
                 if not self._wait_image_space():
                     self.runtime.log("image.add_dialog", f"[{i}] 未出现弹框，跳过 {nm}",
                                      "images", level="WARNING")
@@ -1889,7 +1963,7 @@ return !!(el && /is-checked/.test(el.className || ''));
                 if not self._search_in_dialog(nm):
                     self.runtime.log("image.add_search", f"[{i}] 搜索 {nm} 失败", "images",
                                      level="WARNING")
-                time.sleep(0.8)
+                time.sleep(1)
                 # 5) 选中这一张（点图片上方/复选框，不进裁剪）
                 if not self._click_image_by_name(nm):
                     self.runtime.log("image.add_select_fail",
@@ -1898,6 +1972,7 @@ return !!(el && /is-checked/.test(el.className || ''));
                         self._close_image_space()
                     continue
                 # 6) 点「确定」
+                time.sleep(1)
                 conf = self.page.run_js(IMAGE_DIALOG_CONFIRM_JS)
                 if isinstance(conf, dict) and conf.get("state") == "ok":
                     btn = self.page.ele('css:[data-image-confirm="1"]', timeout=1)
@@ -2004,12 +2079,13 @@ return !!(el && /is-checked/.test(el.className || ''));
         return False
 
     def _wait_upload_done(self, timeout=60):
-        """轮询主图区：出现 >=1 张图片卡片即视为上传完成。"""
+        """轮询主图区：出现 >=1 张缩略图，或上传占位卡片消失即视为完成。"""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             info = self.page.run_js(IMAGE_PROGRESS_JS)
-            if isinstance(info, dict) and info.get("zoneFound") and info.get("imgCount", 0) >= 1:
-                return True
+            if isinstance(info, dict) and info.get("zoneFound"):
+                if info.get("imgCount", 0) >= 1 or info.get("addRemoved"):
+                    return True
             time.sleep(0.8)
         return False
 

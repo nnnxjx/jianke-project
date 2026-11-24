@@ -2,8 +2,8 @@
 """京东「健康极致发品」建品流程（rpa_sdk + DrissionPage 版）单文件 EXE 打包配置。
 
 打包（在流程目录、已装 Python 3.12 + uv 的环境）：
-    uv run --locked --no-dev --extra build python -m PyInstaller ^
-        jd-health-create-dpage.spec --noconfirm --clean
+    uv run --locked --no-dev --extra build python -m PyInstaller jd-health-create-dpage.spec --noconfirm --clean
+
 
 产物：
     dist\\jd-health-create-dpage-0.1.0.exe   （单文件，无 _internal/ 目录）
