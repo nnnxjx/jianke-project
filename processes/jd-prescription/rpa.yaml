@@ -1,6 +1,6 @@
 schemaVersion: 1
 code: jd-prescription
-version: 0.1.0
+version: 0.1.1
 name: 京东处方拉取独立流程
 description: 下载京东处方图片和处方列表并同步处方信息
 owner: rpa-team

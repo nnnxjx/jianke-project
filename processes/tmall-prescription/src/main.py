@@ -52,12 +52,32 @@ def load_input(path: str | Path) -> dict[str, Any]:
     return payload
 
 
+def resolve_platform_input() -> None:
+    """平台通过 RPA_INPUT_FILE 传参（内容形如 {"input": "<配置路径>"}）；
+    解包出真正的配置文件路径，写入 TMALL_PRESCRIPTION_CONFIG。
+    本地直跑无该环境变量时不做任何事。
+    """
+    input_file = os.environ.get("RPA_INPUT_FILE")
+    if not input_file or not Path(input_file).is_file():
+        return
+    try:
+        with Path(input_file).open("r", encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except (OSError, ValueError):
+        return
+    if isinstance(payload, dict) and isinstance(payload.get("input"), str) and payload["input"].strip():
+        config_path = Path(os.path.expandvars(payload["input"].strip()))
+        if config_path.is_file():
+            os.environ["TMALL_PRESCRIPTION_CONFIG"] = str(config_path.resolve())
+
+
 def main() -> int:
     load_local_environment()
+    resolve_platform_input()
     parser = argparse.ArgumentParser(description="天猫处方单独立流程")
     parser.add_argument(
         "--input",
-        default=os.environ.get("RPA_INPUT_FILE") or str(ROOT / "input.local.json"),
+        default=os.environ.get("TMALL_PRESCRIPTION_CONFIG") or os.environ.get("RPA_INPUT_FILE") or str(ROOT / "input.local.json"),
         help="任务输入 JSON 路径",
     )
     args = parser.parse_args()

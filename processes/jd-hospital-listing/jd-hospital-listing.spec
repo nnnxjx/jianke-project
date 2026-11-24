@@ -13,10 +13,9 @@ EXE 零配置文件：浏览器自动探测、excelPath/workDir 默认 EXE 旁�
 import os as _os
 import sys as _sys
 
-# 仓库级公共检查模块在 E:\py-rpa\src\common，不在本流程 src 下；
-# PyInstaller 执行 spec 时无 __file__，故以执行 pyinstaller 的 cwd（流程目录）为基准，
-# 用 ../../src/common 绝对化定位（按约定在 processes/jd-hospital-listing 下打包）。
-_REPO_COMMON = _os.path.abspath(_os.path.join('..', '..', 'src', 'common'))
+# 公共检查模块已随流程自带副本放进 src/common，EXE 与平台包都指向它，
+# 不再依赖仓库根 ../../src/common，保证流程完全自包含。
+_LOCAL_COMMON = _os.path.abspath(_os.path.join('src', 'common'))
 
 _sys.path.insert(0, _os.path.abspath('src'))
 
@@ -41,7 +40,7 @@ a = Analysis(
     # poster_template.html 随包打入 modules/（冻结态 __file__ 在 _MEI/modules，可兜底命中）；
     # 也支持在 EXE 旁放 templates/poster_template.html 覆盖。
     datas=[('resources', 'resources'),
-           (_REPO_COMMON, 'src/common'),
+           (_LOCAL_COMMON, 'src/common'),
            ('src/modules/poster_template.html', 'modules')] + _dp_datas + _wp_datas,
     hiddenimports=[
         'rpa_sdk', 'rpa_sdk.browser', 'rpa_sdk.log', 'rpa_sdk.otp',
@@ -50,6 +49,8 @@ a = Analysis(
         'jinja2', 'weasyprint', 'cv2',
         'modules.precheck', 'modules.catalog',
         'modules.image_tool', 'modules.runtime', 'workflows.jd',
+        'common', 'common.service', 'common.service.banned_channel',
+        'common.service.price_precheck',
     ] + _dp_hidden + _wp_hidden,
     excludes=[],
     noarchive=True,

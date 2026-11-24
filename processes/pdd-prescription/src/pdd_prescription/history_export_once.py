@@ -345,7 +345,7 @@ def process_account(
 def main() -> int:
     ensure_internal_no_proxy()
     parser = argparse.ArgumentParser(description="一次性补导 PDD 历史处方单。")
-    parser.add_argument("--input", default=os.environ.get("RPA_INPUT_FILE") or str(PACKAGE_ROOT / "input.local.json"))
+    parser.add_argument("--input", default=os.environ.get("PDD_PRESCRIPTION_CONFIG") or os.environ.get("RPA_INPUT_FILE") or str(PACKAGE_ROOT / "input.local.json"))
     parser.add_argument("--start", default=os.environ.get("PDD_HISTORY_START", DEFAULT_START))
     parser.add_argument("--end", default=os.environ.get("PDD_HISTORY_END", ""))
     parser.add_argument("--shops", default=os.environ.get("PDD_HISTORY_SHOPS", ""))

@@ -14,7 +14,7 @@ INCLUDE_FILES = (
     "uv.lock",
 )
 INCLUDE_DIRS = ("src", "tests")
-INCLUDE_ASSETS = ("resources/stealth.min.js",)
+INCLUDE_ASSETS = ("resources/stealth.min.js", "schemas/result.json")
 
 
 def package_files():

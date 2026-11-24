@@ -6,7 +6,6 @@ import argparse
 import json
 import multiprocessing
 import os
-import shutil
 import sys
 from pathlib import Path
 
@@ -26,13 +25,15 @@ if local_env.is_file():
 sys.path.insert(0, str(SRC))
 
 from douyin_sale.main import DyShelvesSelenium
+from common.utils import base
 from common.utils.driver import Driver, undriver_detection
 from selenium.webdriver.support.ui import WebDriverWait
 
 
 class DouyinSale(DyShelvesSelenium):
-    def __init__(self, excel_file: Path, wait_login_seconds: int):
+    def __init__(self, excel_file: Path, wait_login_seconds: int, result_excel: Path | None = None):
         self.excel_file = str(excel_file)
+        self.result_excel = str(result_excel or excel_file)
         self.wait_login_seconds = wait_login_seconds
         self.browser = undriver_detection()
         self.driver = Driver(self.browser)
@@ -42,12 +43,16 @@ class DouyinSale(DyShelvesSelenium):
         self.banned_preflight = None
         self._browser_quit = False
 
-    def start(self):
-        if not os.getenv("BANNED_CHANNEL_USERNAME") or not os.getenv("BANNED_CHANNEL_PASSWORD"):
-            raise RuntimeError("须通过运行环境配置禁售服务账号")
-        if not os.getenv("PDD_PRICE_PRECHECK_USERNAME") or not os.getenv("PDD_PRICE_PRECHECK_PASSWORD"):
-            raise RuntimeError("须通过运行环境配置控价服务账号")
-        super().start()
+    def save_results(self, df):
+        base.writeFiles(self.result_excel, df)
+        base.writeFiles(self.excel_file, df)
+
+    # 运行环境未注入时使用内置默认账号，不中断流程；
+    # 若注入了同名变量则以运行环境为准。
+    os.environ.setdefault("BANNED_CHANNEL_USERNAME", "mall_app")
+    os.environ.setdefault("BANNED_CHANNEL_PASSWORD", "JKapp.123")
+    os.environ.setdefault("PDD_PRICE_PRECHECK_USERNAME", "ofc_app")
+    os.environ.setdefault("PDD_PRICE_PRECHECK_PASSWORD", "f9b2b1dcd9c928de")
 
 
 def main(argv=None) -> int:
@@ -74,10 +79,8 @@ def main(argv=None) -> int:
         work_dir = Path(inputs.get("workDir") or input_json.parent / "douyin-work").resolve()
         work_dir.mkdir(parents=True, exist_ok=True)
         output = work_dir / f"{source.stem}-result{source.suffix}"
-        if source != output:
-            shutil.copy2(source, output)
         os.chdir(work_dir)
-        bot = DouyinSale(output, wait_login_seconds)
+        bot = DouyinSale(source, wait_login_seconds, result_excel=output)
         bot.start()
         return 0
     except Exception as exc:

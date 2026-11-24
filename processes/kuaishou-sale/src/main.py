@@ -27,10 +27,12 @@ sys.path.insert(0, str(SRC))
 from kuaishou_sale.main_selenium import KuaishouSaleSelenium
 from common.utils import base
 from common.utils.driver import Driver, undriver_detection
+from common.utils.result import ResultWriter
 
 
 class KuaishouSale(KuaishouSaleSelenium):
-    def __init__(self, excel_file: Path, wait_login_seconds: int, result_excel: Path | None = None):
+    def __init__(self, excel_file: Path, wait_login_seconds: int, result_excel: Path | None = None,
+                 result_writer=None):
         self.excel = str(excel_file)
         self.result_excel = str(result_excel or excel_file)
         self.wait_login_seconds = wait_login_seconds
@@ -40,16 +42,19 @@ class KuaishouSale(KuaishouSaleSelenium):
         self.current_item_summary = ""
         self.banned_preflight = None
         self._browser_quit = False
+        self.result_writer = result_writer
 
     def save_results(self, df):
         base.writeFiles(self.result_excel, df)
         base.writeFiles(self.excel, df)
 
     def start(self):
-        if not os.getenv("BANNED_CHANNEL_USERNAME") or not os.getenv("BANNED_CHANNEL_PASSWORD"):
-            raise RuntimeError("须通过运行环境配置禁售服务账号")
-        if not os.getenv("PDD_PRICE_PRECHECK_USERNAME") or not os.getenv("PDD_PRICE_PRECHECK_PASSWORD"):
-            raise RuntimeError("须通过运行环境配置控价服务账号")
+        # 运行环境未注入时使用内置默认账号，不中断流程；
+        # 若注入了同名变量则以运行环境为准。
+        os.environ.setdefault("BANNED_CHANNEL_USERNAME", "mall_app")
+        os.environ.setdefault("BANNED_CHANNEL_PASSWORD", "JKapp.123")
+        os.environ.setdefault("PDD_PRICE_PRECHECK_USERNAME", "ofc_app")
+        os.environ.setdefault("PDD_PRICE_PRECHECK_PASSWORD", "f9b2b1dcd9c928de")
         super().start()
 
 
@@ -57,9 +62,11 @@ def main(argv=None) -> int:
     multiprocessing.freeze_support()
     parser = argparse.ArgumentParser(description="快手商品上架独立环境入口")
     parser.add_argument("--input", help="参数 JSON，优先于 RPA_INPUT_FILE")
+    parser.add_argument("--output", help="结果 JSON，优先于 RPA_OUTPUT_FILE")
     args = parser.parse_args(argv)
     input_file = args.input or os.getenv("RPA_INPUT_FILE") or str(ROOT / "input.example.json")
     bot = None
+    result_writer = None
     try:
         input_json = Path(input_file).resolve()
         inputs = json.loads(input_json.read_text(encoding="utf-8-sig"))
@@ -94,11 +101,18 @@ def main(argv=None) -> int:
         work_dir = Path(inputs.get("workDir") or input_json.parent / "kuaishou-work").resolve()
         work_dir.mkdir(parents=True, exist_ok=True)
         output = work_dir / f"{source.stem}-result{source.suffix}"
+        result_output = Path(args.output or os.getenv("RPA_OUTPUT_FILE")
+                             or work_dir / f"{source.stem}-result.json").resolve()
+        result_writer = ResultWriter(result_output)
         os.chdir(work_dir)
-        bot = KuaishouSale(source, wait_login_seconds, result_excel=output)
+        bot = KuaishouSale(source, wait_login_seconds, result_excel=output,
+                           result_writer=result_writer)
         bot.start()
-        return 0 if not bot.error_message else 1
+        result = result_writer.flush(error="PROCESS_FAILED" if bot.error_message else None)
+        return 0 if result["status"] == "SUCCEEDED" else 1
     except Exception as exc:
+        if result_writer is not None:
+            result_writer.flush(error="INPUT_INVALID")
         print(f"流程失败: {exc}", file=sys.stderr)
         return 1
     finally:

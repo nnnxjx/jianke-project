@@ -2,7 +2,7 @@
 
 本流程将京东处方逻辑及运行依赖封装在本目录，可独立创建 Python 3.11 环境运行，不依赖仓库根目录源码。运行需要 Windows、Chrome 和可交互桌面会话。
 
-输入 JSON 结构参考 `input.example.json`。平台通过 `--input` 或 `RPA_INPUT_FILE` 指定输入；本地直接运行时默认读取流程目录下的 `input.local.json`。首次调试请复制样例为 `input.local.json`，京东登录密码通过 `JD_PRESCRIPTION_PASSWORD` 环境变量注入，不写入输入文件、源码或发布包，并在 `.env.local` 设置该变量后运行：
+输入 JSON 结构参考 `input.example.json`。平台通过 `--input` 或 `RPA_INPUT_FILE` 指定输入；本地直接运行时默认读取流程目录下的 `input.local.json`。每个账号优先使用自己的非空 `password`（去除首尾空白），未填写或为空时使用环境变量 `JD_PRESCRIPTION_PASSWORD`；两者均为空时报告缺少密码的账号下标。本地与平台使用相同规则，支持多店铺不同密码。真实凭据不得提交源码或包含在发布包中。首次调试请复制样例为 `input.local.json`，也可在 `.env.local` 设置兜底密码后运行：
 
 ```powershell
 .\run-local.ps1

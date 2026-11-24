@@ -17,4 +17,4 @@
 
 ## 与拼多多流程的差异
 - 浏览器自动化使用 Selenium / undetected-chromedriver（拼多多用 DrissionPage）。
-- 暂未接入 `rpa-sdk`（平台结果/日志 SDK），结果仅以本地 Excel 交付。
+- 未接入 `rpa-sdk`（平台日志 SDK），结果同时写本地 Excel 和 `result.json`（结构对齐 JD 系列，原子写，平台采集）。

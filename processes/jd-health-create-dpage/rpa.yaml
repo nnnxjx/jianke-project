@@ -1,10 +1,9 @@
 schemaVersion: 1
 code: jd-health-create-dpage
-version: 0.1.1
+version: 0.1.3
 name: 京东健康极致建品
 description: 使用 DrissionPage 在京东健康商家后台创建极致发品（药品标品库查询建品、规格/SKU/物流填写并提交上架），含规格归一化与禁售+控价前置检查
 owner: rpa-team
-x-task-visible: true
 runtime:
   python: 3.12.4
   entrypoint: src/main.py
@@ -65,7 +64,8 @@ parameters:
       description: 上架前是否做禁售+控价前置检查
     shopName:
       type: string
-      description: 京东店铺名，留空则从已登录页面自动读取
+      x-task-visible: true
+      description: 京东店铺名；用于选择对应账号的浏览器登录态(profile)并校验登录店铺，留空则使用默认 profile
     browser:
       type: object
       properties:
@@ -82,7 +82,7 @@ parameters:
           default: false
         keepOpen:
           type: boolean
-          default: true
+          default: false
         startupTimeoutSeconds:
           type: number
           minimum: 1

@@ -540,26 +540,60 @@ class DouyinPrescription:
         LOGGER.info("%s前随机暂停 %.1f 秒", action, delay)
         time.sleep(delay)
 
+    def _login_page_ready(self, browser: Any | None = None) -> bool:
+        """登录页已就绪：邮箱/手机号任一模式，或已登录/店铺选择。"""
+        browser = browser or self.browser
+        if browser is None:
+            return False
+        if (self._authenticated_surface_present(browser)
+                or self._shop_selection_present(browser)):
+            return True
+        for selector in (
+            "input[fieldname='item_label_email']",
+            "input[type='email']",
+            "input[fieldname='item_label_pwd']",
+            "input[type='password']",
+            "input[type='tel']",
+            "input[placeholder*='手机号']",
+            "input[placeholder*='邮箱']",
+            "input[name*='phone']",
+            "[class*='switch-type-switch']",
+        ):
+            try:
+                for element in browser.find_elements(By.CSS_SELECTOR, selector):
+                    if getattr(element, "is_displayed", lambda: True)():
+                        return True
+            except Exception:
+                continue
+        return False
+
     def _ensure_browser(self) -> None:
         if self.browser is None:
             self.browser = undriver_detection(
                 f"douyin_prescription_{self.profile_name}"
             )
             self.driver = Driver(self.browser)
-        # Always enter through the common email login endpoint.  Persistent
-        # Chromium profiles retain the authenticated session between runs.
-        self._pause_before_action("打开抖店邮箱登录页")
-        self.browser.get(LOGIN_URL)
-        WebDriverWait(self.browser, 30).until(
-            lambda browser: self._login_surface_present(browser)
-            or self._authenticated_surface_present(browser)
-            or self._shop_selection_present(browser)
-        )
-        self._complete_email_login()
-        # After submitting, Douyin may keep the login URL while asynchronously
-        # loading the multi-shop picker. Wait for either the picker items or a
-        # real business surface before trying to select a shop.
-        self._wait_for_login_result(timeout=120)
+        # 先直接访问业务页：profile 有登录态时抖音会直接进入业务页，
+        # 登录态失效时才会跳转到 /login。这样登录态可复用，且不需要猜登录页状态。
+        self._pause_before_action("打开抖店处方页")
+        self.browser.get(self.page_url)
+        time.sleep(3)
+
+        current_url = str(getattr(self.browser, "current_url", "")).lower()
+        needs_login = "/login" in current_url or self._login_surface_present()
+        if needs_login:
+            LOGGER.info("需要邮箱登录: shop=%s profile=%s",
+                        self.account.get("shopName"), self.profile_name)
+            self.browser.get(LOGIN_URL)
+            WebDriverWait(self.browser, 30).until(
+                self._login_page_ready,
+                "登录页未加载出任何登录控件",
+            )
+            self._complete_email_login()
+            self._wait_for_login_result(timeout=180)
+            # 登录完成后回到业务页，和京东流程一致
+            self.browser.get(self.page_url)
+            self._wait_for_login_result(timeout=120)
         if self._shop_selection_present(self.browser):
             WebDriverWait(self.browser, 120).until(
                 lambda browser: self._select_shop_from_dialog(browser)
@@ -599,6 +633,13 @@ class DouyinPrescription:
             self.page_shop_name = ""
         if self.page_shop_name:
             self.shop_name = self.page_shop_name
+        configured_shop = _clean(self.account.get("shopName"))
+        if configured_shop and self.page_shop_name and self.page_shop_name != configured_shop:
+            raise RuntimeError(
+                f"店铺不匹配，已中止防止误审核: "
+                f"配置={configured_shop}, 页面实际={self.page_shop_name}, "
+                f"email={self.account.get('email')}"
+            )
 
     def _switch_profile(self) -> None:
         """Select the configured shop/profile from the merchant account menu.
@@ -814,28 +855,45 @@ class DouyinPrescription:
 
     def _complete_email_login(self) -> None:
         """Complete Douyin email/password login on the common login page."""
-        if not self._login_surface_present():
+        # 已在业务页或店铺选择页时不要再登录（profile 登录态复用）
+        if (self._authenticated_surface_present()
+                or self._shop_selection_present()):
+            LOGGER.info("复用已有登录态，跳过邮箱登录: shop=%s",
+                        self.account.get("shopName"))
             return
         email = _clean(self.account.get("email"))
         password = _clean(self.account.get("password"))
         if not email or not password:
             raise ValueError(
-                "邮箱登录需要在输入 JSON 配置 email，并设置 DOUYIN_PRESCRIPTION_PASSWORD 环境变量"
+                "邮箱登录需要在输入 JSON 配置 email，并填写账号 password 或设置 DOUYIN_PRESCRIPTION_PASSWORD 环境变量"
             )
-        # The login widget may default to phone mode; explicitly select email.
-        try:
-            self._pause_before_action("切换邮箱登录方式")
-            switch = self._wait_login_element(
-                (
-                    (By.CSS_SELECTOR, ".switch-type-switch .email"),
-                    (By.XPATH, "//*[contains(@class,'switch-type-switch')]//*[contains(normalize-space(.),'邮箱') or contains(normalize-space(.),'账号密码') ]"),
-                ),
-                clickable=True,
-            )
-            switch.click()
-            self._random_wait()
-        except TimeoutException:
-            pass
+        # 登录页默认是手机号模式时，先切到邮箱登录
+        if not self._login_surface_present():
+            try:
+                switch = self._wait_login_element(
+                    (
+                        (By.CSS_SELECTOR, ".switch-type-switch .email"),
+                        (By.XPATH,
+                         '//*[contains(@class,"switch-type-switch")]'
+                         '//*[contains(normalize-space(.),"邮箱") or '
+                         'contains(normalize-space(.),"账号密码") or '
+                         'contains(normalize-space(.),"密码登录")]'),
+                        (By.XPATH, '//*[normalize-space()="邮箱登录"]'),
+                    ),
+                    clickable=True,
+                )
+                LOGGER.info("切换到邮箱登录方式: shop=%s",
+                            self.account.get("shopName"))
+                switch.click()
+                self._random_wait()
+            except TimeoutException:
+                body = self.browser.execute_script(
+                    "return (document.body.innerText||'').slice(0,600)"
+                )
+                raise RuntimeError(
+                    f"未找到邮箱登录切换按钮: shop={self.account.get('shopName')} "
+                    f"url={self.browser.current_url} body={body!r}"
+                )
         email_input = self._wait_login_element((
             (By.CSS_SELECTOR, "input[fieldname='item_label_email']"),
             (By.CSS_SELECTOR, "input[type='email']"),
@@ -1014,6 +1072,12 @@ class DouyinPrescription:
                 summary["callbacks"] += 1
             except Exception as exc:
                 summary["failed"] += 1
+                LOGGER.exception(
+                    "订单处理失败: order=%s type=%s msg=%r url=%s",
+                    order.third_order_code, type(exc).__name__,
+                    getattr(exc, "msg", None),
+                    getattr(self.browser, "current_url", ""),
+                )
                 print(f"[抖音处方] 订单 {order.third_order_code} 处理失败: {exc}")
             finally:
                 self._close_detail()
@@ -1108,7 +1172,7 @@ class DouyinPrescription:
                 if not self._has_visible_button(action):
                     raise RuntimeError(f"审核抽屉中不存在可操作的“{action}”按钮")
                 self._click_text(action)
-                self._wait_detail_status(action)
+                self._wait_detail_status(action, order_id=order.third_order_code)
             finally:
                 self._close_detail()
         if detail is None:
@@ -1389,41 +1453,80 @@ class DouyinPrescription:
         except TimeoutException:
             return False
 
+    def _find_action_buttons(self, text: str) -> list:
+        """找审核动作按钮：兼容多种文案及 button/role=button。"""
+        aliases = {
+            "审核通过": ["审核通过", "通过", "确认通过"],
+            "驳回": ["驳回", "审核驳回", "确认驳回", "拒绝"],
+        }.get(text, [text])
+        buttons = []
+        for alias in aliases:
+            buttons.extend(self.browser.find_elements(
+                By.XPATH,
+                f'//button[contains(normalize-space(.),"{alias}")]'
+                f' | //*[@role="button"][contains(normalize-space(.),"{alias}")]',
+            ))
+        return [b for b in buttons if getattr(b, "is_displayed", lambda: True)()]
+
     def _has_visible_button(self, text: str) -> bool:
-        try:
-            return any(
-                button.is_displayed()
-                for button in self.browser.find_elements(
-                    By.XPATH, f'//button[normalize-space()="{text}"]'
-                )
-            )
-        except Exception:
-            return False
+        return bool(self._find_action_buttons(text))
 
     def _click_text(self, text: str) -> None:
-        buttons = self.browser.find_elements(
-            By.XPATH, f'//button[normalize-space()="{text}"]'
-        )
+        buttons = self._find_action_buttons(text)
         if not buttons:
             raise RuntimeError(f"按钮不存在: {text}")
-        buttons[-1].click()
+        button = buttons[-1]
+        try:
+            button.click()
+        except Exception:
+            # 遮罩拦截时用 JS 点击绕过
+            self.browser.execute_script("arguments[0].click();", button)
         self._random_wait()
 
-    def _wait_detail_status(self, text: str) -> None:
-        def completed(browser: Any) -> bool:
-            containers = browser.find_elements(
-                By.XPATH,
-                '//div[@role="dialog" or contains(@class,"drawer")]['
-                './/*[contains(normalize-space(),"处方单详情")]]',
-            )
-            if any(text in container.text for container in containers):
-                return True
-            body_text = _clean(browser.find_element(By.TAG_NAME, "body").text)
-            return "处理成功" in body_text or "审核成功" in body_text
+    def _wait_detail_status(self, text: str, order_id: str | None = None) -> None:
+        """点完审核按钮后重新查询订单并核对列表状态，而不是猜 toast 文案。"""
+        expected = "审核通过" if text == "审核通过" else "审核驳回"
+        if not order_id:
+            # 兜底：没有订单号时沿用旧的成功文案判断
+            success_words = ("处理成功", "审核成功", "操作成功", "审核通过", "已审核")
 
-        WebDriverWait(self.browser, 30).until(completed)
+            def completed(browser: Any) -> bool:
+                body_text = _clean(browser.find_element(By.TAG_NAME, "body").text)
+                return any(word in body_text for word in success_words)
+
+            WebDriverWait(self.browser, 30).until(completed)
+            return
+
+        deadline = time.monotonic() + 60
+        last_status = ""
+        while time.monotonic() < deadline:
+            try:
+                self._close_detail()          # 关掉抽屉，避免遮挡列表
+                self.search_order(order_id)   # 重新查询，等列表刷新
+                rows = [
+                    row for row, oid in self._order_results()
+                    if oid == order_id
+                ]
+                if rows:
+                    cells = rows[0].find_elements(By.XPATH, "./td")
+                    last_status = " | ".join(
+                        _clean(c.text) for c in cells if _clean(c.text)
+                    )
+                    if any(self._row_has_status(row, expected) for row in rows):
+                        LOGGER.info("订单 %s 状态已确认为 %s", order_id, expected)
+                        return
+            except Exception as exc:
+                LOGGER.warning("复查订单状态异常: %s", exc)
+            time.sleep(3)
+
+        raise RuntimeError(
+            f"审核后复查状态超时: order={order_id} 期望={expected} "
+            f"最后状态={last_status!r} url={self.browser.current_url}"
+        )
 
     def _select_pending_status(self) -> None:
+        self._close_detail()  # 清掉可能残留的抽屉/遮罩
+
         selector = WebDriverWait(self.browser, 30).until(
             EC.element_to_be_clickable(
                 (
@@ -1434,20 +1537,57 @@ class DouyinPrescription:
                 )
             )
         )
-        selector.click()
+        try:
+            selector.click()
+        except Exception:
+            # list-a25QFH 等容器挡住时用 JS 点击
+            self.browser.execute_script("arguments[0].click();", selector)
         self._random_wait()
-        option = WebDriverWait(self.browser, 10).until(
+
+        # 用 title 精确定位可见选项
+        option = WebDriverWait(self.browser, 20).until(
             EC.element_to_be_clickable(
                 (
                     By.XPATH,
-                    '//*[contains(@class,"aurora-select-item-option") '
-                    'or contains(@class,"auxo-select-item-option") or @role="option"]['
-                    'normalize-space()="待审核" or .//*[normalize-space()="待审核"]]',
+                    '//div[contains(@class,"aurora-select-item-option")]'
+                    '[@title="待审核"]',
                 )
             )
         )
-        option.click()
+        try:
+            option.click()
+        except Exception:
+            self.browser.execute_script("arguments[0].click();", option)
         self._random_wait()
+
+    def _dump_pending_rows(self, tag: str = "") -> None:
+        """打印当前列表每一行的状态，定位 every() 判定失败的原因。"""
+        try:
+            rows = self.browser.execute_script("""
+                return Array.from(document.querySelectorAll(
+                    'tr.aurora-table-row[data-row-key], tr.auxo-table-row[data-row-key]'
+                )).map((row, idx) => {
+                    const cells = Array.from(row.querySelectorAll('td'))
+                        .map(c => (c.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 40));
+                    return {
+                        idx: idx,
+                        key: row.getAttribute('data-row-key'),
+                        hasWord: (row.innerText || '').includes('待审核'),
+                        text: (row.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 120),
+                        cells: cells,
+                    };
+                });
+            """)
+        except Exception as exc:
+            print(f"[抖音处方] 行诊断读取失败{tag}: {exc}")
+            return
+        print(f"[抖音处方] 列表行诊断{tag}: 共 {len(rows)} 行")
+        for row in rows:
+            flag = "OK" if row.get("hasWord") else "不匹配"
+            print(
+                f"  行{row['idx']} key={row.get('key')!r} [{flag}] "
+                f"text={row.get('text')!r} cells={row.get('cells')}"
+            )
 
     @staticmethod
     def _pending_results_ready(browser: Any) -> bool:
@@ -1525,10 +1665,14 @@ class DouyinPrescription:
         )
         if not clicked:
             return False
-        WebDriverWait(self.browser, 30).until(
-            lambda _browser: self._pagination_state().get("page") != current_page
-        )
-        WebDriverWait(self.browser, 30).until(self._pending_results_ready)
+        try:
+            WebDriverWait(self.browser, 30).until(
+                lambda b: self._pagination_state().get("page") != current_page
+            )
+            WebDriverWait(self.browser, 30).until(self._pending_results_ready)
+        except TimeoutException:
+            print(f"[抖音处方] 翻页等待超时: current_page={current_page}，停止翻页")
+            return False
         self._random_wait()
         return True
 
@@ -1541,7 +1685,17 @@ class DouyinPrescription:
             order_input[0].send_keys(Keys.BACKSPACE)
             self._random_wait()
         self._click_query()
-        WebDriverWait(self.browser, 30).until(self._pending_results_ready)
+        try:
+            WebDriverWait(self.browser, 30).until(self._pending_results_ready)
+        except TimeoutException:
+            self._dump_pending_rows("(待审核列表就绪超时)")
+            print(f"[抖音处方] 跳过待审核采集: url={self.browser.current_url}")
+            return
+        self._dump_pending_rows("(待审核筛选后)")
+        print(
+            "[抖音处方] 待审核列表状态: "
+            f"url={self.browser.current_url} rowKeys={self._pending_row_keys()}"
+        )
         seen: set[str] = set()
         while True:
             row_keys = [

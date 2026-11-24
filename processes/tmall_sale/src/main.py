@@ -172,69 +172,101 @@ class TmallShelve():
     ])
 
   
-  def start(self):
+  def _failure_message(self):
+    if self.error_message:
+      return self.error_message
+    for xpath in (
+        '//div[@class="error-content-detail"]',
+        '//div[@class="sell-component-info-wrapper-message-wrap"]',
+        '//div[@class="error-content-title"]',
+    ):
+      if self.driver.doesWebElementExist(xpath):
+        return self.driver.find_element(xpath).text
+    return '未知错误'
+
+  def start(self, runtime):
+    items = []
     self.browser.get('https://myseller.taobao.com/home.htm/QnworkbenchHome/')
-    WebDriverWait(self.browser, 60 * 5).until(EC.visibility_of_element_located((By.XPATH, '//div[@id="icestark-container"]')))
+    WebDriverWait(self.browser, 60 * 5).until(
+        EC.visibility_of_element_located((By.XPATH, '//div[@id="icestark-container"]')))
     try:
         self.banned_preflight = make_preflight(
-            self.browser, 'tmall', timeout=30, client=get_shared_client()
-        )
+            self.browser, 'tmall', timeout=30, client=get_shared_client())
         self.trace(f"登录店铺已确认: {self.banned_preflight.shop_name}")
     except Exception as exc:
         self.error_message = f'禁售校验失败，禁止上架：无法读取店铺名称: {exc}'
         self.trace(self.error_message)
-        return
+        runtime.complete([], "PRECHECK_UNAVAILABLE")
+        return items
+
     dfs = base.readFiles(self.excel)
     if '结果' not in dfs.columns:
-      dfs['结果']= ''
+        dfs['结果'] = ''
+
     for index, df in dfs.iterrows():
-      try:
-                        # 跳过已上传的商品
-        if pd.notna(df['结果']) and str(df['结果']) not in ('', 'nan'):
-            continue
-        decision = self.banned_preflight.check(product_code_from_row(df))
-        if not decision.allowed:
-            dfs.at[index, '结果'] = decision.message
+        started = time.monotonic()
+        item = {
+            "productId": str(df.get('商品编码') or ''),
+            "row": int(index) + 1,
+            "status": "FAILED",
+            "errorCode": None,
+            "message": None,
+            "screenshot": None,
+            "url": None,
+            "durationMs": 0,
+        }
+        stopped = False
+        try:
+            if pd.notna(df['结果']) and str(df['结果']) not in ('', 'nan'):
+                item.update(status="SKIPPED", message=str(df['结果']))
+                continue
+
+            decision = self.banned_preflight.check(product_code_from_row(df))
+            if not decision.allowed:
+                dfs.at[index, '结果'] = decision.message
+                item.update(status="BLOCKED", errorCode="BANNED_BLOCKED", message=decision.message)
+                self.trace(f"商品禁售前置拦截: {decision.message}")
+                continue
+
+            passed, msg = check_one_product(
+                df, platform="tmall",
+                shop_name=self.banned_preflight.shop_name, channel_code=None)
+            if not passed:
+                dfs.at[index, "结果"] = msg
+                item.update(status="BLOCKED", errorCode="PRICE_BLOCKED", message=msg)
+                continue
+
+            if self.single_handle(df):
+                detail = self.identity_result_detail
+                text = '上传成功' + (f'（{detail}）' if detail else '')
+                dfs.at[index, '结果'] = text
+                item.update(status="SUCCEEDED", message=text)
+                print(f"商品 {df['商品名称']} 上传成功")
+            else:
+                message = self._failure_message()
+                dfs.at[index, '结果'] = f'上传失败,{message}'
+                item.update(status="FAILED", errorCode="PUBLISH_FAILED", message=message)
+                print(f"商品 {df['商品名称']} 上传失败")
+        except Exception as e:
+            traceback.print_exc()
+            self.trace(
+                f"行处理异常: productId={df.get('商品编码')} "
+                f"url={getattr(self.browser, 'current_url', '')} detail={e}")
+            if self.is_browser_closed_error(e):
+                print(f"检测到浏览器已关闭，停止任务，不再标记剩余 Excel 数据: {e}")
+                item.update(status="FAILED", errorCode="BROWSER_CLOSED", message=str(e))
+                stopped = True
+            else:
+                dfs.at[index, '结果'] = f'上传失败,系统错误: {str(e)}'
+                item.update(status="FAILED", errorCode="PROCESS_FAILED", message=str(e))
+        finally:
+            item["durationMs"] = round((time.monotonic() - started) * 1000)
+            items.append(item)
+            runtime.complete(items)
             self.save_results(dfs)
-            self.trace(f"商品禁售前置拦截: {decision.message}")
-            continue
-        passed, msg = check_one_product(
-            df,
-            platform="tmall",
-            shop_name=self.banned_preflight.shop_name,
-            channel_code=None,
-        )
-        if not passed:
-            dfs.at[index, "结果"] = msg
-            self.save_results(dfs)
-            continue
-        if  self.single_handle(df):
-                    detail = self.identity_result_detail
-                    dfs.at[index, '结果'] = '上传成功' + (f'（{detail}）' if detail else '')
-                    print(f"商品 {df['商品名称']} 上传成功")
-        else:
-            message = '未知错误'
-            if self.error_message:
-                message = self.error_message
-            elif self.driver.doesWebElementExist('//div[@class="error-content-detail"]'):
-                message = self.driver.find_element('//div[@class="error-content-detail"]').text
-            elif self.driver.doesWebElementExist('//div[@class="sell-component-info-wrapper-message-wrap"]'):
-                message = self.driver.find_element('//div[@class="sell-component-info-wrapper-message-wrap"]').text
-            elif self.driver.doesWebElementExist('//div[@class="error-content-title"]'):
-                message = self.driver.find_element('//div[@class="error-content-title"]').text
-            dfs.at[index, '结果'] = f'上传失败,{message}'
-            print(f"商品 {df['商品名称']} 上传失败")
-        
-        # 保存结果
-        self.save_results(dfs)
-        
-      except Exception as e:
-          if self.is_browser_closed_error(e):
-              print(f"检测到浏览器已关闭，停止任务，不再标记剩余 Excel 数据: {e}")
-              break
-          print(f"处理商品时出错: {e}")
-          dfs.at[index, '结果'] = f'上传失败,系统错误: {str(e)}'
-          self.save_results(dfs)
+        if stopped:
+            break
+    return items
 
 
         
@@ -404,15 +436,78 @@ class TmallShelve():
         raise RuntimeError(
           f"销售属性盒数未成功保存为{combined_value}，已中止当前商品上架；读取状态={last_state}"
         ) from exc
+      # 弹层必须真的消失，否则残留的遮罩会拦截后续导购图/提交按钮的点击
+      popup_xpath = (
+        '//div[contains(@class,"sell-info") and contains(@class,"overlay-info") '
+        'and not(contains(@style,"display: none"))]'
+      )
+      try:
+        WebDriverWait(self.browser, 5).until(
+          EC.invisibility_of_element_located((By.XPATH, popup_xpath))
+        )
+      except TimeoutException:
+        self.trace("sale_info: 盒数确认后弹层仍可见，强制清理")
+        self.browser.execute_script("""
+          document.querySelectorAll('[class*="overlay-info"], .mask, .next-overlay-backdrop')
+            .forEach(function (e) {
+              if (e.getClientRects().length > 0) e.style.pointerEvents = 'none';
+            });
+        """)
       self.trace(f"sale_info: 盒数已确认={combined_value}")
       return True
 
     def close_box_editor():
-      self.click_sale_control(
-        '//div[@id="struct-saleProp"]//span[@title="销售属性"]'
-        ' | //div[@id="sale-card"]//*[normalize-space(text())="销售信息"]',
-        '关闭盒数填写面板',
+      popup_xpath = (
+        '//div[contains(@class,"sell-info") and contains(@class,"overlay-info") '
+        'and not(contains(@style,"display: none"))]'
       )
+      def closed():
+        for ele in self.browser.find_elements(By.XPATH, popup_xpath):
+          try:
+            if ele.is_displayed():
+              return False
+          except StaleElementReferenceException:
+            continue
+        return True
+
+      if closed():
+        return
+      # 1) Escape 让 Next 组件按自身逻辑收起
+      try:
+        ActionChains(self.browser).send_keys(Keys.ESCAPE).perform()
+        WebDriverWait(self.browser, 5).until(lambda d: closed())
+        self.trace("sale_info: 盒数弹层已按 Escape 关闭")
+        return
+      except TimeoutException:
+        pass
+      # 2) outside-click：点弹层外的空白处
+      try:
+        self.browser.execute_script("""
+          (function () {
+            var x = 4, y = 4;
+            var t = document.elementFromPoint(x, y) || document.body;
+            ['mousedown', 'mouseup', 'click'].forEach(function (name) {
+              t.dispatchEvent(new MouseEvent(name, {
+                bubbles: true, cancelable: true, clientX: x, clientY: y
+              }));
+            });
+          })();
+        """)
+        WebDriverWait(self.browser, 5).until(lambda d: closed())
+        self.trace("sale_info: 盒数弹层已按 outside-click 关闭")
+        return
+      except TimeoutException:
+        pass
+      # 3) 仍关不掉：取消浮层与遮罩的命中能力，保证后续步骤不被拦截
+      self.browser.execute_script("""
+        document.querySelectorAll('[class*="overlay-info"]').forEach(function (e) {
+          if (e.getClientRects().length > 0) e.style.pointerEvents = 'none';
+        });
+        document.querySelectorAll('.mask, .next-overlay-backdrop').forEach(function (m) {
+          if (m.getClientRects().length > 0) m.style.pointerEvents = 'none';
+        });
+      """)
+      self.trace("sale_info: 盒数弹层无法关闭，已禁用其遮罩命中")
 
     overlay = self.driver.wait_for_element(overlay_xpath, 5)
     if overlay:
@@ -895,6 +990,10 @@ class TmallShelve():
 
   def image_info(self, df):
     self.trace("image_info: 开始填写图片信息")
+    # 清掉 sale_info/transfer_info 阶段残留的浮层（如盒数面板 mask），
+    # 否则会拦截导购图 image-empty 的点击。
+    self.driver.clickBlankArea()
+    time.sleep(1)
     element = self.browser.find_element(By.XPATH, '//div[@id="desc-card"]')
     self.browser.execute_script("arguments[0].scrollIntoView({block: 'center',behavior: 'smooth' , inline: 'center'});", element)
     id = df['商品编码']
@@ -902,7 +1001,13 @@ class TmallShelve():
     image_first = image_first.split('.')[0]
     self.browser.execute_script('window.scrollBy(0,1500);')
     self.trace(f"image_info: 准备选择导购图，素材={image_first}")
-    self.driver.find_element('//div[@id="struct-guideImageGroup"]//div[@class="image-empty"]').click()
+    guide = self.driver.find_element('//div[@id="struct-guideImageGroup"]//div[@class="image-empty"]')
+    try:
+      guide.click()
+    except ElementClickInterceptedException as exc:
+      head = exc.msg.splitlines()[0] if exc.msg else ''
+      self.trace(f"image_info: 导购图点击被遮挡，改用JS点击: {head}")
+      self.browser.execute_script("arguments[0].click();", guide)
     self.trace("image_info: 导购图弹窗已触发，等待 image-v2 iframe")
     image_frame = WebDriverWait(self.browser, 30).until(EC.presence_of_element_located((By.XPATH, '//iframe[@id="image-v2"]')))
     self.browser.switch_to.frame(image_frame)
@@ -1246,8 +1351,17 @@ class TmallShelve():
     )
     self.close_guide_overlay()
     self.trace("upload_images: 准备打开主图素材弹窗")
-    self.driver.safe_click('//div[@class="image-list"]//div[@class="drag-item"]')
-    WebDriverWait(self.browser, 60).until(EC.visibility_of_element_located((By.XPATH, '//div[@id="images-v2-media-popup-content"]')))
+    if not self.driver.safe_click('//div[@class="image-list"]//div[@class="drag-item"]'):
+      raise RuntimeError("主图：未找到主图缩略图(drag-item)，无法打开素材弹窗")
+    try:
+      WebDriverWait(self.browser, 60).until(
+          EC.visibility_of_element_located((By.XPATH, '//div[@id="images-v2-media-popup-content"]')),
+          f"主图：点击缩略图后 60s 未出现素材弹窗；url={self.browser.current_url}",
+      )
+    except (TimeoutException, WebDriverException) as exc:
+      self.trace(f"upload_images: 弹窗诊断 url={self.browser.current_url} "
+                 f"title={self.browser.title} type={type(exc).__name__} msg={getattr(exc, 'msg', None)!r}")
+      raise RuntimeError(f"主图：素材弹窗未打开（{type(exc).__name__}）") from exc
     self.trace("upload_images: 主图素材弹窗已打开，准备切入 mainImagesGroup iframe")
     self.browser.switch_to.frame('mainImagesGroup')
     self.trace("upload_images: 已切入主图上传 iframe，准备点击本地上传")
@@ -1300,16 +1414,18 @@ class TmallShelve():
     self.trace("upload_images: 主图上传流程完成，已切回主页面")
     return True
 
-if __name__ == '__main__':
+def main(argv=None):
+  from modules.runtime import Runtime
   import argparse
   import json
+
   parser = argparse.ArgumentParser(description="天猫极致建品（独立环境）")
   parser.add_argument('--input', help='任务参数 JSON 文件（含 excelPath/workDir）')
   parser.add_argument('--excelPath', help='商品 Excel 路径')
-  parser.add_argument('--workDir', help='工作目录（结果 Excel 写入此处）')
-  parser.add_argument('--output', help='结果 JSON 输出路径（可选）')
+  parser.add_argument('--workDir', help='工作目录（结果 Excel 与 result.json 写入此处）')
+  parser.add_argument('--output', help='结果 JSON，优先于 RPA_OUTPUT_FILE')
   parser.add_argument('--login-only', action='store_true', help='仅打开浏览器等待手动登录后退出')
-  args = parser.parse_args()
+  args = parser.parse_args(argv)
 
   # 平台执行时 Agent 注入 RPA_INPUT_FILE；命令行 --input 仍可覆盖
   input_file = args.input or os.getenv('RPA_INPUT_FILE')
@@ -1319,65 +1435,44 @@ if __name__ == '__main__':
       excel_path = excel_path or cfg.get('excelPath')
       work_dir = work_dir or cfg.get('workDir')
 
-  # 结果采集开启时 Agent 注入 RPA_OUTPUT_FILE；命令行 --output 仍可覆盖
-  output_path = args.output or os.getenv('RPA_OUTPUT_FILE')
+  # 兜底：没有任何配置时，依次在脚本/可执行文件同级、流程包根、仓库根、cwd 下找 data/tmall.xlsx
+  if not excel_path:
+      _base = (
+          Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False)
+          else Path(__file__).resolve().parent
+      )
+      for _candidate in (_base / 'data' / 'tmall.xlsx',
+                         _base.parent / 'data' / 'tmall.xlsx',
+                         _base.parents[2] / 'data' / 'tmall.xlsx',
+                         Path.cwd() / 'data' / 'tmall.xlsx'):
+          if _candidate.is_file():
+              excel_path = str(_candidate)
+              break
 
+  work = Path(work_dir or (Path(excel_path).resolve().parent if excel_path else Path.cwd()))
+  runtime = Runtime(work, output=args.output)
   tmall = None
   try:
-    # 兜底：没有任何配置时，依次在脚本/可执行文件同级、流程包根、仓库根、cwd 下找 data/tmall.xlsx
-    if not excel_path:
-      _base = (
-        Path(sys.executable).resolve().parent
-        if getattr(sys, "frozen", False)
-        else Path(__file__).resolve().parent
-      )
-      _candidates = [
-        _base / "data" / "tmall.xlsx",
-        _base.parent / "data" / "tmall.xlsx",
-        _base.parents[2] / "data" / "tmall.xlsx",
-        Path.cwd() / "data" / "tmall.xlsx",
-      ]
-      for _candidate in _candidates:
-        if _candidate.is_file():
-          excel_path = str(_candidate)
-          break
-    tmall = TmallShelve(excel_path, work_dir)
-    if args.login_only:
-        tmall.browser.get('https://myseller.taobao.com/home.htm/QnworkbenchHome/')
-        input('请在浏览器中完成登录，按回车退出...')
-        sys.exit(0)
-    tmall.start()
-    if output_path:
-        Path(output_path).write_text(
-            json.dumps(
-                {
-                    'code': '0',
-                    'message': 'ok',
-                    'resultExcel': tmall.result_excel,
-                },
-                ensure_ascii=False,
-                allow_nan=False,
-            ),
-            encoding='utf-8',
-        )
+      tmall = TmallShelve(excel_path, str(work))
+      if args.login_only:
+          tmall.browser.get('https://myseller.taobao.com/home.htm/QnworkbenchHome/')
+          input('请在浏览器中完成登录，按回车退出...')
+          result = runtime.complete([])
+      else:
+          result = runtime.complete(tmall.start(runtime))
   except Exception as e:
-    if output_path:
-      Path(output_path).write_text(
-        json.dumps(
-          {
-            'code': '1',
-            'message': str(e),
-            'resultExcel': getattr(tmall, 'result_excel', '') if tmall else '',
-          },
-          ensure_ascii=False,
-          allow_nan=False,
-        ),
-        encoding='utf-8',
-      )
-    if tmall and tmall.is_browser_closed_error(e):
-      print(f'检测到浏览器已关闭，程序退出，不再处理剩余数据: {e}')
-      sys.exit(1)
-    error_text = traceback.format_exc()
-    print(f'进程异常: {e}')
-    print(error_text)
-    raise
+      code = getattr(e, "code", "PROCESS_FAILED")
+      print(f'进程异常: {e}')
+      print(traceback.format_exc())
+      result = runtime.complete([], code)
+  finally:
+      if tmall and getattr(tmall, 'browser', None):
+          try:
+              tmall.browser.quit()
+          except Exception:
+              pass
+  return 0 if result["status"] == "SUCCEEDED" else 1
+
+
+if __name__ == '__main__':
+  raise SystemExit(main())

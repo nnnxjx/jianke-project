@@ -958,46 +958,49 @@ class HealthPage:
             return True
         return self._fill_field("商品名称", query)
 
-    def _wait_new_product_row(self, query, timeout=30, interval=3):
-        """每隔约 3 秒重新查询列表，等待今天创建且货号为空的新商品行。"""
-        deadline = time.monotonic() + timeout
-        refresh_at = [10, 20]
-        refresh_count = 0
+    def _wait_new_product_row(self, query, timeout=20, interval=(3, 5)):
+        """首次查询已发出；复查每 3~5 秒随机点一次「查询」让京东重新拉数据。
+        超时前做最后一次刷新+重查兜底。
+        """
         started = time.monotonic()
+        deadline = started + timeout
         last_result = {"state": "no-row"}
         while True:
             result = self._js(LIST_PICK_EMPTY_HUOHAO_JS)
             last_result = result
             if result.get("state") == "ok":
-                elapsed = time.monotonic() - started
-                self.log.info("list.row_ready", f"新商品行已出现，等待 {elapsed:.1f} 秒")
+                self.log.info("list.row_ready",
+                              f"新商品行已出现，轮询等待 {time.monotonic() - started:.1f} 秒")
                 return result
-            elapsed = time.monotonic() - started
             if time.monotonic() >= deadline:
                 break
-            if refresh_count < len(refresh_at) and elapsed >= refresh_at[refresh_count]:
-                self.log.info("list.refresh", f"等待新商品期间刷新列表（第{refresh_count + 1}次）")
-                self.page.refresh()
-                self.sleep(2, 4)
-                if not self._click_tab("已下架"):
-                    self.log.warning("list.tab_miss", "刷新后未找到「已下架」页签，继续检查当前列表")
-                if query:
-                    if not self._fill_list_name(query):
-                        raise FlowError("LIST_SEARCH_MISS", "刷新后未定位到「商品名称」搜索框")
-                    if not self._click_button("查询"):
-                        raise FlowError("LIST_QUERY_MISS", "刷新后未定位到商品列表「查询」按钮")
-                    # 等异步查询渲染完再检查，避免读到查询前的旧列表
-                    time.sleep(1.5)
-                refresh_count += 1
-                continue
-            time.sleep(min(interval, max(0, deadline - time.monotonic())))
+            gap = random.uniform(*interval) if isinstance(interval, (tuple, list)) else interval
+            time.sleep(min(gap, max(0, deadline - time.monotonic())))
             if time.monotonic() >= deadline:
                 break
             if query and not self._click_button("查询"):
                 raise FlowError("LIST_QUERY_MISS", "轮询时未定位到商品列表「查询」按钮")
             if query:
-                # 同样等列表按本次查询渲染完，下一轮再检查
+                # 等本次查询渲染完，下一轮再检查
                 time.sleep(1.5)
+
+        # 唯一一次兜底刷新：复查全程读不到才走这里
+        self.log.info("list.final_refresh", "复查超时，刷新列表并重新查询一次")
+        self.page.refresh()
+        self.sleep(2, 4)
+        if not self._click_tab("已下架"):
+            self.log.warning("list.tab_miss", "刷新后未找到「已下架」页签")
+        if query:
+            if not self._fill_list_name(query):
+                raise FlowError("LIST_SEARCH_MISS", "刷新后未定位到「商品名称」搜索框")
+            if not self._click_button("查询"):
+                raise FlowError("LIST_QUERY_MISS", "刷新后未定位到「查询」按钮")
+            self.sleep(2, 3)
+        result = self._js(LIST_PICK_EMPTY_HUOHAO_JS)
+        if result.get("state") == "ok":
+            self.log.info("list.row_ready",
+                          f"刷新后命中，总等待 {time.monotonic() - started:.1f} 秒")
+            return result
         raise FlowError("PRODUCT_LIST_TIMEOUT",
                         f"等待新建商品进入列表超时({timeout}s)，最后状态: {last_result.get('state', 'unknown')}")
 
@@ -1011,13 +1014,14 @@ class HealthPage:
         self.sleep(2, 4)
         query = self._list_query(row)
         if query:
+            # 建品后先随机等 5~8 秒再首次查询，查不到交给后面的复查。
+            self.sleep(5, 8)
             if not self._fill_list_name(query):
                 raise FlowError("LIST_SEARCH_MISS", "未定位到「商品名称」搜索框")
             self.sleep(0.4, 0.9)
             if not self._click_button("查询"):
                 raise FlowError("LIST_QUERY_MISS", "未定位到商品列表「查询」按钮")
-            self.sleep(2, 4)
-        # 先立即查一次，未出现时才按间隔轮询并在必要时刷新重查。
+            self.sleep(2, 3)
         result = self._wait_new_product_row(query)
         if result.get("state") != "ok":
             raise FlowError("EDIT_BTN_MISS", "商品列表无货号为空的「修改商品」操作")

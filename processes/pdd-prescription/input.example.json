@@ -1,9 +1,10 @@
 {
-  "download_folder": "%USERPROFILE%/Downloads/pdd-prescription",
-  "accounts": [
-    {
-      "shopName": "店铺名称",
-      "username": "拼多多商家账号"
-    }
-  ]
+    "watch_folder": "C:/Users/Administrator/Downloads",
+    "accounts": [
+        {
+            "shopName": "方舟健客大药房旗舰店",
+            "username": "开发测试拼多多2",
+            "password": "2024@ces"
+        }
+    ]
 }

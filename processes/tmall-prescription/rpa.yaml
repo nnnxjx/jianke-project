@@ -1,6 +1,6 @@
 schemaVersion: 1
 code: tmall-prescription
-version: 0.1.0
+version: 0.1.1
 name: 天猫处方审核独立流程
 description: 审核天猫处方订单并同步处方信息
 owner: rpa-team
