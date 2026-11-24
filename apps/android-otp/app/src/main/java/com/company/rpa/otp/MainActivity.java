@@ -271,6 +271,7 @@ public class MainActivity extends Activity {
         newRuleButton.setOnClickListener(v -> {
             editingProfileId = null;
             editingProfileSlot = null;
+            queue.setEnabled(true);
             phone.setText("");
             senderPattern.setText(".*");
             keywords.setText("验证码");
@@ -380,6 +381,18 @@ public class MainActivity extends Activity {
                 String channelId = api.createChannel(
                         token, profile.phoneNumber(), profile.queueId(),
                         profile.senderPattern(), profile.keywordList());
+                // Changing only the service URL keeps the same device identity, so
+                // the old channel can be retired; this preserves "one active channel
+                // per phone + queue". A rebind to another device cannot retire it.
+                if (!profile.channelId().isBlank()
+                        && !profile.channelId().equals(channelId)
+                        && profile.deviceId().trim().equals(deviceId.trim())) {
+                    try {
+                        api.retireChannel(token, profile.channelId());
+                    } catch (Exception ignored) {
+                        // Best effort: the new channel is already active.
+                    }
+                }
                 OtpProfile migrated = new OtpProfile(
                         profile.profileId(), profile.slot(), profile.phoneNumber(), profile.queueId(),
                         profile.queueName(), profile.senderPattern(), profile.keywords(), channelId,
@@ -394,7 +407,7 @@ public class MainActivity extends Activity {
                         ? ((ApiClient.ApiException) error).code()
                         : error.getMessage();
                 runOnUiThread(() -> android.widget.Toast.makeText(
-                        getApplicationContext(), "同步失败：" + code, android.widget.Toast.LENGTH_LONG).show());
+                        getApplicationContext(), "同步失败：" + explainApiError(code), android.widget.Toast.LENGTH_LONG).show());
             }
         });
     }
@@ -421,7 +434,7 @@ public class MainActivity extends Activity {
                         // instead of silently leaving an active channel behind.
                         runOnUiThread(() -> android.widget.Toast.makeText(
                                 getApplicationContext(),
-                                "通道退役失败：" + code + "，本地规则已删除",
+                                "通道退役失败：" + explainApiError(code) + "，本地规则已删除",
                                 android.widget.Toast.LENGTH_LONG).show());
                     }
                 }
@@ -492,6 +505,13 @@ public class MainActivity extends Activity {
                     button.setText("重新加载队列");
                     result.setText("设备绑定成功，请选择队列并保存规则");
                     result.setTextColor(Color.rgb(24, 170, 125));
+                    // Switching service URL or device invalidates saved rule ownership;
+                    // rebuild right away so "同步到当前设备" appears without leaving.
+                    ProfileMutations.ProfileCheck ownership = ProfileMutations.checkOwnership(
+                            ProfileStore.load(prefs), endpoint.serverUrl(), finalDeviceId);
+                    if (!ownership.stale().isEmpty()) {
+                        showConnectionDetails();
+                    }
                 });
             } catch (Exception error) {
                 runOnUiThread(() -> {
@@ -545,20 +565,25 @@ public class MainActivity extends Activity {
     }
 
     private void saveRule(EditText serverUrl, Spinner queue, Spinner simSlot, EditText phone, EditText senderPattern, EditText keywords, TextView result, Button button, String editingProfileId) {
+        final OtpProfile editing = editingProfileId == null ? null : findProfile(editingProfileId);
         int queuePosition = queue.getSelectedItemPosition();
-        if (availableQueues.isEmpty() || queuePosition < 0 || queuePosition >= availableQueues.size()) {
+        boolean queueSelected = !availableQueues.isEmpty() && queuePosition >= 0 && queuePosition < availableQueues.size();
+        if (editing == null && !queueSelected) {
             showError(result, "请先绑定设备并选择队列");
             return;
         }
-        ApiClient.QueueOption selectedQueue = availableQueues.get(queuePosition);
+        ApiClient.QueueOption selectedQueue = queueSelected ? availableQueues.get(queuePosition) : null;
+        // Phone number and queue are immutable for an existing channel; editing
+        // must keep the channel's own queue instead of the spinner selection.
+        final String queueId = editing != null ? editing.queueId() : selectedQueue.queueId();
+        final String queueName = editing != null ? editing.queueName() : selectedQueue.queueName();
         final ConnectionConfig config;
         final String phoneNumber = phone.getText().toString().trim();
         final String sender = senderPattern.getText().toString().trim();
         final int slot = simSlot.getSelectedItemPosition();
         final String token = prefs.getString("device_token", "");
-        final OtpProfile editing = editingProfileId == null ? null : findProfile(editingProfileId);
         try {
-            config = new ConnectionConfig(serverUrl.getText().toString(), selectedQueue.queueId(), keywords.getText().toString());
+            config = new ConnectionConfig(serverUrl.getText().toString(), queueId, keywords.getText().toString());
             if (!config.isReady()) throw new IllegalArgumentException("至少填写一个关键字");
             if (!phoneNumber.matches("\\+[1-9]\\d{7,14}")) throw new IllegalArgumentException("手机号必须使用 E.164 格式");
             if (sender.isBlank()) throw new IllegalArgumentException("发送方不能为空");
@@ -590,11 +615,22 @@ public class MainActivity extends Activity {
                     version = editing.configVersion() + 1;
                     profileId = editing.profileId();
                 } else {
-                    channelId = api.createChannel(token, phoneNumber, selectedQueue.queueId(), sender, config.keywordList());
+                    channelId = api.createChannel(token, phoneNumber, queueId, sender, config.keywordList());
                     version = editing == null ? 1 : editing.configVersion() + 1;
                     profileId = editing != null ? editing.profileId() : ProfileStore.newProfileId();
+                    // Saving a stale rule while still on the same device leaves an
+                    // unused old channel behind; retire it best-effort.
+                    if (editing != null && !editing.channelId().isBlank()
+                            && !editing.channelId().equals(channelId)
+                            && editing.deviceId().trim().equals(prefs.getString("device_id", "").trim())) {
+                        try {
+                            api.retireChannel(token, editing.channelId());
+                        } catch (Exception ignored) {
+                            // Best effort: the new channel is already active.
+                        }
+                    }
                 }
-                final OtpProfile profile = new OtpProfile(profileId, slot, phoneNumber, selectedQueue.queueId(), selectedQueue.queueName(), sender, config.keywords(), channelId, true, version, config.serverUrl(), prefs.getString("device_id", ""));
+                final OtpProfile profile = new OtpProfile(profileId, slot, phoneNumber, queueId, queueName, sender, config.keywords(), channelId, true, version, config.serverUrl(), prefs.getString("device_id", ""));
                 runOnUiThread(() -> {
                     EndpointPreferences.save(prefs, config.serverUrl());
                     ProfileStore.upsert(prefs, profile);
@@ -612,7 +648,7 @@ public class MainActivity extends Activity {
                     button.setEnabled(true);
                     button.setText("保存规则并启用上报");
                     String code = error instanceof ApiClient.ApiException ? ((ApiClient.ApiException) error).code() : error.getMessage();
-                    showError(result, "规则保存失败：" + code);
+                    showError(result, "规则保存失败：" + explainApiError(code));
                 });
             }
         });
@@ -631,6 +667,37 @@ public class MainActivity extends Activity {
         result.setTextColor(Color.rgb(210, 75, 75));
     }
 
+    /** Turns stable API codes into actionable Chinese messages for field use. */
+    private static String explainApiError(String code) {
+        if (code == null || code.isBlank()) return "未知错误";
+        switch (code) {
+            case "HTTP_404":
+                return "接口不存在，服务端可能未部署最新版本";
+            case "HTTP_401":
+                return "设备凭证无效，请重新绑定";
+            case "HTTP_403":
+                return "无权操作该通道";
+            case "HTTP_422":
+                return "请求参数不合法";
+            case "HTTP_500":
+                return "服务端错误，请稍后重试";
+            case "QUEUE_NOT_FOUND":
+                return "目标服务上不存在该队列，请先在 Web 创建";
+            case "CHANNEL_NOT_FOUND":
+                return "通道不存在，请重新新增规则或点「同步到当前设备」";
+            case "CHANNEL_RETIRED":
+                return "通道已退役，请重新新增规则";
+            case "DEVICE_CHANNEL_FORBIDDEN":
+                return "通道属于其他设备，请点「同步到当前设备」";
+            case "DEVICE_TOKEN_INVALID":
+                return "设备凭证无效，请重新绑定";
+            case "IDEMPOTENCY_CONFLICT":
+                return "重复短信内容不一致";
+            default:
+                return code;
+        }
+    }
+
     private void showError(TextView result, String text, boolean disableReporting) {
         showError(result, text);
         if (disableReporting) prefs.edit().putBoolean("connection_ok", false).apply();
@@ -638,6 +705,8 @@ public class MainActivity extends Activity {
 
     private void loadChannelProfile(int slot, EditText phone, EditText sender, EditText keywords, Spinner queue) {
         OtpProfile editing = editingProfileId == null ? null : findProfile(editingProfileId);
+        // Queue is part of the server-side channel and cannot be changed by edit.
+        if (queue != null) queue.setEnabled(editing == null);
         for (OtpProfile profile : ProfileStore.load(prefs)) {
             boolean match = editing != null ? profile.profileId().equals(editing.profileId()) : profile.slot() == slot;
             if (!match) continue;
