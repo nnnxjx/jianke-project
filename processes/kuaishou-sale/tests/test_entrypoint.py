@@ -83,3 +83,38 @@ def test_main_writes_result_json_to_output_path(tmp_path, monkeypatch):
     assert payload["status"] == "SUCCEEDED"
     assert payload["items"][0]["productId"] == "870166"
     assert not output_path.with_suffix(".json.tmp").exists()
+
+
+def test_main_explicit_missing_input_file_fails(tmp_path, monkeypatch):
+    # 显式 --input 指向不存在的文件：明确失败，不回退到示例配置。
+    monkeypatch.delenv("RPA_INPUT_FILE", raising=False)
+    assert entry.main(["--input", str(tmp_path / "nope.json")]) == 1
+
+
+def test_main_without_input_autodetects_excel(tmp_path, monkeypatch):
+    # 无参数文件：靠 data/kuaishou.xlsx 多路径探测兜底，仍能跑起来。
+    monkeypatch.delenv("RPA_INPUT_FILE", raising=False)
+    monkeypatch.chdir(tmp_path)
+    # 隔离脚本目录，避免兜底探测命中仓库里真实的 data/kuaishou.xlsx
+    monkeypatch.setattr(entry, "__file__", str(tmp_path / "src" / "main.py"))
+    data = tmp_path / "data"
+    data.mkdir()
+    source = data / "kuaishou.xlsx"
+    source.write_bytes(b"source")
+    seen = {}
+
+    class FakeBot:
+        error_message = ""
+        browser = None
+        _browser_quit = False
+
+        def __init__(self, excel, wait_login_seconds, result_excel=None, result_writer=None):
+            seen["excel"] = Path(excel)
+            self.result_writer = result_writer
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(entry, "KuaishouSale", FakeBot)
+    assert entry.main([]) == 0
+    assert seen["excel"] == source

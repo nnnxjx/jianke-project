@@ -104,13 +104,42 @@ def test_multi_sku_new_headers(tmp_path):
     assert product["skus"][1]["skuCode"] == "870245-3"
 
 
-def test_multi_sku_missing_group_price(tmp_path):
-    # 填了 规格.1 却没填 价格.1 → 明确报错，避免静默漏填 SKU。
+def test_multi_sku_missing_group_price_derived(tmp_path):
+    # 规格.1 有值但价格.1/库存.1 空 → 价格按单价×数量自动算，库存继承第一组。
     wb = Workbook()
     ws = wb.active
     ws.title = "Sheet1"
     ws.append(MULTI_HEADERS)
     ws.append(["870245", "曲莱", "奥卡西平片(曲莱)", "0.3g*50片", "1", "150", "1938", "870245",
+               "3盒", "", "", "", ""])
+    xlsx = tmp_path / "multi.xlsx"
+    wb.save(xlsx)
+    product = read_products({"excelPath": str(xlsx), "sheetName": "Sheet1"})[0]
+    assert product["skus"][1]["price"] == "450.00"  # 150÷1×3
+    assert product["skus"][1]["stock"] == "1938"
+
+
+def test_multi_sku_uses_sheet_price_when_present(tmp_path):
+    # 表格填了价格.1 → 优先用表格值，不按单价×数量覆盖。
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Sheet1"
+    ws.append(MULTI_HEADERS)
+    ws.append(["870245", "曲莱", "奥卡西平片(曲莱)", "0.3g*50片", "1", "150", "1938", "870245",
+               "3盒", "400", "50", "870245-3", ""])
+    xlsx = tmp_path / "multi.xlsx"
+    wb.save(xlsx)
+    product = read_products({"excelPath": str(xlsx), "sheetName": "Sheet1"})[0]
+    assert product["skus"][1]["price"] == "400.00"
+
+
+def test_multi_sku_all_missing_price_still_fails(tmp_path):
+    # 第一组也没价格 → 无基准单价可推算，仍明确报错。
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Sheet1"
+    ws.append(MULTI_HEADERS)
+    ws.append(["870245", "曲莱", "奥卡西平片(曲莱)", "0.3g*50片", "1", "", "1938", "870245",
                "3盒", "", "", "", ""])
     xlsx = tmp_path / "multi.xlsx"
     wb.save(xlsx)

@@ -4,11 +4,11 @@
 
 ## 输入与结果
 
-入口优先读取 `--input` 指定的 JSON，其次读取 `RPA_INPUT_FILE`；均未设置时回退到 `input.example.json`。必填 `excelPath`，可选 `workDir`、`waitLoginSeconds`。逐行结果同时写回输入 Excel 原件与工作目录中的结果副本 `<原文件名>-result.xlsx`，并**逐行原子写入结果 JSON**，路径优先取 `--output`，其次 `RPA_OUTPUT_FILE`，缺省为工作目录下的 `<原文件名>-result.json`。结果 JSON 结构见 `schemas/result.json`，与京东建品流程对齐（`status`/`items`/`errorCode`/`executionId`），每条含 `productId`、`row`、`status`、`errorCode`、`message`、`durationMs`；禁售/控价拦截记 `BLOCKED`，其余失败记 `FAILED`。中断时已处理行仍会保留在 JSON。已有非空“结果”会跳过。默认工作目录为参数 JSON 同目录下的 `kuaishou-work`。
+入口优先读取 `--input` 指定的 JSON，其次读取 `RPA_INPUT_FILE`；打包态还可读取 EXE 同级 `input.json`；均未设置时不读示例文件，改为依次在脚本/EXE 同级、流程包根、仓库根、cwd 下探测 `data/kuaishou.xlsx`。`input.example.json` 仅作模板。必填 `excelPath`，可选 `workDir`、`waitLoginSeconds`。逐行结果同时写回输入 Excel 原件与工作目录中的结果副本 `<原文件名>-result.xlsx`，并**逐行原子写入结果 JSON**，路径优先取 `--output`，其次 `RPA_OUTPUT_FILE`，缺省为工作目录下的 `<原文件名>-result.json`。结果 JSON 结构见 `schemas/result.json`，与京东建品流程对齐（`status`/`items`/`errorCode`/`executionId`），每条含 `productId`、`row`、`status`、`errorCode`、`message`、`durationMs`；禁售/控价拦截记 `BLOCKED`，其余失败记 `FAILED`。中断时已处理行仍会保留在 JSON。已有非空“结果”会跳过。默认工作目录为参数 JSON 同目录下的 `kuaishou-work`，无参数文件时为 cwd 下的 `kuaishou-work`。
 
 ## 本地运行
 
-需要 Windows、Python 3.11.9 和 `uv`。将 `input.example.json` 中的 `excelPath` 改为实际文件，在 `.env.local` 配置本地服务账号后运行：
+需要 Windows、Python 3.11.9 和 `uv`。将 `input.example.json` 复制为 `input.json` 并修改 `excelPath`，或用 `-InputPath` 指定其它参数文件；在 `.env.local` 配置本地服务账号后运行：
 
 ```powershell
 .\run-local.ps1

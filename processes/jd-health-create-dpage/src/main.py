@@ -72,7 +72,11 @@ def _find_browser(explicit=None, preferred=None):
 
 # 固定的登录态目录名：所有任务共用同一个 profile，不再按 shopName 隔离。
 # 沿用原有目录名（原为「方舟健客大药房旗舰店」的哈希），保留当前已登录的账号。
-FIXED_PROFILE_DIR = "rpa_jd_6d4de0f7647439dc"
+# 使用浏览器默认的用户数据目录（即用户日常登录态），不再用独立的 rpa_jd_* 目录。
+# Chrome:    %LOCALAPPDATA%\Google\Chrome\User Data
+# Sincerely: %LOCALAPPDATA%\Chromium\User Data
+FIXED_PROFILE_DIR = "User Data"
+
 
 
 def _profile_for_shop( platform: str = "jd", browser_type: str = "chrome") -> str:

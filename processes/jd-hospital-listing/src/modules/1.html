@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=800, initial-scale=1">
+<title>诊所预约主图 800×800</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 800px; height: 800px;
+    background: #effafe;
+    font-family: Arial, "Microsoft YaHei", "PingFang SC", sans-serif;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .poster {
+    position: relative;
+    width: 800px; height: 800px;
+    overflow: hidden;
+    isolation: isolate;
+    background: #effafe;
+  }
+
+  /* 左上角：盾牌 + 品质标签 */
+  .badge { position: absolute; top: 28px; left: 26px; height: 56px; display: flex; align-items: center; gap: 10px; }
+  .badge svg { display: block; width: 44px; height: 52px; flex: none; }
+  .badge-text {
+    display: flex; align-items: center; justify-content: center;
+    min-width: 256px; height: 50px; padding: 0 24px;
+    border: 1.5px solid #4984ff;
+    border-radius: 999px;
+    color: #0b326c;
+    font-size: 24px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  /* 标题 / 规格 */
+  .title {
+    position: absolute; top: 106px; left: 26px; width: 748px;
+    text-align: center; white-space: nowrap; line-height: 1.25;
+    color: #0b326c; font-weight: 800;
+  }
+  .spec {
+    position: absolute; top: 190px; left: 26px; width: 748px;
+    text-align: center; color: #0b326c; font-size: 32px; font-weight: 400;
+    line-height: 44px; white-space: nowrap;
+  }
+
+  /* 左侧四个卖点标签 */
+  .tags { position: absolute; z-index: 3; top: 259px; left: 26px; display: flex; flex-direction: column; gap: 10.5px; }
+  .tag {
+    position: relative; display: flex; align-items: center;
+    width: 212px; height: 64px; padding: 0 36px;
+    border: 1.5px solid #4984ff; border-radius: 999px;
+    color: #0070df; font-size: 36px; font-weight: 700; white-space: nowrap;
+  }
+  .tag::before {
+    content: ""; position: absolute; left: 8px; top: 18px;
+    width: 3px; height: 28px; background: #0070df; border-radius: 2px;
+  }
+
+  /* 商品图（drug_img 由 poster.py 转成 data URI 传入） */
+  .drug-img {
+    position: absolute; z-index: 2; left: 276px; top: 302px;
+    width: 488px; height: 258px;
+    object-fit: contain; object-position: center bottom;
+  }
+
+  /* 展台默认显示；商品素材自带底座时可传 pedestal=false。 */
+  .pedestal {
+    position: absolute; z-index: 1; left: 240px; top: 495px;
+    width: 492px; height: 142px;
+    border-radius: 50%;
+    background: linear-gradient(180deg, #fff 0%, #edf1f6 65%, #c2d0e1 100%);
+    box-shadow: 0 14px 22px rgba(31, 77, 127, .3), inset 0 -4px 5px rgba(124, 154, 189, .2);
+  }
+  .pedestal::before {
+    content: ""; position: absolute; inset: 0 0 18px;
+    border: 2px solid #fff; border-radius: 50%;
+    background: radial-gradient(ellipse at 48% 35%, #fff 0%, #f7f8fa 62%, #e9eef5 100%);
+    box-shadow: 0 3px 4px rgba(142, 164, 192, .12);
+  }
+
+  /* 底部服务条 */
+  .bottom-bar {
+    position: absolute; z-index: 4; left: 0; bottom: 0; width: 100%; height: 96px;
+    background: #006ad7;
+  }
+  .bottom-left {
+    position: absolute; z-index: 5; left: 0; bottom: 0; width: 346px; height: 172px;
+    color: #fff; font-size: 34px; font-weight: 700; line-height: 52px;
+  }
+  .bottom-curve {
+    position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible;
+    filter: drop-shadow(4px 0 5px rgba(0, 60, 135, .25));
+  }
+  .bottom-copy {
+    position: relative; padding: 42px 0 0 16px;
+    white-space: nowrap;
+  }
+  .bottom-right {
+    position: absolute; z-index: 6; left: 318px; bottom: 0; width: 482px; height: 96px;
+    display: flex; align-items: center;
+    color: #fff; font-size: 28px; font-weight: 700; line-height: 40px; white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<div class="poster">
+  <div class="badge">
+    <svg width="44" height="52" viewBox="0 0 56 62" aria-hidden="true">
+      <path d="M28 0 L54 9 V31 C54 47 42 57 28 62 C14 57 2 47 2 31 V9 Z" fill="#065bff"/>
+      <path d="M17 30 l8 8 15-16" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <span class="badge-text">{{ badge_text|default('品质优选 医疗服务') }}</span>
+  </div>
+
+  {% set words = drug_name.split() %}
+  {% if spec is defined and spec %}
+    {% set spec_text = spec %}
+    {% set title_text = drug_name %}
+  {% elif words|length > 1 %}
+    {% set spec_text = words[-1] %}
+    {% set title_text = words[:-1]|join(' ') %}
+  {% else %}
+    {% set spec_text = '' %}
+    {% set title_text = drug_name %}
+  {% endif %}
+  {% set tlen = title_text|length %}
+  {% set title_size = 56 if tlen <= 13 else (44 if tlen <= 17 else (36 if tlen <= 20 else 28)) %}
+
+  <div class="title" style="font-size:{{ title_size }}px">{{ title_text }}</div>
+  <div class="spec">{{ spec_text }}</div>
+
+  <div class="tags">
+    {% for tag in tags|default(['医疗机构', '专业医生', '正品保障', '预约留药'], true) %}
+    <div class="tag">{{ tag }}</div>
+    {% endfor %}
+  </div>
+
+  {% if pedestal|default(true) %}<div class="pedestal" aria-hidden="true"></div>{% endif %}
+  <img class="drug-img" src="{{ drug_img }}" alt="商品图">
+
+  <div class="bottom-bar"></div>
+  <div class="bottom-left">
+    <svg class="bottom-curve" viewBox="0 0 346 172" aria-hidden="true">
+      <defs>
+        <linearGradient id="service-gradient" x1="1" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#006ad7"/>
+          <stop offset=".44" stop-color="#0075de"/>
+          <stop offset="1" stop-color="#00a9e7"/>
+        </linearGradient>
+      </defs>
+      <path d="M0 0 H188 C231 0 247 24 261 68 C281 132 304 163 346 172 H0 Z" fill="url(#service-gradient)"/>
+    </svg>
+    <div class="bottom-copy">
+      <div>{{ bottom_line1|default('预约后1小时内') }}</div>
+      <div>{{ bottom_line2|default('联系您提供服务') }}</div>
+    </div>
+  </div>
+  <div class="bottom-right">{{ service_time|default('在线回复时间:周一至周日8:00-23:00') }}</div>
+</div>
+</body>
+</html>

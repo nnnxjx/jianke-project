@@ -95,3 +95,50 @@ def test_std_search_check_stops_before_query_on_mismatch(monkeypatch):
         assert exc.code == "STD_FORM_MISMATCH"
     else:
         raise AssertionError("mismatched query fields must stop submission")
+
+
+def test_dismiss_fit_modal_marks_dirty_page(monkeypatch):
+    class ModalPage(FakePage):
+        def run_js(self, script):
+            self.scripts.append(script)
+            return True
+
+    page = ModalPage(FakeElement())
+    workflow = HealthPage(page, FakeLogger())
+    monkeypatch.setattr("workflows.jd.time.sleep", lambda *_: None)
+
+    assert workflow.dismiss_fit_modal() is True
+    assert workflow._dirty_page is True
+    script = page.scripts[-1]
+    assert "fit-modal-confirm-body" in script
+    assert "fit-modal-confirm-btns" in script
+    assert "知道了" in script
+
+    class NoModalPage(FakePage):
+        def run_js(self, script):
+            self.scripts.append(script)
+            return False
+
+    workflow2 = HealthPage(NoModalPage(FakeElement()), FakeLogger())
+    assert workflow2.dismiss_fit_modal() is False
+    assert workflow2._dirty_page is False
+
+
+def test_ensure_std_lib_page_renavigates_when_dirty(monkeypatch):
+    workflow = HealthPage(FakePage(FakeElement()), FakeLogger())
+    urls = []
+    monkeypatch.setattr(workflow, "close_other_tabs", lambda: None)
+    monkeypatch.setattr(workflow, "dismiss_leave_modal", lambda: None)
+    monkeypatch.setattr(workflow, "dismiss_fit_modal", lambda: False)
+    monkeypatch.setattr(workflow, "_std_lib_ready", lambda: True)
+    monkeypatch.setattr(workflow, "_wait_std_lib_ready", lambda *_: True)
+    monkeypatch.setattr(workflow.page, "get", lambda url: urls.append(url), raising=False)
+
+    workflow._dirty_page = True
+    assert workflow._ensure_std_lib_page() is True
+    assert len(urls) == 1 and "efficientproduct" in urls[0].lower()
+    assert workflow._dirty_page is False
+
+    urls.clear()
+    assert workflow._ensure_std_lib_page() is True
+    assert urls == []

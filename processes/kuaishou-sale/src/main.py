@@ -55,18 +55,51 @@ class KuaishouSale(KuaishouSaleSelenium):
         super().start()
 
 
+def load_inputs(args):
+    """参数文件定位：显式指定 > 打包态 exe 旁 input.json > 空配置。
+
+    不回退 input.example.json（它只是模板）；无参数时返回空字典，
+    由主流程的 data/kuaishou.xlsx 多路径探测兜底。
+    """
+    input_path = args.input or os.getenv("RPA_INPUT_FILE")
+    if input_path:
+        path = Path(input_path).resolve()
+        if not path.is_file():
+            raise ValueError(f"找不到参数文件: {path}")
+        inputs = json.loads(path.read_text(encoding="utf-8-sig"))
+        if not isinstance(inputs, dict):
+            raise ValueError("参数须为 JSON 对象")
+        return inputs, path
+
+    if getattr(sys, "frozen", False):
+        path = Path(sys.executable).resolve().parent / "input.json"
+        if path.is_file():
+            inputs = json.loads(path.read_text(encoding="utf-8-sig"))
+            if isinstance(inputs, dict):
+                return inputs, path
+    return {}, None
+
+
 def main(argv=None) -> int:
     multiprocessing.freeze_support()
     parser = argparse.ArgumentParser(description="快手商品上架独立环境入口")
     parser.add_argument("--input", help="参数 JSON，优先于 RPA_INPUT_FILE")
     parser.add_argument("--output", help="结果 JSON，优先于 RPA_OUTPUT_FILE")
     args = parser.parse_args(argv)
-    input_file = args.input or os.getenv("RPA_INPUT_FILE") or str(ROOT / "input.example.json")
     bot = None
     result_writer = None
     try:
-        input_json = Path(input_file).resolve()
-        inputs = json.loads(input_json.read_text(encoding="utf-8-sig"))
+        inputs, cfg_path = load_inputs(args)
+        # 相对路径基准：有参数文件用其目录，否则用 cwd（对齐 jd-health-create-dpage）
+        cfg_dir = cfg_path.parent if cfg_path is not None else Path.cwd()
+        for key in ("excelPath", "workDir"):
+            val = inputs.get(key)
+            if val:
+                p = Path(os.path.expandvars(val))
+                if not p.is_absolute():
+                    p = cfg_dir / p
+                inputs[key] = str(p)
+
         excel_path = inputs.get("excelPath")
         if not excel_path:
             # 兜底：没有任何配置时，依次在脚本/可执行文件同级、流程包根、仓库根、cwd 下找 data/kuaishou.xlsx
@@ -95,7 +128,7 @@ def main(argv=None) -> int:
             raise ValueError("waitLoginSeconds 须为整数")
         if not 30 <= wait_login_seconds <= 3600:
             raise ValueError("waitLoginSeconds 须在 30 到 3600 秒之间")
-        work_dir = Path(inputs.get("workDir") or input_json.parent / "kuaishou-work").resolve()
+        work_dir = Path(inputs.get("workDir") or cfg_dir / "kuaishou-work").resolve()
         work_dir.mkdir(parents=True, exist_ok=True)
         output = work_dir / f"{source.stem}-result{source.suffix}"
         result_output = Path(args.output or os.getenv("RPA_OUTPUT_FILE")
