@@ -3,11 +3,43 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 import re
 
 
 class ChannelBusyError(RuntimeError):
     """Raised when a channel already has an active OTP session."""
+
+
+class PhoneBusyError(RuntimeError):
+    """Raised when the normalized phone already has an active OTP session."""
+
+
+class SessionExpiredError(RuntimeError):
+    """Raised when a session is closed or has reached its server-side expiry."""
+
+
+class IdempotencyConflictError(RuntimeError):
+    """Raised when the same idempotency key is reused with different content."""
+
+
+def normalize_phone(phone_number: str) -> str:
+    """Canonical E.164 form used as the platform-wide phone identity.
+
+    OtpChannel already enforces E.164 on write; this is the single normalization
+    entry point for the phone-level lock so callers cannot supply a different key.
+    """
+    if not isinstance(phone_number, str):
+        raise ValueError("phone_number is required")
+    value = phone_number.strip()
+    if not re.fullmatch(r"\+[1-9]\d{7,14}", value):
+        raise ValueError("phone_number must use E.164 format")
+    return value
+
+
+def phone_hash(phone_number: str) -> str:
+    """SHA-256 of the normalized phone, stored as CHAR(64) for uniqueness."""
+    return hashlib.sha256(normalize_phone(phone_number).encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True)

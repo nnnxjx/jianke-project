@@ -143,7 +143,7 @@ sequenceDiagram
 ## 8. 架构决策
 
 1. 模块化单体优先，只有日志吞吐或组织边界需要时才拆模块。
-2. MySQL 是任务、执行、OTP 状态事实源；Redis 只做队列和通知。OTP 活动 Session 使用独立锁表的 `channel_id` 主键约束。
+2. MySQL 是任务、执行、OTP 状态事实源；Redis 只做队列和通知。当前 OTP 活动 Session 使用独立锁表的 `channel_id` 主键约束；本期改造后增加规范化手机号占用表，作为手机号级互斥的最终事实源（见文末改造章节，本期已实施，MySQL live 已验证、真机待验证）。
 3. COS 保存大对象，不在数据库保存脚本 ZIP、截图和完整归档日志。
 4. WebSocket/SSE 只是实时体验通道，任务正确性依靠 HTTPS 查询和幂等写入。
 5. Agent 和 SDK 分工明确：Agent 管进程，SDK 管脚本运行时协议。
@@ -201,3 +201,21 @@ Agent claim 成功即进入 RUNNING；Scheduler 检查已领取执行的过期�
 执行状态包括 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。SVC 未指定 Agent 时执行创建为 `PENDING_ASSIGNMENT`，Scheduler 为在线空闲 Agent 分配后转 `QUEUED`；Agent claim 成功后立即进入 `RUNNING`，本机准备与流程运行均属于运行阶段。已领取任务在准备失败或租约过期时转为 `FAILED`，不回队列。取消请求用 `cancel_requested_at` 表示，Agent 停止后置为 `CANCELLED`。
 已领取执行租约/心跳过期转为 FAILED/AGENT_LEASE_EXPIRED 并清除租约，不回队列；版本不可用通过错误响应表示，不是执行状态。
 当前数据库/API/Agent/Web 执行状态统一为 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。Migration 012 增加待分配状态；Migration 011 归并历史状态。
+
+
+## OTP 单手机号多队列改造（本期目标，2026-11-23）
+
+> 已评审通过、本期已实施（MySQL live 已验证、真机待验证）。D01–D09 全部采纳评审稿推荐方案，详细契约见 [06-android-otp-design.md](06-android-otp-design.md) 第 11 节、[03-backend-design.md](03-backend-design.md) 与 [08-api-contracts.md](08-api-contracts.md)。
+
+**架构变化**
+
+- OTP 并发事实源由“channel 锁”扩展为“规范化手机号锁”：新增手机号活动占用表，数据库唯一约束负责最终互斥，Redis 短锁只减少冲突、不作为正确性保证。
+- 一个手机号可配置多个 channel，每个 channel 仍单 queue、单套规则；串行约束升级为同一手机号在当前平台范围内最多一个活动 Session，不同手机号并行。
+- 服务端从 channel 读取并规范化手机号生成锁键，客户端不提供；竞争返回 `409 / PHONE_BUSY`，不排队。
+- Session 增加服务端到期时间，成功消费、显式关闭、到期回收在事务内更新 Session 并释放锁；释放匹配持有者 `session_id`，防止旧 Session 误删新锁。
+- 数据流向不变：Android 上报短信 → Server 队列 → `rpa_sdk` 等待消费；短信路由与 Session 互斥是两个独立问题。
+
+**非功能影响**
+
+- OTP 匹配“0 次串码”目标在本期通过手机号级互斥进一步收敛，但锁只覆盖平台 Session 协议流程，不覆盖人工发送与迟到短信，验收描述不得扩大为“加锁即完全消除串码”。
+- 本期不引入设备—队列授权体系、不实现短信扇出、不实现加密 outbox + WorkManager，均按后续扩展处理。

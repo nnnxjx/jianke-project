@@ -21,7 +21,7 @@ def main() -> None:
     metadata.create_all(engine)
     with engine.begin() as conn:
         migrations = Path(__file__).resolve().parents[1] / "migrations"
-        for migration in (migrations / "007_rpa_mvp_schema.sql", migrations / "008_execution_log_reliability.sql", migrations / "009_task_plan_scheduled.sql", migrations / "010_task_input_file.sql", migrations / "011_minimal_execution_status.sql"):
+        for migration in (migrations / "007_rpa_mvp_schema.sql", migrations / "008_execution_log_reliability.sql", migrations / "009_task_plan_scheduled.sql", migrations / "010_task_input_file.sql", migrations / "011_minimal_execution_status.sql", migrations / "012_otp_phone_session.sql", migrations / "013_otp_session_request_id.sql"):
             sql = migration.read_text(encoding="utf-8")
             statements = [part.strip() for part in re.split(r";\s*(?:\r?\n|$)", sql) if part.strip()]
             for statement in statements:
@@ -53,6 +53,29 @@ def main() -> None:
                     target_values = ['QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELLED']
                     if getattr(status_type, 'enums', None) == target_values:
                         continue
+                if migration.name == "012_otp_phone_session.sql":
+                    # metadata.create_all already creates the new tables/columns on
+                    # fresh databases; only the ALTERs are unsafe to replay.
+                    if "ADD COLUMN expires_at" in statement:
+                        inspector = inspect(conn)
+                        otp_session_columns = {column["name"] for column in inspector.get_columns("otp_session")}
+                        if "expires_at" in otp_session_columns:
+                            continue
+                    if "ADD COLUMN enabled" in statement:
+                        inspector = inspect(conn)
+                        otp_channel_columns = {column["name"] for column in inspector.get_columns("otp_channel")}
+                        if "enabled" in otp_channel_columns:
+                            continue
+                if migration.name == "013_otp_session_request_id.sql":
+                    inspector = inspect(conn)
+                    session_columns = {column["name"] for column in inspector.get_columns("otp_session")}
+                    if "ADD COLUMN request_id" in statement and "request_id" in session_columns:
+                        continue
+                    if "ADD UNIQUE KEY ux_otp_session_channel_request" in statement:
+                        index_names = {index["name"] for index in inspector.get_indexes("otp_session")}
+                        index_names |= {constraint["name"] for constraint in inspector.get_unique_constraints("otp_session")}
+                        if "ux_otp_session_channel_request" in index_names:
+                            continue
                 conn.exec_driver_sql(statement)
     print(f"OTP + RPA schema ready: {settings.mysql_host}:{settings.mysql_port}/{settings.mysql_database}")
 

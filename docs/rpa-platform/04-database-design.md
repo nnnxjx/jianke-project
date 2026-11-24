@@ -67,7 +67,10 @@ erDiagram
     otp_channel ||--o{ otp_message : receives
     otp_channel ||--o{ otp_session : locks
     otp_channel ||--o| otp_active_session : guards
+    otp_session ||--o| otp_active_phone_session : occupies
 ```
+
+> 本期改造目标（本期已实施，MySQL live 已验证、真机待验证）：新增 `otp_active_phone_session`（手机号级占用），`otp_session` 增加 `expires_at` 与可空 `request_id`。关系图先列出目标关系，落地迁移见第 7 节末尾改造说明。
 
 ## 3. 租户和身份
 
@@ -376,6 +379,37 @@ CREATE TABLE otp_active_session (
 
 消费事务使用 `SELECT ... FOR UPDATE` 锁定 `otp_message`，检查 `AVAILABLE`、`expires_at`、`channel_id` 和执行权限，更新为 `CONSUMED` 后提交，提交成功才返回验证码。
 
+### OTP 单手机号多队列改造表结构（TASK-020 迁移已新增）
+
+保留 `otp_channel` 的单 `queue_id` 结构，不增加 `queue_ids` 数组。新增手机号活动占用表已由迁移 `012_otp_phone_session.sql` 落地，当前建库脚本 `rpa_platform_schema_v2.sql` 已同步：
+
+```sql
+CREATE TABLE otp_active_phone_session (
+  id VARCHAR(26) NOT NULL COMMENT '主键，应用生成的26位ULID',
+  phone_hash CHAR(64) NOT NULL COMMENT '规范化手机号的SHA-256十六进制值',
+  session_id VARCHAR(64) NOT NULL COMMENT '当前持有者Session ID',
+  channel_id VARCHAR(64) NOT NULL COMMENT '当前channel ID',
+  created_at DATETIME(6) NOT NULL COMMENT '占用开始时间UTC',
+  expires_at DATETIME(6) NOT NULL COMMENT '占用到期时间UTC',
+  PRIMARY KEY (id),
+  UNIQUE KEY ux_otp_active_phone_hash (phone_hash),
+  KEY ix_otp_active_phone_session_id (session_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='OTP手机号活动占用表';
+```
+
+`otp_session` 已由同一迁移增加 `expires_at DATETIME(6) NULL COMMENT 'Session服务端到期时间UTC'`；`otp_channel.enabled` 已用于逻辑退役，channel 配置版本和审计字段仍未实施。迁移 `013_otp_session_request_id.sql` 再增加可空 `request_id VARCHAR(64) COMMENT '客户端幂等请求号'` 和唯一键 `ux_otp_session_channel_request (channel_id, request_id)`，支持请求级幂等复用。手机号哈希使用 `CHAR(64)` 唯一约束解决并发抢占，长度大于 64 的字符串列不建索引；无新增物理外键。迁移文件、SQLAlchemy schema、当前建库脚本与字段注释保持一致。
+
+占用与释放规则：创建 Session 时在同一事务占用 `phone_hash`、写入 Session 并维护现有 channel 约束；释放必须匹配持有者 `session_id`，重复关闭幂等；旧 Session 的延迟关闭不得删除新 Session 的手机号或 channel 锁。服务端到期回收与新申请竞争时原子处理已过期占用。
+
+迁移要求：
+
+- 已新增迁移 `012_otp_phone_session.sql` 与 `013_otp_session_request_id.sql`，不修改已发布迁移。
+- 已同步 SQLAlchemy schema、增量 SQL、当前建库脚本 `rpa_platform_schema.sql` 与 `rpa_platform_schema_v2.sql`、ER 图和字段说明。
+- 遵循 `utf8mb4`、`utf8mb4_unicode_ci`、中文 `COMMENT`、UTC `DATETIME(6)` 和无新增物理外键规范。
+- 新主键采用 ULID；既有 channel/session ID 不顺带改名或截断。
+- 迁移前排查规范化后重复手机号及已有并发活动 Session，明确关闭、等待排空或人工处理策略；若增加 channel 唯一约束，先清理历史重复记录并保留消息／Session 关联。
+- 明确回退方案：多 channel 数据存在后不能直接回退到仅 channel 互斥的旧服务并继续接收新 Session。
+
 ## 8. 备份、保留和验收
 
 - MySQL 每日全量备份，binlog 持续归档，目标 RPO 15 分钟、RTO 2 小时。
@@ -383,6 +417,7 @@ CREATE TABLE otp_active_session (
 - 所有跨租户查询带 `tenant_id`，Repository 测试验证越权查询为空。
 - 消息幂等键、任务请求号和计划触发时间重复写入安全失败。
 - 两个执行竞争同一 `channel_id` 时只有一个活动 Session，第二个返回 `CHANNEL_BUSY`。
+- 本期改造后（本期已实施，MySQL live 已验证、真机待验证）：同手机号不同 channel／queue／device 并发申请最多一个成功；不同手机号可并行；消费、关闭、到期清理与新申请并发不产生双持有者；旧 Session 延迟关闭不删除新 Session 的锁。
 - MySQL 主库、备份恢复、binlog 回放和 Redis 重启需要定期演练。
 
 
@@ -393,7 +428,7 @@ CREATE TABLE otp_active_session (
 
 ## 从流程创建任务与入参校验（2026-11-03）
 
-流程列表和流程详情提供“创建任务”，禁用流程禁止创建。复用任务计划页面的创建弹窗，并预选流程；主菜单仍保持四个。
+流程列表和流程详情提供"创建任务"，禁用流程禁止创建。复用任务计划页面的创建弹窗，并预选流程；主菜单仍保持四个。
 创建时读取最新 PUBLISHED 版本的 parameterSchema，展示版本号、必填标记、中文说明、默认值。基础类型使用表单控件；对象/数组使用 JSON 编辑。服务端按最终绑定版本再次校验 JSON Schema（required/type/enum/范围/嵌套等），失败时不写入计划或执行，返回 422 PARAMETERS_INVALID 和 details（path/message）。Schema 无效返回 PARAMETER_SCHEMA_INVALID。
 客户端提交 expectedVersionId，服务端在创建事务中选择最新 PUBLISHED；若预览版本已变化，返回 409 TASK_PLAN_VERSION_CHANGED，要求重载并核对参数。创建成功固定绑定版本，后续发布不改变该计划。
 立即一次性任务使用 IMMEDIATE，创建后只生成一次执行；周期定时任务使用 CRON，Cron 必填并校验，固定北京时间，展示下次触发时间。一次性任务不展示暂停/恢复周期调度操作。参数文件路径指向执行 Agent 机器，平台不验证本机文件存在。

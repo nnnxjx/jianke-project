@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS otp_channel (
   code_regex VARCHAR(512) NULL COMMENT '验证码正则表达式',
   ttl_seconds INT NOT NULL COMMENT '消息有效期（秒）',
   match_mode VARCHAR(32) NOT NULL DEFAULT 'CHANNEL_SERIAL' COMMENT '匹配模式',
+  enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '通道启用状态，退役为0',
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '创建时间',
   KEY ix_otp_channel_queue (queue_id),
   KEY ix_otp_channel_device (device_id),
@@ -80,7 +81,10 @@ CREATE TABLE IF NOT EXISTS otp_session (
   execution_id VARCHAR(64) NOT NULL COMMENT '关联任务执行 ID',
   status VARCHAR(32) NOT NULL DEFAULT 'WAITING' COMMENT '会话状态',
   created_at DATETIME(6) NOT NULL COMMENT '创建时间',
+  expires_at DATETIME(6) NULL COMMENT 'Session服务端到期时间UTC',
+  request_id VARCHAR(64) NULL COMMENT '客户端幂等请求号',
   KEY ix_otp_session_channel_status (channel_id, status),
+  UNIQUE KEY ux_otp_session_channel_request (channel_id, request_id),
   CONSTRAINT fk_otp_session_channel FOREIGN KEY (channel_id) REFERENCES otp_channel(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='OTP会话表';
 
@@ -91,3 +95,16 @@ CREATE TABLE IF NOT EXISTS otp_active_session (
   CONSTRAINT fk_otp_active_channel FOREIGN KEY (channel_id) REFERENCES otp_channel(id),
   CONSTRAINT fk_otp_active_session FOREIGN KEY (session_id) REFERENCES otp_session(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='活动OTP会话锁表';
+
+-- TASK-020: 手机号级活动 Session 占用，唯一约束负责最终并发互斥。
+CREATE TABLE IF NOT EXISTS otp_active_phone_session (
+  id VARCHAR(26) NOT NULL COMMENT '主键，应用生成的26位ULID',
+  phone_hash CHAR(64) NOT NULL COMMENT '规范化手机号的SHA-256十六进制值',
+  session_id VARCHAR(64) NOT NULL COMMENT '当前持有者Session ID',
+  channel_id VARCHAR(64) NOT NULL COMMENT '当前channel ID',
+  created_at DATETIME(6) NOT NULL COMMENT '占用开始时间UTC',
+  expires_at DATETIME(6) NOT NULL COMMENT '占用到期时间UTC',
+  PRIMARY KEY (id),
+  UNIQUE KEY ux_otp_active_phone_hash (phone_hash),
+  KEY ix_otp_active_phone_session_id (session_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='OTP手机号活动占用表';

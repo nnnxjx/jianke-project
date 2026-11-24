@@ -17,6 +17,8 @@
 | 客户端安装包 | Web 中查看和下载 Android OTP APK、桌面机器人 EXE/MSI 的页面 | `/downloads`；版本清单由 API 从 COS 提供 |
 | OTP 队列 | Android 上报验证码、流程 SDK 读取验证码的逻辑队列 | `ACTIVE -> DISABLED` |
 | OTP 消息 | 一条加密保存、可关联、可过期、只能消费一次的验证码消息 | `AVAILABLE -> RESERVED -> CONSUMED/EXPIRED` |
+| OTP 通道 Channel | 一个手机号在一个 queue 上的一套短信匹配规则，归属一台 Android 设备；一个手机号可有多个 channel | 启用 -> 停用/退役 |
+| 手机号活动占用 | 规范化手机号在同一时刻最多一个有效活动 Session 的占用记录 | 占用 -> 释放/到期回收 |
 
 ## 2. 对象关系
 
@@ -31,6 +33,10 @@ erDiagram
     TASK_EXECUTION ||--o{ EXECUTION_LOG : emits
     TASK_EXECUTION ||--o{ EXECUTION_ARTIFACT : owns
     OTP_QUEUE ||--o{ OTP_MESSAGE : contains
+    OTP_QUEUE ||--o{ OTP_CHANNEL : groups
+    OTP_CHANNEL ||--o{ OTP_MESSAGE : receives
+    OTP_CHANNEL ||--o| OTP_SESSION : holds
+    OTP_SESSION ||--o| ACTIVE_PHONE_SESSION : occupies
 ```
 
 ## 3. 版本策略
@@ -72,6 +78,18 @@ Agent 队列采用“优先级降序、入队时间升序”。串行任务成�
 ## 7. 敏感数据
 
 密码、Cookie、Token、验证码和手机号属于敏感字段。默认策略：服务端信封加密，Web 脱敏展示，日志过滤，COS 独立前缀和最小权限，OTP 明文只存在 `rpa_sdk` 调用期间的进程内存。
+
+
+## OTP 单手机号多队列改造（本期目标，2026-11-23）
+
+本期已评审通过、本期已实施（MySQL live 已验证、真机待验证）。核心语义变更如下，D01–D09 全部采纳评审稿推荐方案。
+
+- 手机号与 channel：一个手机号可配置多个 channel，每个 channel 只对应一个 queue 和一套匹配规则，不引入 `queue_ids` 数组；同一手机号同一队列首版只保留一个有效 channel。
+- 串行范围：同一规范化手机号在当前平台范围内最多一个有效活动 Session，不附加 `queueId`、`channelId` 或 `deviceId`；不同手机号并行，不同队列不绕过同手机号互斥。锁键由服务端从 channel 读取手机号并规范化，客户端不提供。
+- 竞争与释放：流程先创建 Session 成功后再触发发送验证码；手机号竞争立即返回 `409 / PHONE_BUSY`，不长时间排队。成功消费短信、显式关闭或服务端 Session 到期时释放；同 channel／同手机号的过期占用会在新申请事务内原子回收；释放必须匹配持有者 `session_id`，重复关闭与重复退役幂等，旧 Session 不得误删新 Session 的锁。创建 Session 可用可选 `requestId` 做请求级幂等复用。
+- 短信路由：同一短信按实际接收卡槽筛选全部启用规则，零命中忽略、单命中上报、多条命中记录冲突且不上报；首版不支持短信扇出。服务端为 channel 配置事实来源，App 保存卡槽映射与配置缓存。
+- 规则事实来源与授权：服务端保存 channel 配置并提供列表、详情、更新、停用／退役；设备—队列授权体系与多队列能力分开评审，不列为前置条件。
+- 目标态边界：手机号锁不阻止人工或外部系统发送短信，也不能识别上一轮迟到的验证码；“消费后释放”不等于“业务登录成功后释放”。加密 outbox + WorkManager、Redis 手机号短锁、同一短信投递多个队列、codeRegex 参与路由均为后续扩展或待确认项，不属于本期已实现事实。
 
 
 ## 拼多多非药商品流程（2026-09-18）

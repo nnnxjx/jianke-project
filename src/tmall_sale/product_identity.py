@@ -90,22 +90,8 @@ def unique_value(values):
     return values[0] if len({clean(v) for v in values}) == 1 else ''
 
 
-def approval_numbers_match(expected, actual):
-    def current_number(value):
-        value = clean(value)
-        if value.startswith('('):
-            return ''
-        match = re.fullmatch(r'(国药准字[a-z]+\d+)(?:\([^()]*\))*', value)
-        return match.group(1) if match else value
-
-    current = current_number(expected)
-    other_current = current_number(actual)
-    return bool(current and other_current) and current == other_current
-
-
-def manufacturers_match(expected, actual):
-    expected, actual = clean(expected), clean(actual)
-    return bool(expected and actual) and (expected in actual or actual in expected)
+def normalize_manufacturer(value):
+    return re.sub(r'\(原[^()]+\)$', '', clean(value), count=1)
 
 
 def compare_identity(product, actual):
@@ -114,17 +100,11 @@ def compare_identity(product, actual):
     for key, label in IDENTITY_FIELDS:
         expected = product.get(key)
         value = actual.get(key)
-        if not clean(expected):
+        normalize = normalize_manufacturer if key == 'manufacturer' else clean
+        if not normalize(expected):
             differences.append(f'健客{label}缺失')
-        elif not clean(value):
+        elif not normalize(value):
             differences.append(f'页面{label}缺失或存在歧义')
-        else:
-            if key == 'approvalNumber':
-                matches = approval_numbers_match(expected, value)
-            elif key == 'manufacturer':
-                matches = manufacturers_match(expected, value)
-            else:
-                matches = clean(expected) == clean(value)
-            if not matches:
-                differences.append(f'{label}不一致（预期={expected}，页面={value}）')
+        elif normalize(expected) != normalize(value):
+            differences.append(f'{label}不一致（预期={expected}，页面={value}）')
     return '；'.join(differences)

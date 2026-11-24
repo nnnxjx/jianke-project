@@ -95,5 +95,6 @@ def test_status_contract_includes_pending_assignment(monkeypatch):
     assert "ENUM('PENDING_ASSIGNMENT','QUEUED','RUNNING','SUCCEEDED','FAILED','CANCELLED')" in pending_migration
     assert "MODIFY COLUMN agent_id VARCHAR(26) NULL" in pending_migration
     assert "WHERE status IN ('LEASED','PREPARING','CANCELLING') AND cancel_requested_at IS NOT NULL" in migration
+    assert "ENUM('QUEUED','RUNNING','SUCCEEDED','FAILED','CANCELLED')" in migration
     assert "WHERE status IN ('LEASED','PREPARING','CANCELLING') AND cancel_requested_at IS NULL" in migration
     assert not any(item in sql for item in ('ENUM(\'QUEUED\',\'LEASED\'', 'ENUM(\'QUEUED\',\'PREPARING\''))

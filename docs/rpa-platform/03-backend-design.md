@@ -29,7 +29,7 @@ server/
 
 ### MVP 当前规则
 
-- 正式流程创建使用“流程元数据 + 首个版本 ZIP”一体化接口；服务端在流程可见前完成包校验、COS 上传和版本入库。
+- 正式流程创建使用"流程元数据 + 首个版本 ZIP"一体化接口；服务端在流程可见前完成包校验、COS 上传和版本入库。
 - 流程状态根据是否存在 `PUBLISHED` 版本派生。版本只有 `PUBLISHED`、`RETIRED`，版本状态编辑会同步更新流程状态。
 - 删除最后一个版本时删除流程；流程和版本操作写审计。
 - 旧 JSON `POST /processes` 仅作为兼容的底层测试/迁移入口，Web 不调用。
@@ -44,7 +44,7 @@ server/
 
 ### 发布流程
 
-下图是完整平台目标态流程；MVP 不创建草稿/审核状态，实际流程为“元数据+首个 ZIP -> 校验 -> COS -> `PUBLISHED`”。
+下图是完整平台目标态流程；MVP 不创建草稿/审核状态，实际流程为"元数据+首个 ZIP -> 校验 -> COS -> `PUBLISHED`"。
 
 ```mermaid
 flowchart TD
@@ -170,6 +170,33 @@ flowchart LR
 
 匹配条件为租户、队列、关联键、`received_after`、未消费和未过期。消费事务锁定消息并核对 wait owner。验证码明文解密只发生在消费响应构建期间。
 
+### OTP 单手机号多队列改造（本期已实施，MySQL live 已验证、真机待验证）
+
+本期 D01–D09 全部采纳评审稿推荐方案。后端承担互斥核心，App 只负责多规则管理与短信路由。
+
+**手机号级 Session 互斥**
+
+- 服务端从 channel 读取手机号并规范化，锁键不由客户端提供。创建 Session 时在同一数据库事务中占用手机号活动锁、写入 Session 并维护现有 channel 约束；使用数据库唯一约束解决并发抢占，不做"先查空再无约束插入"。
+- 同一规范化手机号在当前平台范围内最多一个活动 Session；不同手机号并行，不同 queue、不同 device 不绕过互斥。同手机号竞争返回 `409 / PHONE_BUSY`，同 channel 的 `CHANNEL_BUSY` 保留兼容；事务失败不留半完成 Session 或孤立锁。
+- 创建 Session 支持可选 `requestId` 幂等键：同 channel 且同 `requestId` 的活动 Session 直接复用，避免网络响应丢失后重复申请占用；未提供 `requestId` 时按普通申请处理（同 channel 仍返回 `CHANNEL_BUSY`）。
+
+**Session 关闭、消费与超时**
+
+- `timeoutSeconds` 传入 Repository，校验范围并存储服务端 `expires_at`；消费前校验 Session 未关闭且未到期，不只依赖 SDK 计时。
+- 成功消费、关闭、到期回收在事务内更新 Session 并释放锁；释放必须匹配持有者 `session_id`，重复关闭幂等，旧 Session 的延迟关闭不得删除新 Session 的手机号锁或 channel 锁。
+- 服务端到期清理与新申请竞争时原子处理已过期占用；客户端崩溃由服务端到期恢复，不依赖 `finally` 执行。
+
+**Channel 生命周期与消息校验**
+
+- 提供设备所属 channel 的列表和详情，支持 App 配置恢复；提供更新／停用／退役能力，有消息或历史 Session 的 channel 优先逻辑退役并保留历史关联。每次操作校验设备归属与 channel 退役状态（`otp_queue.enabled` 目前恒为启用，暂未参与校验）。
+- 活动 Session 存在时禁止改变手机号或队列归属：`PATCH` 不接受手机号/`queueId`，规则字段省略时保持原值；queueId 归属不原地随意切换。
+- 创建设备 channel 时校验队列存在，不再静默自动建队列（旧管理端兼容接口 `POST /otp/channels` 保留自动建队列，仅用于测试／迁移）；上报与规则更新接口拒绝已退役 channel，上报接口拒绝跨设备写入。
+- 同一幂等键重试核对 channel 和请求内容；不同请求复用同一键报冲突，不返回另一个 channel 的成功结果。明确短信接收时间、服务端入队时间与 Session 时间窗口的关系。
+
+**本期边界**
+
+设备—队列授权体系、加密 outbox + WorkManager、Redis 手机号短锁、同一短信投递多个队列、codeRegex 参与路由均不属于本期实现事实。
+
 ## 8. 认证与授权
 
 - Web 用户：OIDC 或账号密码，access token 15 分钟，refresh token 轮换。
@@ -208,7 +235,7 @@ RPA 写接口统一读取 X-Username-UTF8 并严格执行 UTF-8 百分号解码�
 
 ## 从流程创建任务与入参校验（2026-11-03）
 
-流程列表和流程详情提供“创建任务”，禁用流程禁止创建。复用任务计划页面的创建弹窗，并预选流程；主菜单仍保持四个。
+流程列表和流程详情提供"创建任务"，禁用流程禁止创建。复用任务计划页面的创建弹窗，并预选流程；主菜单仍保持四个。
 创建时读取最新 PUBLISHED 版本的 parameterSchema，展示版本号、必填标记、中文说明、默认值。基础类型使用表单控件；对象/数组使用 JSON 编辑。服务端按最终绑定版本再次校验 JSON Schema（required/type/enum/范围/嵌套等），失败时不写入计划或执行，返回 422 PARAMETERS_INVALID 和 details（path/message）。Schema 无效返回 PARAMETER_SCHEMA_INVALID。
 客户端提交 expectedVersionId，服务端在创建事务中选择最新 PUBLISHED；若预览版本已变化，返回 409 TASK_PLAN_VERSION_CHANGED，要求重载并核对参数。创建成功固定绑定版本，后续发布不改变该计划。
 立即一次性任务使用 IMMEDIATE，创建后只生成一次执行；周期定时任务使用 CRON，Cron 必填并校验，固定北京时间，展示下次触发时间。一次性任务不展示暂停/恢复周期调度操作。参数文件路径指向执行 Agent 机器，平台不验证本机文件存在。

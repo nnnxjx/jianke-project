@@ -189,10 +189,29 @@ Android 绑定与上报：
 POST /api/v1/otp/devices/bind
 GET  /api/v1/otp/device/queues
 POST /api/v1/otp/device/channels
+GET  /api/v1/otp/device/channels
+GET  /api/v1/otp/device/channels/{channel_id}
+PATCH /api/v1/otp/device/channels/{channel_id}
+POST /api/v1/otp/device/channels/{channel_id}/retire
 POST /api/v1/otp/device/messages
 ```
 
-`POST /otp/devices/bind` 使用 AK/SK 和设备名称换取 `deviceId`、`deviceToken`。后续三个设备接口使用 `Authorization: Bearer <deviceToken>`，App 不在短信请求中重复携带 SK。队列接口返回服务端可用队列；通道接口注册手机号、队列 ID、发送方、关键字和验证码正则，并把通道归属到当前设备；消息接口使用设备身份生成幂等消息，只允许写入当前设备注册的通道。
+> 说明：`POST /otp/device/channels` 与 `POST /otp/device/messages` 为当前已实现接口；channel 列表、详情、更新、退役四个接口为本期改造目标（本期已实施，MySQL live 已验证、真机待验证），字段和错误码以本节改造说明为准。
+
+`POST /otp/devices/bind` 使用 AK/SK 和设备名称换取 `deviceId`、`deviceToken`。设备接口使用 `Authorization: Bearer <deviceToken>`，App 不在短信请求中重复携带 SK。队列接口返回服务端可用队列；通道接口注册手机号、队列 ID、发送方、关键字和验证码正则，并把通道归属到当前设备；消息接口使用设备身份生成幂等消息，只允许写入当前设备注册的通道。
+
+### OTP 单手机号多队列改造（本期已实施，MySQL live 已验证、真机待验证）
+
+本期 D01–D09 全部采纳评审稿推荐方案。Service 端新增 channel 生命周期接口，均使用设备 Token 身份并记录设备操作来源；创建设备 channel 时校验队列存在（不存在返回 `404 / QUEUE_NOT_FOUND`），不再静默自动建队列。旧管理端兼容接口 `POST /otp/channels` 保留自动建队列，仅用于测试／迁移。
+
+- `GET /api/v1/otp/device/channels`：只返回当前设备未退役的 channel，含 `channelId`、`phoneNumber`、`queueId`、`senderPattern`、`keywordPatterns`、`codeRegex`、`ttlSeconds`、`matchMode`、`deviceId`，供 App 恢复配置。
+- `GET /api/v1/otp/device/channels/{channel_id}`：返回单条 channel 详情，非当前设备返回 `DEVICE_CHANNEL_FORBIDDEN`。
+- `PATCH /api/v1/otp/device/channels/{channel_id}`：部分更新匹配规则，省略的字段保持原值（不传 `codeRegex` 不会清空、不传 `ttlSeconds` 不会重置）；手机号和队列归属不可修改。已退役 channel 返回 `422 / CHANNEL_RETIRED`。重复保存按已确认的唯一性规则幂等处理，不无条件创建新 channel。
+- `POST /api/v1/otp/device/channels/{channel_id}/retire`：停用／退役 channel；有消息或历史 Session 的 channel 优先逻辑退役并保留历史关联；重复退役幂等（幂等重试不返回 404）。
+- `GET /api/v1/otp/queues/{queue_id}/channels`：返回该队列未退役的关联通道（手机号、设备、发送方匹配、关键字、有效期），供 Web 队列详情展示与排障；本期只读，不新增 Web channel 管理菜单。
+- 队列消息响应包含 `channelId`，便于在消息列表定位上报通道。
+- `POST /api/v1/otp/device/messages`：上报仍带 `idempotencyKey`、`channelId`、`sender`、`body`；同键同内容重试幂等成功，同键不同 `channelId` 或内容返回 `409 / IDEMPOTENCY_CONFLICT`，不返回另一个 channel 的成功结果。跨设备、已失效或已退役 channel 写入被拒绝。
+- Session 创建支持 `timeoutSeconds`（服务端校验 1–600 秒并存储到期时间）；同手机号占用竞争返回 `409 / PHONE_BUSY`，同 channel 仍返回 `CHANNEL_BUSY`。可选 `requestId`（≤64 字符）作为幂等键：同 channel 且同 `requestId` 的活动 Session 直接返回同一 `sessionId`；Session 到期、关闭或消费后再次复用该键会创建新 Session。
 
 队列 ID 由服务端自动生成，格式为 `queue-` 加 32 位小写 UUID4 十六进制字符串，例如 `queue-550e8400e29b41d4a716446655440000`。`queue-` 前缀用于快速区分队列资源 ID 与消息、会话等其他资源 ID；ID 创建后保持不变。队列列表支持可选查询参数 `keyword`，由服务端匹配队列 ID 或名称。队列创建/更新字段：`queueName`、`consumeOrder`（`FIFO`/`LIFO`）、`remark`、`messageTtlMinutes`（分钟）。`queueName` 去除首尾空格后必须唯一；新增或修改时与其他队列重名返回 `409` 和 `QUEUE_NAME_EXISTS`。队列响应包含 `pendingCount`、`consumedCount`、`messageTtlMinutes` 和固定 `status: ACTIVE`。消息分页响应包含消息 ID、状态、入队时间、失效时间、消费时间、消费者、发送方和内容。消息超过队列 TTL 后自动标记为 `EXPIRED`，消费接口返回 `OTP_EXPIRED`（410）。
 
@@ -213,7 +232,7 @@ POST /api/v1/otp/device/messages
 | 403 | `DEVICE_CHANNEL_FORBIDDEN` | 当前设备不拥有目标通道 | 停止上报并重新注册通道 |
 | 403 | `FORBIDDEN` | 无资源权限 | 停止重试 |
 | 404 | `RESOURCE_NOT_FOUND` | 资源不存在 | 刷新页面 |
-| 409 | `IDEMPOTENCY_CONFLICT` | 幂等键内容不同 | 显示并人工处理 |
+| 409 | `IDEMPOTENCY_CONFLICT` | 幂等键复用了不同的 channel 或内容 | 显示并人工处理 |
 | 409 | `LEASE_FENCED` | lease 已过期 | 停止写入，重新查询 |
 | 409 | `LOG_EVENT_CONFLICT` | 相同 eventId 的规范化内容不一致 | 保留本地记录并报告协议冲突 |
 | 409 | `LOG_REPLAY_EXPIRED` | 终态日志补报超过 24 小时 | 停止重试并保留本地诊断数据 |
@@ -222,6 +241,15 @@ POST /api/v1/otp/device/messages
 | 422 | `LOG_FIELDS_INVALID` | fields 不是 JSON 对象或超过 32 KiB | 缩减结构化上下文 |
 | 422 | `LOG_QUERY_INVALID` | 游标、筛选或 limit 不合法 | 修正查询参数 |
 | 409 | `OTP_ALREADY_CONSUMED` | 验证码已消费 | 业务决定重发 |
+| 409 | `CHANNEL_BUSY` | 同一 channel 已有活动 Session | 等待或稍后重试 |
+| 409 | `PHONE_BUSY` | 同一规范化手机号已有活动 Session（本期已实施，MySQL live 已验证、真机待验证） | 不触发发送验证码；稍后重试或由业务流程决定退避 |
+| 404 | `CHANNEL_NOT_FOUND` | channel 不存在 | 刷新列表后重试 |
+| 404 | `SESSION_NOT_FOUND` | Session 不存在或已关闭 | 重新创建 Session |
+| 404 | `QUEUE_NOT_FOUND` | 队列不存在（创建设备 channel 时校验） | 先在 Web 创建队列 |
+| 408 | `OTP_TIMEOUT` | 等待验证码超时 | 重新发起流程 |
+| 410 | `OTP_EXPIRED` | 消息已过期 | 停止消费，重新发起流程 |
+| 410 | `OTP_SESSION_EXPIRED` | Session 已到服务端到期时间，锁已释放 | 停止轮询，重新发起流程 |
+| 422 | `CHANNEL_RETIRED` | channel 已退役，禁止写入或更新 | 新建规则后重试 |
 | 422 | `PARAMETERS_INVALID` | 参数不符合固定流程版本 Schema | 修复计划参数 |
 | 422 | `PACKAGE_REQUIRED` | 新流程必须提交 ZIP 首版本包 | 使用 `with-version` 提交包 |
 | 422 | `PACKAGE_ZIP_INVALID` | ZIP 无法读取或包含不安全路径 | 重新构建流程包 |
