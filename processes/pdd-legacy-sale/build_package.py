@@ -16,6 +16,7 @@ INCLUDE_FILES = (
     "uv.lock",
 )
 INCLUDE_DIRS = ("src", "tests")
+INCLUDE_ASSETS = ("schemas/result.json",)
 
 
 def package_files():
@@ -27,6 +28,8 @@ def package_files():
         for path in sorted((ROOT / directory).rglob("*")):
             if path.is_file() and "__pycache__" not in path.parts and path.suffix == ".py":
                 yield path
+    for name in INCLUDE_ASSETS:
+        yield ROOT / name
 
 
 def build_package():

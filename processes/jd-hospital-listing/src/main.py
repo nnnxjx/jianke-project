@@ -13,12 +13,16 @@ import argparse
 import json
 import math
 import os
+import random
+import socket
+import subprocess
 import sys
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
+from urllib.request import build_opener, ProxyHandler
 
-from rpa_sdk import browser, log
+from rpa_sdk import log
 
 from modules.catalog import (DEFAULT_CATEGORY_PATH, FlowError, build_title,
                              read_products, write_results)
@@ -26,6 +30,88 @@ from modules.image_tool import DEFAULT_PRODUCT_API_BASE, ImageTool
 from modules.precheck import build_preflight, price_check_row
 from modules.runtime import Runtime
 from workflows.jd import HOME_URL, JdPage, install_clean_console
+
+
+def _sleep(low, high):
+    """步骤间随机休眠，打散固定节奏降低风控概率。"""
+    time.sleep(random.uniform(low, high))
+
+
+@contextmanager
+def launch_stealth_browser(config):
+    """启动带反风控参数的本地 Chromium，并注入 stealth.min.js 隐藏自动化特征。
+
+    rpa_sdk.browser.open() 的启动参数是硬编码的，无法传入反检测参数，
+    故这里自行启动浏览器再交给 DrissionPage 连接（对齐 pdd-legacy-sale 的三层防护）。
+    """
+    executable = config.get("executablePath")
+    if not executable or not Path(executable).is_file():
+        # 默认探测 Sincerely Chromium（与 input.example.json 一致）
+        candidate = Path(os.getenv("LOCALAPPDATA", "")) / "Chromium" / "Application" / "chrome.exe"
+        if not candidate.is_file():
+            raise FlowError("BROWSER_NOT_FOUND", "未找到浏览器可执行文件，请配置 executablePath")
+        executable = str(candidate)
+    profile = str(Path(config.get("profileDir", ".rpa/browser-profile")).expanduser().resolve())
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+
+    cmd = [
+        executable,
+        f"--remote-debugging-port={port}", "--remote-debugging-address=127.0.0.1",
+        f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check",
+        # 反风控：隐藏自动化标志
+        "--disable-blink-features=AutomationControlled",
+    ]
+    if config.get("headless", False):
+        cmd.append("--headless=new")
+    cmd.append("about:blank")
+    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    page = None
+    try:
+        from DrissionPage import ChromiumOptions, ChromiumPage
+        opener = build_opener(ProxyHandler({}))
+        deadline = time.monotonic() + float(config.get("startupTimeoutSeconds", 30))
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                raise FlowError("BROWSER_START_FAILED", "浏览器提前退出，检查目录占用和启动参数")
+            try:
+                with opener.open(f"http://127.0.0.1:{port}/json/version", timeout=1) as response:
+                    version = json.load(response)
+                if version.get("webSocketDebuggerUrl"):
+                    break
+            except (OSError, ValueError):
+                pass
+            time.sleep(0.1)
+        else:
+            raise FlowError("BROWSER_START_TIMEOUT", "浏览器调试端口启动超时")
+
+        options = ChromiumOptions(read_file=False).set_address(f"127.0.0.1:{port}").existing_only()
+        options.headless("HeadlessChrome" in version.get("User-Agent", ""))
+        page = ChromiumPage(options)
+
+        # 注入反检测脚本：隐藏 navigator.webdriver 等自动化特征
+        stealth_path = Path(__file__).resolve().parent.parent / "resources" / "stealth.min.js"
+        if stealth_path.is_file():
+            page.run_cdp('Page.addScriptToEvaluateOnNewDocument',
+                         source=stealth_path.read_text(encoding="utf-8"))
+            log.get_logger("browser", "SYSTEM").info(
+                "browser.stealth", "已注入 stealth.min.js 反检测脚本", step="browser")
+        else:
+            log.get_logger("browser", "SYSTEM").warning(
+                "browser.stealth_missing", "未找到 resources/stealth.min.js，跳过反检测注入",
+                step="browser")
+        yield page
+    finally:
+        if not config.get("keepOpen", True):
+            if page is not None:
+                try:
+                    page.quit()
+                except Exception:  # noqa: BLE001
+                    pass
+            if proc.poll() is None:
+                proc.terminate()
 
 
 def run(inputs, runtime, page_factory=None, image_tool_factory=ImageTool, workflow_factory=JdPage):
@@ -61,9 +147,9 @@ def run(inputs, runtime, page_factory=None, image_tool_factory=ImageTool, workfl
             image_tool = image_tool_factory(page, runtime, api_base, jfs_url,
                                             design_debug=bool(inputs.get("designDebug")))
         else:
-            session = stack.enter_context(browser.open(inputs.get("browser", {})))
-            workflow = workflow_factory(session.page, runtime, timeout=timeout, selectors=inputs.get("selectors"))
-            image_tool = image_tool_factory(session.page, runtime, api_base, jfs_url,
+            page = stack.enter_context(launch_stealth_browser(inputs.get("browser", {})))
+            workflow = workflow_factory(page, runtime, timeout=timeout, selectors=inputs.get("selectors"))
+            image_tool = image_tool_factory(page, runtime, api_base, jfs_url,
                                             design_debug=bool(inputs.get("designDebug")))
         # 登录：导航到商家首页并轮询店铺名，确认已登录后直接返回店铺名
         # （与 jd_health_create_dpage 同机制，复用 profile 里已有的登录态）。
@@ -142,23 +228,32 @@ def run(inputs, runtime, page_factory=None, image_tool_factory=ImageTool, workfl
                     product["title"] = build_title(product)
                     step_failures = []
 
-                    def run_step(step_code, title, fn, *args, **kwargs):
-                        """执行单个步骤：失败时记录 stepCode/原因到 step_failures 并继续，
-                        不抛异常中断整批；日志里带 step 边界（xxx.started/completed/failed）。"""
+                    def run_step(step_code, title, fn, *args, critical=False, fatal=False, **kwargs):
+                        """执行步骤：成功后随机休眠；失败记入 step_failures。
+                        fatal=True 时把异常抛给外层，立即写表并跳到下一条商品。"""
                         try:
                             with runtime.logger.step(step_code, title):
-                                return fn(*args, **kwargs)
+                                result = fn(*args, **kwargs)
+                            _sleep(3.0, 5.0) if critical else _sleep(0.8, 1.8)
+                            return result
                         except Exception as exc:  # noqa: BLE001
                             code = getattr(exc, "code", "PROCESS_FAILED")
                             detail = (str(exc) if isinstance(exc, FlowError)
                                       else f"{type(exc).__name__}: {exc}")
                             step_failures.append(f"[{title}] {detail}")
+                            if fatal:
+                                raise
                             runtime.log("step.failed", f"{title}失败，已记录并继续: {detail}",
                                         "flow", level="WARNING", errorCode=code,
                                         stepCode=step_code)
                             return None
 
-                    run_step("listing.enter", "进入发品页", workflow.start_listing)
+                    # 商品之间随机缓冲，降低连续操作触发风控的概率
+                    if index > 1:
+                        _sleep(5.0, 10.0)
+
+                    run_step("listing.enter", "进入发品页", workflow.start_listing,
+                             critical=True)
                     # 先处理图片：优先 Excel JFS/图片链接，否则本地套模板生成 PNG，
                     # 保存到 runtime.work/posters/{商品ID}.png，再本地上传（不走羚珑/JFS 链接）。
                     source = run_step("listing.image", "准备主图",
@@ -175,14 +270,17 @@ def run(inputs, runtime, page_factory=None, image_tool_factory=ImageTool, workfl
                         finalize(item)
                         continue
                     item["jfs"] = source[1]  # 链接或本地文件路径，写回结果列
-                    run_step("listing.category", "选择类目", workflow.select_category, category_path)
+                    run_step("listing.category", "选择类目", workflow.select_category,
+                             category_path, critical=True)
                     run_step("listing.title", "填写标题", workflow.fill_title, product)
-                    run_step("listing.brand", "填写品牌", workflow.fill_brand_item, product)
+                    run_step("listing.brand", "填写品牌", workflow.fill_brand_item,
+                             product, fatal=True)
                     run_step("listing.main_image", "上传主图",
-                             workflow.upload_main_image, source)
+                             workflow.upload_main_image, source, critical=True)
                     # 「主图类目」已由上游/人工填好，不再重复定位（其入口仅主图上传后
                     # 才出现且易误判），直接切「销售属性」页签继续填规格与 SKU。
-                    run_step("listing.sku", "填写规格与 SKU", workflow.fill_spec_sku, product)
+                    run_step("listing.sku", "填写规格与 SKU",
+                             workflow.fill_spec_sku, product, critical=True)
                     run_step("listing.detail", "添加商品详情图",
                              workflow.add_detail_images, product, image_tool)
                     run_step("listing.store", "设置门店组与核销时间",
@@ -191,7 +289,7 @@ def run(inputs, runtime, page_factory=None, image_tool_factory=ImageTool, workfl
                              do_save=(mode != "publish"))
                     if mode == "publish":
                         run_step("listing.publish", "提交上架",
-                                 workflow.publish, product, action=submit_action)
+                                 workflow.publish, product, action=submit_action, critical=True)
                         item["submitAction"] = submit_action
 
                     # 汇总：任一步失败 → 该商品 FAILED 并写结果列；全部成功 → 成功状态
@@ -379,8 +477,8 @@ def main(argv=None):
             if args.login_only:
                 if browser_config.get("headless"):
                     raise FlowError("INPUT_INVALID", "登录窗口须设置 headless=false")
-                with browser.open({**browser_config, "keepOpen": True}) as session:
-                    session.page.get(HOME_URL)
+                with launch_stealth_browser({**browser_config, "keepOpen": True}) as stealth_page:
+                    stealth_page.get(HOME_URL)
                     runtime.log("login.opened", "请在浏览器完成登录，然后关闭窗口再运行流程", "login")
                 result = runtime.complete([])
             else:

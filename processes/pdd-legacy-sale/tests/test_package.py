@@ -11,6 +11,7 @@ def test_manifest_and_runtime_files_exist():
     assert (ROOT / ".python-version").read_text(encoding="utf-8").strip() == "3.11.9"
     assert (ROOT / "run-local.ps1").is_file()
     assert (ROOT / "build_package.py").is_file()
+    assert (ROOT / "schemas" / "result.json").is_file()
     assert (ROOT / "src" / "main.py").is_file()
 
 
@@ -29,6 +30,7 @@ def test_package_contains_runtime_contract_but_not_user_data():
         assert "src/main.py" in names
         assert "run-local.ps1" in names
         assert "requirements.lock" in names
+        assert "schemas/result.json" in names
         assert not any(name.lower().endswith((".xlsx", ".xls")) for name in names)
         assert not any("__pycache__" in name or name.endswith(".pyc") for name in names)
     finally:

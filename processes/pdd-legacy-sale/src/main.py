@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 
@@ -24,15 +25,29 @@ sys.path.insert(0, str(SRC))
 
 from pdd_sale.base_flow import BasePDDSaleFlow
 from common.utils.driver import undriver_detection
+from common.utils.result import ResultWriter
 
 
 class PddSale(BasePDDSaleFlow):
-    def __init__(self, excel_path: Path, wait_login_seconds: int = 120, result_excel: Path | None = None):
+    def __init__(self, excel_path: Path, wait_login_seconds: int = 120, result_excel: Path | None = None,
+                 result_writer=None):
         self._input_excel = excel_path
         self.wait_login_seconds = wait_login_seconds
         self.result_excel = result_excel or excel_path
         self.row_results: list[dict[str, str]] = []
+        self.result_writer = result_writer
+        self._record_started = None
+        self._record_row = None
         super().__init__()
+
+    def _record(self, row, index, status, error_code=None, message=None):
+        if self.result_writer is None:
+            return
+        product_id = str(row.get("产品ID", "")) if hasattr(row, "get") else ""
+        duration_ms = round((time.monotonic() - self._record_started) * 1000) if self._record_started is not None else 0
+        self.result_writer.record(product_id, int(index) + 1, status,
+                                  error_code=error_code, message=message,
+                                  duration_ms=duration_ms)
 
     def save_results(self, dfs):
         dfs.to_excel(self.result_excel, index=False)
@@ -67,39 +82,57 @@ class PddSale(BasePDDSaleFlow):
         for index, row in dfs.iterrows():
             if pd.notna(row["结果"]) and str(row["结果"]) not in ("", "nan"):
                 continue
+            self._record_started = time.monotonic()
+            status = "FAILED"
+            error_code = "PROCESS_FAILED"
             try:
                 decision = self.banned_preflight.check(product_code_from_row(row, "产品ID"))
                 if not decision.allowed:
                     message = decision.message
                     failed = True
+                    status = "BLOCKED"
+                    error_code = "BANNED_BLOCKED"
                 else:
                     passed, message = check_one_product(
                         row, platform="pdd", shop_name=self.banned_preflight.shop_name, channel_code=None
                     )
-                    if passed:
-                        passed = self.process_single_product(index, row)
-                        message = "上传成功" if passed else self.error_message or "系统错误"
                     if not passed:
                         failed = True
+                        status = "BLOCKED"
+                        error_code = "PRICE_BLOCKED"
+                    else:
+                        passed = self.process_single_product(index, row)
+                        message = "上传成功" if passed else self.error_message or "系统错误"
+                        if passed:
+                            status = "SUCCEEDED"
+                            error_code = None
+                        else:
+                            failed = True
                 dfs.at[index, "结果"] = message if message == "上传成功" else f"上传失败,{message}"
             except Exception as exc:
                 failed = True
-                dfs.at[index, "结果"] = f"上传失败,系统错误: {exc}"
+                message = f"上传失败,系统错误: {exc}"
+                dfs.at[index, "结果"] = message
             self.save_results(dfs)
             self.row_results.append({"productId": str(row.get("产品ID", "")), "status": str(dfs.at[index, "结果"])})
+            self._record(row, index, status, error_code=error_code, message=str(dfs.at[index, "结果"]))
         if failed:
-            raise RuntimeError("一个或多个商品处理失败，详情见结果工作簿")
+            error = RuntimeError("一个或多个商品处理失败，详情见结果工作簿")
+            error.rows_recorded = True
+            raise error
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="拼多多旧流程独立环境入口")
     parser.add_argument("--input", help="参数 JSON，优先于 RPA_INPUT_FILE")
+    parser.add_argument("--output", help="结果 JSON，优先于 RPA_OUTPUT_FILE")
     args = parser.parse_args(argv)
     input_file = args.input or os.getenv("RPA_INPUT_FILE")
     if not input_file:
         input_file = str(ROOT / "input.example.json")
     browser = None
     flow = None
+    result_writer = None
     try:
         input_json = Path(input_file).resolve()
         inputs = json.loads(input_json.read_text(encoding="utf-8-sig"))
@@ -134,12 +167,20 @@ def main(argv=None) -> int:
         work_dir = Path(inputs.get("workDir") or input_json.parent / "pdd-work").resolve()
         work_dir.mkdir(parents=True, exist_ok=True)
         output = work_dir / f"{source.stem}-result{source.suffix}"
+        result_output = Path(args.output or os.getenv("RPA_OUTPUT_FILE")
+                             or work_dir / f"{source.stem}-result.json").resolve()
+        result_writer = ResultWriter(result_output)
         os.chdir(work_dir)
-        flow = PddSale(source, wait_login_seconds=wait_login_seconds, result_excel=output)
+        flow = PddSale(source, wait_login_seconds=wait_login_seconds, result_excel=output,
+                       result_writer=result_writer)
         browser = flow.browser
         flow.start()
-        return 0
+        result = result_writer.flush(error="PROCESS_FAILED" if flow.error_message else None)
+        return 0 if result["status"] == "SUCCEEDED" else 1
     except Exception as exc:
+        if result_writer is not None:
+            # 商品行失败在 start() 内已逐行 record；这里只兜底启动/输入阶段异常。
+            result_writer.flush(error=None if getattr(exc, "rows_recorded", False) else "INPUT_INVALID")
         print(f"流程失败: {exc}", file=sys.stderr)
         return 1
     finally:
