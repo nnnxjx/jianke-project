@@ -142,3 +142,11 @@ def test_ensure_std_lib_page_renavigates_when_dirty(monkeypatch):
     urls.clear()
     assert workflow._ensure_std_lib_page() is True
     assert urls == []
+
+
+def test_result_row_selector_accepts_prescription_suffix():
+    from modules.selectors import RESULT_ROW_JS
+
+    assert "t === a" in RESULT_ROW_JS
+    assert "t.indexOf(a + '(') === 0" in RESULT_ROW_JS
+    assert "t.indexOf(a + '（') === 0" in RESULT_ROW_JS

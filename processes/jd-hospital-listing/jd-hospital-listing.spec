@@ -32,7 +32,7 @@ try:
 except Exception:
     pass
 
-_version = '1.0.2'
+_version = '1.0.4'
 a = Analysis(
     ['src/main.py'],
     pathex=['src'],

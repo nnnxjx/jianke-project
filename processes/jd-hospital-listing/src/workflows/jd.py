@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import random
 import re
 import time
 from pathlib import Path
@@ -815,6 +816,99 @@ return {state: 'ok', text: hit.t.slice(0, 60)};
 # 用户确认：4 张固定叫 0276320f16877e6b[1]-1.png … -4.png，不随商品 ID 变化。
 DETAIL_IMAGE_PREFIX = "0276320f16877e6b"
 
+# 提交前装错误监听：MutationObserver 缓存一闪而过的报错 toast/面板。
+# DrissionPage 会把非 function 开头的脚本包进箭头函数体，故脚本须自己 return。
+ERROR_WATCH_START_JS = """
+var step = __STEP__;
+var old = window.__rpaErrorWatch;
+if (old && old.observer && old.observer.disconnect) {
+  try { old.observer.disconnect(); } catch (e) {}
+}
+var SEL = '.fit-message-error,.ant-message-error,.tips-list--error .warning-box,'
+        + '.jd-message-error,.jd-notification-error,[class*="error-tip"],'
+        + '[class*="validate-error"],[class*="message-error"],'
+        + '[class*="dialog"]:not([style*="display: none"]) [class*="body"]';
+var vis = n => { const r = n.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 && getComputedStyle(n).visibility !== 'hidden'; };
+function watchText(el) {
+  return ((el && (el.innerText || el.textContent)) || '').replace(/\\s+/g, ' ').trim();
+}
+var oldNodes = document.querySelectorAll(SEL);
+for (var i = 0; i < oldNodes.length; i++) {
+  try { oldNodes[i].setAttribute('data-rpa-error-old', '1'); } catch (e) {}
+}
+var watch = {step: step, startedAt: Date.now(), errors: [], seen: {}, observer: null, parse: null};
+window.__rpaErrorWatch = watch;
+function parse(el) {
+  if (!el || !el.getAttribute || el.getAttribute('data-rpa-error-old') === '1') return;
+  var raw = watchText(el);
+  if (!raw || raw.length > 500) return;
+  if (!/不能|无法|失败|错误|不允许|违规|请.*修改|请.*重试|必填|缺少/.test(raw)) return;
+  var key = step + '|' + raw;
+  if (watch.seen[key]) return;
+  watch.seen[key] = 1;
+  watch.errors.push({step: step, errorMsg: raw, errorPath: '', raw: raw.slice(0, 800)});
+}
+watch.parse = parse;
+try {
+  var obs = new MutationObserver(function(muts) {
+    muts.forEach(function(m) {
+      (m.addedNodes || []).forEach(function(n) {
+        if (n.nodeType !== 1) return;
+        if (n.matches && n.matches(SEL)) parse(n);
+        (n.querySelectorAll ? n.querySelectorAll(SEL) : []).forEach(function(c) { parse(c); });
+      });
+    });
+  });
+  obs.observe(document.body, {childList: true, subtree: true});
+  watch.observer = obs;
+} catch (e) {}
+return {state: 'ok'};
+"""
+
+ERROR_WATCH_READ_JS = """
+var w = window.__rpaErrorWatch;
+if (!w) return {state: 'ok', errors: []};
+var SEL = '.fit-message-error,.ant-message-error,.tips-list--error .warning-box,'
+        + '.jd-message-error,.jd-notification-error,[class*="error-tip"],'
+        + '[class*="validate-error"],[class*="message-error"]';
+if (w.parse) {
+  var nodes = document.querySelectorAll(SEL);
+  for (var i = 0; i < nodes.length; i++) w.parse(nodes[i]);
+}
+var out = (w.errors || []).slice(0, 20);
+if (w.observer && w.observer.disconnect) {
+  try { w.observer.disconnect(); } catch (e) {}
+}
+return {state: 'ok', step: w.step, errors: out};
+"""
+
+# 「报错反馈」持久面板：.tips-list--error > .warning-box > .warning，
+# 每条含 .warning-title（如「1、品牌」）和 .platformError-content（报错信息）。
+# 这类面板不会一闪而过，提交后直接读 DOM 即可，不依赖 MutationObserver 的关键词过滤。
+PUBLISH_ERROR_PANEL_JS = """
+const vis = n => { const r = n.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 && getComputedStyle(n).visibility !== 'hidden'; };
+const norm = s => ((s || '') + '').replace(/\\s+/g, ' ').trim();
+const panels = [...document.querySelectorAll('.tips-list--error, [class*="tips-list--error"]')]
+  .filter(vis);
+if (!panels.length) return {found: false, errors: []};
+const errors = [];
+panels.forEach(panel => {
+  const rows = [...panel.querySelectorAll('.warning')];
+  rows.forEach(row => {
+    const field = norm((row.querySelector('.warning-title') || {}).textContent);
+    const msgs = [...row.querySelectorAll('.platformError-content, .alert__content, .platform-tips-content')]
+      .map(n => norm(n.textContent))
+      .filter(t => t && t.length <= 500);
+    if (field || msgs.length) {
+      errors.push({field: field, message: [...new Set(msgs)].join('；')});
+    }
+  });
+});
+return {found: true, count: errors.length, errors: errors.slice(0, 20)};
+"""
+
 
 class JdPage:
     def __init__(self, page, runtime, timeout=40, selectors=None):
@@ -825,6 +919,52 @@ class JdPage:
         self.last_form_result = {"filled": [], "skipped": []}
 
     # ----------------------------- 基础工具 ----------------------------- #
+    def sleep(self, min_seconds=1, max_seconds=3):
+        """底层操作间随机休眠，打散固定节奏降低风控概率（对齐 jd-health-create-dpage）。"""
+        time.sleep(random.uniform(min_seconds, max_seconds))
+
+    def _begin_error_watch(self, step):
+        """提交前安装错误监听，缓存短暂出现的报错面板内容。"""
+        info = self.page.run_js(ERROR_WATCH_START_JS.replace("__STEP__", json.dumps(step)))
+        if not (isinstance(info, dict) and info.get("state") == "ok"):
+            self.runtime.log("error_watch.start_failed", f"[{step}] 错误监听启动失败: {info}",
+                             "flow", level="WARNING")
+
+    def _read_error_watch(self):
+        """读取本次操作捕获到的平台错误，返回错误列表。"""
+        info = self.page.run_js(ERROR_WATCH_READ_JS)
+        if not (isinstance(info, dict) and info.get("state") == "ok"):
+            return []
+        return info.get("errors") or []
+
+    def _read_publish_error_panel(self):
+        """读取「报错反馈」持久面板（品牌/商品属性等字段错误），返回统一格式的错误列表。"""
+        info = self.page.run_js(PUBLISH_ERROR_PANEL_JS)
+        if not (isinstance(info, dict) and info.get("found")):
+            return []
+        errors = []
+        for item in info.get("errors") or []:
+            field = str(item.get("field") or "").strip()
+            message = str(item.get("message") or "").strip()
+            if not message:
+                continue
+            errors.append({
+                "errorMsg": f"{field}: {message}" if field else message,
+                "errorPath": field,
+            })
+        return errors
+
+    @staticmethod
+    def _format_platform_errors(errors):
+        parts = []
+        for item in errors or []:
+            msg = str(item.get("errorMsg") or item.get("raw") or "").strip()
+            if not msg:
+                continue
+            path = str(item.get("errorPath") or "").strip()
+            parts.append(f"[{path}] {msg}" if path else msg)
+        return "；".join(dict.fromkeys(parts))[:500]
+
     def find(self, key, timeout=0.1):
         return self.page.ele(self.selectors.get(key, key), timeout=timeout)
 
@@ -864,6 +1004,7 @@ class JdPage:
                             f"未找到第 {index} 级类目：{name}")
         if element.click(by_js=True) is False:
             raise FlowError("PAGE_LAYOUT_CHANGED", f"类目点击失败：{name}")
+        self.sleep(0.8, 1.5)
         if not next_index:
             return
 
@@ -943,7 +1084,9 @@ class JdPage:
             return False
         try:
             ele.clear()
+            self.sleep(0.3, 0.7)
             ele.input(str(value))
+            self.sleep(0.4, 1.0)
         except Exception as exc:
             if critical:
                 raise FlowError("INPUT_FAILED", f"填写 {key} 失败: {exc}") from exc
@@ -983,7 +1126,7 @@ class JdPage:
                                     f"下拉不可点击: {container_key} ({exc2})") from exc2
                 self._record("skipped", f"{container_key}(不可点击)")
                 return
-        time.sleep(0.2)
+        self.sleep(0.5, 1.2)
 
         def scan():
             return self.page.run_js(
@@ -1008,7 +1151,9 @@ class JdPage:
                 inp = box.ele('tag:input', timeout=1)
                 if inp:
                     inp.clear()
+                    self.sleep(0.2, 0.5)
                     inp.input(str(value))
+                    self.sleep(0.4, 0.9)
             except Exception:  # noqa: BLE001
                 pass
 
@@ -1021,13 +1166,15 @@ class JdPage:
                     if not trig:
                         continue
                     trig.click()
-                    time.sleep(0.3)
+                    self.sleep(0.3, 0.8)
                     if type_first:
                         try:
                             inner = trig if sel == 'tag:input' else trig.ele('tag:input', timeout=0.5)
                             if inner:
                                 inner.clear()
+                                self.sleep(0.2, 0.5)
                                 inner.input(str(value))
+                                self.sleep(0.4, 0.9)
                         except Exception:  # noqa: BLE001
                             pass
                     info = wait_options()
@@ -1287,7 +1434,7 @@ return !!(el && /is-checked/.test(el.className || ''));
     def fill_brand_item(self, product):
         # 品牌：自研下拉，选项形如「倍特罗[116831] 四川倍特药业股份有限公司」，
         # 数据表里只有「倍特罗」——先输入过滤，再按「包含」选中最近项；失败记 skipped。
-        self._select("brand", product["brand"], contains=True, type_first=True)
+        self._select("brand", product["brand"], contains=True, critical=True,type_first=True)
         # 货号 = 商品 ID
         self._set_input("itemNum", product["productId"], critical=True)
         # 类别 = 电子卡
@@ -2497,11 +2644,11 @@ return {state:'ok', header: hit, col: col};
             # 写值 + 回读校验，受控组件吞输入时用原生 setter 兜底（对齐 jd_health_create_dpage）
             try:
                 ele.input(str(value), clear=True)
-                time.sleep(0.2)
+                self.sleep(0.5, 1.1)
                 actual = str(ele.value or "")
                 if str(value) not in actual:
                     self._set_native_value(ele, str(value))
-                    time.sleep(0.2)
+                    self.sleep(0.5, 1.1)
                     try:
                         actual = str(ele.value or "")
                     except Exception:  # noqa: BLE001
@@ -2512,6 +2659,7 @@ return {state:'ok', header: hit, col: col};
                                      "form", level="WARNING")
                 else:
                     self._record("filled", f"sku{index + 1}.{name}", value)
+                self.sleep(0.4, 0.9)
             except Exception as exc:  # noqa: BLE001
                 if critical:
                     raise FlowError("INPUT_FAILED",
@@ -2770,21 +2918,40 @@ return {state:'ok'};
         btn = self.find(target)
         if btn is None:
             raise FlowError("PAGE_ELEMENT_MISSING", f"未找到提交按钮: {action}（target={target}）")
-        btn.click(by_js=True)
 
-        def _submitted():
-            # 主判据：URL 跳到 publish-success 即视为提交成功（比文案更稳）
-            try:
-                if "publish-success" in (self.page.url or ""):
-                    return True
-            except Exception:
-                pass
-            # 兜底：页面出现成功标题文案
-            return self.find("success") is not None
+        # 提交前装错误监听，捕捉一闪而过的报错面板
+        self._begin_error_watch(f"publish.{action}")
+        try:
+            btn.click(by_js=True)
+            time.sleep(1.5)  # 给报错面板渲染时间
+            # 两种来源：MutationObserver 抓的一闪而过 toast + 「报错反馈」持久面板
+            errors = self._read_error_watch()
+            panel_errors = self._read_publish_error_panel()
+            if panel_errors:
+                errors = errors + panel_errors
+            if errors:
+                detail = self._format_platform_errors(errors)
+                self.runtime.log("platform.error_captured", f"提交被拦截: {detail}",
+                                 "result", level="WARNING", productId=product["productId"])
+                raise FlowError("PUBLISH_REJECTED", f"平台报错面板：{detail}")
 
-        self.wait(_submitted, "提交后未检测到成功提示", timeout=self.timeout)
-        self.runtime.log("product.published", "商品已提交", "result",
-                         productId=product["productId"], action=action)
+            def _submitted():
+                # 主判据：URL 跳到 publish-success 即视为提交成功（比文案更稳）
+                try:
+                    if "publish-success" in (self.page.url or ""):
+                        return True
+                except Exception:
+                    pass
+                # 兜底：页面出现成功标题文案
+                return self.find("success") is not None
+
+            self.wait(_submitted, "提交后未检测到成功提示", timeout=self.timeout)
+            self.runtime.log("product.published", "商品已提交", "result",
+                             productId=product["productId"], action=action)
+        finally:
+            # 兜底断开 observer，避免污染下一条商品
+            self.page.run_js("if(window.__rpaErrorWatch&&window.__rpaErrorWatch.observer)"
+                             "{try{window.__rpaErrorWatch.observer.disconnect()}catch(e){}}")
 
     def screenshot(self, product_id):
         """失败/核对时保存截图到工作目录。"""

@@ -147,11 +147,31 @@ def _writeback_spec(df, index):
     return writeback
 
 
+def _format_success_message(report):
+    """把实际/未上架规格写进结果，便于区分哪些规格真正创建了。"""
+    created = list((report or {}).get("specsCreated") or [])
+    skipped = list((report or {}).get("specsSkipped") or [])
+    if not skipped:
+        return "上传成功"
+    skipped_specs = "、".join(str(item.get("spec") or "") for item in skipped if item.get("spec"))
+    reasons = list(dict.fromkeys(
+        str(item.get("reason") or "") for item in skipped if item.get("reason")
+    ))
+    parts = [f"实际上架规格：{'、'.join(created) or '无'}"]
+    if skipped_specs:
+        parts.append(f"未上架规格：{skipped_specs}")
+    if reasons:
+        parts.append(f"原因：{'；'.join(reasons)}")
+    return "上传成功（" + "；".join(parts) + "）"
+
+
 def run_row(page, row, index, total, logger, publish=True,
             normalize_base_url=None, on_normalized=None):
     """单条商品：采集 → 归一化(含预热) → 写回 → 建品 → … → 保存/上架。"""
     product_id = clean(row.get("商品ID"))
     logger.info("product.started", f"开始处理商品 ID={product_id or '-'}（第{index + 1}/{total}条）")
+    page.reset_product_context(product_id)
+    spec_report = {"specsCreated": [], "specsSkipped": []}
     with logger.step("collect", "采集标品库全部结果行"):
         page.collect_std_candidates(row)
     with logger.step("normalize", "归一化基准规格并预热采集文本"):
@@ -182,7 +202,7 @@ def run_row(page, row, index, total, logger, publish=True,
     with logger.step("basic", "填写标题/搜索关键词与货号"):
         page.fill_keyword_and_huohao(product_id, row=row)
     with logger.step("spec", "设置销售属性规格"):
-        page.fill_specs(row, specs)
+        spec_report = page.fill_specs(row, specs) or spec_report
     with logger.step("sku", "填写 SKU 详情"):
         page.enable_merchant_sku()
         page.fill_sku_rows(specs)
@@ -194,6 +214,7 @@ def run_row(page, row, index, total, logger, publish=True,
     with logger.step("save", "保存/上架"):
         page.save(publish=publish)
     logger.info("product.finished", f"商品 {product_id} 处理完成")
+    return spec_report
 
 
 def main(argv=None):
@@ -381,11 +402,19 @@ def main(argv=None):
                                             f"商品 {product_id} 控价校验未通过: {reason}", productId=product_id)
                                 raise FlowError("PRICE_BLOCKED", reason)
                         with log.context(productId=product_id, excelRow=int(index) + 1):
-                            run_row(page, row, index, len(df), logger, publish=publish,
-                                    normalize_base_url=normalize_base_url,
-                                    on_normalized=_writeback_spec(df, index))
-                        df.at[index, "结果"] = "上传成功"
-                        item.update(status="SUCCEEDED", errorCode=None, message="上传成功")
+                            spec_report = run_row(page, row, index, len(df), logger, publish=publish,
+                                                  normalize_base_url=normalize_base_url,
+                                                  on_normalized=_writeback_spec(df, index))
+                        spec_report = spec_report or {}
+                        success_message = _format_success_message(spec_report)
+                        df.at[index, "结果"] = success_message
+                        item.update(
+                            status="SUCCEEDED",
+                            errorCode=None,
+                            message=success_message,
+                            specsCreated=list(spec_report.get("specsCreated") or []),
+                            specsSkipped=list(spec_report.get("specsSkipped") or []),
+                        )
                     except KeyboardInterrupt:
                         write_results(inputs["excelPath"], df)
                         raise
@@ -397,6 +426,8 @@ def main(argv=None):
                                 text = f"禁售未通过: {detail}"
                             elif code == "PRICE_BLOCKED":
                                 text = f"控价未通过: {detail}"
+                            elif code == "RX_LIMIT_BLOCKED":
+                                text = f"处方限量未通过: {detail}"
                             else:
                                 text = f"失败({code}): {detail}"
                         else:

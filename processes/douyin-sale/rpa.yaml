@@ -1,6 +1,6 @@
 schemaVersion: 1
 code: douyin-sale
-version: 0.1.0
+version: 0.1.1
 name: 抖音商品上架 Selenium 独立流程
 description: 独立运行抖音 Selenium 商品上架流程
 owner: rpa-team
@@ -34,4 +34,5 @@ parameters:
       maximum: 3600
       default: 300
 outputs:
-  enabled: false
+  enabled: true
+  resultSchema: schemas/result.json

@@ -1,6 +1,6 @@
 schemaVersion: 1
 code: pdd-legacy-sale
-version: 0.1.0
+version: 0.1.1
 name: 拼多多药品旧流程迁移版
 description: 独立运行旧版 Selenium 拼多多药品上架流程，保留业务页面逻辑
 owner: rpa-team
@@ -34,4 +34,5 @@ parameters:
       maximum: 3600
       default: 120
 outputs:
-  enabled: false
+  enabled: true
+  resultSchema: schemas/result.json

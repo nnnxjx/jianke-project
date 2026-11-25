@@ -240,10 +240,20 @@ def test_wait_new_product_row_times_out_without_matching_row(monkeypatch):
     from workflows.jd import HealthPage
     import workflows.jd as jd
 
-    page = HealthPage(SimpleNamespace(), None)
+    class Logger:
+        def __getattr__(self, _name):
+            return lambda *_args, **_kwargs: None
+
+    page = HealthPage(SimpleNamespace(), Logger())
     clock = iter([0, 0, 31, 31])
     monkeypatch.setattr(page, "_js", lambda *a, **kw: {"state": "no-today-empty"})
-    monkeypatch.setattr(jd.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(jd.time, "monotonic", lambda: next(clock, 31))
+    monkeypatch.setattr(jd.time, "sleep", lambda _: None)
+    monkeypatch.setattr(page, "sleep", lambda *_args: None)
+    monkeypatch.setattr(page.page, "refresh", lambda: None, raising=False)
+    monkeypatch.setattr(page, "_click_tab", lambda _label: True)
+    monkeypatch.setattr(page, "_fill_list_name", lambda _query: True)
+    monkeypatch.setattr(page, "_click_button", lambda _text: True)
     with pytest.raises(FlowError) as caught:
         page._wait_new_product_row("品牌通用名", timeout=30)
     assert caught.value.code == "PRODUCT_LIST_TIMEOUT"
@@ -293,3 +303,280 @@ def test_publish_feedback_without_details_times_out(monkeypatch):
     ok, info = page._verify_publish(True)
     assert not ok
     assert info["reason"] == "报错反馈面板已出现，但未读取到具体原因"
+
+
+def test_rx_limit_selector_reads_prescription_hint():
+    from modules.selectors import RX_LIMIT_JS
+
+    assert "药品处方限量" in RX_LIMIT_JS
+    assert "最多创建" in RX_LIMIT_JS
+    assert "parseInt" in RX_LIMIT_JS
+
+
+def test_fill_specs_skips_over_limit_spec_and_keeps_eligible(monkeypatch):
+    from types import SimpleNamespace
+    from workflows.jd import HealthPage
+
+    class Logger:
+        def __getattr__(self, _name):
+            return lambda *_args, **_kwargs: None
+
+    page = HealthPage(SimpleNamespace(), Logger())
+    calls = []
+    cleaned = []
+
+    monkeypatch.setattr(page, "sleep", lambda *_args: None)
+    monkeypatch.setattr(page, "_existing_spec_values", lambda: [])
+    monkeypatch.setattr(page, "_spec_input_ordinal", lambda _value: None)
+    monkeypatch.setattr(page, "_delete_extra_specs",
+                        lambda keep, **_kwargs: cleaned.append(list(keep)))
+
+    def fake_set(_approval, _guige, count, _manufacturer=None, **kwargs):
+        enforce = bool(kwargs.get("enforce_rx_limit"))
+        calls.append((str(count), enforce))
+        if enforce:
+            page.rx_limit = 1
+            if int(count) > 1:
+                return {"applied": False, "count": str(count), "limit": 1,
+                        "reason": "药品处方限量最多1盒装"}
+        return {"applied": True, "count": str(count), "limit": page.rx_limit, "reason": ""}
+
+    monkeypatch.setattr(page, "_set_one_spec", fake_set)
+    specs = [{"规格": "1", "价格": "10"}, {"规格": "3", "价格": "20"}]
+    report = page.fill_specs({"商品规格": "20mg*6片", "批准文号": "H1", "生产厂家": "厂"}, specs)
+
+    assert calls[0] == ("2", False)
+    assert all(count != "3" for count, _ in calls)
+    assert report["specsCreated"] == ["20mg*6片 1盒装"]
+    assert report["specsSkipped"] == [
+        {"spec": "20mg*6片 3盒装", "reason": "药品处方限量最多1盒装"}
+    ]
+    assert specs == [{"规格": "1", "价格": "10"}]
+    assert cleaned[-1] == ["1"]
+
+
+def test_fill_specs_all_over_limit_raises(monkeypatch):
+    from types import SimpleNamespace
+    from modules.catalog import FlowError
+    from workflows.jd import HealthPage
+
+    class Logger:
+        def __getattr__(self, _name):
+            return lambda *_args, **_kwargs: None
+
+    page = HealthPage(SimpleNamespace(), Logger())
+    monkeypatch.setattr(page, "sleep", lambda *_args: None)
+    monkeypatch.setattr(page, "_existing_spec_values", lambda: [])
+    monkeypatch.setattr(page, "_spec_input_ordinal", lambda _value: None)
+    monkeypatch.setattr(page, "_delete_extra_specs", lambda *_args, **_kwargs: [])
+
+    def fake_set(_approval, _guige, count, _manufacturer=None, **kwargs):
+        if kwargs.get("enforce_rx_limit"):
+            page.rx_limit = 1
+            return {"applied": False, "count": str(count), "limit": 1,
+                    "reason": "药品处方限量最多1盒装"}
+        return {"applied": True, "count": str(count), "limit": None, "reason": ""}
+
+    monkeypatch.setattr(page, "_set_one_spec", fake_set)
+    specs = [{"规格": "3"}, {"规格": "5"}]
+    with pytest.raises(FlowError) as caught:
+        page.fill_specs({"商品规格": "20mg*6片", "批准文号": "H1"}, specs)
+    assert caught.value.code == "RX_LIMIT_BLOCKED"
+    assert "20mg*6片 3盒装" in str(caught.value)
+    assert "20mg*6片 5盒装" in str(caught.value)
+
+
+def test_success_message_contains_actual_and_skipped_specs():
+    from main import _format_success_message
+
+    message = _format_success_message({
+        "specsCreated": ["20mg*6片 1盒装"],
+        "specsSkipped": [
+            {"spec": "20mg*6片 3盒装", "reason": "药品处方限量最多1盒装"}
+        ],
+    })
+    assert message.startswith("上传成功")
+    assert "实际上架规格：20mg*6片 1盒装" in message
+    assert "未上架规格：20mg*6片 3盒装" in message
+    assert "原因：药品处方限量最多1盒装" in message
+
+
+def test_rx_limit_from_text_parses_late_hint():
+    from workflows.jd import HealthPage
+
+    assert HealthPage._rx_limit_from_text("药品处方限量，最多创建3盒装商品") == 3
+    assert HealthPage._rx_limit_from_text("无关提示") is None
+
+
+def test_set_one_spec_closes_dialog_when_rx_limit_rejected_late(monkeypatch):
+    from types import SimpleNamespace
+    from modules.selectors import CLOSE_BUTTON_JS
+    from workflows.jd import HealthPage
+
+    class Logger:
+        def __getattr__(self, _name):
+            return lambda *_args, **_kwargs: None
+
+    page = HealthPage(SimpleNamespace(), Logger())
+    marked = []
+    monkeypatch.setattr(page, "sleep", lambda *_args: None)
+    monkeypatch.setattr(page, "_snapshot", lambda: None)
+    monkeypatch.setattr(page, "_click_spec_input", lambda *_args, **_kwargs: True)
+    monkeypatch.setattr(page, "_kind", lambda: "std-setting")
+    monkeypatch.setattr(page, "_dump", lambda *_args: None)
+    monkeypatch.setattr(page, "_wait_dialog_closed", lambda *_args: True)
+    ensure_tags = []
+    monkeypatch.setattr(page, "_ensure_no_dialog", lambda tag: ensure_tags.append(tag))
+    monkeypatch.setattr(page, "_fill_col", lambda *_args: True)
+
+    def fake_locate(script, *_args, **_kwargs):
+        if script == CLOSE_BUTTON_JS:
+            return {"state": "ok"}
+        return {
+            "value": "3",
+            "cellText": "药品处方限量，最多创建3盒装商品",
+        }
+
+    monkeypatch.setattr(page, "_locate", fake_locate)
+    monkeypatch.setattr(page, "_rx_limit", lambda force=False: 3 if force else None)
+    monkeypatch.setattr(page, "_click_mark", lambda attr, value: marked.append((attr, value)) or True)
+    monkeypatch.setattr(page, "_click_button", lambda *_args, **_kwargs: (_ for _ in ()).throw(
+        AssertionError("底部关闭按钮应由专用选择器点击")
+    ))
+
+    result = page._set_one_spec("国药准字H1", "5", 5, enforce_rx_limit=True)
+    assert result["applied"] is False
+    assert result["limit"] == 3
+    assert result["reason"] == "药品处方限量最多3盒装"
+    assert marked == [("btn", "关闭")]
+    assert not any("处方限量跳过" in tag for tag in ensure_tags)
+
+
+def test_approval_rx_marker_from_product_detail():
+    from workflows.jd import HealthPage
+
+    assert HealthPage._approval_rx_marker({
+        "product": {"isRX": True, "prescriptionTypeContent": "处方药"}
+    }) == "(处方)"
+    assert HealthPage._approval_rx_marker({
+        "product": {"isOTC": True, "prescriptionTypeContent": "非处方药"}
+    }) == "(非处方)"
+    assert HealthPage._approval_rx_marker({"product": {}}) == ""
+
+
+def test_product_tag_from_detail_supports_nested_field():
+    from workflows.jd import product_tag_from_detail
+
+    assert product_tag_from_detail({"productTag": "root tag"}) == "root tag"
+    assert product_tag_from_detail({"product": {"productTag": "nested tag"}}) == "nested tag"
+
+
+def test_create_by_approval_second_pass_when_candidate_has_rx_marker(monkeypatch):
+    from types import SimpleNamespace
+    from workflows.jd import HealthPage
+
+    class Logger:
+        def __getattr__(self, _name):
+            return lambda *_args, **_kwargs: None
+
+    page = HealthPage(SimpleNamespace(url="https://example.test/list"), Logger())
+    calls = []
+    results = iter([
+        (False, {"state": "no-exact-match", "hasRxMarker": True,
+                 "rows": [{"approval": "国药准字Z20010035(处方)"}]}),
+        (True, {"state": "ok", "hasRxMarker": True}),
+    ])
+
+    monkeypatch.setattr(page, "_open_and_query", lambda *_args, **_kwargs: "国药准字Z20010035")
+    monkeypatch.setattr(page, "_begin_error_watch", lambda *_args: None)
+    monkeypatch.setattr(page, "_read_error_watch", lambda: [])
+
+    def fake_try(criteria, **_kwargs):
+        calls.append(dict(criteria))
+        if len(calls) == 2:
+            page.page.url = "https://example.test/create"
+        return next(results)
+
+    monkeypatch.setattr(page, "_try_click_build", fake_try)
+    monkeypatch.setattr(page, "_product_detail", lambda _pid: {
+        "product": {"isRX": True, "prescriptionTypeContent": "处方药"}
+    })
+    monkeypatch.setattr(page, "sleep", lambda *_args: None)
+    import workflows.jd as jd
+    monkeypatch.setattr(jd.time, "sleep", lambda _: None)
+
+    assert page.create_by_approval({
+        "商品ID": "3380",
+        "品牌": "黄氏",
+        "通用名": "黄氏响声含片",
+        "商品规格": "0.6g*24片",
+    }) is True
+    assert calls[0]["approval"] == "国药准字Z20010035"
+    assert calls[1]["approval"] == "国药准字Z20010035(处方)"
+
+
+def test_select_std_approval_uses_build_stage_rx_marker():
+    from types import SimpleNamespace
+    from workflows.jd import HealthPage
+
+    page = HealthPage(SimpleNamespace(), None)
+    page.reset_product_context("3380")
+    assert page._query_approval("国药准字Z20010035") == "国药准字Z20010035"
+
+    page._rx_query_approval = "国药准字Z20010035(处方)"
+    assert page._query_approval("国药准字Z20010035") == "国药准字Z20010035(处方)"
+
+    page.reset_product_context("3381")
+    assert page._query_approval("国药准字Z20010035") == "国药准字Z20010035"
+
+
+def test_fetch_product_detail_uses_main_data_endpoint(monkeypatch):
+    import workflows.jd as jd
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"mainData": {"product": {"isRX": True}}}
+
+    called = []
+
+    def fake_get(url, timeout):
+        called.append((url, timeout))
+        return Response()
+
+    monkeypatch.setattr(jd.requests, "get", fake_get)
+    detail = jd.fetch_product_detail("3380")
+
+    assert called[0][0].endswith("/details/api/app/mainData/3380")
+    assert "mainData" not in detail
+    assert detail["product"]["isRX"] is True
+
+
+def test_create_by_approval_no_marker_does_not_fetch_detail(monkeypatch):
+    from types import SimpleNamespace
+    from modules.catalog import FlowError
+    from workflows.jd import HealthPage
+
+    class Logger:
+        def __getattr__(self, _name):
+            return lambda *_args, **_kwargs: None
+
+    page = HealthPage(SimpleNamespace(url="https://example.test/list"), Logger())
+    monkeypatch.setattr(page, "_open_and_query", lambda *_args, **_kwargs: "国药准字Z20010035")
+    monkeypatch.setattr(page, "_begin_error_watch", lambda *_args: None)
+    monkeypatch.setattr(page, "_try_click_build", lambda *_args, **_kwargs: (
+        False,
+        {"state": "ambiguous", "hasRxMarker": False,
+         "rows": [{"approval": "国药准字Z20010035", "text": "行1"},
+                  {"approval": "国药准字Z20010035", "text": "行2"}]},
+    ))
+
+    def fail_detail(_pid):
+        raise AssertionError("候选无处方括号时不应请求商品详情")
+
+    monkeypatch.setattr(page, "_product_detail", fail_detail)
+    with pytest.raises(FlowError) as caught:
+        page.create_by_approval({"商品ID": "3380", "批准文号": "国药准字Z20010035"})
+    assert caught.value.code == "STD_BUILD_AMBIGUOUS"

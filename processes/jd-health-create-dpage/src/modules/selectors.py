@@ -23,6 +23,8 @@ STD_LIB_URL = "https://medicine.jd.com/hfcs/efficientProduct/index?activeTab=med
 PRODUCT_LIST_URL = "https://wares-jdm.jd.com/ware/wareList?activeTab=OnsaleWare&businessModel=0"
 # 商品详情接口：取 productTag（空格分隔的搜索关键词），与禁售校验同源
 PRODUCT_TAG_API_URL = "http://service-gateway.internal.jianke.com/products/"
+# 商品主数据接口：取处方属性、图片、批准文号；响应可能包一层 mainData
+PRODUCT_DATA_API_URL = "http://app-gateway-v3.internal.jianke.com/details/api/app/mainData/"
 # 店铺名（登录态确认）：京麦后台右上角
 SHOP_NAME_LOC = "css:.shop-menu-accountV1__right-account-top-name"
 
@@ -303,7 +305,28 @@ COL_FIELD_JS = _iife(_DIALOG_HELPER + r"""
   if (!inp) return {state: 'no-input',
     cellText: norm(pool[0].children[idx].textContent).slice(0, 30)};
   inp.setAttribute('data-rpa-field', label);
-  return {state: 'ok', col: idx, cellText: norm(pool[0].children[idx].textContent).slice(0, 30)};
+  return {state: 'ok', col: idx,
+          cellText: norm(pool[0].children[idx].textContent).slice(0, 120),
+          value: String(inp.value || ''),
+          disabled: inp.disabled === true,
+          readOnly: inp.readOnly === true};
+""")
+
+# 标品设置里的处方限量提示。input.max 只是控件通用上限，真正规则在橙色说明里：
+# 「药品处方限量，最多创建1盒装商品」。
+RX_LIMIT_JS = _iife(_DIALOG_HELPER + r"""
+  const dlg = findDialog();
+  const scope = dlg || document;
+  const hints = [...scope.querySelectorAll('div,span,p')].filter(vis)
+    .map(n => text(n))
+    .filter(t => t.indexOf('药品处方限量') >= 0 && /最多创建\s*\d+/.test(t))
+    .sort((a, b) => a.length - b.length);
+  if (!hints.length) return {state: 'none'};
+
+  const hint = hints[0];
+  const m = hint.match(/最多创建\s*(\d+)\s*(?:盒|瓶|袋|板)?装?商品?/);
+  if (!m) return {state: 'none', hint: hint.slice(0, 100)};
+  return {state: 'ok', limit: parseInt(m[1], 10), hint: hint.slice(0, 100)};
 """)
 
 # 按文字定位按钮（先弹框内，再全页）
@@ -330,6 +353,23 @@ BUTTON_JS = _iife(_DIALOG_HELPER + r"""
   const clickable = t.closest('button,[role="button"],li,[class*="btn"],[class*="button"]') || t;
   clickable.setAttribute('data-rpa-btn', txt);
   return {state: 'ok', cls: cls(clickable).slice(0, 60), dis: (clickable.disabled === true)};
+""")
+
+# 标品设置的底部按钮 portal 到 .jd-drawer__footer，可能不在 findDialog() 容器内，
+# 也不能用 topmost 过滤（实测被判为遮挡）。这里直接按 footer 定位「关闭」。
+CLOSE_BUTTON_JS = _iife(r"""
+  const txt = '关闭';
+  const footer = document.querySelector('.jd-drawer__footer .dialog-footer')
+    || document.querySelector('.jd-drawer__footer');
+  const exact = n => norm(n.textContent) === txt;
+  const pick = scope => [...scope.querySelectorAll('button,[role="button"]')]
+    .filter(vis).filter(exact);
+  let hit = footer ? pick(footer) : [];
+  if (!hit.length) hit = pick(document);
+  if (!hit.length) return {state: 'notfound'};
+  const btn = hit.reduce((a, b) => (a.contains(b) ? b : a));
+  btn.setAttribute('data-rpa-btn', txt);
+  return {state: 'ok', cls: cls(btn).slice(0, 60)};
 """)
 
 # 选择标品弹窗：按表单条件和表格列值精确匹配，唯一命中才标记候选行。
@@ -731,11 +771,18 @@ QUERY_JS = _iife(r"""
   return {state: 'ok', cls: cls(clickable).slice(0, 50)};
 """)
 
-# 结果表里是否含该批准文号的行（0 条 = 标品库无此商品）
+# 结果表里是否含该批准文号的行（0 条 = 标品库无此商品）。
+# 京东会在部分批准文号后追加「(处方)/(非处方)」，采集阶段仍用纯批准文号查询，
+# 所以这里必须接受带括号后缀的行，否则会误判为无结果。
 RESULT_ROW_JS = _iife(r"""
   const a = __APPROVAL__;
   return {found: [...document.querySelectorAll('*')]
-    .filter(n => n.children.length === 0 && norm(n.textContent) === a).length > 0};
+    .filter(n => n.children.length === 0)
+    .some(n => {
+      const t = norm(n.textContent);
+      return t === a
+        || (!!a && (t.indexOf(a + '(') === 0 || t.indexOf(a + '（') === 0));
+    })};
 """)
 
 # 采集标品库查询后的**全部**结果行（纯只读，不点击、不打标记）。
@@ -850,8 +897,10 @@ BUILD_JS = _iife(r"""
   const sel = 'a,button,span,div,li,i,em,[role="button"]';
   const isBuild = n => norm(n.textContent) === '建品';
   const hits = [...document.querySelectorAll('*')].filter(vis)
-    .filter(n => n.children.length === 0 && norm(n.textContent) === a);
-  if (!hits.length) return {state: 'notfound'};
+    .filter(n => n.children.length === 0
+      && (norm(n.textContent) === a
+        || (a && norm(n.textContent).indexOf(a + '(') === 0)));
+  if (!hits.length) return {state: 'notfound', hasRxMarker: false, rows: []};
   // 按「含批准文号的最内层行」统计结果条数：同一行里多个同名叶子节点只算一条。
   // 固定右列若是独立 table，一般不含批准文号文本，不会被计入。
   const rowOf = n => {
@@ -893,29 +942,34 @@ BUILD_JS = _iife(r"""
     const checked = fields.filter(key => expected[key]);
     const matched = checked.length > 0 && checked.every(key =>
       normValue(actual[key]) === normValue(expected[key]));
-    return {row: row, actual: actual, matched: matched,
+    const hasRxMarker = /[（(](处方|非处方)[）)]/.test(normValue(actual.approval));
+    return {row: row, actual: actual, matched: matched, hasRxMarker: hasRxMarker,
       text: text(row).slice(0, 2000)};
   });
   const matched = matchInfo.filter(item => item.matched);
-  const candidates = matchInfo.map(item => ({...item.actual, text: item.text, matched: item.matched}));
+  const candidates = matchInfo.map(item => ({...item.actual, text: item.text,
+    matched: item.matched, hasRxMarker: item.hasRxMarker}));
+  const markerFound = matchInfo.some(item => item.hasRxMarker);
   const count = rows.length;
-  if (!count) return {state: 'notfound', count: 0, matchedCount: 0, rows: candidates};
+  if (!count) return {state: 'notfound', count: 0, matchedCount: 0,
+    hasRxMarker: false, rows: candidates};
   let selected = null;
   if (count === 1) {
     selected = matchInfo[0];
   } else {
     if (matched.length !== 1) return {state: matched.length ? 'ambiguous' : 'no-exact-match',
-      count: count, matchedCount: matched.length, rows: candidates};
+      count: count, matchedCount: matched.length, hasRxMarker: markerFound, rows: candidates};
     selected = matched[0];
   }
   const row = selected.row;
   const btns = [...row.querySelectorAll(sel)].filter(vis).filter(isBuild);
-  if (!btns.length) return {state: 'no-btn', count: count, rows: candidates};
+  if (!btns.length) return {state: 'no-btn', count: count,
+    hasRxMarker: markerFound, rows: candidates};
   const c = btns.reduce((x, y) => (x.contains(y) ? y : x));
   const clickable = c.closest('a,button,[role="button"]') || c;
   clickable.setAttribute('data-rpa-build', '1');
   return {state: 'ok', count: count, matchedCount: 1, rows: candidates,
-          tag: clickable.tagName, text: text(row).slice(0, 2000)};
+          hasRxMarker: markerFound, tag: clickable.tagName, text: text(row).slice(0, 2000)};
 """)
 
 # SKU 详情表（老工程 fill_sku_detail 验证过的结构）：

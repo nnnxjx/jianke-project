@@ -9,6 +9,7 @@ def test_runtime_contract_files_exist():
         assert (ROOT / name).is_file()
     assert (ROOT / ".python-version").read_text(encoding="utf-8").strip() == "3.11.9"
     assert (ROOT / "resources" / "stealth.min.js").is_file()
+    assert (ROOT / "schemas" / "result.json").is_file()
 
 
 def test_package_excludes_user_data_and_contains_runtime_assets():
@@ -24,6 +25,7 @@ def test_package_excludes_user_data_and_contains_runtime_assets():
         assert "src/main.py" in names
         assert "src/common/service/price_precheck.py" in names
         assert "resources/stealth.min.js" in names
+        assert "schemas/result.json" in names
         assert "run-local.ps1" in names
         assert not any(name.lower().endswith((".xlsx", ".xls")) for name in names)
         assert not any("__pycache__" in name or name.endswith(".pyc") for name in names)

@@ -25,14 +25,15 @@ import time
 import requests
 
 from modules.selectors import (BOX_COUNT_JS, BUILD_JS, BUTTON_JS, CHECKBOX_JS,
-                          CLEAR_MARKS, CLEAR_MARKS_JS, COL_FIELD_JS, DROPDOWN_JS,
+                          CLEAR_MARKS, CLEAR_MARKS_JS, CLOSE_BUTTON_JS,
+                          COL_FIELD_JS, DROPDOWN_JS,
                           DROPDOWN_OPEN_JS, DUMP_JS, ERRORS_JS, FIELD_JS,
                           ERROR_WATCH_READ_JS, ERROR_WATCH_START_JS,
                           HOME_URL, HUOHAO_JS, KEYWORD_JS, KIND_JS,
                           LIST_NAME_INPUT_JS, LIST_PICK_EMPTY_HUOHAO_JS,
-                       PRODUCT_LIST_URL,
-                       PRODUCT_TAG_API_URL, PUBLISH_ERRORS_JS, QUERY_JS, RESULT_ROW_JS, SAVE_SUCCESS_JS,
-                       SCROLL_JS, SEARCH_ROWS_JS, PAGINATION_JS,
+                       PRODUCT_DATA_API_URL, PRODUCT_LIST_URL,
+                       PRODUCT_TAG_API_URL, PUBLISH_ERRORS_JS, QUERY_JS, RESULT_ROW_JS, RX_LIMIT_JS,
+                       SAVE_SUCCESS_JS, SCROLL_JS, SEARCH_ROWS_JS, PAGINATION_JS,
                           SELECT_OPTION_JS, SET_VALUE_JS, SHOP_NAME_LOC,
                           SNAPSHOT_JS, SPEC_DELETE_JS, SPEC_INPUT_JS, SPEC_STATE_JS,
                           STD_LIB_URL, STD_SEARCH_FIELD_JS, STD_SEARCH_CHECK_JS,
@@ -51,12 +52,25 @@ def clean(value) -> str:
     return "" if text.lower() in {"nan", "none", "null"} else text
 
 
-def fetch_product_tag(product_id) -> str:
-    """取商品详情接口的 productTag（空格分隔的搜索关键词）。
+def fetch_product_detail(product_id) -> dict:
+    """从商品主数据接口读取处方属性、批准文号等信息。"""
+    response = requests.get(PRODUCT_DATA_API_URL + str(product_id), timeout=15)
+    response.raise_for_status()
+    data = response.json()
+    if isinstance(data, dict) and isinstance(data.get("mainData"), dict):
+        return data["mainData"]
+    return data if isinstance(data, dict) else {}
 
-    凭据默认 mall_app/JKapp.123，可用环境变量 BANNED_CHANNEL_USERNAME / BANNED_CHANNEL_PASSWORD 覆盖；
-    缺失时抛 RuntimeError，由调用方 try/except 捕获后跳过（不阻断建品）。
-    """
+
+def product_tag_from_detail(detail) -> str:
+    """兼容 productTag 在根级或 product 节点下的商品详情响应。"""
+    data = detail or {}
+    tag = data.get("productTag") or (data.get("product") or {}).get("productTag") or ""
+    return str(tag).strip()
+
+
+def fetch_product_tag(product_id) -> str:
+    """取 service-gateway 商品接口的 productTag（空格分隔的搜索关键词）。"""
     username = os.getenv("BANNED_CHANNEL_USERNAME", "mall_app")
     password = os.getenv("BANNED_CHANNEL_PASSWORD", "JKapp.123")
     credential = base64.b64encode(f"{username}:{password}".encode()).decode()
@@ -76,11 +90,25 @@ class HealthPage:
         self.timeout = timeout
         self.max_spec_num = max_spec_num    # Excel 里的最大规格组号
         self.search_results = []            # 最近一次标品库查询跨页采集的全部结果行
+        self._product_details = {}          # 商品详情接口缓存：同一商品整行只请求一次
         self._error_watch_step = ""         # 当前错误监听所属步骤
         self._error_watch_logged = set()    # 已写日志的错误，避免轮询时重复打印
         self._dirty_page = False            # 上一条商品是否留下弹窗/页面污染
+        self.rx_limit = None                # 当前商品标品设置的药品处方限量
+        self._current_product_id = ""       # 当前行商品ID，用于复用商品详情缓存
+        self._rx_query_approval = ""        # 建品阶段确认过的带处方后缀批准文号
 
     # ------------------------------------------------------------ 基础设施
+    def reset_product_context(self, product_id):
+        """每条商品开始时重置行级上下文，避免跨商品串用。"""
+        self._current_product_id = str(product_id or "").strip()
+        self._rx_query_approval = ""
+        self.rx_limit = None
+
+    def _query_approval(self, approval):
+        """仅当建品阶段确认过处方后缀时，选择标品才使用该后缀。"""
+        return self._rx_query_approval or str(approval or "").strip()
+
     def sleep(self, min_seconds=1, max_seconds=3):
         time.sleep(random.uniform(min_seconds, max_seconds))
 
@@ -203,6 +231,44 @@ class HealthPage:
             return False
         return True
 
+    def _close_std_setting_dialog(self, tag):
+        """处方限量跳过时直接点抽屉底部「关闭」，不误点「修改」。"""
+        if self._kind() in ("none", "other"):
+            return True
+
+        result = self._locate(CLOSE_BUTTON_JS, attempts=5, wait=0.4)
+        if result.get("state") == "ok" and self._click_mark("btn", "关闭"):
+            if self._wait_dialog_closed(4):
+                return True
+
+        if self._click_button("关闭", attempts=2) and self._wait_dialog_closed(3):
+            return True
+
+        return self._ensure_no_dialog(tag)
+
+    def _check_rx_limit_rejection(self, guige, count_text, enforce, hint="", actual=""):
+        """写入失败时确认是否处方限量导致；是则关闭弹框并返回跳过结果。"""
+        limit = self._rx_limit(force=True)
+        if limit is None:
+            limit = self._rx_limit_from_text(hint)
+        if (not enforce or limit is None or not count_text.isdigit()
+                or int(count_text) <= limit):
+            return None
+
+        reason = f"药品处方限量最多{limit}盒装"
+        self.log.warning(
+            "rx.spec_skipped",
+            "件数被处方限量拒绝，关闭弹框并跳过该规格",
+            requested=count_text,
+            actual=actual,
+            limit=limit,
+            hint=str(hint)[:100],
+        )
+        self._dump("标品设置-处方限量拒绝")
+        self._close_std_setting_dialog(f"规格{guige}-处方限量跳过")
+        return {"applied": False, "count": count_text,
+                "limit": limit, "reason": reason}
+
     def _dump(self, tag):
         result = self._js(DUMP_JS)
         self.log.info("page.dump", f"[{tag}] {json.dumps(result, ensure_ascii=False)[:900]}")
@@ -211,6 +277,59 @@ class HealthPage:
         result = self._js(ERRORS_JS)
         if result.get("msgs"):
             self.log.info("page.errors", f"[{tag}] {json.dumps(result, ensure_ascii=False)[:600]}")
+
+    def _rx_limit(self, force=False):
+        """读取当前标品设置弹框的药品处方限量。
+
+        京东是在件数写入被拒后才展示这条提示，所以失败时必须 force 重读。
+        """
+        if self.rx_limit is not None and not force:
+            return self.rx_limit
+        result = self._locate(RX_LIMIT_JS, attempts=2, wait=0.2)
+        if result.get("state") != "ok":
+            return None
+        self.rx_limit = int(result["limit"])
+        self.log.info("rx.limit", "读取到药品处方限量",
+                      limit=self.rx_limit, hint=result.get("hint", ""))
+        return self.rx_limit
+
+    @staticmethod
+    def _rx_limit_from_text(value):
+        match = re.search(r"最多创建\s*(\d+)\s*(?:盒|瓶|袋|板)?装?商品?", str(value or ""))
+        return int(match.group(1)) if match else None
+
+    def _product_detail(self, product_id):
+        product_id = str(product_id or "").strip()
+        if product_id not in self._product_details:
+            self._product_details[product_id] = fetch_product_detail(product_id)
+        return self._product_details[product_id]
+
+    @staticmethod
+    def _truthy_flag(value):
+        return value is True or str(value or "").strip().lower() in {"true", "1", "yes"}
+
+    @classmethod
+    def _approval_rx_marker(cls, detail):
+        data = detail or {}
+        product = (data.get("product")
+                   or (data.get("data") or {}).get("product")
+                   or data)
+        content = " ".join(
+            str(product.get(key) or "")
+            for key in ("prescriptionTypeContent", "prescriptionTypeName")
+        )
+        if "非处方" in content or cls._truthy_flag(product.get("isOTC")):
+            return "(非处方)"
+        if "处方" in content or cls._truthy_flag(product.get("isRX")):
+            return "(处方)"
+        return ""
+
+    @staticmethod
+    def _approval_with_marker(approval, marker):
+        approval = str(approval or "").strip()
+        if not approval or marker not in ("(处方)", "(非处方)") or "(" in approval:
+            return approval
+        return approval + marker
 
     def _begin_error_watch(self, step):
         """点击前启动短提示监听，清空上一步缓存。"""
@@ -689,7 +808,42 @@ class HealthPage:
         }
         start_url = self.page.url or ""
         self._begin_error_watch("std_build")
-        if not self._click_build(approval, criteria=criteria):
+
+        ok, result = self._try_click_build(criteria)
+        if not ok and result.get("hasRxMarker"):
+            # 只有候选批准文号带「(处方)/(非处方)」时才查接口，普通商品不增加请求。
+            try:
+                detail = self._product_detail(clean(row.get("商品ID")))
+                marker = self._approval_rx_marker(detail)
+                product = (detail or {}).get("product") or {}
+                self.log.info(
+                    "std.detail_marker",
+                    "商品详情处方属性",
+                    productId=clean(row.get("商品ID")),
+                    isRX=product.get("isRX"),
+                    isOTC=product.get("isOTC"),
+                    content=product.get("prescriptionTypeContent"),
+                    marker=marker,
+                )
+            except Exception as exc:
+                self.log.warning("product.detail_failed", "商品详情读取失败，无法二次识别标品",
+                                 error=str(exc)[:200])
+                marker = ""
+
+            if marker:
+                marked_approval = self._approval_with_marker(approval, marker)
+                marked_criteria = {**criteria, "approval": marked_approval}
+                self.log.info("std.build_second_pass",
+                              "候选批准文号带处方标识，使用接口属性二次匹配",
+                              approval=approval, matchApproval=marked_approval)
+                ok, result = self._try_click_build(marked_criteria)
+                if ok:
+                    # 只有建品二次匹配成功，后续选择标品才拼同一个后缀
+                    self._rx_query_approval = marked_approval
+
+        if not ok:
+            if result.get("state") in ("ambiguous", "no-exact-match"):
+                self._raise_build_ambiguous(approval, result)
             raise FlowError("STD_BUILD_MISS", f"未定位到批准文号 {approval} 的「建品」按钮")
         # 标品库会因药品信息不全弹 fit-modal；明确报错就别再进建品页
         deadline = time.monotonic() + 5
@@ -838,37 +992,43 @@ class HealthPage:
         self._reset_to_first_page(approval)
         return collected
 
+    def _try_click_build(self, criteria, attempts=16):
+        """尝试定位并点击行内「建品」；失败时把候选结果交给调用方判断。"""
+        result = self._locate(BUILD_JS, criteria=criteria, attempts=attempts)
+        if result.get("state") != "ok":
+            return False, result
+        if not self._click_mark("build", "1"):
+            return False, result
+        return True, result
+
+    def _raise_build_ambiguous(self, approval, result):
+        state = result.get("state")
+        rows = result.get("rows") or []
+        candidates = "\n".join(
+            f"{index}、品牌：{item.get('brand', '')}；通用名：{item.get('commonName', '')}；"
+            f"批准文号：{item.get('approval', '')}；规格：{item.get('spec', '')}；"
+            f"完全匹配：{'是' if item.get('matched') else '否'}；行：{item.get('text', '')}"
+            for index, item in enumerate(rows, 1) if isinstance(item, dict)
+        )
+        reason = ("精确匹配后仍有多条候选" if state == "ambiguous"
+                  else "候选结果中没有字段完全匹配的商品")
+        self.log.warning("std.build_ambiguous", reason,
+                         approval=approval, count=result.get("count", 0),
+                         matchedCount=result.get("matchedCount", 0), rows=rows)
+        raise FlowError("STD_BUILD_AMBIGUOUS",
+                        f"{reason}（批准文号={approval}）；候选行：\n{candidates}")
+
     def _click_build(self, approval, criteria=None):
         # 单条候选直接建品；多条候选时才按已填字段精确匹配。
-        result = self._locate(BUILD_JS, approval=approval,
-                              criteria=criteria or {"approval": approval}, attempts=16)
-        count = int(result.get("count", 0) or 0)
-        rows = result.get("rows") or []
-        if result.get("state") != "ok":
-            candidates = "\n".join(
-                f"{index}、品牌：{item.get('brand', '')}；通用名：{item.get('commonName', '')}；"
-                f"批准文号：{item.get('approval', '')}；规格：{item.get('spec', '')}；"
-                f"完全匹配：{'是' if item.get('matched') else '否'}；行：{item.get('text', '')}"
-                for index, item in enumerate(rows, 1) if isinstance(item, dict)
-            )
-            if result.get("state") in ("ambiguous", "no-exact-match"):
-                reason = ("精确匹配后仍有多条候选" if result.get("state") == "ambiguous"
-                          else "候选结果中没有字段完全匹配的商品")
-                self.log.warning("std.build_ambiguous", reason,
-                                 approval=approval, count=count,
-                                 matchedCount=result.get("matchedCount", 0), rows=rows)
-                raise FlowError("STD_BUILD_AMBIGUOUS",
-                                f"{reason}（批准文号={approval}）；候选行：\n{candidates}")
-            self.log.warning("std.build_miss", "行内「建品」定位失败",
-                             info=json.dumps(result, ensure_ascii=False)[:800])
-            self._dump("标品库-查询后")
-            return False
-        # 标记值是固定的 '1'（BUILD_JS 里写死的），不能用 approval 去找
-        if not self._click_mark("build", "1"):
-            self.log.warning("std.build_click_failed", "行内「建品」按钮点击失败",
-                             info=json.dumps(result, ensure_ascii=False)[:300])
-            return False
-        return True
+        ok, result = self._try_click_build(criteria or {"approval": approval})
+        if ok:
+            return True
+        if result.get("state") in ("ambiguous", "no-exact-match"):
+            self._raise_build_ambiguous(approval, result)
+        self.log.warning("std.build_miss", "行内「建品」定位失败",
+                         info=json.dumps(result, ensure_ascii=False)[:800])
+        self._dump("标品库-查询后")
+        return False
 
     # ------------------------------------------------------------ 步骤 4
     def fill_create_price(self, row, specs):
@@ -1376,10 +1536,12 @@ class HealthPage:
         return True
 
     def _set_one_spec(self, approval, guige, count, manufacturer="", ordinal=1,
-                      product_spec="", prefer_empty=True, spec_query=None):
+                      product_spec="", prefer_empty=True, spec_query=None,
+                      enforce_rx_limit=False):
         """设置**一个**规格：点输入框 → 选标品/设件数 → 确定 → 确认弹框关闭。
 
         严格一个一个来：弹框没关就绝不动下一个规格（残留弹框会遮住后面的输入框）。
+        enforce_rx_limit=True 时，最终件数超过药品处方限量则跳过该规格。
         """
         self._ensure_no_dialog(f"规格{guige}-开工前")
         self._snapshot()
@@ -1394,9 +1556,10 @@ class HealthPage:
             # 拿它查同一批准文号会返回多条产品规格，选不出唯一一行。
             # rework 时若已算出精确变体（如 20ml*2瓶）优先用它，避免 3 条里取最深一行选错。
             spec_query = spec_query or product_spec or guige
-            self.log.info("std.search", f"搜索条件: 批准文号={approval} "
+            query_approval = self._query_approval(approval)
+            self.log.info("std.search", f"搜索条件: 批准文号={query_approval} "
                                         f"规格={spec_query} 生产厂家={manufacturer or '(空)'}")
-            if not self._fill_field("批准文号", approval):
+            if not self._fill_field("批准文号", query_approval):
                 raise FlowError("STD_SEARCH_MISS", "选择标品：批准文号搜索框未定位")
             self.sleep(0.4, 0.9)
             self._fill_field("规格", spec_query)
@@ -1410,7 +1573,7 @@ class HealthPage:
             self._dump("选择标品-查询后")
             # 单条结果直接选中；多条结果才按已填写条件精确匹配并要求唯一命中。
             expected = {
-                "brand": "", "commonName": "", "approval": approval,
+                "brand": "", "commonName": "", "approval": query_approval,
                 "spec": spec_query, "manufacturer": manufacturer or ""
             }
             row_result = self._locate(STD_RESULT_ROW_JS, attempts=8, wait=0.5,
@@ -1451,14 +1614,62 @@ class HealthPage:
             self._ensure_no_dialog(f"规格{guige}-异常收尾")
             raise FlowError("STD_SETTING_MISS", f"未进入标品设置弹框({kind})")
         self._dump("标品设置-初始")
+        limit = self._rx_limit()
+        count_text = str(count).strip()
+        if (enforce_rx_limit and limit is not None and count_text.isdigit()
+                and int(count_text) > limit):
+            reason = f"药品处方限量最多{limit}盒装"
+            self.log.warning("rx.spec_skipped", "最终件数超过处方限量，跳过该规格",
+                             requested=count_text, limit=limit, guige=guige)
+            self._close_std_setting_dialog(f"规格{guige}-处方限量跳过")
+            return {"applied": False, "count": count_text,
+                    "limit": limit, "reason": reason}
+
         # 件数：表格列头定位 → 直接填；不行再按标签填 → 再不行点「修改」后重试 → 最后改规格文本
         if not self._fill_col("件数", count):
+            probe = self._locate(COL_FIELD_JS, label="件数", attempts=2, wait=0.2)
+            skip = self._check_rx_limit_rejection(
+                guige, count_text, enforce_rx_limit,
+                hint=probe.get("cellText") or "",
+                actual=probe.get("value") or "",
+            )
+            if skip:
+                return skip
+
             if not self._fill_field("件数", count):
+                probe = self._locate(COL_FIELD_JS, label="件数", attempts=2, wait=0.2)
+                skip = self._check_rx_limit_rejection(
+                    guige, count_text, enforce_rx_limit,
+                    hint=probe.get("cellText") or "",
+                    actual=probe.get("value") or "",
+                )
+                if skip:
+                    return skip
+
                 self._click_button("修改")
                 self.sleep(0.8, 1.5)
                 if not self._fill_col("件数", count):
                     self._js(BOX_COUNT_JS, count=count)
         self.sleep(0.3, 0.8)
+        readback = self._locate(COL_FIELD_JS, label="件数", attempts=2, wait=0.2)
+        actual = str(readback.get("value") or "").strip()
+        if actual != count_text:
+            hint = str(readback.get("cellText") or "")
+            skip = self._check_rx_limit_rejection(
+                guige, count_text, enforce_rx_limit,
+                hint=hint, actual=actual,
+            )
+            if skip:
+                return skip
+
+            self._errors("标品设置-件数未生效")
+            self._dump("标品设置-件数回读失败")
+            self._ensure_no_dialog(f"规格{guige}-件数失败收尾")
+            raise FlowError(
+                "STD_COUNT_REJECTED",
+                f"件数写入被拒绝：目标={count_text}，实际={actual or '(空)'}；"
+                f"页面提示={hint[:100]}"
+            )
         if not self._click_button("确定"):
             raise FlowError("STD_OK_MISS", "标品设置：未定位到「确定」按钮")
         if not self._wait_dialog_closed(6):
@@ -1471,7 +1682,7 @@ class HealthPage:
                 raise FlowError("STD_DIALOG_STUCK", f"标品设置弹框未关闭（规格={count}）")
         self.log.info("spec.done", f"规格{guige} 件数={count} 已完成，弹框已关闭")
         self.sleep(1, 2)
-        return True
+        return {"applied": True, "count": count_text, "limit": limit, "reason": ""}
 
     def _click_row(self, *keys):
         """点唯一命中的结果行。严格唯一口径：0 条 / 多条都不点，由调用方报具体错误。
@@ -1507,11 +1718,16 @@ class HealthPage:
         return None
 
     def fill_specs(self, row, specs):
-        """销售属性：逐个规格设置（第一条要做「改值再改回」触发 SKU 图片渲染）。"""
+        """销售属性：逐个规格设置，并按处方限量跳过超限的最终规格。
+
+        第一条规格仍要做「改值再改回」触发 SKU 图片渲染；这个临时件数不受
+        处方限量约束，也不会进入最终上架规格。
+        """
         approval = clean(row.get("批准文号"))
         manufacturer = clean(row.get("生产厂家"))
         product_spec = clean(row.get("商品规格"))
         multi = len(specs) > 1
+        self.rx_limit = None
         # 先删掉页面上 Excel 没有的规格（如上一条商品留下的规格），
         # 之后再判断「已存在就跳过」才是干净状态
         # keep 只存 Excel 的盒装数字（1/3/5），匹配时按「数字 + 商品规格前缀」判定，
@@ -1525,6 +1741,9 @@ class HealthPage:
         # 第一条规格即使页面已有也要设：它虽然存在，但 SKU 图片不会自动渲染，
         # 必须「件数改成别的值→确定→再改回」才能触发出来（与原 Selenium 版一致）
         need = []
+        created_specs = []
+        skipped_specs = []
+        original_order = {id(spec): index for index, spec in enumerate(specs)}
         for index, spec in enumerate(specs):
             guige = clean(spec.get("规格"))
             if not guige:
@@ -1538,26 +1757,47 @@ class HealthPage:
                 for e in existing)
             workaround = (index == 0)
             if exists and not workaround:
-                self.log.info("spec.skip", f"规格 {guige}（{target}）页面已有，跳过")
+                limit = self.rx_limit
+                if limit is not None and guige.isdigit() and int(guige) > limit:
+                    reason = f"药品处方限量最多{limit}盒装"
+                    self.log.warning("rx.spec_skipped", "页面已有规格超过处方限量，跳过",
+                                     requested=guige, limit=limit, spec=target)
+                    skipped_specs.append({"spec": target, "reason": reason})
+                else:
+                    self.log.info("spec.skip", f"规格 {guige}（{target}）页面已有，跳过")
+                    created_specs.append(spec)
                 continue
             if exists:
                 self.log.info("spec.rework", f"规格 {guige}（{target}）页面已有，需改值再改回触发图片")
-            need.append((guige, target, workaround))
+            need.append((spec, guige, target, workaround, target_num))
         self.log.info("spec.plan", f"需设置规格 {len(need)} 个",
-                      plan=[f"{t}{'[改值再改回]' if w else ''}" for _, t, w in need])
-        for position, (guige, target, workaround) in enumerate(need, 1):
+                      plan=[f"{t}{'[改值再改回]' if w else ''}" for _, _, t, w, _ in need])
+        for position, (spec, guige, target, workaround, target_num) in enumerate(need, 1):
             self.log.info("spec.start", f"设置规格 {position}/{len(need)}: {guige} → {target}"
                                         f"{' [改值再改回]' if workaround else ''}")
+            # 前一个规格被京东以处方限量拒绝后，限量已缓存；后续超限规格直接跳过，
+            # 不再打开弹框、不再尝试写入件数。
+            known_limit = self.rx_limit
+            if (known_limit is not None and guige.isdigit()
+                    and int(guige) > known_limit):
+                reason = f"药品处方限量最多{known_limit}盒装"
+                self.log.warning("rx.spec_skipped", "后续规格超过已知处方限量，直接跳过",
+                                 requested=guige, limit=known_limit, spec=target)
+                skipped_specs.append({"spec": target, "reason": reason})
+                continue
+            result = None
             if not multi:
                 # 单规格：直接点第一个输入框，件数改值再改回
                 alt = self._alt_count(guige)
-                self._set_one_spec(approval, guige, alt, manufacturer, ordinal=1,
-                                   product_spec=product_spec, prefer_empty=False)
-                self.sleep(1.5, 3)
-                self._set_one_spec(approval, guige, guige, manufacturer, ordinal=1,
-                                   product_spec=product_spec, prefer_empty=False)
-                continue
-            if workaround:
+                if alt:
+                    self._set_one_spec(approval, guige, alt, manufacturer, ordinal=1,
+                                       product_spec=product_spec, prefer_empty=False,
+                                       enforce_rx_limit=False)
+                    self.sleep(1.5, 3)
+                result = self._set_one_spec(approval, guige, guige, manufacturer, ordinal=1,
+                                            product_spec=product_spec, prefer_empty=False,
+                                            enforce_rx_limit=True)
+            elif workaround:
                 # 改值再改回：件数先改成别的值 → 确定（SKU 图片这时才渲染）→ 再改回目标值
                 alt = self._alt_count(guige)
                 alt_target = f"{product_spec} {alt}盒装" if product_spec else alt
@@ -1576,21 +1816,49 @@ class HealthPage:
                 ordinal1 = ordinal1 or 1
                 self._set_one_spec(approval, guige, alt, manufacturer, ordinal=ordinal1,
                                    product_spec=product_spec, prefer_empty=prefer_empty,
-                                   spec_query=precise or None)
+                                   spec_query=precise or None, enforce_rx_limit=False)
                 self.sleep(1.5, 3)
                 ordinal2 = self._spec_input_ordinal(alt_target) or ordinal1
-                self._set_one_spec(approval, guige, guige, manufacturer, ordinal=ordinal2,
-                                   product_spec=product_spec, prefer_empty=False,
-                                   spec_query=precise or None)
+                result = self._set_one_spec(approval, guige, guige, manufacturer, ordinal=ordinal2,
+                                            product_spec=product_spec, prefer_empty=False,
+                                            spec_query=precise or None, enforce_rx_limit=True)
             else:
-                self._set_one_spec(approval, guige, guige, manufacturer, ordinal=position,
-                                   product_spec=product_spec)
-            self.log.info("spec.done", f"规格 {position}/{len(need)}({guige}) 已完成")
+                result = self._set_one_spec(approval, guige, guige, manufacturer, ordinal=position,
+                                            product_spec=product_spec, enforce_rx_limit=True)
+            if result and result.get("applied"):
+                created_specs.append(spec)
+            else:
+                skipped_specs.append({
+                    "spec": target,
+                    "reason": (result or {}).get("reason") or "规格未成功设置",
+                })
+            self.log.info("spec.done", f"规格 {position}/{len(need)}({guige}) 已处理")
+
+        if not created_specs and skipped_specs:
+            limit_text = f"（最多{self.rx_limit}盒装）" if self.rx_limit is not None else ""
+            specs_text = "、".join(item["spec"] for item in skipped_specs)
+            raise FlowError(
+                "RX_LIMIT_BLOCKED",
+                f"所有规格超过药品处方限量{limit_text}；规格：{specs_text}"
+            )
+        if not need and not created_specs:
+            return {"specsCreated": [], "specsSkipped": []}
+
         # 收尾再清一遍：第一条规格「改值再改回」会临时造出 Excel 没有的规格
-        # （如 alt=2 盒装 → 页面多出 20ml*3瓶 2盒装），这里统一删掉
-        if keep_nums:
-            self._delete_extra_specs(keep_nums, keep_pfx=product_spec)
-        return True
+        # （如 alt=2 盒装），以及被处方限量跳过的规格，这里统一删掉。
+        created_specs.sort(key=lambda s: original_order.get(id(s), 0))
+        created_nums = [clean(s.get("规格")) for s in created_specs if clean(s.get("规格"))]
+        if created_nums:
+            self._delete_extra_specs(created_nums, keep_pfx=product_spec)
+        specs[:] = created_specs
+        return {
+            "specsCreated": [
+                f"{product_spec} {clean(s.get('规格'))}盒装" if product_spec
+                else clean(s.get("规格"))
+                for s in created_specs
+            ],
+            "specsSkipped": skipped_specs,
+        }
 
     def enable_merchant_sku(self):
         """SKU 详情：确保「商家SKU」列已显示。

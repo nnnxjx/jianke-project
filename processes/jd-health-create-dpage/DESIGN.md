@@ -18,6 +18,8 @@
 
 先取得目标句柄，再对同一元素滚动、清空输入和完整字符串回读；受控组件吞输入时使用原生 setter 与事件兜底。采集阶段明确清空品牌、通用名和规格，仅保留批准文号；建品阶段填写四个字段，空值也清空。提交前在同一查询表单统一回读四字段，任一缺失、歧义或值不符均停止本条（`STD_FORM_MISS` / `STD_FORM_MISMATCH`）。回车兜底同样走专用定位和提交前校验。
 
+批准文号重复时采用两级匹配：先用纯批准文号选行；只有候选行的批准文号出现 `(处方)` / `(非处方)`，才调用商品主数据接口 `GET /details/api/app/mainData/{productId}` 读取 `product.isRX` / `product.isOTC` / `product.prescriptionTypeContent`，用带后缀的批准文号二次匹配。主数据响应按商品 ID 缓存并兼容 `mainData` 包裹；候选没有处方括号时不请求该接口，仍保持歧义失败。只有建品阶段二次匹配成功时，才把同一带后缀批准文号记录到当前行上下文，供后续“选择标品”弹框查询和候选匹配使用；其它商品和阶段仍用纯批准文号。搜索关键词仍从 `GET /products/{productId}` 获取 `productTag`，两个接口不得混用。
+
 ## 2. 输入与参数
 
 参数走 JSON（`--input` 或 `RPA_INPUT_FILE`），结构见 `rpa.yaml` 的 `parameters`：
@@ -44,6 +46,14 @@
 
 `modules/normalize.py`（原 `spec_normalize.py`）调用 PRICE_PULSE 归一化服务，对标准规格文本做归一化并预热采集文本，保证建品页填入与标品库一致的规格口径。
 
+## 3.1 药品处方限量
+
+标品设置弹框中的件数输入框旁会展示「药品处方限量，最多创建N盒装商品」。`RX_LIMIT_JS` 从该提示解析限量，不使用 number 控件的通用 `max` 属性。
+
+最终上架规格按表格件数过滤：件数不超过处方限量的规格正常设置、填 SKU 并上架；超过限量的规格跳过，不按限量降级。第一条规格用于触发 SKU 图片渲染的临时件数不受处方限量约束，收尾时会被删除，不进入最终规格。
+
+部分规格超限时商品正常上架，结果记录实际上架规格、未上架规格和原因。全部规格超限时抛 `RX_LIMIT_BLOCKED`，Excel 写「处方限量未通过」，整条流程失败但继续处理后续商品。
+
 ## 4. 前置检查（自包含）
 
 原 `common.service.{banned_channel, price_precheck}` 的 HTTP 检查逻辑已**内联**到 `modules/precheck.py`：
@@ -59,7 +69,8 @@
 `outputs.enabled: true`，结果落 `RPA_OUTPUT_FILE`（`Runtime.complete` 原子写）。结构见 `schemas/result.json`：
 
 - 顶层 `status` ∈ {SUCCEEDED, FAILED}，有任一条 FAILED/BLOCKED 即整体 FAILED；
-- `items[]`：`productId` / `row` / `status` ∈ {SUCCEEDED, SKIPPED, VALIDATED, BLOCKED, FAILED} / `errorCode` / `message` / `normalizedSpec` / `screenshot` / `durationMs`。
+- `items[]`：`productId` / `row` / `status` ∈ {SUCCEEDED, SKIPPED, VALIDATED, BLOCKED, FAILED} / `errorCode` / `message` / `normalizedSpec` / `screenshot` / `durationMs` / `specsCreated` / `specsSkipped`。
+- `specsCreated` 是实际上架规格；`specsSkipped[].reason` 说明未上架原因。
 
 同时逐行回写 Excel「结果」列，便于批量跑完在表格里统一查看。退出码：整体失败或异常均非零。
 
@@ -71,4 +82,5 @@
 |---|---|---|
 | 禁售命中 | `BANNED_BLOCKED` | `禁售未通过: …` |
 | 控价低于最低价 | `PRICE_BLOCKED` | `控价未通过: …` |
+| 所有规格超过处方限量 | `RX_LIMIT_BLOCKED` | `处方限量未通过: …` |
 | 其它异常 | `PROCESS_FAILED`/具体 CODE | `失败(CODE): …` |

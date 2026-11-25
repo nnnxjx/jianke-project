@@ -77,6 +77,19 @@ class DyShelvesSelenium:
     def save_results(self, df):
         base.writeFiles(self.excel_file, df)
 
+    def _record(self, row, index, status, error_code=None, message=None, started=None):
+        writer = getattr(self, "result_writer", None)
+        if writer is None:
+            return
+        try:
+            product_id = str(product_code_from_row(row, "产品ID"))
+        except Exception:
+            product_id = self._clean_text(row.get("产品ID", "")) if hasattr(row, "get") else ""
+        duration_ms = round((time.monotonic() - started) * 1000) if started is not None else 0
+        writer.record(product_id, int(index) + 1, status,
+                      error_code=error_code, message=message,
+                      duration_ms=duration_ms)
+
     @staticmethod
     def _has_result(value):
         return value is not None and str(value) not in ("", "nan")
@@ -389,6 +402,7 @@ class DyShelvesSelenium:
                 return
 
             for idx, row in dfs.iterrows():
+                started = time.monotonic()
                 try:
                     if self._has_result(row["结果"]):
                         continue
@@ -399,6 +413,8 @@ class DyShelvesSelenium:
                     if not decision.allowed:
                         dfs.at[idx, "结果"] = decision.message
                         self.log_step("商品禁售前置拦截", decision.message)
+                        self._record(row, idx, "BLOCKED", "BANNED_BLOCKED",
+                                     decision.message, started=started)
                         pending_write_count += 1
                         continue
 
@@ -413,6 +429,8 @@ class DyShelvesSelenium:
                     if not passed:
                         dfs.at[idx, "结果"] = msg
                         self.save_results(dfs)
+                        self._record(row, idx, "BLOCKED", "PRICE_BLOCKED",
+                                     msg, started=started)
                         continue
 
                     self.error_message = ""
@@ -422,12 +440,13 @@ class DyShelvesSelenium:
                     )
                     self.log_step("开始处理商品")
 
-                    if self.process_single_product(
+                    result = self.process_single_product(
                         self._clean_text(row["SPU"]),
                         self._clean_text(row["产品ID"]),
                         self._clean_text(row["价格"]),
                         packing,
-                    ):
+                    )
+                    if result:
                         dfs.at[idx, "结果"] = "商品提交成功"
                     else:
                         dfs.at[idx, "结果"] = (
@@ -435,12 +454,18 @@ class DyShelvesSelenium:
                         )
 
                     self.log_step("处理结果", dfs.at[idx, "结果"])
+                    self._record(row, idx,
+                                 "SUCCEEDED" if result else "FAILED",
+                                 None if result else "PROCESS_FAILED",
+                                 dfs.at[idx, "结果"], started=started)
                     pending_write_count += 1
                 except Exception as e:
                     error_message = f"商品提交失败,系统错误: {e}"
                     self.error_message = error_message
                     dfs.at[idx, "结果"] = error_message
                     self.log_step("处理结果", error_message)
+                    self._record(row, idx, "FAILED", "PROCESS_FAILED",
+                                 error_message, started=started)
                     pending_write_count += 1
                 finally:
                     if len(self.browser.window_handles) > 1 and self.browser.current_window_handle != self.browser.window_handles[0]:
