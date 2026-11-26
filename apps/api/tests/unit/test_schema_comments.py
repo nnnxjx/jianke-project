@@ -6,8 +6,14 @@ def test_all_otp_tables_and_columns_have_chinese_comments() -> None:
     assert all(table.comment for table in metadata.tables.values())
 
     columns = [column for table in metadata.tables.values() for column in table.columns]
-    assert len(columns) == 61
+    assert len(columns) == 62
     assert all(column.comment for column in columns)
+
+
+def test_otp_channel_has_soft_delete_column() -> None:
+    column = metadata.tables["otp_channel"].c.deleted_at
+    assert column.nullable is True
+    assert "软删除" in column.comment
 
 
 def test_phone_session_table_structure() -> None:

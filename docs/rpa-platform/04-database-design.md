@@ -407,6 +407,8 @@ CREATE TABLE otp_active_phone_session (
 - 已同步 SQLAlchemy schema、增量 SQL、当前建库脚本 `rpa_platform_schema.sql` 与 `rpa_platform_schema_v2.sql`、ER 图和字段说明。
 - 遵循 `utf8mb4`、`utf8mb4_unicode_ci`、中文 `COMMENT`、UTC `DATETIME(6)` 和无新增物理外键规范。
 - 新主键采用 ULID；既有 channel/session ID 不顺带改名或截断。
+
+`014_otp_channel_soft_delete.sql` 为 `otp_channel` 增加可空 `deleted_at DATETIME(6) NULL COMMENT '软删除时间，NULL 表示未删除'`。队列删除语义调整为：仅当队列下不存在 `enabled=1` 且未软删的通道时允许删除；删除队列前先把该队列下所有已退役通道置为 `enabled=0, deleted_at=now()`，保留 `otp_message` / `otp_session` 的历史引用，再物理删除 `otp_queue` 行。这样既允许清理不再使用的队列，又不丢失历史消息与会话归属。
 - 迁移前排查规范化后重复手机号及已有并发活动 Session，明确关闭、等待排空或人工处理策略；若增加 channel 唯一约束，先清理历史重复记录并保留消息／Session 关联。
 - 明确回退方案：多 channel 数据存在后不能直接回退到仅 channel 互斥的旧服务并继续接收新 Session。
 

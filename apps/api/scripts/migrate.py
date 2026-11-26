@@ -21,7 +21,7 @@ def main() -> None:
     metadata.create_all(engine)
     with engine.begin() as conn:
         migrations = Path(__file__).resolve().parents[1] / "migrations"
-        for migration in (migrations / "007_rpa_mvp_schema.sql", migrations / "008_execution_log_reliability.sql", migrations / "009_task_plan_scheduled.sql", migrations / "010_task_input_file.sql", migrations / "011_minimal_execution_status.sql", migrations / "012_otp_phone_session.sql", migrations / "013_otp_session_request_id.sql"):
+        for migration in (migrations / "007_rpa_mvp_schema.sql", migrations / "008_execution_log_reliability.sql", migrations / "009_task_plan_scheduled.sql", migrations / "010_task_input_file.sql", migrations / "011_minimal_execution_status.sql", migrations / "012_otp_phone_session.sql", migrations / "013_otp_session_request_id.sql", migrations / "014_otp_channel_soft_delete.sql"):
             sql = migration.read_text(encoding="utf-8")
             statements = [part.strip() for part in re.split(r";\s*(?:\r?\n|$)", sql) if part.strip()]
             for statement in statements:
@@ -76,6 +76,11 @@ def main() -> None:
                         index_names |= {constraint["name"] for constraint in inspector.get_unique_constraints("otp_session")}
                         if "ux_otp_session_channel_request" in index_names:
                             continue
+                if migration.name == "014_otp_channel_soft_delete.sql":
+                    inspector = inspect(conn)
+                    channel_columns = {column["name"] for column in inspector.get_columns("otp_channel")}
+                    if "deleted_at" in channel_columns:
+                        continue
                 conn.exec_driver_sql(statement)
     print(f"OTP + RPA schema ready: {settings.mysql_host}:{settings.mysql_port}/{settings.mysql_database}")
 

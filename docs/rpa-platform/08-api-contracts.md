@@ -209,6 +209,7 @@ POST /api/v1/otp/device/messages
 - `PATCH /api/v1/otp/device/channels/{channel_id}`：部分更新匹配规则，省略的字段保持原值（不传 `codeRegex` 不会清空、不传 `ttlSeconds` 不会重置）；手机号和队列归属不可修改。已退役 channel 返回 `422 / CHANNEL_RETIRED`。重复保存按已确认的唯一性规则幂等处理，不无条件创建新 channel。
 - `POST /api/v1/otp/device/channels/{channel_id}/retire`：停用／退役 channel；有消息或历史 Session 的 channel 优先逻辑退役并保留历史关联；重复退役幂等（幂等重试不返回 404）。
 - `GET /api/v1/otp/queues/{queue_id}/channels`：返回该队列未退役的关联通道（手机号、设备、发送方匹配、关键字、有效期），供 Web 队列详情展示与排障；本期只读，不新增 Web channel 管理菜单。
+- `DELETE /api/v1/otp/queues/{queue_id}`：队列下仍有启用中的通道返回 `409 / QUEUE_IN_USE`；仅剩已退役通道时，先把这些通道软删除（`otp_channel.deleted_at`）以保留消息／会话历史，再删除队列行。
 - 队列消息响应包含 `channelId`，便于在消息列表定位上报通道。
 - `POST /api/v1/otp/device/messages`：上报仍带 `idempotencyKey`、`channelId`、`sender`、`body`；同键同内容重试幂等成功，同键不同 `channelId` 或内容返回 `409 / IDEMPOTENCY_CONFLICT`，不返回另一个 channel 的成功结果。跨设备、已失效或已退役 channel 写入被拒绝。
 - Session 创建支持 `timeoutSeconds`（服务端校验 1–600 秒并存储到期时间）；同手机号占用竞争返回 `409 / PHONE_BUSY`，同 channel 仍返回 `CHANNEL_BUSY`。可选 `requestId`（≤64 字符）作为幂等键：同 channel 且同 `requestId` 的活动 Session 直接返回同一 `sessionId`；Session 到期、关闭或消费后再次复用该键会创建新 Session。

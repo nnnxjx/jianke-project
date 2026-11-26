@@ -56,6 +56,7 @@ otp_channel = Table(
     Column("ttl_seconds", Integer, nullable=False, comment="消息有效期（秒）"),
     Column("match_mode", String(32), nullable=False, default="CHANNEL_SERIAL", comment="匹配模式"),
     Column("enabled", Boolean, nullable=False, default=True, comment="通道启用状态，退役为false"),
+    Column("deleted_at", DateTime, nullable=True, comment="软删除时间，NULL 表示未删除"),
     comment="OTP短信通道表",
 )
 

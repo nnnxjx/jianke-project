@@ -225,9 +225,27 @@ class OtpRepository:
 
     def delete_queue(self, queue_id):
         self.get_queue(queue_id)
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
         with self.engine.begin() as connection:
-            if connection.execute(select(otp_channel.c.id).where(otp_channel.c.queue_id == queue_id).limit(1)).first():
+            active = connection.execute(
+                select(otp_channel.c.id).where(
+                    otp_channel.c.queue_id == queue_id,
+                    otp_channel.c.enabled.is_(True),
+                    otp_channel.c.deleted_at.is_(None),
+                ).limit(1)
+            ).first()
+            if active:
                 raise RuntimeError("QUEUE_IN_USE")
+            # 队列下只剩已停用通道时，软删除通道后再删队列：
+            # 既保留短信/会话历史引用，又允许清理不再使用的队列。
+            connection.execute(
+                update(otp_channel)
+                .where(
+                    otp_channel.c.queue_id == queue_id,
+                    otp_channel.c.deleted_at.is_(None),
+                )
+                .values(enabled=False, deleted_at=now)
+            )
             connection.execute(delete(otp_queue).where(otp_queue.c.id == queue_id))
 
     def queue_counts(self, queue_id):
@@ -280,7 +298,7 @@ class OtpRepository:
 
     def _channel(self, channel_id: str) -> OtpChannel:
         with self.engine.connect() as connection:
-            row = connection.execute(select(otp_channel).where(otp_channel.c.id == channel_id)).mappings().one_or_none()
+            row = connection.execute(select(otp_channel).where(otp_channel.c.id == channel_id, otp_channel.c.deleted_at.is_(None))).mappings().one_or_none()
         if row is None:
             raise KeyError("CHANNEL_NOT_FOUND")
         return OtpChannel(
@@ -292,7 +310,7 @@ class OtpRepository:
         )
 
     def list_channels(self, *, device_id: str | None = None, queue_id: str | None = None) -> list[OtpChannel]:
-        query = select(otp_channel).where(otp_channel.c.enabled.is_(True))
+        query = select(otp_channel).where(otp_channel.c.enabled.is_(True), otp_channel.c.deleted_at.is_(None))
         if device_id is not None:
             query = query.where(otp_channel.c.device_id == device_id)
         if queue_id is not None:
@@ -313,7 +331,7 @@ class OtpRepository:
         current = self._channel(channel_id)
         config = ChannelConfig(sender_pattern, tuple(keyword_patterns), code_regex, ttl_seconds, current.config.match_mode)
         with self.engine.begin() as connection:
-            enabled = connection.execute(select(otp_channel.c.enabled).where(otp_channel.c.id == channel_id)).scalar_one_or_none()
+            enabled = connection.execute(select(otp_channel.c.enabled).where(otp_channel.c.id == channel_id, otp_channel.c.deleted_at.is_(None))).scalar_one_or_none()
             if enabled is None:
                 raise KeyError("CHANNEL_NOT_FOUND")
             if not enabled:
@@ -333,7 +351,7 @@ class OtpRepository:
         lost response stay idempotent.
         """
         with self.engine.begin() as connection:
-            enabled = connection.execute(select(otp_channel.c.enabled).where(otp_channel.c.id == channel_id)).scalar_one_or_none()
+            enabled = connection.execute(select(otp_channel.c.enabled).where(otp_channel.c.id == channel_id, otp_channel.c.deleted_at.is_(None))).scalar_one_or_none()
             if enabled is None:
                 raise KeyError("CHANNEL_NOT_FOUND")
             if enabled:
@@ -483,7 +501,7 @@ class OtpRepository:
     def ingest(self, *, device_id, idempotency_key, channel_id, sender, body):
         channel = self._channel(channel_id)
         with self.engine.connect() as connection:
-            enabled = connection.execute(select(otp_channel.c.enabled).where(otp_channel.c.id == channel_id)).scalar_one_or_none()
+            enabled = connection.execute(select(otp_channel.c.enabled).where(otp_channel.c.id == channel_id, otp_channel.c.deleted_at.is_(None))).scalar_one_or_none()
         if enabled is None:
             raise KeyError("CHANNEL_NOT_FOUND")
         if not enabled:
