@@ -4,7 +4,7 @@
 -- otp_channel.created_at column has 11 non-NULL values and will be dropped
 -- to match Nacos; those 11 values will therefore be removed from that table.
 -- Back up the target before running. Other existing OTP rows are retained.
--- The RPA task_execution status ENUM follows the current five-state design.
+-- The RPA task_execution status ENUM includes PENDING_ASSIGNMENT.
 
 USE rpa_platform;
 
@@ -292,6 +292,53 @@ ALTER TABLE otp_session
 -- Keep otp_channel -> otp_device and otp_device -> api_access_key because
 -- both constraints exist in the live Nacos database.
 
+CREATE TABLE IF NOT EXISTS agent_operation (
+	id CHAR(26) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '操作记录主键，应用生成 ULID',
+	source_system VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '可信上报服务命名空间',
+	operation_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '上报端稳定操作关联键',
+	operation_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin COMMENT '上报端已有业务编号',
+	trace_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin COMMENT '调用链标识',
+	agent_source VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin COMMENT 'Agent 客户端类别',
+	client_instance_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin COMMENT '客户端实例标识',
+	source_ip VARBINARY(16) COMMENT '可信链路提供的 IPv4 或 IPv6',
+	source_ip_origin VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin COMMENT '来源地址的取得方式',
+	tool_name VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '发起操作的 MCP 工具名',
+	operation_type VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '业务操作类型',
+	target_summary JSON COMMENT '脱敏操作对象摘要',
+	status VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '由状态事件投影得到的操作状态' DEFAULT 'UNKNOWN',
+	last_status_seq BIGINT NOT NULL COMMENT '最新有效状态事件序号' DEFAULT '0',
+	started_at DATETIME(6) COMMENT '工具开始事件发生时间 UTC',
+	finished_at DATETIME(6) COMMENT '明确终态发生时间 UTC',
+	created_at DATETIME(6) NOT NULL COMMENT '操作首次入库时间 UTC',
+	updated_at DATETIME(6) NOT NULL COMMENT '操作最近更新入库时间 UTC',
+	PRIMARY KEY (id),
+	CONSTRAINT uk_agent_op_source_key UNIQUE (source_system, operation_key),
+	KEY ix_agent_op_source_business (source_system, operation_id, created_at, id),
+	KEY ix_agent_op_source_created (source_system, created_at, id)
+)ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='Agent 业务操作摘要' COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS agent_operation_event (
+	id CHAR(26) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '事件记录主键，应用生成 ULID',
+	agent_operation_id CHAR(26) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '所属操作的逻辑引用',
+	source_system VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '所属操作的可信上报服务',
+	event_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '上报端稳定事件标识',
+	event_seq BIGINT NOT NULL COMMENT '操作内的事件序号',
+	event_type VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '关键事件类型',
+	event_status VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin COMMENT '事件表达的操作状态',
+	payload_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '规范化事件内容 SHA-256',
+	summary VARCHAR(500) COMMENT '脱敏事件摘要',
+	payload_json JSON COMMENT '脱敏结构化事件摘要',
+	error_code VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin COMMENT '稳定业务错误码',
+	execution_id VARCHAR(26) CHARACTER SET ascii COLLATE ascii_bin COMMENT '已核验的 RPA 执行 ID',
+	link_evidence_json JSON COMMENT '关联证据来源、任务计划和流程版本',
+	occurred_at DATETIME(6) NOT NULL COMMENT '事件发生时间 UTC',
+	received_at DATETIME(6) NOT NULL COMMENT '服务端接收时间 UTC',
+	PRIMARY KEY (id),
+	CONSTRAINT uk_agent_evt_source_id UNIQUE (source_system, event_id),
+	CONSTRAINT uk_agent_evt_operation_seq UNIQUE (agent_operation_id, event_seq),
+	KEY ix_agent_evt_operation_execution (agent_operation_id, execution_id)
+)ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='Agent 业务操作关键事件' COLLATE utf8mb4_unicode_ci;
+
 -- Verify the target schema after execution.
 SELECT DATABASE() AS current_database;
 SHOW TABLES LIKE 'process';
@@ -306,5 +353,8 @@ SHOW TABLES LIKE 'scheduler_lock';
 SHOW TABLES LIKE 'audit_event';
 SHOW TABLES LIKE 'task_input_file';
 
--- Expected table count after alignment: 18 tables.
+SHOW TABLES LIKE 'agent_operation';
+SHOW TABLES LIKE 'agent_operation_event';
+
+-- Expected table count after alignment: 20 tables.
 SHOW TABLES;

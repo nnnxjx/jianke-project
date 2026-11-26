@@ -228,3 +228,5 @@ curl -X POST "${RPA_BASE_URL}/svc/processes/${PROCESS_ID}/tasks" \
 ```
 
 `${RPA_BASE_URL}`、`${PROCESS_ID}` 和示例 ID 应替换为部署地址及实际接口返回值。示例没有添加认证 Header，因为认证由外部统一认证网关负责；如果网关部署要求传递其自身凭证，应按部署约定在网关侧处理。
+
+Agent 操作日志 V1 的接口、模型和服务身份边界见 [Agent 操作日志 V1](25-agent-operation-log-v1.md)。

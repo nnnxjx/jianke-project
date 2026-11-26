@@ -487,3 +487,5 @@ Agent claim 成功即进入 `RUNNING`；已领取租约过期转 `FAILED/AGENT_L
 TaskExecution.status 使用 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。调度分配前保持待分配；claim 事务立即置 `RUNNING` 并写 `started_at`；本机包/输入下载和 venv 准备阶段均为运行中。Agent 进程启动后的 `RUNNING` 上报是幂等确认。取消通过 `cancel_requested_at` 表达，Agent 停止执行后完成为 `CANCELLED`。
 已领取执行租约/心跳过期转为 FAILED/AGENT_LEASE_EXPIRED 并清除租约，不回队列；版本不可用通过错误响应表示，不是执行状态。
 当前 API 执行状态为 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。执行详情提供实际执行 Agent 的 `agentId`、`agentName`，未分配/未领取时为 null。Migration 012 加入待分配状态。
+
+Agent 操作日志 V1 由网关验证 Basic，FastAPI 校验实际 TCP 对端并应用共享读取范围。详见 [Agent 操作日志 V1](25-agent-operation-log-v1.md)。

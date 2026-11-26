@@ -1,0 +1,16 @@
+# 合并到现有 RPA API 的 Nacos YAML。核对网关和直连边界前保持关闭。
+agent_log:
+  shared_read_all_sources: false
+  shared_read_sources: []
+  gateway_write: null
+
+# 经运维验收后才启用以下示例。占位符不是可用地址。
+# agent_log:
+#   shared_read_all_sources: true
+#   shared_read_sources: []
+#   gateway_write:
+#     source_system: java-mcp-tst
+#     trusted_peer_ips:
+#       - "<OPS_CONFIRMED_GATEWAY_TCP_PEER_IP>"
+#     link_all_processes: true
+#     link_process_ids: []

@@ -2,7 +2,43 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import os
+import re
 from urllib.parse import quote_plus
+
+from pydantic import ValidationError
+
+from .agent_operations.gateway_identity import GatewayWriteSettings
+from .agent_operations.schemas import TOKEN_PATTERN
+
+
+def _agent_log_shared_read_sources(values: object) -> frozenset[str]:
+    if not isinstance(values, list) or any(
+        not isinstance(source, str) or len(source) > 64 or not re.fullmatch(TOKEN_PATTERN, source)
+        for source in values
+    ):
+        raise ValueError("agent_log.shared_read_sources must contain only valid source identifiers")
+    return frozenset(values)
+
+
+def _agent_log_env_list(name: str) -> list[str]:
+    value = os.getenv(name, "").strip()
+    return [item.strip() for item in value.split(",")] if value else []
+
+
+def _agent_log_env_flag(name: str) -> bool:
+    value = os.getenv(name, "false").strip().lower()
+    if value not in {"true", "false"}:
+        raise ValueError(f"{name} must be true or false")
+    return value == "true"
+
+
+def _gateway_write_settings(value: object) -> GatewayWriteSettings | None:
+    if value is None:
+        return None
+    try:
+        return GatewayWriteSettings.model_validate(value)
+    except ValidationError:
+        raise ValueError("Invalid agent_log.gateway_write configuration") from None
 
 
 @dataclass(frozen=True)
@@ -27,9 +63,22 @@ class Settings:
     scheduler_enabled: bool = False
     scheduler_poll_seconds: int = 10
     scheduler_lease_seconds: int = 30
+    agent_log_shared_read_sources: frozenset[str] = frozenset()
+    agent_log_shared_read_all_sources: bool = False
+    agent_log_gateway_write: GatewayWriteSettings | None = None
 
     @classmethod
     def from_env(cls) -> "Settings":
+        source = os.getenv("RPA_AGENT_LOG_GATEWAY_WRITE_SOURCE_SYSTEM", "").strip()
+        peers = _agent_log_env_list("RPA_AGENT_LOG_GATEWAY_WRITE_TRUSTED_PEER_IPS")
+        processes = _agent_log_env_list("RPA_AGENT_LOG_GATEWAY_WRITE_LINK_PROCESS_IDS")
+        link_all = _agent_log_env_flag("RPA_AGENT_LOG_GATEWAY_WRITE_LINK_ALL_PROCESSES")
+        gateway_write = None
+        if source or peers or processes or link_all:
+            gateway_write = _gateway_write_settings({
+                "source_system": source, "trusted_peer_ips": peers,
+                "link_process_ids": processes, "link_all_processes": link_all,
+            })
         return cls(
             mysql_host=os.getenv("RPA_MYSQL_HOST", cls.mysql_host),
             mysql_port=int(os.getenv("RPA_MYSQL_PORT", str(cls.mysql_port))),
@@ -53,6 +102,11 @@ class Settings:
             scheduler_enabled=os.getenv("RPA_SCHEDULER_ENABLED", "0").lower() in {"1", "true", "yes"},
             scheduler_poll_seconds=int(os.getenv("RPA_SCHEDULER_POLL_SECONDS", str(cls.scheduler_poll_seconds))),
             scheduler_lease_seconds=int(os.getenv("RPA_SCHEDULER_LEASE_SECONDS", str(cls.scheduler_lease_seconds))),
+            agent_log_shared_read_sources=_agent_log_shared_read_sources(
+                _agent_log_env_list("RPA_AGENT_LOG_SHARED_READ_SOURCES")
+            ),
+            agent_log_shared_read_all_sources=_agent_log_env_flag("RPA_AGENT_LOG_SHARED_READ_ALL_SOURCES"),
+            agent_log_gateway_write=gateway_write,
         )
 
     @classmethod
@@ -60,6 +114,13 @@ class Settings:
         database = data.get("database", data)
         if not isinstance(database, dict):
             raise ValueError("Nacos database configuration must be a mapping")
+        agent_log = data.get("agent_log", {})
+        if not isinstance(agent_log, dict):
+            raise ValueError("Nacos agent_log configuration must be a mapping")
+        gateway_write = _gateway_write_settings(agent_log.get("gateway_write"))
+        read_all = agent_log.get("shared_read_all_sources", False)
+        if type(read_all) is not bool:
+            raise ValueError("agent_log.shared_read_all_sources must be a boolean")
         return cls(
             mysql_host=str(database.get("host", cls.mysql_host)),
             mysql_port=int(database.get("port", cls.mysql_port)),
@@ -83,6 +144,9 @@ class Settings:
             scheduler_enabled=bool(data.get("scheduler", {}).get("enabled", cls.scheduler_enabled)) if isinstance(data.get("scheduler", {}), dict) else cls.scheduler_enabled,
             scheduler_poll_seconds=int(data.get("scheduler", {}).get("poll_seconds", cls.scheduler_poll_seconds)) if isinstance(data.get("scheduler", {}), dict) else cls.scheduler_poll_seconds,
             scheduler_lease_seconds=int(data.get("scheduler", {}).get("lease_seconds", cls.scheduler_lease_seconds)) if isinstance(data.get("scheduler", {}), dict) else cls.scheduler_lease_seconds,
+            agent_log_shared_read_sources=_agent_log_shared_read_sources(agent_log.get("shared_read_sources", [])),
+            agent_log_shared_read_all_sources=read_all,
+            agent_log_gateway_write=gateway_write,
         )
 
     @property
