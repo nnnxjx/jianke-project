@@ -1044,12 +1044,27 @@ def _focus_chrome_window(browser) -> bool:
         return False
     if user32.GetForegroundWindow() == target:
         return True
+    user32.AllowSetForegroundWindow(-1)  # ASFW_ANY
     user32.ShowWindow(target, 9)  # SW_RESTORE
+    user32.BringWindowToTop(target)
     try:
         user32.SetForegroundWindow(target)
     except Exception:
-        return False
-    time.sleep(0.4)
+        pass
+    time.sleep(0.3)
+    if user32.GetForegroundWindow() == target:
+        return True
+    # 某些情况下 Windows 前台锁会静默拒绝 SetForegroundWindow，用线程输入附加兜底
+    try:
+        foreground = user32.GetForegroundWindow()
+        foreground_thread = user32.GetWindowThreadProcessId(foreground, None)
+        current_thread = ctypes.windll.kernel32.GetCurrentThreadId()
+        user32.AttachThreadInput(current_thread, foreground_thread, True)
+        user32.SetForegroundWindow(target)
+        user32.AttachThreadInput(current_thread, foreground_thread, False)
+    except Exception:
+        pass
+    time.sleep(0.3)
     return user32.GetForegroundWindow() == target
 
 

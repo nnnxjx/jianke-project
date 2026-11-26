@@ -90,30 +90,41 @@ def main(argv=None) -> int:
     result_writer = None
     try:
         inputs, cfg_path = load_inputs(args)
-        # 相对路径基准：有参数文件用其目录，否则用 cwd（对齐 jd-health-create-dpage）
-        cfg_dir = cfg_path.parent if cfg_path is not None else Path.cwd()
+        frozen = getattr(sys, "frozen", False)
+        # 双击运行（无参数文件）时以 exe 所在目录为基准：运营只要把 data 和 exe
+        # 放在同一目录即可，不依赖盘符或当前工作目录。
+        if cfg_path is not None:
+            base_dir = cfg_path.parent
+        elif frozen:
+            base_dir = Path(sys.executable).resolve().parent
+        else:
+            base_dir = Path.cwd()
         for key in ("excelPath", "workDir"):
             val = inputs.get(key)
             if val:
                 p = Path(os.path.expandvars(val))
                 if not p.is_absolute():
-                    p = cfg_dir / p
+                    p = base_dir / p
                 inputs[key] = str(p)
 
         excel_path = inputs.get("excelPath")
         if not excel_path:
-            # 兜底：没有任何配置时，依次在脚本/可执行文件同级、流程包根、仓库根、cwd 下找 data/kuaishou.xlsx
-            _base = (
-                Path(sys.executable).resolve().parent
-                if getattr(sys, "frozen", False)
-                else Path(__file__).resolve().parent
-            )
-            _candidates = [
-                _base / "data" / "kuaishou.xlsx",
-                _base.parent / "data" / "kuaishou.xlsx",
-                _base.parents[2] / "data" / "kuaishou.xlsx",
-                Path.cwd() / "data" / "kuaishou.xlsx",
-            ]
+            # 兜底：exe/脚本同级的 data/kuaishou.xlsx。
+            # 打包态只认 exe 目录与当前目录，避免误命中其它盘上的同名文件。
+            if frozen:
+                _base = Path(sys.executable).resolve().parent
+                _candidates = [
+                    _base / "data" / "kuaishou.xlsx",
+                    Path.cwd() / "data" / "kuaishou.xlsx",
+                ]
+            else:
+                _base = Path(__file__).resolve().parent
+                _candidates = [
+                    _base / "data" / "kuaishou.xlsx",
+                    _base.parent / "data" / "kuaishou.xlsx",
+                    _base.parents[2] / "data" / "kuaishou.xlsx",
+                    Path.cwd() / "data" / "kuaishou.xlsx",
+                ]
             for _candidate in _candidates:
                 if _candidate.is_file():
                     excel_path = str(_candidate)
@@ -128,7 +139,7 @@ def main(argv=None) -> int:
             raise ValueError("waitLoginSeconds 须为整数")
         if not 30 <= wait_login_seconds <= 3600:
             raise ValueError("waitLoginSeconds 须在 30 到 3600 秒之间")
-        work_dir = Path(inputs.get("workDir") or cfg_dir / "kuaishou-work").resolve()
+        work_dir = Path(inputs.get("workDir") or base_dir / "kuaishou-work").resolve()
         work_dir.mkdir(parents=True, exist_ok=True)
         output = work_dir / f"{source.stem}-result{source.suffix}"
         result_output = Path(args.output or os.getenv("RPA_OUTPUT_FILE")
@@ -178,4 +189,11 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    _exit_code = main()
+    # 双击运行（无参数）时停在最后，避免窗口一闪而过看不到结果或报错
+    if getattr(sys, "frozen", False) and len(sys.argv) <= 1:
+        try:
+            input("运行结束，按回车键退出...")
+        except Exception:
+            pass
+    raise SystemExit(_exit_code)

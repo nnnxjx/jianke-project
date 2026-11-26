@@ -2,6 +2,7 @@ import os
 import re
 import sys
 import time
+from collections import Counter
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
@@ -272,12 +273,19 @@ class KuaishouSaleSelenium:
                     self.current_item_summary = self._format_item_summary(row)
                     brand = row["品牌"] if "品牌" in df.columns else ""
                     packing = row["商品规格"] if "商品规格" in df.columns else ""
+                    generic_name = row["通用名"] if "通用名" in df.columns else ""
                     approval_number = (
                         row["批准文号"] if "批准文号" in df.columns else ""
                     )
                     self.log_step("开始处理商品")
                     result = self.shelve(
-                        row, row["商品ID"], row["价格"], brand, packing, approval_number
+                        row,
+                        row["商品ID"],
+                        row["价格"],
+                        brand,
+                        packing,
+                        approval_number,
+                        generic_name,
                     )
                     df.at[index, "结果"] = "上传成功" if result else self.error_message
                     self.log_step("处理结果", df.at[index, "结果"])
@@ -313,6 +321,230 @@ class KuaishouSaleSelenium:
                 return row
         return None
 
+    PACKAGE_UNITS = ("片", "粒", "袋", "板", "瓶", "支", "丸", "贴", "包", "条", "罐", "枚")
+    CONTENT_UNITS = ("片", "粒", "袋", "支", "丸", "贴", "包", "条", "罐", "枚")
+    CONTAINER_UNITS = ("板", "盒", "瓶")
+
+    @classmethod
+    def _package_tokens(cls, text):
+        """提取包装规格里的“数量+单位”，忽略 mg/g/ml 等剂量单位。"""
+        normalized = str(text or "").lower()
+        for old, new in (("×", "*"), ("，", ","), ("（", "("), ("）", ")"), ("／", "/")):
+            normalized = normalized.replace(old, new)
+        pattern = r"(?<![\w.])(\d+(?:\.\d+)?)\s*(" + "|".join(cls.PACKAGE_UNITS) + ")"
+        return Counter(
+            (float(number), unit) for number, unit in re.findall(pattern, normalized)
+        )
+
+    @classmethod
+    def _package_totals(cls, text):
+        """把“12片*2板”折算成“24片”，用于比较等价包装。
+
+        平台标品名有时写“12片*2板”，Excel 写“24片”，数量其实相同；
+        只比较字面数量会误判成规格不匹配。
+        """
+        totals = {}
+        multiplier = 1.0
+        for number, unit in cls._package_tokens(text).elements():
+            if unit in cls.CONTENT_UNITS:
+                totals[unit] = totals.get(unit, 1.0) * number
+            elif unit in cls.CONTAINER_UNITS:
+                multiplier *= number
+        if not totals:
+            return {}
+        return {unit: round(total * multiplier, 3) for unit, total in totals.items()}
+
+    @classmethod
+    def _package_spec_matches(cls, packing, standard_name):
+        expected = cls._package_totals(packing)
+        actual = cls._package_totals(standard_name)
+        if not expected or not actual:
+            return True  # 任一侧解析不出包装规格时不拦截，保持原有行为
+        return expected == actual
+
+    def _clear_standard_search(self):
+        clear_xpath = '//input[@id="standardName"]/following-sibling::span[contains(@class,"kwaishop-tianhe-standard-pc-input-suffix")]//span[@role="button" and contains(@class,"kwaishop-tianhe-standard-pc-input-clear-icon")]'
+        if self.driver.doesWebElementExist(clear_xpath):
+            self.try_click(clear_xpath)
+            time.sleep(0.5)
+
+    APPROVAL_TOKEN = re.compile(r"[A-Za-z]{1,2}\d{6,}")
+
+    @classmethod
+    def _normalize_name(cls, text):
+        return re.sub(r"\s+", "", str(text or "")).upper()
+
+    @classmethod
+    def _approval_tokens(cls, approval_number):
+        """批准文号可能带空格或括号旧号（如 国药准字HJ20140344(原国药准字J20140121)），拆出主号与旧号。
+
+        同时过滤“无”“/”这类占位值，避免把无效批准文号拿去搜索、误命中无关标品。
+        """
+        text = str(approval_number or "").replace("（", "(").replace("）", ")").strip()
+        primary = re.split(r"[(\s]", text, 1)[0].strip()
+        candidates = [primary] + cls.APPROVAL_TOKEN.findall(text)
+        tokens = []
+        for token in candidates:
+            token = token.strip()
+            if not token or token in {"无", "/", "-", "N/A", "NAN", "NONE"}:
+                continue
+            if sum(ch.isdigit() for ch in token) < 4 or len(token) < 8:
+                continue
+            if token not in tokens:
+                tokens.append(token)
+        return tokens
+
+    @staticmethod
+    def _valid_brand(brand):
+        """品牌列可能是 #VALUE! 等 Excel 公式错误，参与搜索会直接 0 结果。"""
+        text = str(brand or "").strip()
+        if not text or text.startswith("#"):
+            return ""
+        if text.upper() in {"N/A", "NAN", "NONE"}:
+            return ""
+        return text
+
+    def search_standard_products(self, approval_number, generic_name, brand):
+        """按“批准文号优先”的搜索词查找标品，返回 [(row, 标品名称)]。
+
+        快手标品搜索要求关键词都出现在标品名称里；原始“商品规格”常带剂量/剂型
+        写法（如 (150mg，12.5mg)*28片(薄膜衣)），拼进搜索词会直接 0 结果。
+        """
+        tokens = self._approval_tokens(approval_number)
+        if not tokens:
+            return []
+        primary = tokens[0]
+        normalized_tokens = [self._normalize_name(token) for token in tokens]
+        clean_generic = str(generic_name or "").strip()
+        clean_brand = self._valid_brand(brand)
+
+        queries = []
+        for query in (
+            f"{primary} {clean_generic}".strip(),
+            f"{primary} {clean_brand}".strip(),
+            primary,
+            *[f"{token} {clean_generic}".strip() for token in tokens[1:]],
+            f"{clean_generic} {clean_brand}".strip() if clean_generic and clean_brand else "",
+        ):
+            if query and query not in queries:
+                queries.append(query)
+
+        for query in queries:
+            self.log_step("查找标品", query)
+            self._clear_standard_search()
+            self.safe_type('//input[@id="standardName"]', query)
+            if not self.try_click('//button[contains(.,"查")]'):
+                return []
+            for _ in range(8):
+                time.sleep(0.8)
+                matched = []
+                empty_result = False
+                for result_row in self.browser.find_elements(
+                    By.XPATH, '//tbody[@class="kwaishop-tianhe-standard-pc-table-tbody"]/tr'
+                ):
+                    try:
+                        name = result_row.find_element(By.XPATH, "./td[1]").text.strip()
+                    except Exception:
+                        continue
+                    if not name:
+                        continue
+                    if "暂无数据" in name:
+                        empty_result = True
+                        continue
+                    normalized_name = self._normalize_name(name)
+                    if any(token in normalized_name for token in normalized_tokens):
+                        matched.append((result_row, name))
+                if matched:
+                    return matched
+                if empty_result:
+                    break
+        return []
+
+    DOSE_UNITS = ("mg", "g", "μg", "ml")
+
+    @classmethod
+    def _dose_tokens(cls, text):
+        """提取剂量（mg/g/μg/ml），用于防止同片数不同含量被误配。"""
+        normalized = str(text or "").lower().replace("μ", "u").replace("µ", "u")
+        return Counter(re.findall(r"(\d+(?:\.\d+)?)\s*(mg|g|ug|ml)", normalized))
+
+    @classmethod
+    def _brand_matches(cls, brand, name):
+        brand = str(brand or "").strip()
+        if not brand:
+            return True
+        name_norm = cls._normalize_name(name)
+        for part in re.split(r"[/、,，\s]+", brand):
+            part = part.strip().replace("牌", "")
+            if len(part) >= 2 and cls._normalize_name(part) in name_norm:
+                return True
+        return False
+
+    def pick_standard_row(self, matched, packing, brand="", generic_name=""):
+        """准确优先：规格、品牌、剂量、唯一性都通过才返回选中行。
+
+        宁可返回 None（结果列写明原因、不上架），也不盲选第一条导致上错商品。
+        """
+        if not matched:
+            return None, "无候选标品"
+
+        if self._package_totals(packing):
+            candidates = [
+                (row, name)
+                for row, name in matched
+                if self._package_spec_matches(packing, name)
+            ]
+            if not candidates:
+                return None, "规格不匹配，平台候选：" + "；".join(name for _, name in matched)
+        else:
+            # 规格解析不出包装数量时，只在候选唯一时接受，避免盲选第一条
+            candidates = list(matched)
+
+        clean_brand = self._valid_brand(brand)
+        if clean_brand:
+            branded = [
+                (row, name) for row, name in candidates if self._brand_matches(clean_brand, name)
+            ]
+            if branded:
+                candidates = branded
+            else:
+                return None, "品牌不匹配（Excel={}），平台候选：{}".format(
+                    clean_brand, "；".join(name for _, name in candidates)
+                )
+
+        clean_generic = str(generic_name or "").strip()
+        if clean_generic:
+            generic_hits = [
+                (row, name)
+                for row, name in candidates
+                if self._normalize_name(clean_generic) in self._normalize_name(name)
+            ]
+            if generic_hits:
+                candidates = generic_hits
+
+        excel_doses = self._dose_tokens(packing)
+        if excel_doses:
+            dose_ok = []
+            for row, name in candidates:
+                platform_doses = self._dose_tokens(name)
+                # 平台没写剂量时无法比较，放行；写了则必须是 Excel 剂量的子集
+                if not platform_doses or set(platform_doses) <= set(excel_doses):
+                    dose_ok.append((row, name))
+            if not dose_ok:
+                return None, "剂量不匹配（Excel={}），平台候选：{}".format(
+                    packing, "；".join(name for _, name in candidates)
+                )
+            candidates = dose_ok
+
+        distinct = {}
+        for row, name in candidates:
+            distinct.setdefault(self._normalize_name(name), (row, name))
+        if len(distinct) > 1:
+            return None, "多个候选无法唯一确定，需人工确认：" + "；".join(
+                name for _, name in distinct.values()
+            )
+        return next(iter(distinct.values())), ""
+
     def detect_flow_type_from_result_row(self, target_row):
         try:
             category_text = target_row.find_element(By.XPATH, "./td[2]").text.strip()
@@ -326,35 +558,30 @@ class KuaishouSaleSelenium:
             return "otc"
         return "rx"
 
-    def shelve(self, row, product_id, price, brand, packing, approval_number):
+    def shelve(self, row, product_id, price, brand, packing, approval_number, generic_name=""):
         self.wait_after_ui_action()
-        search_title = f"{approval_number} {brand} {packing}".strip()
-        clear_xpath = '//input[@id="standardName"]/following-sibling::span[contains(@class,"kwaishop-tianhe-standard-pc-input-suffix")]//span[@role="button" and contains(@class,"kwaishop-tianhe-standard-pc-input-clear-icon")]'
-        if self.driver.doesWebElementExist(clear_xpath):
-            self.try_click(clear_xpath)
-            time.sleep(1)
-        self.log_step("查找标品", search_title)
-        self.safe_type('//input[@id="standardName"]', search_title)
-        if not self.try_click('//button[contains(.,"查")]'):
-            return self.set_error("上传失败,标品查询失败")
-
-        # product = service.getProduct(product_id)
-        # images = product["images"]
-        # item_imgs = base.getItemImages(images)
-        # handbook = product["product"]
-        # common_title = handbook["commonTitle"]
-        # brand_dealer_name = handbook["brandName"]
-        # packing = packing if packing != "" else handbook["packing"]
-        # title = packing
-
-        time.sleep(4)
-        target_row = self.find_target_result_row(approval_number)
-        if not target_row:
+        matched = self.search_standard_products(approval_number, generic_name, brand)
+        if not matched:
+            tokens = self._approval_tokens(approval_number)
+            if not tokens:
+                hint = "（批准文号缺失或无效，无法匹配标品）"
+            elif not tokens[0].startswith("国药准字"):
+                hint = "（该批准文号不是国药准字，可能是器械/食品/保健食品，需走对应流程）"
+            else:
+                hint = ""
             return self.set_error(
-                "商品信息匹配不上，抖音标品信息：{}， 健客信息：{}/{}/{}".format(
-                    "", brand, packing, approval_number
+                "商品信息匹配不上，快手标品信息：无搜索结果{}，健客信息：{}/{}/{}".format(
+                    hint, brand, packing, approval_number
                 )
             )
+        picked, reason = self.pick_standard_row(matched, packing, brand, generic_name)
+        if picked is None:
+            return self.set_error(
+                "标品无法唯一匹配（准确优先，未上架）：{}，健客信息：{}/{}/{}".format(
+                    reason, brand, packing, approval_number
+                )
+            )
+        target_row, _standard_name = picked
 
         flow_type = self.detect_flow_type_from_result_row(target_row)
         if flow_type is None:
