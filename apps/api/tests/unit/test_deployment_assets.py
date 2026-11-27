@@ -9,7 +9,7 @@ def test_dockerfile_runs_api_and_exposes_healthcheck() -> None:
 
     assert "COPY requirements.txt" in dockerfile
     assert "COPY app ./app" in dockerfile
-    assert '"app.main:app"' in dockerfile
+    assert 'CMD ["python", "-m", "app.server"]' in dockerfile
     assert "http://localhost:8000/health" in dockerfile
 
 

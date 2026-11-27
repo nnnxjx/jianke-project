@@ -6,8 +6,9 @@ import re
 
 from sqlalchemy import create_engine, inspect
 
+from app.agent_operations.schema import metadata as agent_log_metadata
 from app.db import runtime_settings
-from app.migration_utils import statement_needed
+from app.migration_utils import PENDING_EXECUTION_STATES, execution_status_011_needed, statement_needed
 from app.otp.schema import metadata
 
 
@@ -15,13 +16,27 @@ def main() -> None:
     settings = runtime_settings()
     database_url = os.getenv("RPA_DATABASE_URL", settings.database_url)
     engine = create_engine(database_url, pool_pre_ping=True)
-    # Keep SQLAlchemy's OTP metadata bootstrap, then apply the hand-authored
-    # RPA migration.  The migration is idempotent (CREATE TABLE IF NOT EXISTS)
-    # and can therefore safely run on every deployment start.
+    try:
+        migrate_schema(engine)
+    finally:
+        engine.dispose()
+    print(f"OTP + RPA schema ready: {settings.mysql_host}:{settings.mysql_port}/{settings.mysql_database}")
+
+
+def migrate_schema(engine) -> None:
     metadata.create_all(engine)
     with engine.begin() as conn:
         migrations = Path(__file__).resolve().parents[1] / "migrations"
-        for migration in (migrations / "007_rpa_mvp_schema.sql", migrations / "008_execution_log_reliability.sql", migrations / "009_task_plan_scheduled.sql", migrations / "010_task_input_file.sql", migrations / "011_minimal_execution_status.sql", migrations / "012_otp_phone_session.sql", migrations / "013_otp_session_request_id.sql", migrations / "014_otp_channel_soft_delete.sql"):
+        # 迁移按完整文件名显式排序，已经发布的 OTP 014 保持在 Agent Log 014 之前。
+        filenames = (
+            "007_rpa_mvp_schema.sql", "008_execution_log_reliability.sql",
+            "009_task_plan_scheduled.sql", "010_task_input_file.sql",
+            "011_minimal_execution_status.sql", "012_pending_assignment.sql",
+            "012_otp_phone_session.sql", "013_otp_session_request_id.sql",
+            "014_otp_channel_soft_delete.sql", "014_agent_operation_log.sql",
+        )
+        for filename in filenames:
+            migration = migrations / filename
             sql = migration.read_text(encoding="utf-8")
             statements = [part.strip() for part in re.split(r";\s*(?:\r?\n|$)", sql) if part.strip()]
             for statement in statements:
@@ -50,9 +65,18 @@ def main() -> None:
                     inspector = inspect(conn)
                     columns = {column['name']: column for column in inspector.get_columns('task_execution')}
                     status_type = columns['status']['type']
-                    target_values = ['QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELLED']
-                    if getattr(status_type, 'enums', None) == target_values:
+                    if not execution_status_011_needed(getattr(status_type, "enums", None)):
                         continue
+                if migration.name == "012_pending_assignment.sql":
+                    inspector = inspect(conn)
+                    if "MODIFY COLUMN agent_id" in statement:
+                        column = next(col for col in inspector.get_columns("task_plan") if col["name"] == "agent_id")
+                        if column["nullable"]:
+                            continue
+                    else:
+                        column = next(col for col in inspector.get_columns("task_execution") if col["name"] == "status")
+                        if set(column["type"].enums) == set(PENDING_EXECUTION_STATES):
+                            continue
                 if migration.name == "012_otp_phone_session.sql":
                     # metadata.create_all already creates the new tables/columns on
                     # fresh databases; only the ALTERs are unsafe to replay.
@@ -82,7 +106,20 @@ def main() -> None:
                     if "deleted_at" in channel_columns:
                         continue
                 conn.exec_driver_sql(statement)
-    print(f"OTP + RPA schema ready: {settings.mysql_host}:{settings.mysql_port}/{settings.mysql_database}")
+        verify_agent_log_schema(inspect(conn))
+
+
+def verify_agent_log_schema(inspector) -> None:
+    for table in agent_log_metadata.sorted_tables:
+        columns = {column["name"] for column in inspector.get_columns(table.name)}
+        actual_pk = tuple(inspector.get_pk_constraint(table.name)["constrained_columns"])
+        indexes = {item["name"]: (tuple(item["column_names"]), bool(item["unique"]))
+                   for item in inspector.get_indexes(table.name)}
+        expected = {item.name: (tuple(item.columns.keys()), bool(item.unique)) for item in table.indexes}
+        expected.update({item.name: (tuple(item.columns.keys()), True) for item in table.constraints if item.name})
+        if (columns != set(table.columns.keys()) or actual_pk != tuple(table.primary_key.columns.keys())
+                or any(indexes.get(name) != definition for name, definition in expected.items())):
+            raise RuntimeError(f"Unexpected {table.name} schema after migration 014; inspect it before proceeding")
 
 
 if __name__ == "__main__":

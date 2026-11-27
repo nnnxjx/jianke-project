@@ -280,3 +280,5 @@ Agent claim 时即将执行转为 RUNNING。Scheduler/claim 检查过期租约�
 当前状态为 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。无指定 Agent 的 SVC 新执行为 `PENDING_ASSIGNMENT`；Scheduler 从在线、有效心跳、允许接收且空闲的 Agent 中选负载最低者，绑定计划与执行后转 `QUEUED`。暂无可用 Agent 时保持待分配。claim 成功时置 `RUNNING` 并写 `started_at`。下载、venv 和流程启动失败均置 `FAILED`。领取后租约过期置 `FAILED/AGENT_LEASE_EXPIRED`，不重新排队。取消请求由 `cancel_requested_at` 表达，确认停止后置 `CANCELLED`。
 已领取执行租约/心跳过期转为 FAILED/AGENT_LEASE_EXPIRED 并清除租约，不回队列；版本不可用通过错误响应表示，不是执行状态。
 当前数据库/API/Agent/Web 执行状态为 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。Migration 012 增加待分配状态并将 `task_plan.agent_id` 改为可空。
+
+Agent 操作日志 V1 的读写都校验实际网关 TCP 对端。读取使用服务端共享范围，写入使用固定来源。详见 [Agent 操作日志 V1](25-agent-operation-log-v1.md)。

@@ -94,4 +94,4 @@ POST /api/v1/agents/{agent_id}/revoke
 4. 完成 M6：Web 页面和日志筛选。
 5. 完成 M7：迁移、COS/Nacos 配置与部署验证。
 
-
+Agent 操作日志 V1 的共享查询在验证网关认证和后端防直连后启用。实现与验收范围见 [Agent 操作日志 V1](25-agent-operation-log-v1.md)。
