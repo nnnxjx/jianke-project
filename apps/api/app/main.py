@@ -107,8 +107,7 @@ def create_app(repository: OtpRepository, *, rpa_repository: RpaPlatformReposito
     app.state.agent_log_gateway_write = runtime_config.agent_log_gateway_write if runtime_config is not None else None
     register_agent_operation_routes(
         app, AgentOperationRepository(repository.engine),
-        shared_read_sources=runtime_config.agent_log_shared_read_sources if runtime_config is not None else frozenset(),
-        shared_read_all_sources=runtime_config.agent_log_shared_read_all_sources if runtime_config is not None else False,
+        read_enabled=runtime_config is not None and runtime_config.agent_log_read_enabled,
     )
     scheduler_enabled = runtime_config.scheduler_enabled if runtime_config is not None else os.getenv("RPA_SCHEDULER_ENABLED", "0") == "1"
     scheduler_poll_seconds = runtime_config.scheduler_poll_seconds if runtime_config is not None else int(os.getenv("RPA_SCHEDULER_POLL_SECONDS", "10"))

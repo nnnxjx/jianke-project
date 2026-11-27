@@ -143,4 +143,4 @@ TaskExecution.status 使用 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCE
 已领取执行租约/心跳过期转为 FAILED/AGENT_LEASE_EXPIRED 并清除租约，不回队列；版本不可用通过错误响应表示，不是执行状态。
 当前数据库/API/Agent/Web 执行状态统一为 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。Migration 012 增加待分配状态并允许计划暂不绑定 Agent；Migration 011 归并历史状态。
 
-Agent 操作日志 V1 使用服务端统一读取范围，支持显式全来源读取。读写均校验可信网关 TCP 对端。详见 [Agent 操作日志 V1](25-agent-operation-log-v1.md)。
+Agent 操作日志 V1 的 GET 和 POST 统一使用网关 Basic。开启 GET 后可读取所有来源，POST 使用服务端固定写入来源。读写开关须在防直连验收后启用。详见 [Agent 操作日志 V1](25-agent-operation-log-v1.md)。

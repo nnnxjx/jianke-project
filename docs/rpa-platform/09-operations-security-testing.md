@@ -166,4 +166,4 @@ Agent claim 成功即进入 `RUNNING`；已领取租约过期转 `FAILED/AGENT_L
 
 桌面 Agent 自动启动使用当前用户 Run 项；开启后启动 watchdog 监护桌面进程，异常退出后自动重启，正常退出则停止。服务端租约负责识别失联执行，Agent 重启后不重放已 claim 任务。
 
-Agent 操作日志 V1 读写默认关闭。启用前须核对 Ingress、反代与服务直连。读写均使用禁用代理头改写的容器入口，只接受配置的实际网关对端。隔离测试覆盖 API，实际部署边界另行验收。详见 [Agent 操作日志 V1](25-agent-operation-log-v1.md)。
+Agent 操作日志 V1 读写默认关闭。启用任一端点前须验证直连和反代入口都无法绕过网关 Basic。隔离测试覆盖 API，实际部署边界另行验收。详见 [Agent 操作日志 V1](25-agent-operation-log-v1.md)。
