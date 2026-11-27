@@ -136,6 +136,122 @@ def test_with_normalized_spec_replaces_column():
     assert row["商品规格"] == "原规格"
 
 
+def test_with_normalized_product_applies_all_fields():
+    import pandas as pd
+    from modules.normalize import with_normalized_product, NormalizedProduct
+
+    row = pd.Series({
+        "品牌": "旧品牌",
+        "通用名": "旧通用名",
+        "商品规格": "原规格",
+    })
+    normalized = NormalizedProduct(
+        text="t", spec="新规格", brand="新品牌",
+        common_name="新通用名", cache_hit=True,
+    )
+
+    updated = with_normalized_product(row, normalized)
+
+    assert updated["品牌"] == "新品牌"
+    assert updated["通用名"] == "新通用名"
+    assert updated["商品规格"] == "新规格"
+    assert row["品牌"] == "旧品牌"
+    assert row["通用名"] == "旧通用名"
+
+
+def test_with_normalized_product_keeps_original_when_empty():
+    import pandas as pd
+    from modules.normalize import with_normalized_product, NormalizedProduct
+
+    row = pd.Series({
+        "品牌": "原品牌",
+        "通用名": "原通用名",
+        "商品规格": "原规格",
+    })
+    normalized = NormalizedProduct(
+        text="t", spec="新规格", brand="", common_name="", cache_hit=False,
+    )
+
+    updated = with_normalized_product(row, normalized)
+
+    assert updated["品牌"] == "原品牌"
+    assert updated["通用名"] == "原通用名"
+    assert updated["商品规格"] == "新规格"
+
+
+def test_create_by_approval_marks_query_mismatch(monkeypatch):
+    from types import SimpleNamespace
+    import pandas as pd
+    from modules.catalog import FlowError
+    from workflows.jd import HealthPage
+
+    logger = SimpleNamespace(
+        warning=lambda *args, **kwargs: None,
+        info=lambda *args, **kwargs: None,
+    )
+    page = HealthPage(SimpleNamespace(), logger)
+    page.search_results = [{"text": "已有候选行"}]
+
+    def fake_open_and_query(*_args, **_kwargs):
+        raise FlowError("STD_NOT_FOUND", "标品库中无该批准文号的商品")
+
+    monkeypatch.setattr(page, "_open_and_query", fake_open_and_query)
+
+    row = pd.Series({
+        "品牌": "锡达",
+        "通用名": "开塞露",
+        "商品规格": "20ml",
+        "批准文号": "国药准字A",
+    })
+
+    with pytest.raises(FlowError) as caught:
+        page.create_by_approval(row)
+
+    assert caught.value.code == "STD_QUERY_MISMATCH"
+    assert "按批准文号可查到商品" in str(caught.value)
+
+
+def test_build_no_exact_match_has_own_error_code():
+    from types import SimpleNamespace
+    from modules.catalog import FlowError
+    from workflows.jd import HealthPage
+
+    logger = SimpleNamespace(
+        warning=lambda *args, **kwargs: None,
+        info=lambda *args, **kwargs: None,
+    )
+    page = HealthPage(SimpleNamespace(), logger)
+
+    result = {
+        "state": "no-exact-match",
+        "count": 2,
+        "matchedCount": 0,
+        "rows": [
+            {
+                "brand": "甲",
+                "commonName": "开塞露",
+                "approval": "国药准字A",
+                "spec": "10ml",
+                "matched": False,
+                "text": "候选行1",
+            }
+        ],
+    }
+    criteria = {
+        "brand": "锡达",
+        "commonName": "开塞露",
+        "approval": "国药准字A",
+        "spec": "20ml",
+    }
+
+    with pytest.raises(FlowError) as caught:
+        page._raise_build_ambiguous("国药准字A", result, criteria=criteria)
+
+    assert caught.value.code == "STD_BUILD_MATCH_MISMATCH"
+    assert "品牌=锡达" in str(caught.value)
+    assert "候选行1" in str(caught.value)
+
+
 def test_build_preflight_disabled_returns_none(monkeypatch):
     from modules.precheck import build_preflight
     monkeypatch.delenv("BANNED_CHANNEL_USERNAME", raising=False)
@@ -282,7 +398,7 @@ def test_ambiguous_build_candidates_are_preserved(monkeypatch):
     with pytest.raises(FlowError) as caught:
         page._click_build("国药准字A", criteria={"approval": "国药准字A", "spec": "20mg"})
 
-    assert caught.value.code == "STD_BUILD_AMBIGUOUS"
+    assert caught.value.code == "STD_BUILD_MATCH_MISMATCH"
     assert "1、品牌：甲；通用名：药品甲；批准文号：国药准字A；规格：10mg" in str(caught.value)
     assert "2、品牌：乙；通用名：药品乙；批准文号：国药准字A；规格：20mg" in str(caught.value)
 

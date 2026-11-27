@@ -799,7 +799,35 @@ class HealthPage:
 
     def create_by_approval(self, row):
         """药品标品库：用**归一化后**的规格重填四字段重查 → 行内「建品」。"""
-        approval = self._open_and_query(row, navigate=False)
+        try:
+            approval = self._open_and_query(row, navigate=False)
+        except FlowError as exc:
+            # 采集阶段已按纯批准文号查到过候选；建品阶段四字段查询却无结果，
+            # 说明不是“标品库0条”，而是归一化后的品牌/通用名/规格条件不匹配。
+            if exc.code == "STD_NOT_FOUND" and getattr(self, "search_results", None):
+                criteria = {
+                    "brand": clean(row.get("品牌")),
+                    "commonName": clean(row.get("通用名")),
+                    "approval": clean(row.get("批准文号")),
+                    "spec": clean(row.get("商品规格")),
+                }
+                self.log.warning(
+                    "std.query_mismatch",
+                    "按批准文号可查到商品，但按当前四字段查询无结果",
+                    approval=criteria["approval"],
+                    criteria=criteria,
+                    approvalOnlyCount=len(self.search_results),
+                )
+                raise FlowError(
+                    "STD_QUERY_MISMATCH",
+                    f"按批准文号可查到商品，但按当前条件查询无结果；"
+                    f"品牌={criteria['brand'] or '-'}，"
+                    f"通用名={criteria['commonName'] or '-'}，"
+                    f"规格={criteria['spec'] or '-'}，"
+                    f"批准文号={criteria['approval'] or '-'}"
+                ) from exc
+            raise
+
         criteria = {
             "brand": clean(row.get("品牌")),
             "commonName": clean(row.get("通用名")),
@@ -810,6 +838,7 @@ class HealthPage:
         self._begin_error_watch("std_build")
 
         ok, result = self._try_click_build(criteria)
+        last_criteria = criteria
         if not ok and result.get("hasRxMarker"):
             # 只有候选批准文号带「(处方)/(非处方)」时才查接口，普通商品不增加请求。
             try:
@@ -837,13 +866,14 @@ class HealthPage:
                               "候选批准文号带处方标识，使用接口属性二次匹配",
                               approval=approval, matchApproval=marked_approval)
                 ok, result = self._try_click_build(marked_criteria)
+                last_criteria = marked_criteria
                 if ok:
                     # 只有建品二次匹配成功，后续选择标品才拼同一个后缀
                     self._rx_query_approval = marked_approval
 
         if not ok:
             if result.get("state") in ("ambiguous", "no-exact-match"):
-                self._raise_build_ambiguous(approval, result)
+                self._raise_build_ambiguous(approval, result, criteria=last_criteria)
             raise FlowError("STD_BUILD_MISS", f"未定位到批准文号 {approval} 的「建品」按钮")
         # 标品库会因药品信息不全弹 fit-modal；明确报错就别再进建品页
         deadline = time.monotonic() + 5
@@ -1001,30 +1031,71 @@ class HealthPage:
             return False, result
         return True, result
 
-    def _raise_build_ambiguous(self, approval, result):
+    @staticmethod
+    def _format_std_candidates(rows, max_rows=5, text_limit=200):
+        rows = rows or []
+        lines = []
+        for index, item in enumerate(rows[:max_rows], 1):
+            if not isinstance(item, dict):
+                continue
+            line = clean(item.get("text"))[:text_limit]
+            lines.append(
+                f"{index}、品牌：{clean(item.get('brand')) or '-'}；"
+                f"通用名：{clean(item.get('commonName')) or '-'}；"
+                f"批准文号：{clean(item.get('approval')) or '-'}；"
+                f"规格：{clean(item.get('spec')) or '-'}；"
+                f"完全匹配：{'是' if item.get('matched') else '否'}；"
+                f"行：{line}"
+            )
+        if len(rows) > max_rows:
+            lines.append(f"……其余 {len(rows) - max_rows} 条候选未展示")
+        return "\n".join(lines) or "无候选行"
+
+    def _raise_build_ambiguous(self, approval, result, criteria=None):
         state = result.get("state")
         rows = result.get("rows") or []
-        candidates = "\n".join(
-            f"{index}、品牌：{item.get('brand', '')}；通用名：{item.get('commonName', '')}；"
-            f"批准文号：{item.get('approval', '')}；规格：{item.get('spec', '')}；"
-            f"完全匹配：{'是' if item.get('matched') else '否'}；行：{item.get('text', '')}"
-            for index, item in enumerate(rows, 1) if isinstance(item, dict)
+        candidates = self._format_std_candidates(rows)
+
+        if state == "ambiguous":
+            reason = "精确匹配后仍有多条候选"
+            code = "STD_BUILD_AMBIGUOUS"
+            log_key = "std.build_ambiguous"
+        else:
+            reason = "候选结果中没有字段完全匹配的商品"
+            code = "STD_BUILD_MATCH_MISMATCH"
+            log_key = "std.build_match_mismatch"
+
+        expected = ""
+        if criteria:
+            expected = (
+                f"；查询条件 品牌={clean(criteria.get('brand')) or '-'}，"
+                f"通用名={clean(criteria.get('commonName')) or '-'}，"
+                f"规格={clean(criteria.get('spec')) or '-'}，"
+                f"批准文号={clean(criteria.get('approval')) or '-'}"
+            )
+
+        self.log.warning(
+            log_key,
+            reason,
+            approval=approval,
+            criteria=criteria or {},
+            count=result.get("count", 0),
+            matchedCount=result.get("matchedCount", 0),
+            rows=rows,
         )
-        reason = ("精确匹配后仍有多条候选" if state == "ambiguous"
-                  else "候选结果中没有字段完全匹配的商品")
-        self.log.warning("std.build_ambiguous", reason,
-                         approval=approval, count=result.get("count", 0),
-                         matchedCount=result.get("matchedCount", 0), rows=rows)
-        raise FlowError("STD_BUILD_AMBIGUOUS",
-                        f"{reason}（批准文号={approval}）；候选行：\n{candidates}")
+        raise FlowError(
+            code,
+            f"{reason}（批准文号={approval}）{expected}；候选行：\n{candidates}",
+        )
 
     def _click_build(self, approval, criteria=None):
         # 单条候选直接建品；多条候选时才按已填字段精确匹配。
-        ok, result = self._try_click_build(criteria or {"approval": approval})
+        criteria = criteria or {"approval": approval}
+        ok, result = self._try_click_build(criteria)
         if ok:
             return True
         if result.get("state") in ("ambiguous", "no-exact-match"):
-            self._raise_build_ambiguous(approval, result)
+            self._raise_build_ambiguous(approval, result, criteria=criteria)
         self.log.warning("std.build_miss", "行内「建品」定位失败",
                          info=json.dumps(result, ensure_ascii=False)[:800])
         self._dump("标品库-查询后")

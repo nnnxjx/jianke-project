@@ -30,7 +30,7 @@ try:
 except Exception:                                     # 没装也能生成 spec
     pass
 
-_version = '1.1.0'
+_version = '1.1.1'
 a = Analysis(
     [_os.path.join(_root, 'src', 'main.py')],
     pathex=[_os.path.join(_root, 'src')],

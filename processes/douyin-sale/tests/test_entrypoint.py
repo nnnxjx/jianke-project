@@ -12,16 +12,24 @@ def test_main_uses_input_json_and_writes_both_excels(tmp_path, monkeypatch):
     source.write_bytes(b"source")
     input_path = tmp_path / "input.json"
     input_path.write_text(
-        json.dumps({"excelPath": str(source), "workDir": str(tmp_path / "work")}),
+        json.dumps({
+            "excelPath": str(source),
+            "workDir": str(tmp_path / "work"),
+            "shopName": "方舟药品专营店",
+            "loginPhone": "13800138000",
+        }),
         encoding="utf-8",
     )
     events = []
 
     class FakeBot:
-        def __init__(self, excel_file, wait_login_seconds, result_excel=None, result_writer=None):
+        def __init__(self, excel_file, wait_login_seconds, result_excel=None, result_writer=None,
+                     shop_name="", login_mobile="", otp_client=None, otp_queue_id="",
+                     otp_timeout_seconds=120):
             events.append((Path(excel_file), wait_login_seconds,
                            Path(result_excel) if result_excel else None,
-                           result_writer.output if result_writer else None))
+                           result_writer.output if result_writer else None,
+                           login_mobile))
             self.browser = None
             self.error_message = ""
 
@@ -29,14 +37,21 @@ def test_main_uses_input_json_and_writes_both_excels(tmp_path, monkeypatch):
             events.append("start")
 
     monkeypatch.setattr(entry, "DouyinSale", FakeBot)
+    monkeypatch.delenv("RPA_SERVER_URL", raising=False)
     assert entry.main(["--input", str(input_path)]) == 0
-    assert events == [(source, 300, tmp_path / "work" / "douyin-result.xlsx",
-                       tmp_path / "work" / "douyin-result.json"), "start"]
+    assert events == [(
+        source,
+        300,
+        tmp_path / "work" / "douyin-result.xlsx",
+        tmp_path / "work" / "douyin-result.json",
+        "13800138000",
+    ), "start"]
     payload = json.loads((tmp_path / "work" / "douyin-result.json").read_text(encoding="utf-8"))
     assert payload["status"] == "SUCCEEDED"
     assert payload["items"] == []
     assert payload["errorCode"] is None
     assert payload["logOutput"] == "console"
+    assert "13800138000" not in json.dumps(payload, ensure_ascii=False)
 
 
 def test_main_writes_result_to_output_arg_and_env(tmp_path, monkeypatch):
@@ -50,7 +65,9 @@ def test_main_writes_result_to_output_arg_and_env(tmp_path, monkeypatch):
     class FakeBot:
         browser = None
 
-        def __init__(self, excel_file, wait_login_seconds, result_excel=None, result_writer=None):
+        def __init__(self, excel_file, wait_login_seconds, result_excel=None, result_writer=None,
+                     shop_name="", login_mobile="", otp_client=None, otp_queue_id="",
+                     otp_timeout_seconds=120):
             self.error_message = ""
 
         def start(self):
@@ -75,7 +92,9 @@ def test_main_reports_missing_credentials_without_starting_browser(tmp_path, mon
     class FakeBot:
         browser = None
 
-        def __init__(self, excel_file, wait_login_seconds, result_excel=None, result_writer=None):
+        def __init__(self, excel_file, wait_login_seconds, result_excel=None, result_writer=None,
+                     shop_name="", login_mobile="", otp_client=None, otp_queue_id="",
+                     otp_timeout_seconds=120):
             self.error_message = ""
 
         def start(self):
@@ -86,4 +105,4 @@ def test_main_reports_missing_credentials_without_starting_browser(tmp_path, mon
     assert "须通过运行环境配置控价服务账号" in capsys.readouterr().err
     payload = json.loads(output.read_text(encoding="utf-8"))
     assert payload["status"] == "FAILED"
-    assert payload["errorCode"] == "INPUT_INVALID"
+    assert payload["errorCode"] == "PROCESS_FAILED"

@@ -8,6 +8,7 @@ import os
 import re
 import sys
 import time
+from datetime import datetime, timezone
 
 from selenium.common.exceptions import (
     NoSuchElementException,
@@ -30,7 +31,11 @@ sys.path.append(rootPath)
 from common.service import service
 from common.utils import base
 from common.utils.driver import Driver, undriver_detection
-from common.service.banned_channel import make_preflight, product_code_from_row
+from common.service.banned_channel import (
+    make_preflight,
+    product_code_from_row,
+    normalize_shop_name,
+)
 
 
 WRITE_BATCH_SIZE = 10
@@ -59,7 +64,43 @@ AI_MATERIAL_TOOL_ROOT_XPATH = (
     '/ancestor::div[.//button[normalize-space()="上传" '
     'or .//span[normalize-space()="上传"]]][1]'
 )
-
+HOME_READY_XPATH = '//div[@id="homepage-sub-app-provider"]'
+LOGIN_MOBILE_XPATH = (
+    '//input[@name="mobile" or @fieldname="item_label_mobile"]'
+)
+LOGIN_CODE_XPATH = (
+    '//input[@name="mobilecaptcha" or @fieldname="item_label_verify_code"]'
+)
+SEND_CODE_XPATH = (
+    '//div[contains(@class,"account-center-code-captcha") '
+    'and contains(normalize-space(.),"发送验证码")]'
+)
+LOGIN_BUTTON_XPATH = (
+    '//div[@id="ecomLoginForm"]'
+    '//button[contains(@class,"account-center-action-button") '
+    'and contains(normalize-space(.),"登录")]'
+)
+LOGIN_AGREEMENT_INPUT_XPATH = (
+    '//div[contains(@class,"index_checkGroup")]'
+    '//input[contains(concat(" ", normalize-space(@class), " "), " auxo-checkbox-input ")]'
+)
+LOGIN_AGREEMENT_BOX_XPATH = (
+    '//div[contains(@class,"index_checkGroup")]'
+    '//span[contains(concat(" ", normalize-space(@class), " "), " auxo-checkbox-inner ")]'
+)
+LOGIN_AGREEMENT_WRAPPER_XPATH = (
+    '//div[contains(@class,"index_checkGroup")]'
+    '//span[contains(concat(" ", normalize-space(@class), " "), " auxo-checkbox ")]'
+)
+LOGIN_INNER_AGREEMENT_XPATH = (
+    '//div[@id="ecomLoginForm"]'
+    '//div[contains(@class,"account-center-agreement-check")]'
+)
+OTP_ERROR_CODE_MAP = {
+    "OTP_QUEUE_MESSAGES_FAILED": "OTP_QUEUE_READ_FAILED",
+    "OTP_CODE_NOT_FOUND": "OTP_CODE_NOT_FOUND",
+    "OTP_MESSAGE_NOT_FOUND": "OTP_MESSAGE_NOT_FOUND",
+}
 
 
 class DyShelvesSelenium:
@@ -121,6 +162,368 @@ class DyShelvesSelenium:
 
     def wait_for_xpath(self, xpath, timeout=10):
         return self.driver.wait_for_element(xpath, timeout)
+
+    def _visible_element(self, xpath):
+        for element in self.browser.find_elements(By.XPATH, xpath):
+            try:
+                if element.is_displayed():
+                    return element
+            except StaleElementReferenceException:
+                continue
+        return None
+
+    @staticmethod
+    def _agreement_is_checked(wrapper):
+        try:
+            class_name = wrapper.get_attribute("class") or ""
+            classes = set(class_name.split())
+            if "auxo-checkbox-checked" in classes or "checked" in classes:
+                return True
+        except Exception:
+            pass
+
+        try:
+            if (wrapper.get_attribute("aria-checked") or "").lower() == "true":
+                return True
+        except Exception:
+            pass
+
+        try:
+            inputs = wrapper.find_elements(
+                By.XPATH,
+                './/input[contains(concat(" ", normalize-space(@class), " "), " auxo-checkbox-input ")]'
+            )
+            if inputs and inputs[0].is_selected():
+                return True
+        except Exception:
+            pass
+
+        return False
+
+    def _agreement_wrappers(self, visible_only=False):
+        wrappers = []
+        for wrapper in self.browser.find_elements(
+                By.XPATH, LOGIN_AGREEMENT_WRAPPER_XPATH):
+            try:
+                if not visible_only or wrapper.is_displayed():
+                    wrappers.append(wrapper)
+            except Exception:
+                continue
+        return wrappers
+
+    def _inner_agreements(self, visible_only=False):
+        boxes = []
+        for box in self.browser.find_elements(
+                By.XPATH, LOGIN_INNER_AGREEMENT_XPATH):
+            try:
+                if not visible_only or box.is_displayed():
+                    boxes.append(box)
+            except Exception:
+                continue
+        return boxes
+
+    def _any_agreement_checked(self):
+        wrappers = self._agreement_wrappers()
+        if not wrappers:
+            return True
+
+        for wrapper in wrappers:
+            if self._agreement_is_checked(wrapper):
+                return True
+
+        return False
+
+    def _click_agreement_wrapper(self, wrapper):
+        candidates = []
+
+        try:
+            inputs = wrapper.find_elements(
+                By.XPATH,
+                './/input[contains(concat(" ", normalize-space(@class), " "), " auxo-checkbox-input ")]'
+            )
+            if inputs:
+                candidates.append(inputs[0])
+        except Exception:
+            pass
+
+        try:
+            inner = wrapper.find_elements(
+                By.XPATH,
+                './/span[contains(concat(" ", normalize-space(@class), " "), " auxo-checkbox-inner ")]'
+            )
+            if inner:
+                candidates.append(inner[0])
+        except Exception:
+            pass
+
+        candidates.append(wrapper)
+
+        for candidate in candidates:
+            try:
+                candidate.click()
+                return True
+            except Exception:
+                pass
+
+            try:
+                self.browser.execute_script("arguments[0].click();", candidate)
+                return True
+            except Exception:
+                continue
+
+        return False
+
+    def _agreement_states(self):
+        states = []
+        for wrapper in self._agreement_wrappers():
+            try:
+                class_name = wrapper.get_attribute("class") or ""
+                visible = "visible" if wrapper.is_displayed() else "hidden"
+                states.append(f"{visible}:{class_name}")
+            except Exception:
+                continue
+
+        for box in self._inner_agreements():
+            try:
+                class_name = box.get_attribute("class") or ""
+                visible = "visible" if box.is_displayed() else "hidden"
+                states.append(f"{visible}:{class_name}")
+            except Exception:
+                continue
+
+        return states
+
+    def _ensure_login_agreement_checked(self):
+        try:
+            wrappers = self._agreement_wrappers()
+            if not wrappers:
+                self.log_step(
+                    "协议状态",
+                    "未发现底部协议组件，继续提交登录",
+                )
+                return True
+
+            if self._any_agreement_checked():
+                self.log_step(
+                    "用户协议已勾选",
+                    "底部 auxo-checkbox 已 checked",
+                )
+                return True
+
+            for _ in range(3):
+                for wrapper in wrappers:
+                    if self._agreement_is_checked(wrapper):
+                        continue
+
+                    self._click_agreement_wrapper(wrapper)
+                    self.wait_after_ui_action()
+
+                    wrappers = self._agreement_wrappers()
+                    if self._any_agreement_checked():
+                        self.log_step(
+                            "用户协议已勾选",
+                            "点击底部协议后 checked",
+                        )
+                        return True
+
+            states = self._agreement_states()
+            self.log_step(
+                "协议状态",
+                " | ".join(states) or "无协议元素，继续提交登录",
+            )
+            return True
+        except Exception as exc:
+            self.log_step(
+                "协议状态异常",
+                f"{type(exc).__name__}，继续提交登录",
+            )
+            return True
+
+    def _detect_login_or_home(self, timeout=30):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self._visible_element(HOME_READY_XPATH):
+                return "home"
+            if self._visible_element(LOGIN_MOBILE_XPATH):
+                return "login"
+            time.sleep(0.5)
+        return "timeout"
+
+    @staticmethod
+    def _otp_error_code(exc):
+        raw = ""
+        if getattr(exc, "args", None):
+            raw = str(exc.args[0])
+        return OTP_ERROR_CODE_MAP.get(raw, "OTP_WAIT_FAILED")
+
+    @staticmethod
+    def _parse_enqueued_at(value):
+        if not value:
+            return None
+        text = str(value).strip()
+        if text.endswith("Z"):
+            text = text[:-1] + "+00:00"
+        try:
+            parsed = datetime.fromisoformat(text)
+        except ValueError:
+            return None
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.timestamp()
+
+    def _fetch_otp_code_from_queue(self):
+        from rpa_sdk import extract_code
+
+        client = getattr(self, "otp_client", None)
+        queue_id = getattr(self, "otp_queue_id", "")
+        timeout_seconds = getattr(self, "otp_timeout_seconds", 120)
+
+        if client is None or not queue_id:
+            self.error_code = "OTP_CONFIG_INVALID"
+            raise RuntimeError("OTP_CONFIG_INVALID")
+
+        deadline = time.monotonic() + timeout_seconds
+        freshness_seconds = 5 * 60
+        seen_message_ids = set()
+
+        while time.monotonic() < deadline:
+            payload = client.queue_messages(queue_id, page=1, page_size=20)
+            items = payload.get("items", []) if isinstance(payload, dict) else []
+            now_ts = time.time()
+
+            candidates = []
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                if str(item.get("status", "")) != "AVAILABLE":
+                    continue
+
+                message_id = str(item.get("messageId") or "")
+                if not message_id or message_id in seen_message_ids:
+                    continue
+
+                enqueued_ts = self._parse_enqueued_at(item.get("enqueuedAt"))
+                if enqueued_ts is None or enqueued_ts < now_ts - freshness_seconds:
+                    continue
+
+                candidates.append((enqueued_ts, message_id, item))
+
+            if candidates:
+                candidates.sort(key=lambda row: row[0], reverse=True)
+                _enqueued_ts, message_id, item = candidates[0]
+                seen_message_ids.add(message_id)
+
+                content = str(item.get("content") or "")
+                try:
+                    code = extract_code(content)
+                except Exception as exc:
+                    self.error_code = "OTP_CODE_NOT_FOUND"
+                    raise RuntimeError("OTP_CODE_NOT_FOUND") from exc
+
+                result_writer = getattr(self, "result_writer", None)
+                if result_writer is not None and hasattr(result_writer, "set_context"):
+                    result_writer.set_context(otpMessageId=message_id)
+
+                self.log_step("OTP消息已获取", f"messageId={message_id}")
+                return code
+
+            time.sleep(0.5)
+
+        self.error_code = "OTP_MESSAGE_NOT_FOUND"
+        raise RuntimeError("OTP_MESSAGE_NOT_FOUND")
+
+    def _send_login_code(self, cache_name, auto_otp=False):
+        mobile = getattr(self, "login_mobile", "").strip()
+        if not mobile:
+            self.log_step(
+                "等待人工登录",
+                f"未配置 loginPhone，请手动输入手机号和验证码，缓存={cache_name}",
+            )
+            return True
+
+        mobile_input = self._visible_element(LOGIN_MOBILE_XPATH)
+        if not mobile_input:
+            return self.set_error("登录失败：未找到手机号输入框")
+
+        try:
+            mobile_input.clear()
+            mobile_input.send_keys(mobile)
+            self.wait_after_ui_action()
+        except Exception as exc:
+            return self.set_error(f"登录失败：手机号填写失败: {type(exc).__name__}")
+
+        send_code = None
+        for _ in range(20):
+            candidate = self._visible_element(SEND_CODE_XPATH)
+            class_name = candidate.get_attribute("class") if candidate else ""
+            if candidate and "disable" not in (class_name or ""):
+                send_code = candidate
+                break
+            time.sleep(0.5)
+
+        if not send_code:
+            return self.set_error("登录失败：发送验证码按钮不可用")
+
+        try:
+            send_code.click()
+            self.wait_after_ui_action()
+        except Exception as exc:
+            return self.set_error(f"登录失败：发送验证码失败: {type(exc).__name__}")
+
+        masked = mobile[:3] + "****" + mobile[-4:] if len(mobile) >= 7 else "****"
+        self.log_step(
+            "验证码已发送",
+            f"手机号={masked} 缓存={cache_name}"
+            + ("，等待队列验证码" if auto_otp else "，请在浏览器输入验证码"),
+        )
+        return True
+
+    def _complete_otp_login(self, cache_name):
+        mobile = getattr(self, "login_mobile", "").strip()
+        if not mobile or getattr(self, "otp_client", None) is None:
+            self.log_step("等待人工登录", f"未配置自动验证码登录，缓存={cache_name}")
+            return True
+
+        try:
+            if not self._ensure_login_agreement_checked():
+                return False
+
+            if not self._send_login_code(cache_name, auto_otp=True):
+                return False
+
+            code = self._fetch_otp_code_from_queue()
+
+            code_input = self._visible_element(LOGIN_CODE_XPATH)
+            if not code_input:
+                return self.set_error("登录失败：未找到验证码输入框")
+
+            code_input.clear()
+            code_input.send_keys(code)
+            self.wait_after_ui_action()
+            self.log_step("验证码已填入", "准备校验用户协议")
+
+            if not self._ensure_login_agreement_checked():
+                self.log_step(
+                    "OTP登录失败",
+                    self.error_message or "用户协议勾选失败",
+                )
+                return False
+
+            login_button = self._visible_element(LOGIN_BUTTON_XPATH)
+            if not login_button:
+                return self.set_error("登录失败：未找到登录按钮")
+
+            login_button.click()
+            self.wait_after_ui_action()
+
+            self.log_step("验证码已提交", f"缓存={cache_name}")
+            return True
+        except Exception as exc:
+            if not getattr(self, "error_code", ""):
+                self.error_code = self._otp_error_code(exc)
+            self.error_message = f"OTP 登录失败：{self.error_code}"
+            self.log_step("OTP 登录失败", self.error_code)
+            return False
 
     def log_step(self, stage, detail=""):
         message = f"[抖音] {stage}"
@@ -378,9 +781,39 @@ class DyShelvesSelenium:
                 dfs["结果"] = ""
 
             self.browser.get("https://fxg.jinritemai.com/ffa/mshop/homepage/index")
-            if not self.driver.wait_for_element(
-                '//div[@id="homepage-sub-app-provider"]', self.wait_login_seconds
-            ):
+            cache_name = getattr(self, "profile_dir", None) or "User Data"
+            shop_label = getattr(self, "shop_name", "") or "默认"
+
+            login_state = self._detect_login_or_home(30)
+            if login_state == "login":
+                self._ensure_login_agreement_checked()
+
+                if getattr(self, "otp_client", None) and getattr(self, "login_mobile", ""):
+                    if not self._complete_otp_login(cache_name):
+                        return
+                else:
+                    self.log_step(
+                        "等待人工登录",
+                        f"未配置 loginPhone，请手动完成登录，缓存={cache_name}",
+                    )
+
+                logged_in = self.driver.wait_for_element(
+                    HOME_READY_XPATH, self.wait_login_seconds
+                )
+                if logged_in:
+                    self.log_step("验证码登录完成", f"店铺={shop_label} 缓存={cache_name}")
+            elif login_state == "home":
+                logged_in = True
+                self.log_step("复用登录态", f"店铺={shop_label} 缓存={cache_name}")
+            else:
+                logged_in = self.driver.wait_for_element(
+                    HOME_READY_XPATH, self.wait_login_seconds
+                )
+                if logged_in:
+                    self.log_step("后台首页已加载", f"店铺={shop_label} 缓存={cache_name}")
+
+            if not logged_in:
+                self.log_step("未进入抖店后台", f"店铺={shop_label} 缓存={cache_name}")
                 print("请先登录抖音后台")
                 return
 
@@ -389,7 +822,23 @@ class DyShelvesSelenium:
                 # 共用实例后整轮上架只查一次（不注入则两条链路各查一次）
                 self.banned_preflight = make_preflight(
                     self.browser, "douyin", timeout=600, client=get_shared_client())
-                self.log_step("登录店铺已确认", self.banned_preflight.shop_name)
+                actual_shop = normalize_shop_name(self.banned_preflight.shop_name)
+                target_shop = normalize_shop_name(getattr(self, "shop_name", ""))
+
+                result_writer = getattr(self, "result_writer", None)
+                if result_writer is not None and hasattr(result_writer, "set_context"):
+                    result_writer.set_context(pageShopName=actual_shop)
+
+                self.log_step("登录店铺已确认", actual_shop)
+
+                if target_shop and target_shop != actual_shop:
+                    self.error_code = "SHOP_MISMATCH"
+                    self.error_message = (
+                        f"店铺不一致，禁止继续：平台参数={target_shop}，"
+                        f"页面实际={actual_shop}，缓存={cache_name}"
+                    )
+                    self.log_step("店铺不一致", self.error_message)
+                    return
             except Exception as exc:
                 self.error_message = f"禁售校验失败，禁止上架：无法读取店铺名称: {exc}"
                 self.log_step("前置校验失败", self.error_message)
