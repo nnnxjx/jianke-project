@@ -178,3 +178,30 @@ def test_pick_accepts_single_candidate_when_spec_unparseable():
     matched = [(object(), "甲 国药准字H20230003 10g/盒 某药")]
     picked, reason = bot.pick_standard_row(matched, "10g", "", "")
     assert picked is not None
+
+
+def test_pick_shop_name_skips_tokens_and_ids():
+    from kuaishou_sale.main_selenium import _pick_shop_name
+
+    candidates = [
+        "https://s.kwaixiaodian.com/zone/home",
+        "a1b2c3d4e5f6a7b8c9d0",
+        "12345678901",
+        "康泽大药房旗舰店",
+    ]
+    assert _pick_shop_name(candidates) == "康泽大药房旗舰店"
+    assert _pick_shop_name([]) == ""
+    assert _pick_shop_name(None) == ""
+
+
+def test_pick_shop_name_skips_popover_menu_text():
+    from kuaishou_sale.main_selenium import _pick_shop_name
+
+    candidates = ["退出登录", "ID: 5492319312", "商家等级", "粉丝", "健客方舟大药房旗舰店"]
+    assert _pick_shop_name(candidates) == "健客方舟大药房旗舰店"
+
+
+def test_shop_name_dom_js_targets_header_popover():
+    from kuaishou_sale.main_selenium import SHOP_NAME_DOM_JS
+
+    assert "header-popover-info__username" in SHOP_NAME_DOM_JS

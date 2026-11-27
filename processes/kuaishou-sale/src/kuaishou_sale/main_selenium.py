@@ -3,6 +3,7 @@ import re
 import sys
 import time
 from collections import Counter
+from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
@@ -15,9 +16,15 @@ rootPath = os.path.split(curPath)[0]
 sys.path.append(rootPath)
 
 from common.service import service
-from common.service.banned_channel import make_preflight, product_code_from_row
+from common.service.banned_channel import (
+    BannedChannelPreflight,
+    normalize_shop_name,
+    product_code_from_row,
+)
 from common.utils import base
 from common.utils.driver import Driver, sincerely_detection, set_page_zoom, undriver_detection
+
+from .login import LoginError, SecondVerificationRequired, ensure_logged_in
 
 
 MAX_IMAGE_UPLOAD_COUNT = 9
@@ -29,6 +36,132 @@ SHORT_TITLE_KEYWORD_XPATH = (
 # 快手短标题上限：10 个字 = 20 显示宽度（CJK 计 2）
 SHORT_TITLE_MAX_WIDTH = 20
 
+# 头像下拉里的店铺名。菜单虽然是 syt-main-dropdown-hidden 隐藏态，
+# 但节点已经渲染，用 textContent 能读到（element.text 对隐藏元素返回空）。
+SHOP_NAME_DOM_JS = r"""
+const selectors = [
+  '.header-popover-info__username',
+  '[class*="header-popover-info__username"]',
+  '[class*="popover-info__username"]',
+  '.header-popover-info__seller-id',
+  '#DropDownContainer .showCondition',
+];
+const out = [];
+for (const selector of selectors) {
+  for (const node of document.querySelectorAll(selector)) {
+    if (selector.indexOf('seller-id') >= 0) continue;
+    const text = (node.textContent || '').trim();
+    if (text && text.length <= 40) out.push(text);
+  }
+}
+return out;
+"""
+
+# 右上角头像入口：弹层是 hover 才渲染的，先找出点击/悬停目标。
+SHOP_NAME_ENTRY_JS = r"""
+const out = [];
+const vw = window.innerWidth || 1920;
+const seen = new Set();
+for (const node of document.querySelectorAll(
+  'img, header [class*="avatar"], header [class*="user"], ' +
+  '[class*="header"] [class*="avatar"], img[class*="avatar"], img[class*="head"], ' +
+  '[class*="avatar"], [class*="userInfo"], [class*="head-url"]'
+)) {
+  if (seen.has(node)) continue;
+  seen.add(node);
+  const rect = node.getBoundingClientRect();
+  if (rect.width < 12 || rect.height < 12) continue;
+  if (rect.top > 160) continue;
+  if (rect.left < vw * 0.5) continue;
+  out.push(node);
+}
+out.sort((a, b) => b.getBoundingClientRect().left - a.getBoundingClientRect().left);
+return out.slice(0, 6);
+"""
+
+# 从浏览器本地存储里捞店铺名：DOM 上取不到时退回 storage/全局状态。
+SHOP_NAME_STORAGE_JS = r"""
+const KEYS = /shop.?name|store.?name|seller.?name|nick.?name|user.?name/i;
+const out = [];
+const push = (value) => {
+  if (typeof value !== 'string') return;
+  const text = value.trim();
+  if (text && text.length <= 40) out.push(text);
+};
+const walk = (node, depth) => {
+  if (!node || depth > 4) return;
+  if (Array.isArray(node)) { for (const item of node) walk(item, depth + 1); return; }
+  if (typeof node !== 'object') return;
+  for (const key in node) {
+    if (KEYS.test(key)) push(node[key]);
+    else if (node[key] && typeof node[key] === 'object') walk(node[key], depth + 1);
+  }
+};
+const parse = (raw) => {
+  if (!raw || raw.length > 200000) return;
+  try { walk(JSON.parse(raw), 0); } catch (error) {}
+};
+for (const store of [window.localStorage, window.sessionStorage]) {
+  for (let i = 0; i < store.length; i++) {
+    const key = store.key(i) || '';
+    const raw = store.getItem(key) || '';
+    if (raw.trim().startsWith('{') || raw.trim().startsWith('[')) parse(raw);
+    else if (KEYS.test(key)) push(raw);
+  }
+}
+for (const name of ['__INITIAL_STATE__', '__NUXT__', 'shopInfo', 'userInfo']) {
+  try { walk(window[name], 0); } catch (error) {}
+}
+return out;
+"""
+
+_ID_LIKE = re.compile(r"^[0-9a-fA-F_\-]{8,}$")
+# 头像下拉里的菜单/标签文字，别当成店铺名
+SHOP_NAME_STOPWORDS = {
+    "退出登录", "切换店铺", "店铺管理", "账号设置", "消息通知",
+    "商家等级", "粉丝", "查看更多", "设置",
+}
+
+
+def _match_configured_shop(candidates):
+    """候选里有和平台店铺配置对得上的，优先用它，避免误用菜单文字。"""
+    try:
+        configs, _ = get_shared_client().get_shop_configs("ks", "")
+    except Exception:
+        return ""
+    known = {
+        normalize_shop_name(item.get("shopName"))
+        for item in configs or ()
+        if isinstance(item, dict) and item.get("shopName")
+    }
+    known.discard("")
+    if not known:
+        return ""
+    for value in candidates or ():
+        text = normalize_shop_name(value) if value else ""
+        if text and text in known:
+            return text
+    return ""
+
+
+def _pick_shop_name(candidates):
+    """从候选值里挑一个像店铺名的字符串。"""
+    for value in candidates or ():
+        text = normalize_shop_name(value) if value else ""
+        if not text:
+            continue
+        lower = text.lower()
+        if "http" in lower or "password" in lower or "token" in lower:
+            continue
+        if _ID_LIKE.match(text):
+            continue
+        if text.isdigit() or text.startswith("ID:"):
+            continue
+        if text in SHOP_NAME_STOPWORDS:
+            continue
+        return text
+    return ""
+
 
 class KuaishouSaleSelenium:
     def __init__(self, result_writer=None) -> None:
@@ -37,6 +170,7 @@ class KuaishouSaleSelenium:
         self.excel = os.path.join(os.getcwd(), "data", "kuaishou.xlsx")
         self.wait_login_seconds = 300
         self.error_message = ""
+        self.error_code = ""
         self._browser_quit = False
         self.current_item_summary = ""
         self.banned_preflight = None
@@ -103,6 +237,160 @@ class KuaishouSaleSelenium:
     def wait_for_element(self, xpath, timeout=10):
         return self.driver.wait_for_element(xpath, timeout)
 
+    @property
+    def login_phone(self):
+        """登录手机号：由运行环境注入（KS_LOGIN_PHONE），不写进包和参数文件。"""
+        return os.getenv("KS_LOGIN_PHONE", "").strip()
+
+    def resolve_shop_name(self):
+        """读取当前登录店铺名，多个来源依次兜底。
+
+        1. 头像下拉里的 ``.header-popover-info__username``（隐藏节点用 textContent 读）
+        2. 浏览器本地存储 / 全局状态里的 shopName 等字段
+        3. 用平台店铺配置校验候选，避免误把菜单文字当成店铺名
+
+        生意通改版后旧的 ``#DropDownContainer .showCondition`` 已失效，
+        之前会死等 600 秒；现在每步都限时，拿不到就快速返回空。
+        """
+        dom_candidates = self._js_list(SHOP_NAME_DOM_JS)
+        if not dom_candidates:
+            # 弹层是 hover 后才渲染的，先悬停右上角头像再读一次
+            self._open_user_entry()
+            dom_candidates = self._js_list(SHOP_NAME_DOM_JS)
+        name = _pick_shop_name(dom_candidates)
+        if name:
+            self.log_step("店铺名来源", f"头像信息 {name}")
+            return _match_configured_shop(dom_candidates) or name
+
+        storage_candidates = self._js_list(SHOP_NAME_STORAGE_JS)
+        name = _pick_shop_name(storage_candidates)
+        if name:
+            self.log_step("店铺名来源", f"本地存储 {name}")
+            return _match_configured_shop(storage_candidates) or name
+
+        try:
+            title = self.browser.title
+        except Exception:
+            title = ""
+        self.log_step(
+            "店铺名未找到",
+            f"标题={title!r} DOM候选={dom_candidates[:5]} 存储候选={storage_candidates[:5]}",
+        )
+        return ""
+
+    def _open_user_entry(self):
+        """悬停/点击右上角头像，让店铺信息弹层渲染出来。"""
+        nodes = []
+        deadline = time.monotonic() + 12
+        while not nodes and time.monotonic() < deadline:
+            try:
+                nodes = [
+                    node
+                    for node in (self.browser.execute_script(SHOP_NAME_ENTRY_JS) or [])
+                    if node is not None
+                ]
+            except Exception:
+                nodes = []
+            if not nodes:
+                # 首页是 SPA，头部要等接口返回后才渲染
+                time.sleep(1.0)
+        if not nodes:
+            self.log_step("头像入口未找到", "等待 12 秒仍未渲染")
+            return
+        for node in nodes[:5]:
+            try:
+                ActionChains(self.browser).move_to_element(node).perform()
+            except Exception:
+                continue
+            time.sleep(0.8)
+            if self._js_list(SHOP_NAME_DOM_JS):
+                return
+        # 悬停没触发，再点一下最靠右的那个头像
+        for node in nodes[:2]:
+            try:
+                node.click()
+            except Exception:
+                try:
+                    self.browser.execute_script("arguments[0].click();", node)
+                except Exception:
+                    continue
+            time.sleep(1.0)
+            if self._js_list(SHOP_NAME_DOM_JS):
+                return
+
+    def _js_list(self, script):
+        try:
+            value = self.browser.execute_script(script)
+        except Exception:
+            return []
+        return [item for item in (value or []) if isinstance(item, str)]
+
+    def save_results(self, df):
+        base.writeFiles(self.excel, df)
+
+    def _record(self, row, index, status, error_code=None, message=None, started=None):
+        if self.result_writer is None:
+            return
+        try:
+            product_id = str(product_code_from_row(row, "商品ID"))
+        except Exception:
+            product_id = self._clean_text_value(row.get("商品ID", "")) if hasattr(row, "get") else ""
+        duration_ms = round((time.monotonic() - started) * 1000) if started is not None else 0
+        self.result_writer.record(product_id, int(index) + 1, status,
+                                  error_code=error_code, message=message,
+                                  duration_ms=duration_ms)
+
+    @staticmethod
+    def _has_result(value):
+        return value is not None and str(value) not in ("", "nan")
+
+    @staticmethod
+    def _collect_indexed_values(row, base_name):
+        values = []
+        index = 0
+        while True:
+            column = base_name if index == 0 else f"{base_name}.{index}"
+            if column not in row.index:
+                break
+            value = row[column]
+            if value is not None and str(value) not in ("", "nan"):
+                values.append(str(value))
+            index += 1
+        return values
+
+    @staticmethod
+    def _extract_package_quantity(package_type):
+        match = re.search(r"\d+(?:\.\d+)?", str(package_type))
+        return match.group(0) if match else str(package_type)
+
+    @staticmethod
+    def _normalize_package_label(package_type):
+        text = str(package_type).strip()
+        if text.endswith("装"):
+            text = text[:-1]
+        if text and text[-1].isdigit():
+            text = f"{text}盒"
+        return text
+
+    @staticmethod
+    def _format_item_summary(row):
+        return " | ".join(
+            [
+                f"商品ID={row.get('商品ID', '')}",
+                f"品牌={row.get('品牌', '')}",
+                f"规格={row.get('商品规格', '')}",
+                f"批准文号={row.get('批准文号', '')}",
+            ]
+        )
+
+    def wait_for_element(self, xpath, timeout=10):
+        return self.driver.wait_for_element(xpath, timeout)
+
+    @property
+    def login_phone(self):
+        """登录手机号：由运行环境注入（KS_LOGIN_PHONE），不写进包和参数文件。"""
+        return os.getenv("KS_LOGIN_PHONE", "").strip()
+
     def log_step(self, stage, detail=""):
         message = f"[快手] {stage}"
         item_summary = getattr(self, "current_item_summary", "")
@@ -112,8 +400,10 @@ class KuaishouSaleSelenium:
             message = f"{message} | {detail}"
         print(message)
 
-    def set_error(self, message):
+    def set_error(self, message, code=""):
         self.error_message = message
+        if code:
+            self.error_code = code
         return False
 
     def wait_after_ui_action(self):
@@ -202,20 +492,50 @@ class KuaishouSaleSelenium:
             if "结果" not in df.columns:
                 df["结果"] = ""
             self.error_message = ""
+            # 登录：固定走开店引导页（biz=zone），短信验证码登录。
+            # 触发二次验证（语音验证码）时直接抛错退出，不做自动处理。
+            try:
+                ensure_logged_in(
+                    self.browser,
+                    wait_seconds=self.wait_login_seconds,
+                    log=self.log_step,
+                    phone=self.login_phone,
+                )
+            except SecondVerificationRequired as exc:
+                self.set_error(str(exc), exc.code)
+                self.log_step("登录失败", str(exc))
+                print(self.error_message)
+                return
+            except LoginError as exc:
+                self.set_error(f"快手登录失败：{exc.message}", exc.code)
+                self.log_step("登录失败", f"{exc.code} {exc.message}")
+                print(self.error_message)
+                return
+
             # The shop header is rendered on the seller home, not the standard
             # product page used by the existing shelving flow.
             self.browser.get("https://syt.kwaixiaodian.com/zones/home")
             # 统一缩放到 90%：不同机器的分辨率/系统缩放不一致，放大时虚拟列表渲染不足
             set_page_zoom(self.browser, 90, log=self.log_step)
-            if not self.wait_for_element('//div[@id="DropDownContainer"]', self.wait_login_seconds):
-                self.set_error("请先登录快手小店后台")
-                print(self.error_message)
-                return
+            if not self.wait_for_element('//div[@id="DropDownContainer"]', 30):
+                # 页面改版后这个头部容器可能不存在，交给下面的店铺名兜底判断
+                self.log_step("首页头部未出现", "继续尝试读取店铺名")
             try:
                 # 注入共享 client：禁售校验与控价查的是同一份店铺配置，
                 # 共用实例后整轮上架只查一次（不注入则两条链路各查一次）
-                self.banned_preflight = make_preflight(
-                    self.browser, "ks", timeout=600, client=get_shared_client())
+                shop_name = self.resolve_shop_name()
+                if not shop_name:
+                    if "login" in str(getattr(self.browser, "current_url", "")).lower():
+                        self.set_error("登录态失效，已跳回登录页", "LOGIN_STATE_LOST")
+                    else:
+                        self.set_error(
+                            "首页未获取到店铺名称，无法做禁售/控价校验（页面可能已改版）",
+                            "SHOP_NAME_NOT_FOUND",
+                        )
+                    print(self.error_message)
+                    return
+                self.banned_preflight = BannedChannelPreflight(
+                    "ks", shop_name, client=get_shared_client())
                 self.log_step("登录店铺已确认", self.banned_preflight.shop_name)
             except Exception as exc:
                 self.error_message = f"禁售校验失败，禁止上架：无法读取店铺名称: {exc}"

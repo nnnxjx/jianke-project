@@ -61,6 +61,7 @@ _hidden.extend(
         "common.utils.driver",
         "kuaishou_sale",
         "kuaishou_sale.main_selenium",
+        "kuaishou_sale.login",
         # Selenium / driver
         "selenium",
         "selenium.webdriver.chrome.service",

@@ -39,6 +39,7 @@ class KuaishouSale(KuaishouSaleSelenium):
         self.browser = undriver_detection()
         self.driver = Driver(self.browser)
         self.error_message = ""
+        self.error_code = ""
         self.current_item_summary = ""
         self.banned_preflight = None
         self._browser_quit = False
@@ -172,7 +173,9 @@ def main(argv=None) -> int:
         bot = KuaishouSale(source, wait_login_seconds, result_excel=output,
                            result_writer=result_writer)
         bot.start()
-        result = result_writer.flush(error="PROCESS_FAILED" if bot.error_message else None)
+        result = result_writer.flush(
+            error=(bot.error_code or "PROCESS_FAILED") if bot.error_message else None
+        )
         return 0 if result["status"] == "SUCCEEDED" else 1
     except Exception as exc:
         if result_writer is not None:
