@@ -148,10 +148,8 @@ class AgentOperationRepository:
                     or row["process_version_id"] != evidence.processVersionId):
                 raise EventRejected("EXECUTION_LINK_UNVERIFIED")
 
-    def list(self, sources, filters, start, end, position, limit):
+    def list(self, filters, start, end, position, limit):
         query = select(operation).where(operation.c.created_at >= start, operation.c.created_at < end)
-        if sources is not None:
-            query = query.where(operation.c.source_system.in_(sources))
         for field, value in filters.items():
             query = query.where(operation.c[field] == value)
         if position is not None:
@@ -162,11 +160,9 @@ class AgentOperationRepository:
         with self.engine.connect() as conn:
             return conn.execute(query.order_by(operation.c.created_at.desc(), operation.c.id.desc()).limit(limit)).mappings().all()
 
-    def detail(self, sources, record_id, event_after, event_limit, execution_after, execution_limit):
+    def detail(self, record_id, event_after, event_limit, execution_after, execution_limit):
         with self.engine.connect() as conn:
             query = select(operation).where(operation.c.id == record_id)
-            if sources is not None:
-                query = query.where(operation.c.source_system.in_(sources))
             row = conn.execute(query).mappings().first()
             if row is None:
                 return None

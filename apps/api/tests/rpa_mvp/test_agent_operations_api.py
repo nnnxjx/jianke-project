@@ -1,13 +1,16 @@
+from base64 import b64encode
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from hmac import compare_digest
 from ipaddress import ip_address
 
 import pytest
+from fastapi import FastAPI, Request, Response
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, event as sqlalchemy_event, func, insert, select
 from sqlalchemy.exc import OperationalError
 
-from app.agent_operations.gateway_identity import GatewayPrincipal, gateway_principal
+from app.agent_operations.gateway_identity import GatewayPrincipal, gateway_write_principal
 from app.agent_operations.schema import event, metadata, operation
 from app.config import Settings
 from app.main import create_app
@@ -33,7 +36,7 @@ def setup(repository, monkeypatch, tmp_path):
     rpa_metadata.create_all(engine)
     repository.runtime_settings = Settings.from_mapping({
         "storage": {"provider": "local"},
-        "agent_log": {"shared_read_sources": ["java-mcp"]},
+        "agent_log": {"read_enabled": True},
     })
     app = create_app(repository)
     with TestClient(app) as client:
@@ -41,7 +44,7 @@ def setup(repository, monkeypatch, tmp_path):
 
 
 def principal(app, value=OWNER):
-    app.dependency_overrides[gateway_principal] = lambda: value
+    app.dependency_overrides[gateway_write_principal] = lambda: value
 
 
 def item(seq=1, *, key="op-1", event_id=None, event_type="TOOL_STARTED", status="STARTED", **fields):
@@ -85,7 +88,8 @@ def seed_executions(engine):
         ])
 
 
-def test_default_deny_and_read_write_permissions(setup):
+@pytest.mark.parametrize("disabled_config", [{}, {"read_enabled": False}])
+def test_default_deny_and_read_write_permissions(setup, disabled_config):
     client, app, engine = setup
     forged = {"Authorization": "Basic ZmFrZTpmYWtl", "X-Authenticated-Service": "java-mcp",
               "X-Forwarded-User": "java-mcp", "X-Forwarded-For": "192.0.2.1"}
@@ -96,74 +100,126 @@ def test_default_deny_and_read_write_permissions(setup):
     record_id = post(client, item())["items"][0]["operationRecordId"]
     app.dependency_overrides.clear()
 
-    with TestClient(create_app(OtpRepository(engine))) as disabled:
+    repository = OtpRepository(engine)
+    repository.runtime_settings = Settings.from_mapping({"agent_log": disabled_config})
+    with TestClient(create_app(repository)) as disabled:
         for path in (ROOT, f"{ROOT}/{record_id}"):
             response = disabled.get(path, headers=forged)
             assert response.status_code == 403
             assert response.json() == {"code": "AGENT_LOG_READ_FORBIDDEN"}
-    assert client.get(ROOT, headers=forged).status_code == 401
-    assert client.get(f"{ROOT}/{record_id}", headers=forged).status_code == 401
-    principal(app)
     assert [row["id"] for row in client.get(ROOT).json()["items"]] == [record_id]
     assert client.get(f"{ROOT}/{record_id}").status_code == 200
 
 
-def test_gateway_write_binds_socket_peer_and_fixed_source(setup):
+def test_gateway_basic_for_all_routes_keeps_server_data_scope(setup):
     _, _, engine = setup
     repository = OtpRepository(engine)
+    payload = {"events": [item()]}
     repository.runtime_settings = Settings.from_mapping({
         "storage": {"provider": "local"},
         "agent_log": {
-            "shared_read_sources": ["java-mcp"],
-            "gateway_write": {"source_system": "java-mcp", "trusted_peer_ips": ["192.0.2.20"]},
+            "read_enabled": True,
+            "gateway_write": {"source_system": "java-mcp", "trusted_peer_ips": ["192.0.2.20"],
+                              "post_enabled": True},
         },
     })
     app = create_app(repository)
-    payload = {"events": [item()]}
-    with TestClient(app, client=("192.0.2.20", 12345)) as unknown_transport:
-        assert unknown_transport.post(BATCH, json=payload).status_code == 401
-        assert unknown_transport.get(ROOT).status_code == 401
-
     assert build_server(app).config.proxy_headers is False
     forged = {"X-Forwarded-For": "192.0.2.20", "Forwarded": "for=192.0.2.20",
-              "X-Authenticated-Service": "java-mcp", "X-Source-System": "other"}
-    with TestClient(app, client=("192.0.2.21", 12345)) as direct:
-        assert direct.post(BATCH, json=payload, headers=forged).status_code == 401
-        assert direct.get(ROOT, headers=forged).status_code == 401
-    with TestClient(app, client=("192.0.2.20", 12345)) as gateway:
-        injection = item(sourceSystem="other")
-        assert post(gateway, injection)["items"][0]["code"] == "EVENT_INVALID"
-        accepted = gateway.post(BATCH, json=payload, headers=forged)
+              "X-Authenticated-Service": "other", "X-Source-System": "other"}
+    basic = "Basic " + b64encode(b"fixture-user:local-only").decode("ascii")
+    forwarding_results = []
+    external_root = "/rpaPlatform/agent-operations"
+    external_batch = external_root + "/events/batch"
+    fake_gateway = FastAPI()
+
+    @fake_gateway.post(external_batch)
+    @fake_gateway.get(external_root)
+    @fake_gateway.get(external_root + "/{record_id}")
+    async def forward(request: Request):
+        if not compare_digest(request.headers.get("authorization", "").encode("utf-8"), basic.encode("ascii")):
+            return Response(status_code=401, headers={"WWW-Authenticate": "Basic"})
+        forwarded_headers = dict(forged)
+        if "content-type" in request.headers:
+            forwarded_headers["Content-Type"] = request.headers["content-type"]
+        path = ROOT + request.url.path.removeprefix(external_root)
+        reply = backend.request(request.method, path, content=await request.body(),
+                                params=request.query_params.multi_items(), headers=forwarded_headers)
+        forwarding_results.append(reply.status_code)
+        return Response(reply.content, status_code=reply.status_code, media_type="application/json")
+
+    with TestClient(app, client=("192.0.2.21", 12345)) as backend, TestClient(fake_gateway) as external:
+        assert external.post(external_batch, json=payload, headers=forged).status_code == 401
+        assert external.post(external_batch, json=payload, auth=("wrong-user", "wrong")).status_code == 401
+        assert external.get(external_root, headers=forged).status_code == 401
+        assert external.get(external_root, auth=("wrong-user", "wrong")).status_code == 401
+        assert forwarding_results == []
+        credentials = {"Authorization": basic}
+        injection = external.post(external_batch, headers=credentials, json={"events": [item(sourceSystem="other")]})
+        assert injection.json()["items"][0]["code"] == "EVENT_INVALID"
+        accepted = external.post(external_batch, headers=credentials, json=payload)
         assert accepted.status_code == 200
         assert accepted.json()["items"][0]["result"] == "ACCEPTED"
         record_id = accepted.json()["items"][0]["operationRecordId"]
-        assert post(gateway, item())["items"][0]["result"] == "DUPLICATE"
-        detail = gateway.get(f"{ROOT}/{record_id}").json()["operation"]
+        duplicate = external.post(external_batch, headers=credentials, json=payload)
+        assert duplicate.json()["items"][0]["result"] == "DUPLICATE"
+        assert duplicate.json()["items"][0]["eventRecordId"] == accepted.json()["items"][0]["eventRecordId"]
+        detail_path = f"{external_root}/{record_id}"
+        assert external.get(detail_path, headers=forged).status_code == 401
+        assert [row["id"] for row in external.get(external_root, headers=credentials).json()["items"]] == [record_id]
+        no_matches = external.get(external_root, params={"sourceSystem": "other"}, headers=credentials)
+        assert no_matches.status_code == 200
+        assert no_matches.json()["items"] == []
+        detail = external.get(detail_path, headers=credentials).json()["operation"]
         assert detail["sourceSystem"] == "java-mcp"
         assert detail["sourceIp"] is None
+        assert forwarding_results == [200] * 6
     with engine.connect() as conn:
         stored_ip, origin = conn.execute(select(operation.c.source_ip, operation.c.source_ip_origin)).one()
-    assert (stored_ip, origin) == (ip_address("192.0.2.20").packed, "tcp-peer")
+        assert conn.execute(select(func.count()).select_from(event)).scalar_one() == 1
+    assert (stored_ip, origin) == (ip_address("192.0.2.21").packed, "tcp-peer")
 
 
-def test_all_source_read_is_shared_with_future_sources_and_still_requires_gateway(setup):
+def test_gateway_basic_post_can_be_enabled_without_read_or_raw_peer_metadata(setup):
     _, _, engine = setup
     repository = OtpRepository(engine)
-    repository.runtime_settings = Settings.from_mapping({"agent_log": {"shared_read_all_sources": True}})
+    repository.runtime_settings = Settings.from_mapping({"agent_log": {
+        "gateway_write": {"source_system": "java-mcp", "post_enabled": True},
+    }})
     app = create_app(repository)
     with TestClient(app) as client:
-        assert client.get(ROOT).status_code == 401
+        assert post(client, item())["items"][0]["result"] == "ACCEPTED"
+        assert client.get(ROOT).status_code == 403
+    with engine.connect() as conn:
+        assert conn.execute(select(operation.c.source_ip, operation.c.source_ip_origin)).one() == (None, None)
+
+
+def test_read_enabled_lists_paginates_and_reads_details_across_sources(setup):
+    _, _, engine = setup
+    repository = OtpRepository(engine)
+    repository.runtime_settings = Settings.from_mapping({"agent_log": {"read_enabled": True}})
+    app = create_app(repository)
+    with TestClient(app) as client:
+        assert client.get(ROOT).json()["items"] == []
         assert client.post(BATCH, json={"events": [item()]}).status_code == 401
         principal(app)
         first = post(client, item(key="first"))["items"][0]["operationRecordId"]
         principal(app, GatewayPrincipal(write_source="future-source"))
         second = post(client, item(key="future"))["items"][0]["operationRecordId"]
-        assert {row["id"] for row in client.get(ROOT).json()["items"]} == {first, second}
+        rows = client.get(ROOT).json()["items"]
+        assert {(row["id"], row["sourceSystem"]) for row in rows} == {
+            (first, "java-mcp"), (second, "future-source"),
+        }
+        page = client.get(ROOT, params={"limit": 1}).json()
+        assert page["hasMore"]
+        next_page = client.get(ROOT, params={"limit": 1, "cursor": page["nextCursor"]}).json()
+        assert not next_page["hasMore"]
+        assert {row["id"] for row in page["items"] + next_page["items"]} == {first, second}
         assert [row["id"] for row in client.get(ROOT, params={"sourceSystem": "future-source"}).json()["items"]] == [second]
-        assert client.get(f"{ROOT}/{first}").status_code == 200
-        assert client.get(f"{ROOT}/{second}").status_code == 200
+        assert client.get(f"{ROOT}/{first}").json()["operation"]["sourceSystem"] == "java-mcp"
+        assert client.get(f"{ROOT}/{second}").json()["operation"]["sourceSystem"] == "future-source"
         app.dependency_overrides.clear()
-        assert client.get(f"{ROOT}/{second}", headers={"X-Source-System": "future-source"}).status_code == 401
+        assert client.post(BATCH, json={"events": [item(key="third")]}).status_code == 401
 
 
 def test_all_process_links_require_existing_process_and_matching_evidence(setup):
@@ -177,7 +233,7 @@ def test_all_process_links_require_existing_process_and_matching_evidence(setup)
     assert post(client, link(2, EXECUTIONS[1]))["items"][0]["code"] == "EXECUTION_LINK_UNVERIFIED"
 
 
-def test_batches_deduplicate_canonical_values_and_scope_by_source(setup):
+def test_batches_deduplicate_canonical_values_with_source_namespacing(setup):
     client, app, engine = setup
     principal(app)
     started = item()
@@ -204,9 +260,9 @@ def test_batches_deduplicate_canonical_values_and_scope_by_source(setup):
     other_id = second["items"][0]["operationRecordId"]
     assert other_id != operation_id
     headers = {"X-Authenticated-Service": "other", "X-Forwarded-User": "other"}
-    assert client.get(f"{ROOT}/{other_id}", headers=headers).status_code == 404
-    assert client.get(ROOT, params={"sourceSystem": "other"}, headers=headers).status_code == 403
-    assert [row["id"] for row in client.get(ROOT, headers=headers).json()["items"]] == [operation_id]
+    assert client.get(f"{ROOT}/{other_id}", headers=headers).json()["operation"]["sourceSystem"] == "other"
+    assert [row["id"] for row in client.get(ROOT, params={"sourceSystem": "other"}, headers=headers).json()["items"]] == [other_id]
+    assert {row["id"] for row in client.get(ROOT, headers=headers).json()["items"]} == {operation_id, other_id}
     assert [row["id"] for row in client.get(ROOT, params={"sourceSystem": "java-mcp"}).json()["items"]] == [operation_id]
     with engine.connect() as conn:
         assert conn.execute(select(func.count()).select_from(operation)).scalar_one() == 2

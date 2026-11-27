@@ -488,4 +488,4 @@ TaskExecution.status 使用 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCE
 已领取执行租约/心跳过期转为 FAILED/AGENT_LEASE_EXPIRED 并清除租约，不回队列；版本不可用通过错误响应表示，不是执行状态。
 当前 API 执行状态为 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。执行详情提供实际执行 Agent 的 `agentId`、`agentName`，未分配/未领取时为 null。Migration 012 加入待分配状态。
 
-Agent 操作日志 V1 由网关验证 Basic，FastAPI 校验实际 TCP 对端并应用共享读取范围。详见 [Agent 操作日志 V1](25-agent-operation-log-v1.md)。
+Agent 操作日志 V1 的 GET 和 POST 均由网关验证 Basic。GET 启用后允许查询全部来源，POST 仍限制写入来源和流程关联范围。读写开关默认关闭，验收防直连后方可启用。详见 [Agent 操作日志 V1](25-agent-operation-log-v1.md)。

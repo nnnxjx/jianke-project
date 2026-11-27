@@ -15,13 +15,13 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 
-from .gateway_identity import GatewayPrincipal, gateway_principal
+from .gateway_identity import GatewayPrincipal, gateway_write_principal
 from .repository import AgentOperationRepository
 from .schemas import BatchEnvelope, Id64, Id128, OperationStatus, OperationType, RecordId, Timestamp, parse_stamp, utc_json
 from .service import MAX_BODY, canonical, ingest_batch, utc_now
 
 logger = logging.getLogger(__name__)
-WriteIdentity = Annotated[GatewayPrincipal | None, Depends(gateway_principal)]
+WriteIdentity = Annotated[GatewayPrincipal | None, Depends(gateway_write_principal)]
 Cursor = Annotated[str, Field(min_length=1, max_length=512)]
 
 
@@ -148,13 +148,9 @@ def window(query, decoded, now):
 
 
 def register_agent_operation_routes(
-    app: FastAPI, repository: AgentOperationRepository, *, shared_read_sources: frozenset[str],
-    shared_read_all_sources: bool = False,
+    app: FastAPI, repository: AgentOperationRepository, *, read_enabled: bool = False,
 ) -> None:
     router = APIRouter(prefix="/svc/agent-operations", tags=["agent-operations"])
-    # 仅显式全来源模式可跳过 SQL 的来源过滤，分页游标随读取策略绑定。
-    read_sources = None if shared_read_all_sources else shared_read_sources
-    read_scope = "all-sources" if shared_read_all_sources else sorted(shared_read_sources)
 
     @router.post("/events/batch", openapi_extra={"requestBody": {
         "required": True, "content": {"application/json": {"schema": BatchEnvelope.model_json_schema()}}
@@ -190,15 +186,12 @@ def register_agent_operation_routes(
             return error("AGENT_LOG_STORAGE_UNAVAILABLE", 503)
 
     @router.get("")
-    def list_operations(query: Annotated[ListQuery, Query()], principal: WriteIdentity):
-        if read_sources is not None and not read_sources:
-            return error("AGENT_LOG_READ_FORBIDDEN", 403)
-        if principal is None:
-            return error("AGENT_LOG_AUTH_REQUIRED", 401)
-        if read_sources is not None and query.sourceSystem and query.sourceSystem not in read_sources:
+    def list_operations(query: Annotated[ListQuery, Query()]):
+        if not read_enabled:
             return error("AGENT_LOG_READ_FORBIDDEN", 403)
         filters = {column: getattr(query, field) for field, column in LIST_FIELDS.items() if getattr(query, field) is not None}
-        scope = cursor_scope("list", read_scope, filters, query.fromTime, query.toTime)
+        # 保持已有全来源游标可用，同时继续绑定请求筛选条件和时间范围。
+        scope = cursor_scope("list", "all-sources", filters, query.fromTime, query.toTime)
         try:
             decoded = decode_cursor(query.cursor, scope) if query.cursor else None
             if query.cursor and decoded is None:
@@ -207,7 +200,7 @@ def register_agent_operation_routes(
         except (ValueError, OverflowError):
             return error("AGENT_LOG_CURSOR_INVALID" if query.cursor else "AGENT_LOG_TIME_RANGE_INVALID", 400)
         try:
-            rows = repository.list(read_sources, filters, start, end, position, query.limit + 1)
+            rows = repository.list(filters, start, end, position, query.limit + 1)
         except SQLAlchemyError:
             logger.warning("Agent operation list storage unavailable")
             return error("AGENT_LOG_STORAGE_UNAVAILABLE", 503)
@@ -222,13 +215,11 @@ def register_agent_operation_routes(
         }
 
     @router.get("/{id}")
-    def get_operation(id: RecordId, query: Annotated[DetailQuery, Query()], principal: WriteIdentity):
-        if read_sources is not None and not read_sources:
+    def get_operation(id: RecordId, query: Annotated[DetailQuery, Query()]):
+        if not read_enabled:
             return error("AGENT_LOG_READ_FORBIDDEN", 403)
-        if principal is None:
-            return error("AGENT_LOG_AUTH_REQUIRED", 401)
-        event_scope = cursor_scope("event", id, read_scope)
-        execution_scope = cursor_scope("execution", id, read_scope)
+        event_scope = cursor_scope("event", id, "all-sources")
+        execution_scope = cursor_scope("execution", id, "all-sources")
         try:
             event_after = decode_cursor(query.eventCursor, event_scope) if query.eventCursor else 0
             execution_after = decode_cursor(query.executionCursor, execution_scope) if query.executionCursor else ""
@@ -239,7 +230,7 @@ def register_agent_operation_routes(
         except ValueError:
             return error("AGENT_LOG_CURSOR_INVALID", 400)
         try:
-            detail = repository.detail(read_sources, id, event_after, query.eventLimit + 1,
+            detail = repository.detail(id, event_after, query.eventLimit + 1,
                                        execution_after, query.executionLimit + 1)
         except SQLAlchemyError:
             logger.warning("Agent operation detail storage unavailable")
