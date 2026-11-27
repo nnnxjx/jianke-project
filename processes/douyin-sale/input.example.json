@@ -1,5 +1,7 @@
 {
   "excelPath": "E:\\py-rpa\\data\\douyin.xlsx",
   "workDir": "./douyin-work",
+  "shopName": "示例店铺",
+  "loginPhone": "",
   "waitLoginSeconds": 300
 }

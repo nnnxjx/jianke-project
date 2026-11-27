@@ -175,11 +175,22 @@ def _post_process_spec(spec: str) -> str:
 
 
 
-def with_normalized_spec(row, normalized: NormalizedProduct):
-    """返回「商品规格」已替换为归一化规格的行副本（不改动 Excel 原始数据）。"""
+def with_normalized_product(row, normalized: NormalizedProduct):
+    """用归一化结果覆盖品牌/通用名/规格；接口字段为空时保留 Excel 原值。"""
     updated = row.copy()
-    updated["商品规格"] = normalized.spec
+    for column, value in (
+        ("品牌", normalized.brand),
+        ("通用名", normalized.common_name),
+        ("商品规格", normalized.spec),
+    ):
+        if value:
+            updated[column] = value
     return updated
+
+
+def with_normalized_spec(row, normalized: NormalizedProduct):
+    """兼容旧调用：等同于 with_normalized_product。"""
+    return with_normalized_product(row, normalized)
 
 
 def build_candidate_text(row) -> str:

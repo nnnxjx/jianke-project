@@ -1,8 +1,8 @@
 [project]
 name = "douyin-sale"
-version = "0.1.0"
+version = "0.1.11"
 description = "独立环境运行的抖音 Selenium 商品上架流程"
-requires-python = ">=3.11,<3.12"
+requires-python = ">=3.12,<3.13"
 dependencies = [
   "beautifulsoup4==4.13.4",
   "openpyxl==3.1.5",
@@ -11,10 +11,15 @@ dependencies = [
   "pyperclip==1.9.0",
   "pytest==8.3.5",
   "requests==2.32.3",
+  "rpa-sdk==0.2.0",
+  "setuptools>=68,<81",
   "selenium==4.25.0",
   "undetected-chromedriver==3.5.5",
   "webdriver-manager==4.0.2",
 ]
+
+[tool.uv.sources]
+rpa-sdk = { path = "resources/wheels/rpa_sdk-0.2.0-py3-none-any.whl" }
 
 [tool.uv]
 package = false

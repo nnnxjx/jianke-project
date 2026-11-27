@@ -1,11 +1,12 @@
 schemaVersion: 1
 code: douyin-sale
-version: 0.1.1
+version: 0.1.16
+
 name: 抖音商品上架 Selenium 独立流程
 description: 独立运行抖音 Selenium 商品上架流程
 owner: rpa-team
 runtime:
-  python: "3.11.9"
+  python: "3.12.4"
   entrypoint: src/main.py
   lockfile: requirements.lock
 execution:
@@ -28,6 +29,20 @@ parameters:
     workDir:
       type: string
       description: 结果工作簿与图片缓存目录
+    shopName:
+      type: string
+      title: 店铺名称
+      x-task-visible: true
+      description: 平台传入的店铺名称，用于生成独立浏览器缓存；同名店铺复用登录态，不填则使用当前默认缓存
+      minLength: 1
+    loginPhone:
+      type: string
+      title: 登录手机号
+      x-task-visible: true
+      description: 未登录时自动填写该手机号并发送验证码，随后从固定短信队列读取最新验证码；验证码不写入结果
+      pattern: "^1[23456789][0-9]{9}$"
+      minLength: 11
+      maxLength: 11
     waitLoginSeconds:
       type: integer
       minimum: 30

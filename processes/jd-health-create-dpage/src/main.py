@@ -31,7 +31,7 @@ except ModuleNotFoundError as error:
 from modules.catalog import (get_specs, max_spec_num, read_rows, write_results, FlowError)
 from modules.runtime import Runtime
 from modules.normalize import (NormalizeError, build_normalize_text,
-                               normalize_with_warmup, with_normalized_spec)
+                               normalize_with_warmup, with_normalized_product)
 from modules.precheck import check_one_product, build_preflight
 from modules.selectors import HOME_URL
 from workflows.jd import HealthPage, clean
@@ -141,9 +141,15 @@ def load_inputs(args):
     return {}, None
 
 
-def _writeback_spec(df, index):
-    def writeback(spec):
-        df.at[index, "商品规格"] = spec
+def _writeback_normalized(df, index):
+    def writeback(normalized):
+        for column, value in (
+            ("品牌", normalized.brand),
+            ("通用名", normalized.common_name),
+            ("商品规格", normalized.spec),
+        ):
+            if value and column in df.columns:
+                df.at[index, column] = value
     return writeback
 
 
@@ -183,13 +189,21 @@ def run_row(page, row, index, total, logger, publish=True,
         except NormalizeError as exc:
             raise FlowError(exc.code, str(exc)) from exc
         logger.info("spec.normalized",
-                    f"商品 {product_id} 规格归一化: {clean(row.get('商品规格')) or '-'} → {normalized.spec}",
+                    f"商品 {product_id} 归一化: "
+                    f"品牌[{clean(row.get('品牌')) or '-'}]→[{normalized.brand or '-'}] "
+                    f"通用名[{clean(row.get('通用名')) or '-'}]→[{normalized.common_name or '-'}] "
+                    f"规格[{clean(row.get('商品规格')) or '-'}]→[{normalized.spec}]",
                     productId=product_id, sourceText=source_text,
+                    rawBrand=clean(row.get("品牌")),
+                    normalizedBrand=normalized.brand,
+                    rawCommonName=clean(row.get("通用名")),
+                    normalizedCommonName=normalized.common_name,
                     rawSpec=clean(row.get("商品规格")),
-                    normalizedSpec=normalized.spec, cacheHit=normalized.cache_hit)
+                    normalizedSpec=normalized.spec,
+                    cacheHit=normalized.cache_hit)
         if on_normalized:
-            on_normalized(normalized.spec)
-        row = with_normalized_spec(row, normalized)
+            on_normalized(normalized)
+        row = with_normalized_product(row, normalized)
     with logger.step("create", "药品标品库查询并建品"):
         page.create_by_approval(row)
     specs = get_specs(row, page.max_spec_num)
@@ -404,7 +418,7 @@ def main(argv=None):
                         with log.context(productId=product_id, excelRow=int(index) + 1):
                             spec_report = run_row(page, row, index, len(df), logger, publish=publish,
                                                   normalize_base_url=normalize_base_url,
-                                                  on_normalized=_writeback_spec(df, index))
+                                                  on_normalized=_writeback_normalized(df, index))
                         spec_report = spec_report or {}
                         success_message = _format_success_message(spec_report)
                         df.at[index, "结果"] = success_message
@@ -428,14 +442,34 @@ def main(argv=None):
                                 text = f"控价未通过: {detail}"
                             elif code == "RX_LIMIT_BLOCKED":
                                 text = f"处方限量未通过: {detail}"
+                            elif code == "STD_NOT_FOUND":
+                                text = f"标品库无该商品: {detail}"
+                            elif code == "STD_QUERY_MISMATCH":
+                                text = f"标品查询条件不匹配: {detail}"
+                            elif code == "STD_BUILD_MATCH_MISMATCH":
+                                text = f"标品候选四字段匹配不上: {detail}"
+                            elif code == "STD_BUILD_AMBIGUOUS":
+                                text = f"标品候选多条匹配: {detail}"
                             else:
                                 text = f"失败({code}): {detail}"
                         else:
                             text = f"{type(exc).__name__}: {exc}"
                         df.at[index, "结果"] = text
-                        item.update(status="BLOCKED" if code in ("BANNED_BLOCKED", "PRICE_BLOCKED", "STD_NOT_FOUND",
-                                                                 "APPROVAL_EMPTY") else "FAILED",
-                                    errorCode=code, message=text)
+                        blocked_codes = {
+                            "BANNED_BLOCKED",
+                            "PRICE_BLOCKED",
+                            "RX_LIMIT_BLOCKED",
+                            "APPROVAL_EMPTY",
+                            "STD_NOT_FOUND",
+                            "STD_QUERY_MISMATCH",
+                            "STD_BUILD_MATCH_MISMATCH",
+                            "STD_BUILD_AMBIGUOUS",
+                        }
+                        item.update(
+                            status="BLOCKED" if code in blocked_codes else "FAILED",
+                            errorCode=code,
+                            message=text,
+                        )
                         logger.error("product.failed", text, errorCode=code, productId=product_id)
                         status = 1
                     finally:
