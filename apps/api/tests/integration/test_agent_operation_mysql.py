@@ -9,7 +9,6 @@ import pytest
 from sqlalchemy import create_engine, func, inspect, select
 from sqlalchemy.engine import make_url
 
-from app.agent_operations.gateway_identity import GatewayPrincipal
 from app.agent_operations.repository import AgentOperationRepository
 from app.agent_operations.schema import event
 from app.agent_operations.schemas import OperationEventIn
@@ -152,7 +151,6 @@ def test_agent_log_migration_preserves_existing_otp_upgrade(isolated_engine):
 def test_mysql_repository_concurrent_replay(isolated_engine):
     migrate_schema(isolated_engine)
     repo = AgentOperationRepository(isolated_engine)
-    principal = GatewayPrincipal(write_source="java-mcp")
     item = OperationEventIn.model_validate({
         "eventId": "test-event", "eventSeq": 1, "eventType": "TOOL_STARTED", "eventStatus": "STARTED",
         "occurredAt": "2025-01-01T00:00:00Z",
@@ -160,8 +158,9 @@ def test_mysql_repository_concurrent_replay(isolated_engine):
                       "operationType": "PRODUCT_PUBLISH"},
     })
     with ThreadPoolExecutor(max_workers=6) as pool:
-        results = list(pool.map(lambda _: repo.append(principal, item, datetime(2025, 1, 1)), range(12)))
+        results = list(pool.map(lambda _: repo.append(None, item, datetime(2025, 1, 1)), range(12)))
     assert [result[0] for result in results].count("ACCEPTED") == 1
     assert [result[0] for result in results].count("DUPLICATE") == 11
     with isolated_engine.connect() as conn:
         assert conn.execute(select(func.count()).select_from(event)).scalar_one() == 1
+        assert conn.execute(select(event.c.source_system)).scalar_one() == "mcp"

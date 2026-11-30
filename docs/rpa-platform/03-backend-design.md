@@ -281,4 +281,4 @@ Agent claim 时即将执行转为 RUNNING。Scheduler/claim 检查过期租约�
 已领取执行租约/心跳过期转为 FAILED/AGENT_LEASE_EXPIRED 并清除租约，不回队列；版本不可用通过错误响应表示，不是执行状态。
 当前数据库/API/Agent/Web 执行状态为 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。Migration 012 增加待分配状态并将 `task_plan.agent_id` 改为可空。
 
-Agent 操作日志 V1 读写均由网关验证 Basic。FastAPI 通过独立开关控制全来源查询和写入，写入使用服务端固定来源。详见 [Agent 操作日志 V1](25-agent-operation-log-v1.md)。
+Agent 操作日志 V1 读写均由网关验证 Basic。FastAPI 查询覆盖全部来源，写入使用固定来源 `mcp` 并执行事件及关联证据校验。详见 [Agent 操作日志 V1](25-agent-operation-log-v1.md)。

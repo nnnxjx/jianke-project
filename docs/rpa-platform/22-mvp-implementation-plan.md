@@ -94,4 +94,4 @@ POST /api/v1/agents/{agent_id}/revoke
 4. 完成 M6：Web 页面和日志筛选。
 5. 完成 M7：迁移、COS/Nacos 配置与部署验证。
 
-Agent 操作日志 V1 的共享查询与批量写入均采用网关 Basic，通过独立开关在防直连验收后启用。实现与验收范围见 [Agent 操作日志 V1](25-agent-operation-log-v1.md)。
+Agent 操作日志 V1 的全来源查询与批量写入均采用网关 Basic，发布前须完成防直连验收。实现与验收范围见 [Agent 操作日志 V1](25-agent-operation-log-v1.md)。
