@@ -61,6 +61,18 @@ export function ChannelPage() {
     if (typeof fetch === "undefined") return;
     fetch(apiBase + "/api/v1/otp/queues/" + queueId + "/channels").then((response) => response.ok ? response.json() : Promise.reject()).then((payload) => { setChannels(Array.isArray(payload.items) ? payload.items : []); }).catch(() => { setChannels([]); });
   }
+  async function resetMessages(queueId: string) {
+    try {
+      const response = await fetch(apiBase + "/api/v1/otp/queues/" + queueId + "/messages/reset", { method: "POST" });
+      if (!response.ok) throw new Error("QUEUE_MESSAGE_RESET_FAILED");
+      const payload = await response.json();
+      messageApi.success("已重置 " + Number(payload?.resetCount ?? 0) + " 条未消费消息");
+      loadMessages(queueId, messagePage);
+      loadQueues(search);
+    } catch {
+      messageApi.error("重置失败，请稍后重试");
+    }
+  }
   function openDetail(queue: Queue) { setSelectedId(queue.queueId); setDetailOpen(true); setMessagePage(1); setMessages([]); setMessageTotal(0); loadMessages(queue.queueId); loadChannels(queue.queueId); }
   function openCreate() { setSelectedId(null); setEditingId(null); form.resetFields(); form.setFieldsValue({ consumeOrder: "FIFO", messageTtlMinutes: 5 }); setFormOpen(true); }
   function openEdit(queue: Queue) { setSelectedId(queue.queueId); setEditingId(queue.queueId); form.setFieldsValue({ queueName: queue.queueName, consumeOrder: queue.consumeOrder, messageTtlMinutes: queue.messageTtlMinutes, remark: queue.remark }); setFormOpen(true); }
@@ -178,7 +190,7 @@ export function ChannelPage() {
       </Layout>
     </Layout>
     <Modal title={selected ? "队列详情：" + selected.queueName : "队列详情"} open={detailOpen} onCancel={() => setDetailOpen(false)} footer={null} width={1100} destroyOnHidden>
-      {selected && <><Descriptions bordered column={{ xs: 1, sm: 2 }} items={[{ key: "id", label: "队列 ID", children: selected.queueId }, { key: "name", label: "队列名称", children: selected.queueName }, { key: "pending", label: "待消费", children: selected.pendingCount }, { key: "consumed", label: "已消费", children: selected.consumedCount }, { key: "order", label: "消费顺序", children: selected.consumeOrder === "FIFO" ? "先进先出" : "后进先出" }, { key: "ttl", label: "消息失效时长", children: selected.messageTtlMinutes + " 分钟" }, { key: "remark", label: "备注", children: selected.remark || "-" }]} /><Typography.Title level={5} className="message-title">关联通道</Typography.Title><Table rowKey="channelId" columns={channelColumns} dataSource={channels} scroll={{ x: 900 }} locale={{ emptyText: "暂无关联通道" }} pagination={false} size="small" /><Typography.Title level={5} className="message-title">消息列表</Typography.Title><Table rowKey="messageId" columns={messageColumns} dataSource={messages} scroll={{ x: 1000 }} locale={{ emptyText: "暂无消息" }} pagination={{ current: messagePage, pageSize: 10, total: messageTotal, onChange: (page) => { setMessagePage(page); loadMessages(selected.queueId, page); } }} /></>}
+      {selected && <><Descriptions bordered column={{ xs: 1, sm: 2 }} items={[{ key: "id", label: "队列 ID", children: selected.queueId }, { key: "name", label: "队列名称", children: selected.queueName }, { key: "pending", label: "待消费", children: selected.pendingCount }, { key: "consumed", label: "已消费", children: selected.consumedCount }, { key: "order", label: "消费顺序", children: selected.consumeOrder === "FIFO" ? "先进先出" : "后进先出" }, { key: "ttl", label: "消息失效时长", children: selected.messageTtlMinutes + " 分钟" }, { key: "remark", label: "备注", children: selected.remark || "-" }]} /><Typography.Title level={5} className="message-title">关联通道</Typography.Title><Table rowKey="channelId" columns={channelColumns} dataSource={channels} scroll={{ x: 900 }} locale={{ emptyText: "暂无关联通道" }} pagination={false} size="small" /><div className="message-header" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, margin: "16px 0 8px" }}><Typography.Title level={5} className="message-title" style={{ margin: 0 }}>消息列表</Typography.Title><Popconfirm title="重置未消费消息" description={"将把该队列下 " + (selected?.pendingCount ?? 0) + " 条待消费消息标记为已消费，正在等待验证码的任务会失败。"} okText="确认重置" cancelText="取消" disabled={!selected?.pendingCount} onConfirm={() => selected && resetMessages(selected.queueId)}><Button size="small" danger disabled={!selected?.pendingCount}>重置未消费消息</Button></Popconfirm></div><Table rowKey="messageId" columns={messageColumns} dataSource={messages} scroll={{ x: 1000 }} locale={{ emptyText: "暂无消息" }} pagination={{ current: messagePage, pageSize: 10, total: messageTotal, onChange: (page) => { setMessagePage(page); loadMessages(selected.queueId, page); } }} /></>}
     </Modal>
     <Modal title={editingId ? "编辑队列" : "新增队列"} open={formOpen} onCancel={() => setFormOpen(false)} onOk={() => form.submit()} okText="保存" cancelText="取消" destroyOnHidden>
       <Form form={form} layout="vertical" onFinish={save}>

@@ -59,6 +59,40 @@ describe("队列管理", () => {
     expect(screen.getByText("暂无消息")).toBeInTheDocument();
   });
 
+  it("resets available messages from the queue detail", async () => {
+    const calls: Array<{ url: string; method?: string }> = [];
+    vi.stubGlobal("fetch", vi.fn((input: string, init?: RequestInit) => {
+      calls.push({ url: input, method: init?.method });
+      const body = input.includes("/messages/reset")
+        ? { queueId: "queue-pdd", resetCount: 3 }
+        : input.includes("/messages")
+          ? { items: [], total: 0 }
+          : input.includes("/channels")
+            ? { items: channelItems }
+            : { items: queueItems };
+      return Promise.resolve({ ok: true, status: 200, json: async () => body });
+    }));
+    renderPage();
+    fireEvent.click((await screen.findAllByRole("button", { name: "详情" }))[0]);
+    const resetButton = await screen.findByRole("button", { name: "重置未消费消息" });
+    expect(resetButton).toBeEnabled();
+    fireEvent.click(resetButton);
+    fireEvent.click(await screen.findByRole("button", { name: "确认重置" }));
+    await waitFor(() => expect(calls.some((call) => call.url.includes("/queues/queue-pdd/messages/reset") && call.method === "POST")).toBe(true));
+    expect(await screen.findByText("已重置 3 条未消费消息")).toBeInTheDocument();
+  }, 60000);
+
+  it("disables the reset button when the queue has nothing pending", async () => {
+    vi.stubGlobal("fetch", vi.fn((input: string) => Promise.resolve({
+      ok: true,
+      status: 200,
+      json: async () => input.includes("/messages") ? { items: [], total: 0 } : input.includes("/channels") ? { items: channelItems } : { items: [{ ...queueItems[0], pendingCount: 0 }] },
+    })));
+    renderPage();
+    fireEvent.click((await screen.findAllByRole("button", { name: "详情" }))[0]);
+    expect(await screen.findByRole("button", { name: "重置未消费消息" })).toBeDisabled();
+  });
+
   it("shows associated channels with phone and device in queue detail", async () => {
     renderPage();
     fireEvent.click((await screen.findAllByRole("button", { name: "详情" }))[0]);

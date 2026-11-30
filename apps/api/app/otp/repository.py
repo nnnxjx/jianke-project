@@ -256,6 +256,29 @@ class OtpRepository:
             rows = connection.execute(select(otp_message.c.status).select_from(otp_message.join(otp_channel, otp_message.c.channel_id == otp_channel.c.id)).where(otp_channel.c.queue_id == queue_id)).all()
         return sum(row.status == "AVAILABLE" for row in rows), sum(row.status == "CONSUMED" for row in rows)
 
+    def reset_queue_available_messages(self, queue_id) -> int:
+        """把队列下所有 AVAILABLE 消息标记为已消费（调试/运营清场用）。
+
+        语义边界（按需求约定）：
+        - 只改 AVAILABLE；EXPIRED / CONSUMED 保持原状；
+        - 不做物理删除：``otp_message`` 上有 (device_id, idempotency_key) 唯一约束，
+          删行会让同一台手机重发同一条短信时重复入库。
+        - ``consumer`` 固定为 ``reset:manual``，与真实消费区分，便于追溯。
+        """
+        self.get_queue(queue_id)
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        channel_ids = select(otp_channel.c.id).where(otp_channel.c.queue_id == queue_id)
+        with self.engine.begin() as connection:
+            result = connection.execute(
+                update(otp_message)
+                .where(
+                    otp_message.c.status == "AVAILABLE",
+                    otp_message.c.channel_id.in_(channel_ids),
+                )
+                .values(status="CONSUMED", consumed_at=now, consumer="reset:manual")
+            )
+        return int(result.rowcount or 0)
+
     def list_queue_messages(self, queue_id, *, page, page_size):
         self.get_queue(queue_id)
         query = select(otp_message).select_from(otp_message.join(otp_channel, otp_message.c.channel_id == otp_channel.c.id)).where(otp_channel.c.queue_id == queue_id)

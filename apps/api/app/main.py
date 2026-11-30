@@ -447,6 +447,18 @@ def create_app(repository: OtpRepository, *, rpa_repository: RpaPlatformReposito
             return error(str(exc.args[0]), 404)
         return {"items": [message_response(item) for item in items], "page": page, "pageSize": pageSize, "total": total}
 
+    @app.post("/api/v1/otp/queues/{queue_id}/messages/reset")
+    def reset_queue_messages(queue_id: str) -> dict:
+        """把该队列下所有 AVAILABLE 消息重置为 CONSUMED（仅调试/运营清场用）。
+
+        只影响 AVAILABLE：EXPIRED 与 CONSUMED 不变，也不删除任何数据。
+        """
+        try:
+            reset_count = repository.reset_queue_available_messages(queue_id)
+        except KeyError as exc:
+            return error(str(exc.args[0]), 404)
+        return {"queueId": queue_id, "resetCount": reset_count}
+
     @app.get("/api/v1/otp/queues/{queue_id}/channels")
     def list_queue_channels(queue_id: str) -> dict:
         """Channels bound to a queue, for Web queue-detail diagnostics."""
