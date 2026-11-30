@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from ipaddress import IPv4Address, IPv6Address
 
 from sqlalchemy import Engine, and_, insert, or_, select, update
 from sqlalchemy.dialects.mysql import insert as mysql_insert
@@ -8,11 +9,11 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 from ..rpa_platform.schema import process, process_version, task_execution
-from .gateway_identity import GatewayPrincipal
 from .schema import event, operation
 from .schemas import OperationEventIn, parse_stamp
 from .service import EventRejected, TERMINAL, event_hash, may_follow, new_ulid
 
+AGENT_LOG_SOURCE_SYSTEM = "mcp"
 METADATA = {
     "operation_id": "operationId", "trace_id": "traceId", "agent_source": "agentSource",
     "client_instance_id": "clientInstanceId", "tool_name": "toolName",
@@ -24,12 +25,12 @@ class AgentOperationRepository:
     def __init__(self, engine: Engine):
         self.engine = engine
 
-    def append(self, principal: GatewayPrincipal, item: OperationEventIn, received_at: datetime):
+    def append(self, source_ip: IPv4Address | IPv6Address | None, item: OperationEventIn, received_at: datetime):
         digest = event_hash(item)
         for _ in range(3):
             try:
                 with self.engine.begin() as conn:
-                    return self._append(conn, principal, item, received_at, digest)
+                    return self._append(conn, source_ip, item, received_at, digest)
             except IntegrityError as exc:
                 code = getattr(exc.orig, "sqlite_errorname", "")
                 args = getattr(exc.orig, "args", ())
@@ -43,16 +44,15 @@ class AgentOperationRepository:
         raise EventRejected("EVENT_WRITE_RETRY", retryable=True)
 
     @staticmethod
-    def _lock_operation(conn, principal, item, received_at):
-        source = principal.write_source
+    def _lock_operation(conn, source_ip, item, received_at):
         ref = item.operation
-        key_filter = (operation.c.source_system == source, operation.c.operation_key == ref.operationKey)
-        values = dict(id=new_ulid(), source_system=source, operation_key=ref.operationKey,
+        key_filter = (operation.c.source_system == AGENT_LOG_SOURCE_SYSTEM, operation.c.operation_key == ref.operationKey)
+        values = dict(id=new_ulid(), source_system=AGENT_LOG_SOURCE_SYSTEM, operation_key=ref.operationKey,
                       tool_name=ref.toolName, operation_type=ref.operationType,
                       created_at=received_at, updated_at=received_at)
         # 只记录首次入库时的对端，后续上报不覆盖已有地址或历史空值。
-        if principal.source_ip is not None and principal.source_ip_origin:
-            values.update(source_ip=principal.source_ip.packed, source_ip_origin=principal.source_ip_origin)
+        if source_ip is not None:
+            values.update(source_ip=source_ip.packed, source_ip_origin="tcp-peer")
         if conn.dialect.name == "sqlite":
             statement = sqlite_insert(operation).values(**values).on_conflict_do_nothing(
                 index_elements=[operation.c.source_system, operation.c.operation_key]
@@ -62,8 +62,8 @@ class AgentOperationRepository:
         conn.execute(statement)
         return conn.execute(select(operation).where(*key_filter).with_for_update()).mappings().one()
 
-    def _append(self, conn, principal, item, received_at, digest):
-        row = self._lock_operation(conn, principal, item, received_at)
+    def _append(self, conn, source_ip, item, received_at, digest):
+        row = self._lock_operation(conn, source_ip, item, received_at)
         source, operation_id = row["source_system"], row["id"]
         duplicate = conn.execute(select(event).where(
             event.c.source_system == source, event.c.event_id == item.eventId
@@ -86,7 +86,7 @@ class AgentOperationRepository:
                 values[column] = incoming
             elif row[column] != incoming:
                 raise EventRejected("OPERATION_METADATA_CONFLICT")
-        self._check_execution(conn, principal, item, operation_events)
+        self._check_execution(conn, item, operation_events)
 
         occurred = parse_stamp(item.occurredAt)
         status = item.eventStatus
@@ -123,7 +123,7 @@ class AgentOperationRepository:
         return previous
 
     @staticmethod
-    def _check_execution(conn, principal, item, operation_events):
+    def _check_execution(conn, item, operation_events):
         if item.eventType == "RPA_STATUS_OBSERVED":
             existing = conn.execute(select(event.c.id).where(
                 operation_events, event.c.execution_id == item.executionId,
@@ -142,9 +142,7 @@ class AgentOperationRepository:
             ).select_from(execution_process).where(task_execution.c.id == item.executionId)).mappings().first()
             if not row or row["id"] != item.executionId:
                 raise EventRejected("RPA_EXECUTION_NOT_FOUND")
-            process_id = row["process_id"]
-            authorized_process = process_id and (principal.link_all_processes or process_id in principal.link_process_ids)
-            if (not authorized_process or row["plan_id"] != evidence.taskPlanId
+            if (not row["process_id"] or row["plan_id"] != evidence.taskPlanId
                     or row["process_version_id"] != evidence.processVersionId):
                 raise EventRejected("EXECUTION_LINK_UNVERIFIED")
 

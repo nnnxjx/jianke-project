@@ -7,12 +7,12 @@
 - 两张表 `agent_operation`、`agent_operation_event`。一次操作按可信 `sourceSystem` 和稳定 `operationKey` 去重，可补充 Java MCP 的 `operationId`。当前 Java MCP 的日期/UUID 和摘要式编号均小于 64 字符。V1 将业务编号上限收敛到 64 个 ASCII 字符，按仓库索引规范直接索引该列，无冗余哈希列。标识大小写敏感。
 - 关联事件只保存 `executionId` 和结构化 `linkEvidence`（固定证据类型、`taskPlanId`、`processVersionId`）。服务端核对平台记录及来源允许的流程；操作归属证据来自受信服务的本地受理回执。关联不产生任务或日志副本。未知提交允许无执行 ID。
 - 每项事务独立，按来源和事件 ID 去重，并对相同规范化内容返回重复确认。按操作内序号写入时间线。同一操作的写事务串行。低序号事件可以补报及补齐开始时间；状态按序号推进，较新事件不能造成阶段回退或覆盖明确终态。
-- service-gateway 校验 Basic。开启 GET 后，调用者可以查询全部日志来源。批量写入默认拒绝，写入来源和流程关联范围由 FastAPI 配置限定。Agent 类型和客户端实例为追踪元数据。
+- service-gateway 校验 Basic。GET 可查询全部日志来源。POST 固定使用服务端来源 `mcp`，流程关联需核验平台记录和受理证据。Agent 类型和客户端实例为追踪元数据。
 - 路由定义见本分册的接口约定。Web 不新增页面，Java/Bridge 由后续独立接入。
 
 ## 接口约定
 
-外部使用 `/rpaPlatform/agent-operations`，内部使用 `/svc/agent-operations`。服务端暴露批量 `POST /events/batch`、操作列表 `GET` 和详情 `GET /{id}`。三个端点统一由 service-gateway 执行 Basic 认证及方法和路径授权。FastAPI 负责读写开关与数据范围。JSON 使用 camelCase。
+外部使用 `/rpaPlatform/agent-operations`，内部使用 `/svc/agent-operations`。批量 `POST /events/batch`、操作列表 `GET` 和详情 `GET /{id}` 由 service-gateway 统一执行 Basic 认证及方法和路径授权。FastAPI 负责业务校验。JSON 使用 camelCase。
 
 - 批量接受 1–100 项、实际请求体最多 256 KiB、重新序列化后的单项最多 8 KiB。逐项响应有 `ACCEPTED`、`DUPLICATE`、`REJECTED`。客户端通过 `index` 或 `eventId` 确认，暂时性错误按 `retryable` 补报。网络超时可重传原始事件；补报不会触发 RPA 创建。
 - 列表按来源和创建时间过滤，支持工具、类型、状态、Agent 来源、客户端实例和业务编号精确筛选。用时间和 ID 分页，默认最近七天，最长 31 天。详情的事件按 `eventSeq` 分页，执行按去重后的 ID 分页，并提供现有运行日志平台路径。游标绑定查询范围；迟到的较低序号事件通过刷新第一页查看。
@@ -30,17 +30,15 @@ erDiagram
 
 ## Java MCP 接口协议
 
-### 受控网关写入配置
+### 网关认证与日志来源
 
-RPA API 从 Nacos 加载 `agent_log`。GET 仅由 `read_enabled` 控制，开启后可读全部来源。POST 要求 `gateway_write.post_enabled: true` 和固定 `source_system`，流程关联仍受服务端配置约束。两个开关默认关闭。旧配置中的 `gateway_write.trusted_peer_ips` 仅为升级兼容而忽略，可从 Nacos 删除。
+网关转发前执行 Basic 认证与路由授权。上线前必须验证服务、Pod、Ingress 和其他反代入口均无法绕过网关访问对应路径。FastAPI 不验证 Basic、身份 Header 或 TCP 对端。
 
-网关在转发前执行 Basic 认证与路由授权。FastAPI 不校验 Basic、不要求身份 Header，也不使用 TCP 对端或客户端转发头授权。启用读写前，分别验证服务、Pod、Ingress 和其他反代入口均无法绕过网关访问对应路径。网络隔离未验收时保持相关开关关闭。
-
-`source_system` 由服务端分配，TST 配置可使用 `java-mcp-tst`。WorkBuddy 和 Octop 经同一 Java MCP 时共用该来源，`agent_source` 继续区分客户端。如果服务可以观察到实际 TCP 对端，仍以 `tcp-peer` 记入首次写入的审计记录；不可获取时留空。该地址只作审计元数据，绝不使用 `Forwarded` 或 `X-Forwarded-For` 补齐。
+新写入的 `source_system` 固定为 `mcp`，已有记录保留原来源，`agent_source` 继续区分客户端。如果服务可以观察到实际 TCP 对端，仍以 `tcp-peer` 记入首次写入的审计记录；不可获取时留空。该地址只作审计元数据，绝不使用 `Forwarded` 或 `X-Forwarded-For` 补齐。
 
 容器入口 `python -m app.server` 禁用 Uvicorn 代理头改写。首次接受 POST 操作时按可用情况保存对端的二进制 `source_ip` 和 `source_ip_origin`。后续事件和重放保留首次写入的值，历史空值保留。
 
-发布前需要证明读写端点只能通过完成 Basic 的网关链路访问，特别要核实共享反向代理、Ingress 和直连路径。防直连未验收时保持两个开关关闭。
+执行关联要求执行记录、流程版本和流程均存在，并核对受理证据中的任务计划 ID 和流程版本 ID。历史版本仍可关联该版本的执行。状态观察仍要求同一操作已关联该执行。
 
 ### 批量上报
 
@@ -108,23 +106,11 @@ RPA API 从 Nacos 加载 `agent_log`。GET 仅由 `read_enabled` 控制，开启
 
 收到 `ACCEPTED` 或 `DUPLICATE` 才移除队列项。HTTP 200 中的 `REJECTED` 带 `code` 和 `retryable`。典型码为 `EVENT_INVALID`、`SENSITIVE_EVENT_FIELD`、`AGENT_LOG_EVENT_TOO_LARGE`、`EVENT_TIME_INVALID`、`EVENT_ID_CONFLICT`、`EVENT_SEQ_CONFLICT`、`OPERATION_METADATA_CONFLICT`、`OPERATION_STATE_CONFLICT`、`RPA_EXECUTION_NOT_FOUND`、`EXECUTION_LINK_UNVERIFIED`、`EXECUTION_LINK_PENDING`、`EVENT_WRITE_RETRY`。后两种允许原样重试。相同事件必须重传事件原始内容，后续补充数据使用新事件。
 
-HTTP 级错误使用 `{"code":"..."}`。批量写入保留 400 `AGENT_LOG_INVALID_JSON`、401 `AGENT_LOG_AUTH_REQUIRED`、403 `AGENT_LOG_WRITE_FORBIDDEN`、413 `AGENT_LOG_BATCH_TOO_LARGE`、415 `AGENT_LOG_CONTENT_TYPE_INVALID`、422 `AGENT_LOG_BATCH_INVALID` 或标准的 `REQUEST_VALIDATION_FAILED`、503 `AGENT_LOG_STORAGE_UNAVAILABLE`。服务网关可独立返回认证和限流错误。超时或 503 时允许原样重发批次，先前已提交的项仍可去重。
+HTTP 级错误使用 `{"code":"..."}`。批量写入保留 400 `AGENT_LOG_INVALID_JSON`、413 `AGENT_LOG_BATCH_TOO_LARGE`、415 `AGENT_LOG_CONTENT_TYPE_INVALID`、422 `AGENT_LOG_BATCH_INVALID` 或标准的 `REQUEST_VALIDATION_FAILED`、503 `AGENT_LOG_STORAGE_UNAVAILABLE`。认证、授权及限流错误由服务网关返回。超时或 503 时允许原样重发批次，先前已提交的项仍可按写入来源和事件 ID 去重。
 
 ### 列表和详情
 
 - `GET /rpaPlatform/agent-operations` 接受 `fromTime`、`toTime`、`sourceSystem`、`agentSource`、`clientInstanceId`、`operationId`、`toolName`、`operationType`、`status`、`limit`、`cursor`。时间范围为 `createdAt` 左闭右开，显式传入时须成对填写。默认 50 条，上限 100。返回 `{"items":[...],"hasMore":false,"nextCursor":null}`。列表记录包含主表 ID、来源、业务编号、工具、目标摘要、状态和时间。
 - `GET /rpaPlatform/agent-operations/{id}` 接受 `eventLimit`、`eventCursor`、`executionLimit`、`executionCursor`。两组默认 30、上限 100。返回 `operation`、`events`、`executions`。后两项各自含 `items`、`hasMore`、`nextCursor`。关联项提供 `executionId` 与 `logs.platformApiPath`，以及 `afterSeq`、`limit` 参数名。日志内容继续由现有执行日志接口提供。
 - 列表默认查询全部来源。`sourceSystem` 是可选的精确过滤条件，未匹配时返回空列表。详情按记录主键查询。查询响应的 `sourceIp` 和 `sourceIpOrigin` 仍为 `null`；写入审计仍按原契约保存可信 IP。
-- Basic 凭据缺失或无效由网关拒绝。GET 未开启时，FastAPI 返回 403 `AGENT_LOG_READ_FORBIDDEN`。详情不存在时返回 404 `AGENT_OPERATION_NOT_FOUND`。POST 未开启时，FastAPI 返回 401 `AGENT_LOG_AUTH_REQUIRED`。保留 400 的游标与时间范围错误、422 的参数校验和 503 的存储异常。升级前按全部来源生成的游标可继续使用，原限定来源游标需要从首屏重新查询。
-
-### 读写启用配置
-
-`read_enabled: true` 开启查询，覆盖当前和后续所有日志来源。`gateway_write.link_all_processes: true` 显式开启全流程关联，仍要求执行和流程存在，执行的 planId、processVersionId 与受理证据一致。历史版本仍可用于自己的执行。全流程关闭且列表为空时拒绝关联。
-
-```yaml
-agent_log:
-  read_enabled: false
-  gateway_write: null
-```
-
-开启前需要核对 API Ingress、Web 反代、Service 和 Pod 直连均无法绕过网关。上线条件和关闭步骤见 [TST 接入手册](../runbooks/agent-log-tst-deployment.md)。
+- Basic 凭据缺失或无效由网关拒绝。详情不存在时返回 404 `AGENT_OPERATION_NOT_FOUND`。保留 400 的游标与时间范围错误、422 的参数校验和 503 的存储异常。升级前按全部来源生成的游标可继续使用，原限定来源游标需要从首屏重新查询。

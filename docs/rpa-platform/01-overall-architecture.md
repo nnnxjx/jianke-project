@@ -220,4 +220,4 @@ Agent claim 成功即进入 RUNNING；Scheduler 检查已领取执行的过期�
 - OTP 匹配“0 次串码”目标在本期通过手机号级互斥进一步收敛，但锁只覆盖平台 Session 协议流程，不覆盖人工发送与迟到短信，验收描述不得扩大为“加锁即完全消除串码”。
 - 本期不引入设备—队列授权体系、不实现短信扇出、不实现加密 outbox + WorkManager，均按后续扩展处理。
 
-Agent 操作日志 V1 读写统一复用 RPA 网关 Basic 和路径转发。FastAPI 负责全来源查询开关、固定写入来源和流程关联范围。详见 [Agent 操作日志 V1](25-agent-operation-log-v1.md)。
+Agent 操作日志 V1 读写统一复用 RPA 网关 Basic 和路径转发。FastAPI 提供全来源查询、固定写入来源和流程关联校验。详见 [Agent 操作日志 V1](25-agent-operation-log-v1.md)。

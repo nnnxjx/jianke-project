@@ -10,10 +10,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, event as sqlalchemy_event, func, insert, select
 from sqlalchemy.exc import OperationalError
 
-from app.agent_operations.gateway_identity import GatewayPrincipal, gateway_write_principal
 from app.agent_operations.schema import event, metadata, operation
-from app.config import Settings
+from app.agent_operations.service import new_ulid, utc_now
 from app.main import create_app
+from app.nacos import load_settings_from_content
 from app.otp.repository import OtpRepository
 from app.rpa_platform.schema import metadata as rpa_metadata, process, process_version, task_execution
 from app.server import build_server
@@ -24,8 +24,6 @@ PROCESS = "P" * 26
 VERSION = "V" * 26
 PLAN = "A" * 26
 EXECUTIONS = ("R" * 26, "S" * 26)
-OWNER = GatewayPrincipal(write_source="java-mcp", link_process_ids=frozenset({PROCESS}))
-OTHER = GatewayPrincipal(write_source="other")
 
 
 @pytest.fixture
@@ -34,17 +32,10 @@ def setup(repository, monkeypatch, tmp_path):
     monkeypatch.setenv("RPA_OBJECT_STORAGE_ROOT", str(tmp_path / "objects"))
     metadata.create_all(engine)
     rpa_metadata.create_all(engine)
-    repository.runtime_settings = Settings.from_mapping({
-        "storage": {"provider": "local"},
-        "agent_log": {"read_enabled": True},
-    })
+    repository.runtime_settings = load_settings_from_content("storage: {provider: local}")
     app = create_app(repository)
     with TestClient(app) as client:
         yield client, app, engine
-
-
-def principal(app, value=OWNER):
-    app.dependency_overrides[gateway_write_principal] = lambda: value
 
 
 def item(seq=1, *, key="op-1", event_id=None, event_type="TOOL_STARTED", status="STARTED", **fields):
@@ -57,9 +48,9 @@ def item(seq=1, *, key="op-1", event_id=None, event_type="TOOL_STARTED", status=
     }
 
 
-def link(seq, execution_id, *, plan=PLAN):
+def link(seq, execution_id, *, plan=PLAN, version=VERSION):
     value = item(seq, event_type="RPA_EXECUTION_LINKED", status="RPA_ACCEPTED", executionId=execution_id,
-                 linkEvidence={"kind": "VALIDATED_CREATE_RECEIPT", "taskPlanId": plan, "processVersionId": VERSION})
+                 linkEvidence={"kind": "VALIDATED_CREATE_RECEIPT", "taskPlanId": plan, "processVersionId": version})
     value["operation"]["operationId"] = "op_excel_business"
     return value
 
@@ -88,42 +79,23 @@ def seed_executions(engine):
         ])
 
 
-@pytest.mark.parametrize("disabled_config", [{}, {"read_enabled": False}])
-def test_default_deny_and_read_write_permissions(setup, disabled_config):
-    client, app, engine = setup
-    forged = {"Authorization": "Basic ZmFrZTpmYWtl", "X-Authenticated-Service": "java-mcp",
-              "X-Forwarded-User": "java-mcp", "X-Forwarded-For": "192.0.2.1"}
-    assert client.post(BATCH, headers=forged, json={"events": [item()]}).status_code == 401
-    principal(app, GatewayPrincipal())
-    assert client.post(BATCH, json={"events": [item()]}).status_code == 403
-    principal(app)
-    record_id = post(client, item())["items"][0]["operationRecordId"]
-    app.dependency_overrides.clear()
-
-    repository = OtpRepository(engine)
-    repository.runtime_settings = Settings.from_mapping({"agent_log": disabled_config})
-    with TestClient(create_app(repository)) as disabled:
-        for path in (ROOT, f"{ROOT}/{record_id}"):
-            response = disabled.get(path, headers=forged)
-            assert response.status_code == 403
-            assert response.json() == {"code": "AGENT_LOG_READ_FORBIDDEN"}
-    assert [row["id"] for row in client.get(ROOT).json()["items"]] == [record_id]
-    assert client.get(f"{ROOT}/{record_id}").status_code == 200
+def seed_legacy_operation(engine, source, key, *, event_id=None):
+    record_id = new_ulid()
+    now = utc_now()
+    with engine.begin() as conn:
+        conn.execute(insert(operation).values(id=record_id, source_system=source, operation_key=key,
+                     tool_name="product-publish", operation_type="PRODUCT_PUBLISH",
+                     created_at=now, updated_at=now))
+        if event_id is not None:
+            conn.execute(insert(event).values(id=new_ulid(), agent_operation_id=record_id, source_system=source,
+                         event_id=event_id, event_seq=1, event_type="TOOL_STARTED", event_status="STARTED",
+                         payload_hash="0" * 64, occurred_at=now, received_at=now))
+    return record_id
 
 
 def test_gateway_basic_for_all_routes_keeps_server_data_scope(setup):
-    _, _, engine = setup
-    repository = OtpRepository(engine)
+    _, app, engine = setup
     payload = {"events": [item()]}
-    repository.runtime_settings = Settings.from_mapping({
-        "storage": {"provider": "local"},
-        "agent_log": {
-            "read_enabled": True,
-            "gateway_write": {"source_system": "java-mcp", "trusted_peer_ips": ["192.0.2.20"],
-                              "post_enabled": True},
-        },
-    })
-    app = create_app(repository)
     assert build_server(app).config.proxy_headers is False
     forged = {"X-Forwarded-For": "192.0.2.20", "Forwarded": "for=192.0.2.20",
               "X-Authenticated-Service": "other", "X-Source-System": "other"}
@@ -171,62 +143,59 @@ def test_gateway_basic_for_all_routes_keeps_server_data_scope(setup):
         assert no_matches.status_code == 200
         assert no_matches.json()["items"] == []
         detail = external.get(detail_path, headers=credentials).json()["operation"]
-        assert detail["sourceSystem"] == "java-mcp"
+        assert detail["sourceSystem"] == "mcp"
         assert detail["sourceIp"] is None
+        assert detail["sourceIpOrigin"] is None
         assert forwarding_results == [200] * 6
     with engine.connect() as conn:
-        stored_ip, origin = conn.execute(select(operation.c.source_ip, operation.c.source_ip_origin)).one()
+        source, stored_ip, origin = conn.execute(
+            select(operation.c.source_system, operation.c.source_ip, operation.c.source_ip_origin)
+        ).one()
+        assert conn.execute(select(event.c.source_system)).scalar_one() == "mcp"
         assert conn.execute(select(func.count()).select_from(event)).scalar_one() == 1
-    assert (stored_ip, origin) == (ip_address("192.0.2.21").packed, "tcp-peer")
+    assert (source, stored_ip, origin) == ("mcp", ip_address("192.0.2.21").packed, "tcp-peer")
 
 
-def test_gateway_basic_post_can_be_enabled_without_read_or_raw_peer_metadata(setup):
+def test_app_starts_and_agent_log_works_without_special_settings_or_raw_peer(setup):
     _, _, engine = setup
     repository = OtpRepository(engine)
-    repository.runtime_settings = Settings.from_mapping({"agent_log": {
-        "gateway_write": {"source_system": "java-mcp", "post_enabled": True},
-    }})
     app = create_app(repository)
     with TestClient(app) as client:
-        assert post(client, item())["items"][0]["result"] == "ACCEPTED"
-        assert client.get(ROOT).status_code == 403
+        assert client.get("/health").status_code == 200
+        result = post(client, item())["items"][0]
+        assert result["result"] == "ACCEPTED"
+        record_id = result["operationRecordId"]
+        assert [row["id"] for row in client.get(ROOT).json()["items"]] == [record_id]
+        assert client.get(f"{ROOT}/{record_id}").json()["operation"]["sourceSystem"] == "mcp"
     with engine.connect() as conn:
         assert conn.execute(select(operation.c.source_ip, operation.c.source_ip_origin)).one() == (None, None)
 
 
-def test_read_enabled_lists_paginates_and_reads_details_across_sources(setup):
-    _, _, engine = setup
-    repository = OtpRepository(engine)
-    repository.runtime_settings = Settings.from_mapping({"agent_log": {"read_enabled": True}})
-    app = create_app(repository)
-    with TestClient(app) as client:
-        assert client.get(ROOT).json()["items"] == []
-        assert client.post(BATCH, json={"events": [item()]}).status_code == 401
-        principal(app)
-        first = post(client, item(key="first"))["items"][0]["operationRecordId"]
-        principal(app, GatewayPrincipal(write_source="future-source"))
-        second = post(client, item(key="future"))["items"][0]["operationRecordId"]
-        rows = client.get(ROOT).json()["items"]
-        assert {(row["id"], row["sourceSystem"]) for row in rows} == {
-            (first, "java-mcp"), (second, "future-source"),
-        }
-        page = client.get(ROOT, params={"limit": 1}).json()
-        assert page["hasMore"]
-        next_page = client.get(ROOT, params={"limit": 1, "cursor": page["nextCursor"]}).json()
-        assert not next_page["hasMore"]
-        assert {row["id"] for row in page["items"] + next_page["items"]} == {first, second}
-        assert [row["id"] for row in client.get(ROOT, params={"sourceSystem": "future-source"}).json()["items"]] == [second]
-        assert client.get(f"{ROOT}/{first}").json()["operation"]["sourceSystem"] == "java-mcp"
-        assert client.get(f"{ROOT}/{second}").json()["operation"]["sourceSystem"] == "future-source"
-        app.dependency_overrides.clear()
-        assert client.post(BATCH, json={"events": [item(key="third")]}).status_code == 401
+def test_lists_paginates_and_reads_details_across_historical_sources(setup):
+    client, _, engine = setup
+    assert client.get(ROOT).json()["items"] == []
+    first = post(client, item(key="first"))["items"][0]["operationRecordId"]
+    second = seed_legacy_operation(engine, "legacy-source", "historical")
+    rows = client.get(ROOT).json()["items"]
+    assert {(row["id"], row["sourceSystem"]) for row in rows} == {
+        (first, "mcp"), (second, "legacy-source"),
+    }
+    page = client.get(ROOT, params={"limit": 1}).json()
+    assert page["hasMore"]
+    next_page = client.get(ROOT, params={"limit": 1, "cursor": page["nextCursor"]}).json()
+    assert not next_page["hasMore"]
+    assert {row["id"] for row in page["items"] + next_page["items"]} == {first, second}
+    filtered = client.get(ROOT, params={"sourceSystem": "legacy-source"}).json()["items"]
+    assert [row["id"] for row in filtered] == [second]
+    assert client.get(f"{ROOT}/{first}").json()["operation"]["sourceSystem"] == "mcp"
+    assert client.get(f"{ROOT}/{second}").json()["operation"]["sourceSystem"] == "legacy-source"
 
 
 def test_all_process_links_require_existing_process_and_matching_evidence(setup):
-    client, app, engine = setup
+    client, _, engine = setup
     seed_executions(engine)
-    principal(app, GatewayPrincipal(write_source="java-mcp", link_all_processes=True))
     assert post(client, link(1, EXECUTIONS[0], plan="B" * 26))["items"][0]["code"] == "EXECUTION_LINK_UNVERIFIED"
+    assert post(client, link(1, EXECUTIONS[0], version="B" * 26))["items"][0]["code"] == "EXECUTION_LINK_UNVERIFIED"
     assert post(client, link(1, EXECUTIONS[0]))["items"][0]["result"] == "ACCEPTED"
     with engine.begin() as conn:
         conn.execute(delete(process).where(process.c.id == PROCESS))
@@ -234,9 +203,9 @@ def test_all_process_links_require_existing_process_and_matching_evidence(setup)
 
 
 def test_batches_deduplicate_canonical_values_with_source_namespacing(setup):
-    client, app, engine = setup
-    principal(app)
+    client, _, engine = setup
     started = item()
+    other_id = seed_legacy_operation(engine, "other", started["operation"]["operationKey"], event_id=started["eventId"])
     later = item(2, event_type="PRECHECK_RESULT", status="PRECHECK_PASSED")
     first = post(client, started, later)
     assert first["accepted"] == 2
@@ -254,23 +223,18 @@ def test_batches_deduplicate_canonical_values_with_source_namespacing(setup):
     assert detail["operation"]["sourceIp"] is None
     assert len(detail["events"]["items"]) == 2
 
-    principal(app, OTHER)
-    second = post(client, started)
-    assert second["accepted"] == 1
-    other_id = second["items"][0]["operationRecordId"]
     assert other_id != operation_id
     headers = {"X-Authenticated-Service": "other", "X-Forwarded-User": "other"}
     assert client.get(f"{ROOT}/{other_id}", headers=headers).json()["operation"]["sourceSystem"] == "other"
     assert [row["id"] for row in client.get(ROOT, params={"sourceSystem": "other"}, headers=headers).json()["items"]] == [other_id]
     assert {row["id"] for row in client.get(ROOT, headers=headers).json()["items"]} == {operation_id, other_id}
-    assert [row["id"] for row in client.get(ROOT, params={"sourceSystem": "java-mcp"}).json()["items"]] == [operation_id]
+    assert [row["id"] for row in client.get(ROOT, params={"sourceSystem": "mcp"}).json()["items"]] == [operation_id]
     with engine.connect() as conn:
         assert conn.execute(select(func.count()).select_from(operation)).scalar_one() == 2
 
 
 def test_out_of_order_status_respects_sequence_and_terminal(setup):
-    client, app, _ = setup
-    principal(app)
+    client, _, _ = setup
     end = item(5, event_type="OPERATION_RESULT", status="SUCCEEDED", occurredAt="2025-01-03T00:00:00Z")
     record = post(client, end)["items"][0]["operationRecordId"]
     result = post(client, item(2, event_type="USER_DECISION", status="CONFIRMED"), item(),
@@ -287,8 +251,7 @@ def test_out_of_order_status_respects_sequence_and_terminal(setup):
 
 
 def test_uncertain_then_verified_links_and_separate_cursors(setup):
-    client, app, engine = setup
-    principal(app)
+    client, _, engine = setup
     seed_executions(engine)
     unknown = item(2, event_type="SUBMISSION_RESULT", status="SUBMISSION_UNCERTAIN", errorCode="RPA_SUBMISSION_UNCERTAIN")
     row_id = post(client, unknown)["items"][0]["operationRecordId"]
@@ -300,9 +263,6 @@ def test_uncertain_then_verified_links_and_separate_cursors(setup):
         "RPA_EXECUTION_NOT_FOUND", "EXECUTION_LINK_UNVERIFIED", "EXECUTION_LINK_PENDING",
     ]
     assert result["items"][-1]["retryable"]
-    principal(app, GatewayPrincipal(write_source="java-mcp"))
-    assert post(client, link(3, EXECUTIONS[0]))["items"][0]["code"] == "EXECUTION_LINK_UNVERIFIED"
-    principal(app)
     assert post(client, link(4, EXECUTIONS[1]), link(3, EXECUTIONS[0]), observed)["accepted"] == 3
     assert post(client, link(6, EXECUTIONS[0]))["accepted"] == 1
     first = client.get(f"{ROOT}/{row_id}", params={"eventLimit": 1, "executionLimit": 1}).json()
@@ -319,10 +279,8 @@ def test_uncertain_then_verified_links_and_separate_cursors(setup):
     assert second["executions"]["items"][0]["logs"]["platformApiPath"].endswith("/logs")
 
 
-def test_limits_sensitive_fields_and_keeps_audit_ip_private(setup):
-    client, app, engine = setup
-    principal(app, GatewayPrincipal(write_source="java-mcp", source_ip=ip_address("192.0.2.2"),
-                                    source_ip_origin="gateway-peer"))
+def test_limits_batch_size_and_rejects_sensitive_fields(setup):
+    client, _, _ = setup
     assert client.post(BATCH, json={"events": [item()] * 101}).status_code == 422
     assert client.post(BATCH, content=b"x" * (256 * 1024 + 1), headers={"Content-Type": "application/json"}).status_code == 413
     assert client.post(BATCH, content=b'{"events":[],"events":[]}', headers={"Content-Type": "application/json"}).status_code == 400
@@ -331,21 +289,10 @@ def test_limits_sensitive_fields_and_keeps_audit_ip_private(setup):
     assert [row["code"] for row in value["items"]] == [
         None, "SENSITIVE_EVENT_FIELD", "SENSITIVE_EVENT_FIELD", "EVENT_INVALID", "AGENT_LOG_EVENT_TOO_LARGE",
     ]
-    record = value["items"][0]["operationRecordId"]
-    with engine.connect() as conn:
-        stored_ip, origin = conn.execute(
-            select(operation.c.source_ip, operation.c.source_ip_origin).where(operation.c.id == record)
-        ).one()
-    assert ip_address(stored_ip) == ip_address("192.0.2.2")
-    assert origin == "gateway-peer"
-    detail = client.get(f"{ROOT}/{record}").json()["operation"]
-    assert detail["sourceIp"] is None
-    assert detail["sourceIpOrigin"] is None
 
 
 def test_list_filters_use_case_sensitive_operation_ids_and_bound_cursor(setup):
-    client, app, _ = setup
-    principal(app)
+    client, _, _ = setup
     events = [item(key=key) for key in ["alpha", "beta", "gamma"]]
     for value in events:
         value["operation"]["operationId"] = "OpBusiness" if value is not events[2] else "opbusiness"
@@ -363,8 +310,7 @@ def test_list_filters_use_case_sensitive_operation_ids_and_bound_cursor(setup):
 
 
 def test_concurrent_duplicate_commits_only_once(setup):
-    client, app, engine = setup
-    principal(app)
+    client, _, engine = setup
     with ThreadPoolExecutor(max_workers=6) as pool:
         results = list(pool.map(lambda _: post(client, item())["items"][0]["result"], range(12)))
     assert results.count("ACCEPTED") == 1
@@ -374,8 +320,7 @@ def test_concurrent_duplicate_commits_only_once(setup):
 
 
 def test_failure_after_event_insert_rolls_back_both_tables(setup):
-    client, app, engine = setup
-    principal(app)
+    client, _, engine = setup
 
     def fail_update(_conn, _cursor, statement, _parameters, _context, _many):
         if statement.startswith("UPDATE agent_operation SET"):

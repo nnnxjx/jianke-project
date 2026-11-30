@@ -112,7 +112,7 @@ def prepare_event(raw: object, received_at: datetime) -> OperationEventIn:
     return item
 
 
-def ingest_batch(repository, principal, events: list[object], received_at: datetime) -> dict:
+def ingest_batch(repository, source_ip, events: list[object], received_at: datetime) -> dict:
     results = []
     for index, raw in enumerate(events):
         event_id = raw.get("eventId") if isinstance(raw, dict) else None
@@ -122,7 +122,7 @@ def ingest_batch(repository, principal, events: list[object], received_at: datet
                       result="REJECTED", code=None, retryable=False)
         try:
             item = prepare_event(raw, received_at)
-            outcome, operation_id, record_id = repository.append(principal, item, received_at)
+            outcome, operation_id, record_id = repository.append(source_ip, item, received_at)
             result.update(result=outcome, operationRecordId=operation_id, eventRecordId=record_id)
         except EventRejected as exc:
             result.update(code=exc.code, retryable=exc.retryable)

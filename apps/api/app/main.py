@@ -104,11 +104,7 @@ def create_app(repository: OtpRepository, *, rpa_repository: RpaPlatformReposito
     else:
         storage = ObjectStorage(os.getenv("RPA_OBJECT_STORAGE_ROOT", ".rpa-objects"))
     register_rpa_routes(app, app.state.rpa_repository, storage=storage, key_builder=key_builder)
-    app.state.agent_log_gateway_write = runtime_config.agent_log_gateway_write if runtime_config is not None else None
-    register_agent_operation_routes(
-        app, AgentOperationRepository(repository.engine),
-        read_enabled=runtime_config is not None and runtime_config.agent_log_read_enabled,
-    )
+    register_agent_operation_routes(app, AgentOperationRepository(repository.engine))
     scheduler_enabled = runtime_config.scheduler_enabled if runtime_config is not None else os.getenv("RPA_SCHEDULER_ENABLED", "0") == "1"
     scheduler_poll_seconds = runtime_config.scheduler_poll_seconds if runtime_config is not None else int(os.getenv("RPA_SCHEDULER_POLL_SECONDS", "10"))
     if scheduler_enabled:

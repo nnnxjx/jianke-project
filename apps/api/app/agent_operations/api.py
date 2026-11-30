@@ -7,21 +7,20 @@ from base64 import b64decode, urlsafe_b64encode
 from binascii import Error as Base64Error
 from datetime import timedelta
 from hashlib import sha256
+from ipaddress import IPv4Address, IPv6Address, ip_address
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, FastAPI, Query, Request
+from fastapi import APIRouter, FastAPI, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 
-from .gateway_identity import GatewayPrincipal, gateway_write_principal
 from .repository import AgentOperationRepository
 from .schemas import BatchEnvelope, Id64, Id128, OperationStatus, OperationType, RecordId, Timestamp, parse_stamp, utc_json
 from .service import MAX_BODY, canonical, ingest_batch, utc_now
 
 logger = logging.getLogger(__name__)
-WriteIdentity = Annotated[GatewayPrincipal | None, Depends(gateway_write_principal)]
 Cursor = Annotated[str, Field(min_length=1, max_length=512)]
 
 
@@ -147,19 +146,23 @@ def window(query, decoded, now):
     return start, end, position
 
 
-def register_agent_operation_routes(
-    app: FastAPI, repository: AgentOperationRepository, *, read_enabled: bool = False,
-) -> None:
+def _audit_source_ip(request: Request) -> IPv4Address | IPv6Address | None:
+    # 只记录真实 TCP 对端用于审计。地址缺失不影响业务处理。
+    if not getattr(request.app.state, "agent_log_raw_peer", False) or request.client is None:
+        return None
+    try:
+        return ip_address(request.client.host)
+    except ValueError:
+        return None
+
+
+def register_agent_operation_routes(app: FastAPI, repository: AgentOperationRepository) -> None:
     router = APIRouter(prefix="/svc/agent-operations", tags=["agent-operations"])
 
     @router.post("/events/batch", openapi_extra={"requestBody": {
         "required": True, "content": {"application/json": {"schema": BatchEnvelope.model_json_schema()}}
     }})
-    async def batch(request: Request, principal: WriteIdentity):
-        if principal is None:
-            return error("AGENT_LOG_AUTH_REQUIRED", 401)
-        if not principal.write_source:
-            return error("AGENT_LOG_WRITE_FORBIDDEN", 403)
+    async def batch(request: Request):
         content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
         if content_type != "application/json":
             return error("AGENT_LOG_CONTENT_TYPE_INVALID", 415)
@@ -180,15 +183,13 @@ def register_agent_operation_routes(
         except ValidationError:
             return error("AGENT_LOG_BATCH_INVALID", 422)
         try:
-            return await run_in_threadpool(ingest_batch, repository, principal, data.events, received_at)
+            return await run_in_threadpool(ingest_batch, repository, _audit_source_ip(request), data.events, received_at)
         except SQLAlchemyError:
             logger.warning("Agent operation batch storage unavailable")
             return error("AGENT_LOG_STORAGE_UNAVAILABLE", 503)
 
     @router.get("")
     def list_operations(query: Annotated[ListQuery, Query()]):
-        if not read_enabled:
-            return error("AGENT_LOG_READ_FORBIDDEN", 403)
         filters = {column: getattr(query, field) for field, column in LIST_FIELDS.items() if getattr(query, field) is not None}
         # 保持已有全来源游标可用，同时继续绑定请求筛选条件和时间范围。
         scope = cursor_scope("list", "all-sources", filters, query.fromTime, query.toTime)
@@ -216,8 +217,6 @@ def register_agent_operation_routes(
 
     @router.get("/{id}")
     def get_operation(id: RecordId, query: Annotated[DetailQuery, Query()]):
-        if not read_enabled:
-            return error("AGENT_LOG_READ_FORBIDDEN", 403)
         event_scope = cursor_scope("event", id, "all-sources")
         execution_scope = cursor_scope("execution", id, "all-sources")
         try:
