@@ -26,6 +26,9 @@ def test_package_excludes_user_data_and_old_versioned_driver():
         assert "src/main.py" in names
         assert "src/kuaishou_sale/main_selenium.py" in names
         assert "src/kuaishou_sale/login.py" in names
+        assert "src/kuaishou_sale/shops.py" in names
+        assert "src/kuaishou_sale/shop_switch.py" in names
+        assert "src/kuaishou_sale/session.py" in names
         assert "src/common/utils/driver.py" in names
         assert "src/common/utils/result.py" in names
         assert "resources/stealth.min.js" in names

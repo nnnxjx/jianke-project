@@ -1,6 +1,6 @@
 schemaVersion: 1
 code: kuaishou-sale
-version: 0.1.3
+version: 0.2.3
 name: 快手商品上架 Selenium 独立流程
 description: 独立运行快手 Selenium 商品上架流程
 owner: rpa-team
@@ -28,6 +28,17 @@ parameters:
     workDir:
       type: string
       description: 结果工作簿与图片缓存目录
+    shopName:
+      type: string
+      title: 店铺名称
+      description: 平台传入的店铺名称，与手机号一起决定浏览器缓存；同号同店复用登录态，不填则使用当前默认缓存
+      x-task-visible: true
+    phone:
+      type: string
+      title: 登录手机号
+      description: 快手子账号手机号（11 位，可带 +86）。与店铺名称共同命中缓存目录，不填则读环境变量 KS_LOGIN_PHONE 或 shops.json
+      minLength: 6
+      x-task-visible: true
     waitLoginSeconds:
       type: integer
       minimum: 30

@@ -26,7 +26,7 @@ def test_main_uses_input_json_and_writes_both_excels(tmp_path, monkeypatch):
         browser = FakeBrowser()
         _browser_quit = False
 
-        def __init__(self, excel, wait_login_seconds, result_excel=None, result_writer=None):
+        def __init__(self, excel, wait_login_seconds, result_excel=None, result_writer=None, shop_profile=None):
             events.append((Path(excel), wait_login_seconds, Path(result_excel) if result_excel else None))
             self.result_writer = result_writer
 
@@ -49,7 +49,7 @@ def test_main_returns_failure_when_bot_reports_error(tmp_path, monkeypatch):
         error_message = "登录失败"
         browser = None
 
-        def __init__(self, excel, wait_login_seconds, result_excel=None, result_writer=None):
+        def __init__(self, excel, wait_login_seconds, result_excel=None, result_writer=None, shop_profile=None):
             pass
 
         def start(self):
@@ -71,7 +71,7 @@ def test_main_writes_result_json_to_output_path(tmp_path, monkeypatch):
         browser = None
         _browser_quit = False
 
-        def __init__(self, excel, wait_login_seconds, result_excel=None, result_writer=None):
+        def __init__(self, excel, wait_login_seconds, result_excel=None, result_writer=None, shop_profile=None):
             self.result_writer = result_writer
 
         def start(self):
@@ -108,7 +108,7 @@ def test_main_without_input_autodetects_excel(tmp_path, monkeypatch):
         browser = None
         _browser_quit = False
 
-        def __init__(self, excel, wait_login_seconds, result_excel=None, result_writer=None):
+        def __init__(self, excel, wait_login_seconds, result_excel=None, result_writer=None, shop_profile=None):
             seen["excel"] = Path(excel)
             self.result_writer = result_writer
 

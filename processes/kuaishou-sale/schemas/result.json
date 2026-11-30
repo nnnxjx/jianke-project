@@ -14,6 +14,18 @@
       "type": "string",
       "description": "整体失败时的稳定错误码；成功为空字符串"
     },
+    "shopName": {
+      "type": "string",
+      "description": "本次执行的目标店铺名称（平台参数 shopName）"
+    },
+    "phoneMasked": {
+      "type": "string",
+      "description": "本次登录使用的子账号手机号（脱敏）"
+    },
+    "cacheStatus": {
+      "type": "string",
+      "description": "浏览器缓存状态：VALID_SAME/EXPIRED_RELOGIN/SWITCHED/BROKEN_RECOVERED/NOT_STARTED"
+    },
     "message": {
       "type": "string",
       "description": "简短结果摘要，详细过程看日志"

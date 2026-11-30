@@ -28,15 +28,25 @@ from kuaishou_sale.main_selenium import KuaishouSaleSelenium
 from common.utils import base
 from common.utils.driver import Driver, undriver_detection
 from common.utils.result import ResultWriter
+from kuaishou_sale.shops import (
+    ShopConfigError,
+    cleanup_backups,
+    load_shop_config,
+    prepare_profile_dir,
+    profile_lock,
+    resolve_shop,
+)
 
 
 class KuaishouSale(KuaishouSaleSelenium):
     def __init__(self, excel_file: Path, wait_login_seconds: int, result_excel: Path | None = None,
-                 result_writer=None):
+                 result_writer=None, shop_profile=None):
         self.excel = str(excel_file)
         self.result_excel = str(result_excel or excel_file)
         self.wait_login_seconds = wait_login_seconds
-        self.browser = undriver_detection()
+        self.shop_profile = shop_profile or self._default_shop_profile()
+        self.cache_status = ""
+        self.browser = undriver_detection(self.shop_profile.profile_dir)
         self.driver = Driver(self.browser)
         self.error_message = ""
         self.error_code = ""
@@ -170,13 +180,43 @@ def main(argv=None) -> int:
             )
             return 0 if result["status"] == "SUCCEEDED" else 1
         os.chdir(work_dir)
-        bot = KuaishouSale(source, wait_login_seconds, result_excel=output,
-                           result_writer=result_writer)
-        bot.start()
-        result = result_writer.flush(
-            error=(bot.error_code or "PROCESS_FAILED") if bot.error_message else None
+        shop_name = str(inputs.get("shopName") or os.getenv("KS_SHOP_NAME") or "").strip()
+        login_phone = str(inputs.get("phone") or os.getenv("KS_SHOP_PHONE") or "").strip()
+        config_path = os.getenv("KS_SHOPS_FILE") or str(ROOT / "shops.json")
+        shop_config = load_shop_config(config_path)
+        shop_profile = resolve_shop(
+            shop_name,
+            shop_config,
+            phone=login_phone,
+            phone_fallback=os.getenv("KS_LOGIN_PHONE", ""),
+            role_fallback=os.getenv("KS_LOGIN_ROLE", "staff"),
         )
+        prepare_profile_dir(shop_profile)
+        cleanup_backups()
+        print(
+            f"[快手] 店铺会话: shop={shop_profile.shop_name or '(默认)'} "
+            f"phone={shop_profile.phone_masked or '(未配置)'} "
+            f"cache={os.path.basename(shop_profile.profile_dir)}"
+        )
+        with profile_lock(shop_profile.profile_dir):
+            bot = KuaishouSale(source, wait_login_seconds, result_excel=output,
+                               result_writer=result_writer, shop_profile=shop_profile)
+            bot.start()
+            result = result_writer.flush(
+                error=(bot.error_code or "PROCESS_FAILED") if bot.error_message else None,
+                context={
+                    "shopName": shop_profile.shop_name,
+                    "phoneMasked": shop_profile.phone_masked,
+                    "cacheStatus": getattr(bot, "cache_status", "") or "NOT_STARTED",
+                },
+            )
         return 0 if result["status"] == "SUCCEEDED" else 1
+    except ShopConfigError as exc:
+        # 店铺没配置、缓存被占用、缓存损坏等：错误码要区分于输入参数错误
+        if result_writer is not None:
+            result_writer.flush(error=exc.code)
+        print(f"流程失败: {exc.message}", file=sys.stderr)
+        return 1
     except Exception as exc:
         if result_writer is not None:
             result_writer.flush(error="INPUT_INVALID")

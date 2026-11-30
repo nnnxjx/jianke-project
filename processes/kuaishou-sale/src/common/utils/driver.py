@@ -737,8 +737,14 @@ def undriver_detection(
         raise FileNotFoundError("未安装sincerely，请先安装sincerely")
     # Pass the directory explicitly so UC treats it as persistent and does not
     # create/remove a temporary profile during shutdown.
-    userdata_name = userdata or "User Data"
-    userdata_path = os.path.join(local_appdata, "Chromium", userdata_name)
+    # ``userdata`` 可以是目录名（沿用 %LOCALAPPDATA%\Chromium\<name>），
+    # 也可以是绝对路径（多店铺按店铺隔离缓存时使用）。
+    if userdata and os.path.isabs(str(userdata)):
+        userdata_path = str(userdata)
+    else:
+        userdata_name = userdata or "User Data"
+        userdata_path = os.path.join(local_appdata, "Chromium", userdata_name)
+    os.makedirs(userdata_path, exist_ok=True)
     LOGGER.info(
         "chromium profile=%s exists=%s",
         userdata_path,

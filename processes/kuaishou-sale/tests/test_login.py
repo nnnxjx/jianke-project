@@ -103,12 +103,22 @@ def test_static_code_provider(monkeypatch):
     assert login_module.SmsCodeProvider().fetch("18600000000") == "246810"
 
 
-def test_code_provider_requires_configuration(monkeypatch):
-    for name in ("KS_SMS_CODE", "KS_SMS_CODE_URL", "KS_OTP_BASE_URL", "KS_OTP_CHANNEL_ID"):
+def test_code_provider_requires_phone_or_channel(monkeypatch):
+    for name in ("KS_SMS_CODE", "KS_SMS_CODE_URL", "KS_OTP_CHANNEL_ID", "KS_OTP_PHONE"):
         monkeypatch.delenv(name, raising=False)
-    with pytest.raises(login_module.LoginError) as info:
-        login_module.SmsCodeProvider().fetch("18600000000")
-    assert info.value.code == "LOGIN_SMS_CODE_UNAVAILABLE"
+    assert login_module.SmsCodeProvider._configured("") is False
+    assert login_module.SmsCodeProvider._configured("18600000000") is True
+
+
+def test_otp_base_falls_back_to_default(monkeypatch):
+    for name in ("KS_OTP_BASE_URL", "RPA_CENTER_URL", "RPA_PLATFORM_API"):
+        monkeypatch.delenv(name, raising=False)
+    assert login_module._otp_base_url() == login_module.DEFAULT_OTP_BASE_URL
+
+
+def test_otp_base_prefers_env(monkeypatch):
+    monkeypatch.setenv("KS_OTP_BASE_URL", "http://otp.local/")
+    assert login_module._otp_base_url() == "http://otp.local"
 
 
 def test_logged_in_session_skips_login(monkeypatch):

@@ -32,11 +32,65 @@
 | `KS_SMS_CODE_METHOD` | 可选，`GET`（默认）/`POST`（POST body 为 `{"phone": "..."}`） |
 | `KS_SMS_CODE_TOKEN` | 可选，作为 `Authorization` 请求头 |
 | `KS_SMS_CODE_TIMEOUT` | 可选，取码超时秒数，默认 120 |
-| `KS_OTP_BASE_URL` | 可选，改用平台 OTP 会话取码（安卓短信接收器）；配合手机号自动查找关键字含「快手」的通道 |
+| `KS_OTP_BASE_URL` | 平台 OTP 服务地址，默认 `http://rpa-platform-api.dev.jianke.com`；生产必须用系统环境变量覆盖。也兼容 `RPA_CENTER_URL` |
 | `KS_OTP_CHANNEL_ID` | 可选，显式指定通道；不填时按 `KS_LOGIN_PHONE` 自动查找 |
 | `KS_SMS_CODE` | 仅本地联调：直接指定验证码 |
 
 登录触发**二次验证（语音验证码）**时不自动处理：流程写入 `LOGIN_SECOND_VERIFICATION` 错误码并退出，可在结果 JSON 的 `errorCode` 与执行日志中直接定位。
+
+## 多店铺与浏览器缓存
+
+平台任务参数 `shopName` + `phone` 决定本次跑哪个店铺、用哪个子账号。缓存按
+「手机号 + 店铺」命中，落在系统默认目录下的独立文件夹里：
+
+```
+%LOCALAPPDATA%\RpaKuaishou\profiles\ks_<手机号>_<店铺哈希8位>\
+└─ Default\Network\Cookies
+```
+
+例：`ks_13800138000_353c24a2`（店铺名只存哈希，目录全 ASCII，避免中文路径）。
+同一个店换子账号、或同一个账号换店，都会落到不同目录，不会串号。
+
+目录 ↔ 店铺的对应关系记录在 `profiles.json`：
+
+```json
+"ks_13800138000_353c24a2": { "shopName": "健客方舟大药房旗舰店", "phoneMasked": "138****8000" }
+```
+
+想用固定的可读目录名，可在 `shops.json` 条目里加 `"profile": "ks_jkfz"` 覆盖。
+
+同名店铺复用同一份缓存；缓存失效才触发短信登录。启动时按状态分流：
+
+| 状态 | 判定 | 动作 |
+|---|---|---|
+| `VALID_SAME` | 能读到店名且等于 shopName | 直接跑，不登录 |
+| `VALID_OTHER` | 已登录但是别的店 | 走「切换店铺」 |
+| `EXPIRED_RELOGIN` | 被重定向到登录页 | 短信+OTP 登录 |
+| `BROKEN_RECOVERED` | 读不到店名 | 清 cookie 后重试，仍失败报 `SHOP_CACHE_BROKEN` |
+
+切换/登录后都会复核店名，不一致直接 `SHOP_MISMATCH` 退出（不允许串店上架）。
+进商品管理页后还会再校验一次。
+
+手机号优先级：**平台参数 `phone` > `shops.json` 条目 > 环境变量 `KS_LOGIN_PHONE`**。
+`shops.json` 可选（模板见 `shops.example.json`），只在平台没传手机号时兜底：
+
+```json
+{
+  "default": { "phone": "13800000000", "role": "staff" },
+  "shops": { "健客方舟大药房旗舰店": { "phone": "13800000000", "role": "staff" } }
+}
+```
+
+| 环境变量 | 说明 |
+|---|---|
+| `KS_SHOPS_FILE` | 店铺配置路径，默认流程目录下 `shops.json` |
+| `RPA_KS_PROFILE_ROOT` | 缓存根目录，默认 `%LOCALAPPDATA%\RpaKuaishou\profiles` |
+| `KS_SHOP_NAME` | 未传平台参数时的店铺名兜底 |
+| `KS_SHOP_PHONE` | 未传平台参数 `phone` 时的兜底手机号（次优先于 KS_LOGIN_PHONE） |
+| `KS_LOGIN_PHONE` | 最后兜底的单账号手机号 |
+| `KS_PROFILE_BACKUP_DAYS` | `.bak-*` 备份保留天数，默认 7 |
+
+同一个缓存目录同时只能有一个浏览器：进程会先抢文件锁，抢不到报 `PROFILE_BUSY`。
 
 ## 构建
 

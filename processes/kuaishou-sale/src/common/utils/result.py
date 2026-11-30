@@ -65,7 +65,7 @@ class ResultWriter:
         self.items.append(entry)
         return entry
 
-    def snapshot(self, error: str | None = None) -> dict:
+    def snapshot(self, error: str | None = None, context: dict | None = None) -> dict:
         succeeded = sum(1 for item in self.items if item["status"] == SUCCEEDED)
         blocked = sum(1 for item in self.items if item["status"] == "BLOCKED")
         failed = sum(1 for item in self.items if item["status"] == FAILED)
@@ -75,7 +75,7 @@ class ResultWriter:
             error_code = failed_items[0]["errorCode"] or "PROCESS_FAILED"
         else:
             error_code = error or ""
-        return {
+        payload = {
             "status": status,
             "errorCode": error_code,
             "message": (
@@ -91,8 +91,12 @@ class ResultWriter:
             },
             "items": list(self.items),
         }
+        for key, value in (context or {}).items():
+            if value is not None:
+                payload[key] = value
+        return payload
 
-    def flush(self, error: str | None = None) -> dict:
-        payload = self.snapshot(error=error)
+    def flush(self, error: str | None = None, context: dict | None = None) -> dict:
+        payload = self.snapshot(error=error, context=context)
         atomic_write_json(self.path, payload)
         return payload

@@ -11,6 +11,7 @@ INCLUDE_FILES = (
     "requirements.lock",
     "rpa.yaml",
     "run-local.ps1",
+    "shops.example.json",
     "uv.lock",
 )
 INCLUDE_DIRS = ("src", "tests")

@@ -62,3 +62,6 @@ apps/android-otp/local.properties
 .env.local
 # 本地工作记忆
 .workbuddy/
+
+# 快手多店铺账号配置（含手机号，禁止提交）
+processes/kuaishou-sale/shops.json

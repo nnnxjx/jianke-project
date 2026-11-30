@@ -31,6 +31,10 @@ LOGIN_ENTRY_URL = os.getenv(
 )
 LOGIN_HOST = "login.kwaixiaodian.com"
 SMS_CODE_TIMEOUT_SECONDS = int(os.getenv("KS_SMS_CODE_TIMEOUT", "120"))
+# 平台 OTP 服务地址：优先环境变量，其次 Agent 注入的中心地址，最后回落到开发平台。
+# 平台执行时流程代码跑在 Agent 的 packages 目录里，读不到仓库的 .env.local，
+# 所以这里必须有默认值，否则会报 LOGIN_SMS_CODE_UNAVAILABLE。
+DEFAULT_OTP_BASE_URL = "http://rpa-platform-api.dev.jianke.com"
 SMS_CODE_POLL_SECONDS = float(os.getenv("KS_SMS_CODE_POLL", "2"))
 
 # 二次验证（语音验证码）出现时的页面文案
@@ -546,7 +550,7 @@ class SmsCodeProvider:
                 "未配置验证码接口：请设置 KS_SMS_CODE_URL，或 KS_OTP_BASE_URL"
                 "（KS_OTP_CHANNEL_ID 可选，缺省按手机号自动查找快手通道）",
             )
-        base = (os.getenv("KS_OTP_BASE_URL") or "").rstrip("/")
+        base = _otp_base_url()
         deadline = time.monotonic() + self.timeout
         last_error: Exception | None = None
         try:
@@ -582,9 +586,6 @@ class SmsCodeProvider:
     def _configured(phone: str = "") -> bool:
         if (os.getenv("KS_SMS_CODE_URL") or "").strip():
             return True
-        base = (os.getenv("KS_OTP_BASE_URL") or "").strip()
-        if not base:
-            return False
         if (os.getenv("KS_OTP_CHANNEL_ID") or "").strip():
             return True
         # 没有显式通道时，至少要能确定手机号去自动查找通道
@@ -632,7 +633,7 @@ class SmsCodeProvider:
         如果短信在会话创建之前就到了（例如上一轮会话残留、或点发送后重试），
         新会话永远看不到它，只能等超时。所以每次会话轮空后再扫一次队列消息。
         """
-        base = (os.getenv("KS_OTP_BASE_URL") or "").rstrip("/")
+        base = _otp_base_url()
         if self._otp_channel is None:
             self._otp_channel = self._resolve_channel(base)
         channel, queue = self._otp_channel
@@ -783,6 +784,14 @@ class SmsCodeProvider:
 PAGE_LOAD_TIMEOUT_SECONDS = float(os.getenv("KS_PAGE_LOAD_TIMEOUT", "60"))
 
 
+def _otp_base_url() -> str:
+    for name in ("KS_OTP_BASE_URL", "RPA_CENTER_URL", "RPA_PLATFORM_API"):
+        value = (os.getenv(name) or "").strip()
+        if value:
+            return value.rstrip("/")
+    return DEFAULT_OTP_BASE_URL
+
+
 def _resolve_role() -> str:
     value = (os.getenv("KS_LOGIN_ROLE") or DEFAULT_LOGIN_ROLE).strip().lower()
     return value if value in ROLE_TEXTS else DEFAULT_LOGIN_ROLE
@@ -891,6 +900,7 @@ def ensure_logged_in(
     phone: str | None = None,
     entry_url: str | None = None,
     code_provider: SmsCodeProvider | None = None,
+    role: str | None = None,
 ) -> None:
     """打开登录入口并完成短信登录；已登录则直接返回。"""
     phone = (phone if phone is not None else os.getenv("KS_LOGIN_PHONE", "")).strip()
@@ -912,7 +922,8 @@ def ensure_logged_in(
         _wait_manual_login(browser, wait_seconds, log)
         return
 
-    role_text, login_text = ROLE_TEXTS[_resolve_role()]
+    role_key = role if role in ROLE_TEXTS else _resolve_role()
+    role_text, login_text = ROLE_TEXTS[role_key]
     _log(log, "选择身份", role_text)
     _click_text(browser, role_text, timeout=15, required=False)
 
