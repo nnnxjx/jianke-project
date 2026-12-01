@@ -54,9 +54,13 @@ class Runtime:
             atomic_json(self.checkpoints, data)
         return data.get(key)
 
-    def complete(self, items, error=None):
+    def complete(self, items, error=None, context=None):
         failed = bool(error) or any(x["status"] == "FAILED" for x in items)
         result = {"status": "FAILED" if failed else "SUCCEEDED", "items": items,
                   "errorCode": error or ("PROCESS_FAILED" if failed else None), "logOutput": "console", "executionId": self.execution_id}
+        # 店铺会话信息只在确实取到时写入，避免覆盖成空串
+        for key, value in (context or {}).items():
+            if value is not None:
+                result[key] = value
         atomic_json(self.output, result)
         return result

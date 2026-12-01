@@ -39,7 +39,8 @@ a = Analysis(
     hiddenimports=[
         # 流程自身模块
         'modules.catalog', 'modules.runtime', 'modules.normalize',
-        'modules.precheck', 'modules.selectors', 'workflows.jd',
+        'modules.precheck', 'modules.selectors', 'modules.accounts',
+        'modules.login', 'modules.otp', 'workflows.jd',
         # rpa_sdk（pip wheel 版）
         'rpa_sdk', 'rpa_sdk.browser', 'rpa_sdk.log', 'rpa_sdk.otp',
         # rpa_sdk 运行时延迟依赖

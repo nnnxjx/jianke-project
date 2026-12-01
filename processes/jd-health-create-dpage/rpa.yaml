@@ -1,6 +1,6 @@
 schemaVersion: 1
 code: jd-health-create-dpage
-version: 0.1.6
+version: 0.2.0
 name: 京东健康极致建品
 description: 使用 DrissionPage 在京东健康商家后台创建极致发品（药品标品库查询建品、规格/SKU/物流填写并提交上架），含规格归一化与禁售+控价前置检查
 owner: rpa-team
@@ -65,7 +65,12 @@ parameters:
     shopName:
       type: string
       x-task-visible: true
-      description: 京东店铺名；用于选择对应账号的浏览器登录态(profile)并校验登录店铺，留空则使用默认 profile
+      description: 京东店铺名；与登录手机号一起命中浏览器缓存目录（同号同店复用登录态），并校验登录后的店铺，留空则退化为单账号模式
+    phone:
+      type: string
+      x-task-visible: true
+      minLength: 6
+      description: 京东店铺登录手机号（11 位，可带 +86）。与店铺名共同决定缓存目录；缓存失效时用该号码走短信登录（验证码取自平台 OTP）
     browser:
       type: object
       properties:
