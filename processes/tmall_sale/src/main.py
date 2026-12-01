@@ -15,7 +15,7 @@ from common.utils import base
 from common.utils.driver import Driver
 from common.utils.driver import undriver_detection
 from common.service.service import getProduct
-from common.service.banned_channel import make_preflight, product_code_from_row
+from common.service.banned_channel import BannedChannelPreflight, product_code_from_row, read_shop_name
 import pandas as pd
 import random
 import pyautogui
@@ -23,6 +23,7 @@ from common.service.price_precheck import check_one_product, get_shared_client
 
 import normalized_search
 import product_identity
+from modules.login import LoginError, LoginSettings, ensure_logged_in
 
 
 SEARCH_INPUT_XPATH = '//span[contains(@class,"header-search")]//input'
@@ -136,9 +137,11 @@ class PrecheckUnavailable(RuntimeError):
 
 
 class TmallShelve():
-  def __init__(self, excel_path=None, work_dir=None):
+  def __init__(self, excel_path=None, work_dir=None, login_settings=None):
         self.platform = 1
+        self.login_settings = login_settings or LoginSettings()
         self.browser = undriver_detection(
+          self.login_settings.profile_name,
           allow_third_party_cookies=True,
           restore_session=True,
           cookie_site_exceptions=MEDIA_COOKIE_SITE_EXCEPTIONS,
@@ -188,19 +191,26 @@ class TmallShelve():
         return self.driver.find_element(xpath).text
     return '未知错误'
 
-  def start(self, runtime):
-    items = []
-    self.browser.get('https://myseller.taobao.com/home.htm/QnworkbenchHome/')
-    WebDriverWait(self.browser, 60 * 5).until(
-        EC.visibility_of_element_located((By.XPATH, '//div[@id="icestark-container"]')))
+  def login(self, *, confirm_shop=False):
+    ensure_logged_in(self.browser, self.login_settings, self.trace)
+    target = self.login_settings.shop_name
+    if not (confirm_shop or target):
+        return None
     try:
-        self.banned_preflight = make_preflight(
-            self.browser, 'tmall', timeout=30, client=get_shared_client())
-        self.trace(f"登录店铺已确认: {self.banned_preflight.shop_name}")
+        shop = read_shop_name(self.browser, 'tmall', timeout=30)
     except Exception as exc:
         self.error_message = f'禁售校验失败，禁止上架：无法读取店铺名称: {exc}'
         self.trace(self.error_message)
         raise PrecheckUnavailable(self.error_message) from exc
+    if target and target != shop:
+        raise LoginError("SHOP_MISMATCH", f"当前店铺「{shop}」与任务店铺「{target}」不一致")
+    self.trace(f"登录店铺已确认: {shop}")
+    return shop
+
+  def start(self, runtime):
+    items = []
+    shop = self.login(confirm_shop=True)
+    self.banned_preflight = BannedChannelPreflight('tmall', shop, client=get_shared_client())
 
     dfs = base.readFiles(self.excel)
     if '结果' not in dfs.columns:
@@ -1423,16 +1433,17 @@ def main(argv=None):
   import json
 
   parser = argparse.ArgumentParser(description="天猫极致建品（独立环境）")
-  parser.add_argument('--input', help='任务参数 JSON 文件（含 excelPath/workDir）')
+  parser.add_argument('--input', help='任务参数 JSON 文件（含 Excel、工作目录和登录参数）')
   parser.add_argument('--excelPath', help='商品 Excel 路径')
   parser.add_argument('--workDir', help='工作目录（结果 Excel 与 result.json 写入此处）')
   parser.add_argument('--output', help='结果 JSON，优先于 RPA_OUTPUT_FILE')
-  parser.add_argument('--login-only', action='store_true', help='仅打开浏览器等待手动登录后退出')
+  parser.add_argument('--login-only', action='store_true', help='完成千牛工作台登录后退出，无需 Excel')
   args = parser.parse_args(argv)
 
   # 平台执行时 Agent 注入 RPA_INPUT_FILE；命令行 --input 仍可覆盖
   input_file = args.input or os.getenv('RPA_INPUT_FILE')
   excel_path, work_dir = args.excelPath, args.workDir
+  cfg = {}
   if input_file:
       cfg = json.loads(Path(input_file).read_text(encoding='utf-8-sig'))
       excel_path = excel_path or cfg.get('excelPath')
@@ -1458,10 +1469,9 @@ def main(argv=None):
       if not args.login_only and (not excel_path or not Path(excel_path).is_file()):
           target = excel_path or 'data/tmall.xlsx'
           raise FileNotFoundError(f'找不到商品 Excel：{target}。请用 --excelPath 指定表格的完整路径。')
-      tmall = TmallShelve(excel_path, str(work))
+      tmall = TmallShelve(excel_path, str(work), login_settings=LoginSettings.from_input(cfg))
       if args.login_only:
-          tmall.browser.get('https://myseller.taobao.com/home.htm/QnworkbenchHome/')
-          input('请在浏览器中完成登录，按回车退出...')
+          tmall.login()
           result = runtime.complete([])
       else:
           result = runtime.complete(tmall.start(runtime))
