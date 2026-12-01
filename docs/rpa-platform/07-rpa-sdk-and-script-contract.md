@@ -113,6 +113,7 @@ Agent 不介入上述任何步骤。
 - 流程统一**先申请 Session，成功后再点击／调用发送验证码**；Session 申请返回 `PHONE_BUSY`（同手机号占用）或 `CHANNEL_BUSY`（同 channel 占用）时不触发发送动作。SDK 暴露 `OtpPhoneBusy`、`OtpSessionExpired` 与既有 `OtpChannelBusy`（均继承 `OtpError`，并从 `rpa_sdk` 包根导出），业务脚本据此决定重试，兼容原有 `OtpChannelBusy` 捕获代码。
 - `open_session()` 接受可选 `execution_id`（缺省读 `RPA_EXECUTION_ID`，再缺省 `current`）与可选 `request_id`。传入 `request_id` 时，网络响应丢失后的重试会复用同一活动 Session，不会误报 `CHANNEL_BUSY`；不传时保持原有立即失败语义。
 - `timeoutSeconds` 与服务端 `expires_at` 语义一致；旧 Session 到期后不再发送或消费。等待时服务端返回 `410 / OTP_SESSION_EXPIRED` 时 SDK 抛 `OtpSessionExpired` 并停止轮询（锁已由服务端释放，不重复关闭）；等待超时、发送动作失败、流程取消、其他等待失败时仍主动关闭 Session。服务端到期作为最终恢复手段，不依赖客户端 `finally` 一定执行。
+- 天猫极致建品从现有 `RPA_INPUT_FILE` 读取账号密码。页面要求短信验证时按手机号匹配 OTP 通道，优先通过会话取码，必要时查询同通道的本轮短信。参数与运行配置见 `processes/tmall_sale/DESIGN.md`。
 - 是否提供带退避的 `PHONE_BUSY` 等待重试为待确认项，首版立即失败由业务流程决定重试；避免多个流程无间隔反复争抢。
 - 服务端"消费短信后释放"与"业务登录成功后释放"是不同语义；当前按消费后释放执行，若要求保持到登录结果确认需另行调整 Session 生命周期和 SDK 释放协议。
 

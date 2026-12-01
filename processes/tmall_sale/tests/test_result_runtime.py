@@ -37,7 +37,7 @@ def test_frozen_entrypoint_from_shallow_dist_path(monkeypatch, tmp_path, capsys,
     started = []
 
     class Listing:
-        def __init__(self, excel_path, work_dir):
+        def __init__(self, excel_path, work_dir, *, login_settings):
             started.append(excel_path)
 
         def start(self, runtime):
