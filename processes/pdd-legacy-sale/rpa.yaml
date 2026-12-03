@@ -1,6 +1,6 @@
 schemaVersion: 1
 code: pdd-legacy-sale
-version: 0.1.1
+version: 0.1.2
 name: 拼多多药品旧流程迁移版
 description: 独立运行旧版 Selenium 拼多多药品上架流程，保留业务页面逻辑
 owner: rpa-team
@@ -16,8 +16,12 @@ execution:
 browsers:
   allowed: [sincerely]
 parameters:
+  $schema: https://json-schema.org/draft/2020-12/schema
   type: object
   required: [excelPath]
+  dependentRequired:
+    loginAccount: [loginPassword]
+    loginPassword: [loginAccount]
   properties:
     excelPath:
       type: string
@@ -25,6 +29,31 @@ parameters:
       title: 商品 Excel
       description: 上传旧版拼多多商品工作簿，逐行结果同时写回原件与结果副本
       minLength: 1
+    shopName:
+      type: string
+      title: 店铺名称
+      description: 填写后会在进入商家后台时核对店铺名称
+      pattern: '\S'
+      x-task-visible: true
+    loginAccount:
+      type: string
+      title: 登录账号
+      description: 拼多多商家账号名或手机号，和登录密码一起填写
+      pattern: '\S'
+      x-task-visible: true
+    loginPassword:
+      type: string
+      format: password
+      title: 登录密码
+      description: 和登录账号一起填写，也可由 Agent 环境变量配置
+      minLength: 1
+      x-task-visible: true
+    loginPhone:
+      type: string
+      title: 短信验证手机号
+      description: 账号绑定的中国大陆手机号，可带 +86，仅在页面要求短信验证时使用
+      pattern: '^(?:\+86)?1[3-9][0-9]{9}$'
+      x-task-visible: true
     workDir:
       type: string
       description: 结果工作簿与图片缓存目录，缺省使用执行目录下 pdd-work

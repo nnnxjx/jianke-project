@@ -22,9 +22,18 @@ python build_package.py
 
 生成的 `package.zip` 不包含 Excel 输入文件、凭据、虚拟环境或运行结果。构建后可运行 `python -m pytest tests` 验证包结构。
 
+## 商家后台登录
+
+- 创建任务可同时填写 `loginAccount`（商家账号名或手机号）和 `loginPassword`。Agent 也可成对配置 `PDD_LOGIN_ACCOUNT` 、`PDD_LOGIN_PASSWORD`，供任务未填写账号密码时使用。已有预登录流程可继续用默认浏览器配置。按账号登录时，按账号和可选店铺名隔离持久浏览器配置。
+- 从拼多多商家后台首页进入。已有登录会话时，页面需显示店铺信息。需要登录时，点击「账号登录」，填写账号密码，只提交一次。填写了 `shopName` 时，进入后台后校验店铺名，校验通过才执行上架。
+- 登录框输入时逐字发送并稍作间隔。切换到账号框后先清空已有内容，只输入一次，再确认输入值与任务参数完全一致；密码框也按同样方式处理。任一输入不一致即停止提交。
+- 提交密码后，页面确实要求短信验证才处理。`loginPhone` 或 Agent 环境变量 `PDD_LOGIN_PHONE` 指定该账号绑定的收信手机号，支持中国大陆 11 位号码及 `+86` 前缀。验证码页面使用平台已显示的手机号，不会再填写；如果页面显示脱敏手机号，仅核对前三位和后四位。完整手机号用于按「拼多多」收信规则匹配唯一启用的短信通道。平台地址优先读取 `PDD_OTP_BASE_URL`、`RPA_CENTER_URL`、`RPA_PLATFORM_API`，缺省回退到 `http://rpa-platform-api.dev.jianke.com`。生产 Agent 应设置可访问的 `RPA_CENTER_URL` 或 `PDD_OTP_BASE_URL`。
+- 识别到短信表单后即申请 OTP 会话并开始轮询。会话未返回验证码时，检查同一通道内本次密码提交后收到的未过期短信。页面自动发码或没有发送按钮时持续取码。还未取到验证码且页面出现可用的「获取验证码」或「发送验证码」按钮时，在已申请会话的情况下点击一次。
+- `waitLoginSeconds` 控制登录总等待，默认 120 秒。遇到需要人工操作的安全验证、短信页面无法识别或缺少短信通道配置时，在等待时间内由浏览器操作员完成页面验证。任务参数由平台按现有规则保留，需要避免密码进入任务参数快照时使用 Agent 环境变量。
+
 ## 运行前置条件
 
-- Agent 用户已安装 Sincerely Chromium，并已在该用户配置中登录拼多多商家后台。
+- Agent 用户已安装 Sincerely Chromium，并具备商家账号环境变量、任务登录参数或已有商家后台会话。
 - Agent 网络可访问商品详情、禁售和控价服务。
 - 通过受控 Agent 环境注入 `BANNED_CHANNEL_USERNAME`、`BANNED_CHANNEL_PASSWORD`、`PDD_PRICE_PRECHECK_USERNAME`、`PDD_PRICE_PRECHECK_PASSWORD`。不得写入参数 JSON 或流程包。
 - 可选 `BANNED_CHANNEL_BASE_URL`、`BANNED_CHANNEL_TIMEOUT`、`PDD_PRICE_PRECHECK_URL` 用于环境配置。
