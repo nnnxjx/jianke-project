@@ -24,15 +24,17 @@ if local_env.is_file():
 sys.path.insert(0, str(SRC))
 
 from pdd_sale.base_flow import BasePDDSaleFlow
+from pdd_sale.login import LoginError, LoginSettings, ensure_logged_in
 from common.utils.driver import undriver_detection
 from common.utils.result import ResultWriter
 
 
 class PddSale(BasePDDSaleFlow):
     def __init__(self, excel_path: Path, wait_login_seconds: int = 120, result_excel: Path | None = None,
-                 result_writer=None):
+                 result_writer=None, login_settings: LoginSettings | None = None):
         self._input_excel = excel_path
         self.wait_login_seconds = wait_login_seconds
+        self.login_settings = login_settings or LoginSettings()
         self.result_excel = result_excel or excel_path
         self.row_results: list[dict[str, str]] = []
         self.result_writer = result_writer
@@ -54,10 +56,10 @@ class PddSale(BasePDDSaleFlow):
         dfs.to_excel(self._input_excel, index=False)
 
     def _create_browser(self):
-        return undriver_detection()
+        return undriver_detection(userdata=self.login_settings.profile_name())
 
     def start(self):
-        from common.service.banned_channel import make_preflight, product_code_from_row
+        from common.service.banned_channel import BannedChannelPreflight, product_code_from_row
         from common.service.price_precheck import check_one_product, get_shared_client
         import pandas as pd
 
@@ -74,10 +76,8 @@ class PddSale(BasePDDSaleFlow):
         self.max_spec_num = max(
             [int(parts[1]) for col in dfs.columns if len(parts := col.split(".")) == 2 and parts[1].isdigit()] or [1]
         )
-        self.browser.get("https://mms.pinduoduo.com/home")
-        if not self.wait_for_element('//div[@id="__next"]', self.wait_login_seconds):
-            raise RuntimeError("拼多多商家后台未登录或页面加载失败")
-        self.banned_preflight = make_preflight(self.browser, "pdd", timeout=30, client=get_shared_client())
+        shop_name = ensure_logged_in(self.browser, self.login_settings, self.wait_login_seconds)
+        self.banned_preflight = BannedChannelPreflight("pdd", shop_name, client=get_shared_client())
         failed = False
         for index, row in dfs.iterrows():
             if pd.notna(row["结果"]) and str(row["结果"]) not in ("", "nan"):
@@ -172,7 +172,7 @@ def main(argv=None) -> int:
         result_writer = ResultWriter(result_output)
         os.chdir(work_dir)
         flow = PddSale(source, wait_login_seconds=wait_login_seconds, result_excel=output,
-                       result_writer=result_writer)
+                       result_writer=result_writer, login_settings=LoginSettings.from_input(inputs))
         browser = flow.browser
         flow.start()
         result = result_writer.flush(error="PROCESS_FAILED" if flow.error_message else None)
@@ -180,7 +180,10 @@ def main(argv=None) -> int:
     except Exception as exc:
         if result_writer is not None:
             # 商品行失败在 start() 内已逐行 record；这里只兜底启动/输入阶段异常。
-            result_writer.flush(error=None if getattr(exc, "rows_recorded", False) else "INPUT_INVALID")
+            if isinstance(exc, LoginError):
+                result_writer.flush(error=exc.code)
+            else:
+                result_writer.flush(error=None if getattr(exc, "rows_recorded", False) else "INPUT_INVALID")
         print(f"流程失败: {exc}", file=sys.stderr)
         return 1
     finally:
