@@ -3,6 +3,7 @@ import os
 import time
 import traceback
 from pathlib import Path
+from urllib.parse import urlsplit
 from selenium.webdriver.common.keys import Keys
 from selenium import webdriver
 from selenium.webdriver.remote.webdriver import WebDriver
@@ -10,7 +11,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.common.by import By
 from selenium.webdriver import ActionChains
-from selenium.common.exceptions import ElementClickInterceptedException, InvalidSessionIdException, NoSuchElementException, NoSuchWindowException, StaleElementReferenceException, TimeoutException, WebDriverException
+from selenium.common.exceptions import ElementClickInterceptedException, ElementNotInteractableException, InvalidSessionIdException, NoSuchElementException, NoSuchWindowException, StaleElementReferenceException, TimeoutException, WebDriverException
 from common.utils import base
 from common.utils.driver import Driver
 from common.utils.driver import undriver_detection
@@ -26,7 +27,14 @@ import product_identity
 from modules.login import LoginError, LoginSettings, ensure_logged_in
 
 
+CATEGORY_URL = 'https://sell.publish.tmall.com/tmall/ai/category.htm'
 SEARCH_INPUT_XPATH = '//span[contains(@class,"header-search")]//input'
+SEARCH_ENTRY_XPATH = (
+    '//div[contains(concat(" ",normalize-space(@class)," ")," sell-component-ai-category-bootstrap ")]'
+    '/div[contains(concat(" ",normalize-space(@class)," ")," sell-component-ai-category-bootstrap-block ")'
+    ' and div[contains(concat(" ",normalize-space(@class)," ")," title ") and normalize-space(.)="搜索发品"]]'
+    '/button[contains(concat(" ",normalize-space(@class)," ")," model-button ") and normalize-space(.)="开启"]'
+)
 SEARCH_BUTTON_XPATH = '//span[contains(@class,"next-input-group-addon")]//button'
 RESULT_CONTAINER_XPATH = '//div[contains(@class,"sell-component-general-category-search-result")]'
 SPU_RESULT_XPATH = RESULT_CONTAINER_XPATH + '//div[contains(@class,"sell-component-general-category-result-spu")]'
@@ -1318,15 +1326,47 @@ class TmallShelve():
           return False
         return True
 
+  def _wait_for_category_search(self, timeout=CATEGORY_SEARCH_TIMEOUT):
+        opened_search = False
+        search_visible = EC.visibility_of_element_located((By.XPATH, SEARCH_INPUT_XPATH))
+
+        def ready(browser):
+          nonlocal opened_search
+          try:
+            if search_box := search_visible(browser):
+              return search_box
+          except NoSuchElementException:
+            pass
+          if opened_search:
+            return False
+
+          url = urlsplit(browser.current_url)
+          if (url.scheme, url.netloc, url.path) != ("https", "sell.publish.tmall.com", "/tmall/ai/category.htm"):
+            return False
+          for button in browser.find_elements(By.XPATH, SEARCH_ENTRY_XPATH):
+            try:
+              if not (button.is_displayed() and button.is_enabled()):
+                continue
+              button.click()
+            except (ElementClickInterceptedException, ElementNotInteractableException, StaleElementReferenceException):
+              continue
+            opened_search = True
+            self.trace("商品发布入口：已开启搜索发品，等待类目搜索框")
+            break
+          return False
+
+        try:
+          return WebDriverWait(self.browser, timeout).until(ready)
+        except TimeoutException as exc:
+          context = "已开启搜索发品，但" if opened_search else ""
+          raise TimeoutException(f"类目搜索页：{context}搜索框 {timeout:g}s 未出现") from exc
+
   def search(self, df):
-        self.browser.get('https://sell.publish.tmall.com/tmall/ai/category.htm')
+        self.browser.get(CATEGORY_URL)
         if self.driver.isAlertPersent():
           self.browser.switch_to.alert.accept()
         self.browser.execute_script('window.onbeforeunload = function() {};')
-        WebDriverWait(self.browser, 60).until(
-            EC.visibility_of_element_located((By.XPATH, SEARCH_INPUT_XPATH)),
-            "类目搜索页：搜索框 60s 未出现",
-        )
+        self._wait_for_category_search()
         barcode = df['条码']
 
         time.sleep(1)

@@ -80,7 +80,7 @@ python src/main.py --input input.example.json --mode validate
 - 控价检查：`check_one_product`，低于最低价则 `PRICE_BLOCKED`。
 - 通过 `precheckEnabled=false` 可整体关闭；`shopName` 可直给，否则从已登录页面自动读取。
 
-## 多店铺与登录（0.2.0）
+## 多店铺与登录
 
 平台参数 `shopName` + `phone` 决定本次跑哪个店、用哪个账号。缓存按「手机号 + 店铺」命中：
 
@@ -97,17 +97,21 @@ python src/main.py --input input.example.json --mode validate
 |---|---|---|
 | `VALID_SAME` | 能读到店名且等于 shopName | 直接跑，不登录 |
 | `VALID_OTHER` | 已登录但是别的店 | `SHOP_MISMATCH` 退出，不猜 |
-| `EXPIRED_RELOGIN` | 被重定向到 passport 登录页 | 短信登录（验证码走平台 OTP） |
-| `BROKEN_RECOVERED` | 读不到店名 | 清 cookie 后短信登录 |
+| `EXPIRED_RELOGIN` | 被重定向到 passport 登录页 | 先提交一次账号密码，按页面要求完成验证 |
+| `BROKEN_RECOVERED` | 读不到店名 | 清 cookie 后打开登录页，先提交账号密码 |
 
-登录只用「短信登录」：京东密码登录必过滑块，硬解不划算；短信验证码由安卓短信
-接收器上报到平台 OTP，脚本轮询取码，与快手链路一致。遇到滑块会等待人工完成
-（默认 120 秒），超时抛 `LOGIN_CAPTCHA_REQUIRED`。
+创建任务时，可成对填写 `loginAccount` 和 `loginPassword`，也可成对配置 Agent 环境变量
+`JD_LOGIN_ACCOUNT` 和 `JD_LOGIN_PASSWORD`。缺少成对配置且现有会话失效时，流程等待人工登录。
+平台会把任务参数存入快照。如需避免密码进入快照，请用 Agent 环境变量配置账号密码。
 
-`shopName` 与 `phone` 都不传时退化为单账号模式，继续使用浏览器默认数据目录
-（`Chrome/User Data` 或 `Chromium/User Data`），不影响历史登录态。
+只在提交密码后出现明确的短信验证提示或京东主动切换到短信表单时取码。流程在当前页完成验证，
+保留密码提交后的页面状态；需要点击发码时先申请平台 OTP 会话。京东已发出的短信可从同通道
+查询本轮未过期、未消费的消息。遇到滑块由操作员在浏览器完成，未完成会返回 `LOGIN_CAPTCHA_REQUIRED`。
+密码错误直接报告，普通的「短信登录」入口不会触发自动取码。登录后会核对目标店铺。
 
-账号（手机号）优先取平台参数 `phone`，其次本地 `shops.json`（模板见 `shops.example.json`）：
+`shopName` 与 `phone` 都不传时，已配置的登录账号使用独立缓存目录；未配置账号时继续沿用浏览器默认数据目录。
+
+收信手机号优先取平台参数 `phone`，其次本地 `shops.json`（模板见 `shops.example.json`）：
 
 ```json
 {
@@ -118,6 +122,7 @@ python src/main.py --input input.example.json --mode validate
 
 | 环境变量 | 说明 |
 |---|---|
+| `JD_LOGIN_ACCOUNT` / `JD_LOGIN_PASSWORD` | 任务未设置账号密码时成对使用 |
 | `JD_SHOPS_FILE` | 店铺配置路径，默认流程目录下 `shops.json` |
 | `RPA_JD_PROFILE_ROOT` | 缓存根目录，默认 `%LOCALAPPDATA%\RpaJd\profiles` |
 | `JD_OTP_BASE_URL` | 平台 OTP 地址，默认 `http://rpa-platform-api.dev.jianke.com`；也认 `RPA_CENTER_URL` |
