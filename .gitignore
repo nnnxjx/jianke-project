@@ -65,3 +65,6 @@ apps/android-otp/local.properties
 
 # 快手多店铺账号配置（含手机号，禁止提交）
 processes/kuaishou-sale/shops.json
+
+# 京东多店铺账号配置（含手机号，禁止提交）
+processes/jd-health-create-dpage/shops.json

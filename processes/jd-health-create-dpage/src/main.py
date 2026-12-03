@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import math
 import os
@@ -28,7 +29,15 @@ except ModuleNotFoundError as error:
     sys.path.insert(0, str(_sdk_source))
     from rpa_sdk import browser, log
 
+from modules.accounts import (
+    ShopConfigError,
+    load_shop_config,
+    prepare_profile_dir,
+    profile_lock,
+    resolve_shop,
+)
 from modules.catalog import (get_specs, max_spec_num, read_rows, write_results, FlowError)
+from modules.login import LoginCredentials, LoginError, ensure_shop_session
 from modules.runtime import Runtime
 from modules.normalize import (NormalizeError, build_normalize_text,
                                normalize_with_warmup, with_normalized_product)
@@ -70,9 +79,9 @@ def _find_browser(explicit=None, preferred=None):
     return "chrome", None
 
 
-# 固定的登录态目录名：所有任务共用同一个 profile，不再按 shopName 隔离。
-# 沿用原有目录名（原为「方舟健客大药房旗舰店」的哈希），保留当前已登录的账号。
-# 使用浏览器默认的用户数据目录（即用户日常登录态），不再用独立的 rpa_jd_* 目录。
+# 单账号兼容模式（没传 shopName 也没传手机号）沿用浏览器默认数据目录，
+# 保留历史登录态；一旦传了店铺或手机号，就切到按「手机号 + 店铺」隔离的目录：
+#   %LOCALAPPDATA%\RpaJd\profiles\jd_<手机号>_<店铺名 md5 前 8 位>
 # Chrome:    %LOCALAPPDATA%\Google\Chrome\User Data
 # Sincerely: %LOCALAPPDATA%\Chromium\User Data
 FIXED_PROFILE_DIR = "User Data"
@@ -297,21 +306,46 @@ def main(argv=None):
         if browser_config.get("profileDir"):
             # 显式指定的 profileDir 优先（高级用法）
             browser_config["profileDir"] = os.path.abspath(os.path.expandvars(browser_config["profileDir"]))
-        else:
-            # 固定登录态目录，与 shopName 无关
-            browser_config["profileDir"] = _profile_for_shop(
-                platform="jd", browser_type=btype)
+        # 未显式指定 profileDir 时，由店铺会话按「手机号 + 店铺」决定（见 main()）
         browser_config.setdefault("headless", False)
         browser_config.setdefault("keepOpen", False)
         browser_config.setdefault("startupTimeoutSeconds", 60)
+        # 店铺会话：平台参数 shopName + 手机号 → 按「手机号 + 店铺」隔离的缓存目录。
+        # 没有店铺和收信号码时，已配置账号使用账号专用目录，否则沿用历史默认目录。
+        shop_name_input = clean(inputs.get("shopName") or os.getenv("JD_SHOP_NAME") or "")
+        login_phone_input = clean(inputs.get("phone") or os.getenv("JD_LOGIN_PHONE") or "")
+        credentials = LoginCredentials()
+        if args.login_only or inputs.get("mode") != "validate":
+            credentials = LoginCredentials.from_input(inputs)
+        shop_profile = resolve_shop(
+            shop_name_input,
+            load_shop_config(),
+            phone=login_phone_input,
+            phone_fallback=os.getenv("JD_LOGIN_PHONE", ""),
+            login_account=credentials.account,
+        )
+        explicit_profile = bool(browser_config.get("profileDir"))
+        if explicit_profile:
+            pass  # 高级用法：显式目录优先，不参与按店铺隔离
+        elif shop_profile.shop_name or shop_profile.phone or credentials.account:
+            browser_config["profileDir"] = prepare_profile_dir(shop_profile)
+        else:
+            browser_config["profileDir"] = _profile_for_shop(
+                platform="jd", browser_type=btype)
         inputs["browser"] = browser_config
         if args.login_only or inputs.get("mode") != "validate":
-            if Path(browser_config["profileDir"]).exists():
+            profile_dir = browser_config["profileDir"]
+            if Path(profile_dir).exists():
                 log.get_logger("entrypoint", "SYSTEM").info(
-                    "profile.cached", f"找到已存登录态目录: {browser_config['profileDir']}")
+                    "profile.cached", f"找到已存登录态目录: {profile_dir}")
             else:
                 log.get_logger("entrypoint", "SYSTEM").info(
-                    "profile.new", f"未找到登录态，将跳转登录页: {browser_config['profileDir']}")
+                    "profile.new", f"未找到登录态，将跳转登录页: {profile_dir}")
+            log.get_logger("entrypoint", "SYSTEM").info(
+                "shop.profile",
+                f"店铺={shop_profile.shop_name or '(默认)'} "
+                f"手机号={shop_profile.phone_masked or '(未配置)'} "
+                f"缓存={Path(profile_dir).name}")
 
         timeout = float(inputs.get("timeoutSeconds", 40))
         if not math.isfinite(timeout) or not 1 <= timeout <= 300:
@@ -372,16 +406,42 @@ def main(argv=None):
             items = []
             processed = 0
             limit = int(inputs.get("limit", 0) or 0)
-            with browser.open(browser_config) as session:
+            # 同一缓存目录不能被两个浏览器同时占用；显式 profileDir 不参与隔离，不加锁
+            lock_ctx = contextlib.nullcontext() if explicit_profile else profile_lock(
+                browser_config["profileDir"])
+            with lock_ctx, browser.open(browser_config) as session:
                 page = HealthPage(session.page, logger, timeout=timeout, max_spec_num=spec_count)
-                runtime.log("login.profile", f"当前 profileDir={browser_config.get('profileDir')}; 配置 shopName={clean(inputs.get('shopName') or '') or '(空)'}", "login")
+                runtime.log(
+                    "login.profile",
+                    f"profileDir={browser_config.get('profileDir')}; "
+                    f"店铺={shop_profile.shop_name or '(未指定)'} "
+                    f"手机号={shop_profile.phone_masked or '(未配置)'}",
+                    "login",
+                )
                 try:
-                    shop_name = page.login(timeout=float(inputs.get("waitLoginSeconds", 600)))
+                    cache_status, shop_name = ensure_shop_session(
+                        page.page,
+                        shop_profile,
+                        credentials=credentials,
+                        log=lambda stage, detail="": runtime.log(stage, detail, "login"),
+                        wait_seconds=float(inputs.get("waitLoginSeconds", 600)),
+                        read_shop=page.shop_name,
+                    )
+                except LoginError as exc:
+                    logger.error("login.failed", str(exc))
+                    runtime.log("login.failed", str(exc), "login", errorCode=exc.code)
+                    runtime.complete([], exc.code, context={
+                        "shopName": shop_profile.shop_name,
+                        "phoneMasked": shop_profile.phone_masked,
+                        "cacheStatus": exc.code,
+                    })
+                    return 1
                 except FlowError as exc:
                     logger.error("login.failed", str(exc))
                     runtime.log("login.failed", str(exc), "login", errorCode=exc.code)
                     runtime.complete([], exc.code)
                     return 1
+                runtime.log("shop.session", f"店铺={shop_name} 缓存={cache_status}", "login")
 
                 preflight = build_preflight(page, {**inputs, "shopName": inputs.get("shopName") or shop_name},
                                             timeout=timeout)
@@ -477,7 +537,11 @@ def main(argv=None):
                         items.append(item)
                         runtime.complete(items)
                         write_results(inputs["excelPath"], df)
-            result = runtime.complete(items)
+            result = runtime.complete(items, context={
+                "shopName": shop_name,
+                "phoneMasked": shop_profile.phone_masked,
+                "cacheStatus": cache_status,
+            })
             return 0 if result["status"] == "SUCCEEDED" else 1
     except Exception as exc:
         code = getattr(exc, "code", "INPUT_INVALID")

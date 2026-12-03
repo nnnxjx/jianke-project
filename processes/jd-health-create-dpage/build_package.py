@@ -19,7 +19,7 @@ subprocess.run(["uv", "lock", "--check"], cwd=root, check=True)
 requirements = subprocess.run(["uv", "export", "--locked", "--no-dev", "--no-emit-project", "--format", "requirements.txt"], cwd=root, check=True, capture_output=True, text=True, encoding="utf-8").stdout
 (root / "requirements.lock").write_text(requirements, encoding="utf-8")
 with ZipFile(root / "package.zip", "w", ZIP_DEFLATED) as archive:
-    for name in ("rpa.yaml", "requirements.lock", "pyproject.toml", "uv.lock", ".python-version", ".gitignore", "README.md", "DESIGN.md", "run-local.ps1", "input.example.json"):
+    for name in ("rpa.yaml", "requirements.lock", "pyproject.toml", "uv.lock", ".python-version", ".gitignore", "README.md", "DESIGN.md", "run-local.ps1", "input.example.json", "shops.example.json"):
         archive.write(root / name, name)
     for folder in ("src", "schemas", "tests"):
         for path in sorted((root / folder).rglob("*")):
