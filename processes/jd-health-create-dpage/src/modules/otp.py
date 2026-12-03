@@ -13,6 +13,7 @@
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import os
 import re
 import time
@@ -160,19 +161,14 @@ def resolve_otp_channel(base: str, phone: str, log: LogFn | None = None) -> tupl
     return channel_id, queue_id
 
 
-def _message_still_valid(item: dict) -> bool:
-    value = item.get("expiresAt")
+def _timestamp(value: Any) -> datetime | None:
     if not value:
-        return True
+        return None
     try:
-        from datetime import datetime, timezone
-
-        expires = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-        if expires.tzinfo is None:
-            expires = expires.replace(tzinfo=timezone.utc)
-        return expires > datetime.now(timezone.utc)
+        stamp = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)
     except ValueError:
-        return True
+        return None
 
 
 class SmsCodeProvider:
@@ -197,9 +193,13 @@ class SmsCodeProvider:
         self._last_status = ""
 
     # ------------------------------------------------------------------ 对外
-    def fetch(self, phone: str) -> str:
+    def fetch(
+        self, phone: str, *, send: Callable[[], None] | None = None, since: datetime | None = None
+    ) -> str:
         static = (os.getenv("JD_SMS_CODE") or "").strip()
         if static:
+            if send:
+                send()
             _log(self.log, "使用内置验证码（JD_SMS_CODE）")
             return static
         self._phone = phone
@@ -210,21 +210,37 @@ class SmsCodeProvider:
                 "（JD_OTP_CHANNEL_ID 可选，缺省按手机号自动查找京东通道）",
             )
         base = otp_base_url()
+        url = (os.getenv("JD_SMS_CODE_URL") or "").strip()
         deadline = time.monotonic() + self.timeout
+        self._channel = None
+        self._last_scan = float("-inf")
         last_error: Exception | None = None
         try:
+            if url and send:
+                send()
             while True:
                 if self.abort_check is not None:
                     self.abort_check()
+                code = None
+                if not url:
+                    channel, queue = self._resolve_platform_channel(base)
+                    if self._open_session(base, channel) and send:
+                        send()
+                        send = None
                 try:
-                    code = self._fetch_once()
-                    if code:
-                        _log(self.log, "已获取短信验证码")
-                        return code
+                    if url:
+                        code = self._fetch_http(url)
+                    elif self._session_id:
+                        code = self._session_code(base)
+                        if not code and self._session_id and since is not None:
+                            code = self._scan_queue_code(base, channel, queue, since)
                 except OtpError:
                     raise
                 except Exception as exc:  # 网络抖动：继续轮询
                     last_error = exc
+                if code:
+                    _log(self.log, "已获取短信验证码")
+                    return code
                 if time.monotonic() >= deadline:
                     break
                 time.sleep(self.poll_seconds)
@@ -249,12 +265,6 @@ class SmsCodeProvider:
         return bool(phone or (os.getenv("JD_OTP_PHONE") or "").strip())
 
     # -------------------------------------------------------------- 取码实现
-    def _fetch_once(self) -> str | None:
-        url = (os.getenv("JD_SMS_CODE_URL") or "").strip()
-        if url:
-            return self._fetch_http(url)
-        return self._fetch_platform()
-
     def _fetch_http(self, url: str) -> str | None:
         response = requests.get(url, params={"phone": self._phone}, timeout=15)
         if response.status_code >= 400:
@@ -268,8 +278,7 @@ class SmsCodeProvider:
         except OtpError:
             return None
 
-    def _fetch_platform(self) -> str | None:
-        base = otp_base_url()
+    def _resolve_platform_channel(self, base: str) -> tuple[str, str]:
         if self._channel is None:
             explicit = (os.getenv("JD_OTP_CHANNEL_ID") or "").strip()
             if explicit:
@@ -278,38 +287,34 @@ class SmsCodeProvider:
                 self._channel = resolve_otp_channel(
                     base, self._phone or os.getenv("JD_OTP_PHONE", ""), self.log
                 )
-        channel, queue = self._channel
-        code = self._session_code(base, channel)
-        if code:
-            return code
-        return self._scan_queue_code(base, channel, queue)
+        return self._channel
 
-    def _session_code(self, base: str, channel: str) -> str | None:
-        if self._session_id is None:
-            try:
-                response = requests.post(
-                    f"{base}/api/v1/otp/sessions",
-                    json={
-                        "channelId": channel,
-                        "executionId": os.getenv("RPA_EXECUTION_ID", "jd-login"),
-                        "timeoutSeconds": 120,
-                    },
-                    timeout=15,
-                )
-            except Exception:
-                return None
+    def _open_session(self, base: str, channel: str) -> bool:
+        if self._session_id:
+            return True
+        try:
+            response = requests.post(
+                f"{base}/api/v1/otp/sessions",
+                json={
+                    "channelId": channel,
+                    "executionId": os.getenv("RPA_EXECUTION_ID", "jd-login"),
+                    "timeoutSeconds": 120,
+                },
+                timeout=15,
+            )
             if response.status_code == 409:
                 self._last_status = "409 PHONE_BUSY"
                 self._log_poll("会话被占用", "409")
-                return None
-            if response.status_code not in (200, 201):
+            elif response.status_code in (200, 201):
+                self._session_id = str((response.json() or {}).get("sessionId") or "").strip() or None
+            else:
                 self._last_status = f"create HTTP {response.status_code}"
                 self._log_poll("会话创建失败", str(response.status_code))
-                return None
-            session_id = str((response.json() or {}).get("sessionId", "")).strip()
-            if not session_id:
-                return None
-            self._session_id = session_id
+        except (requests.RequestException, ValueError):
+            self._last_status = "无法建立短信会话"
+        return bool(self._session_id)
+
+    def _session_code(self, base: str) -> str | None:
         try:
             code_response = requests.get(
                 f"{base}/api/v1/otp/sessions/{self._session_id}/code", timeout=30
@@ -333,8 +338,8 @@ class SmsCodeProvider:
         self._session_id = None
         return None
 
-    def _scan_queue_code(self, base: str, channel: str, queue: str) -> str | None:
-        """直接读队列消息：不受会话 created_at 约束，能捞到“早到”的短信。"""
+    def _scan_queue_code(self, base: str, channel: str, queue: str, since: datetime) -> str | None:
+        """在持有会话时，只补收本次密码提交后入队的有效短信。"""
         if not queue:
             return None
         now = time.monotonic()
@@ -353,30 +358,29 @@ class SmsCodeProvider:
             items = (response.json() or {}).get("items", [])
         except Exception:
             return None
-        best: dict | None = None
+        now_utc = datetime.now(timezone.utc)
+        candidates = []
         for item in items:
             if str(item.get("channelId")) != channel:
                 continue
             if str(item.get("status")) != "AVAILABLE":
                 continue
-            if not _message_still_valid(item):
+            arrived = _timestamp(item.get("enqueuedAt"))
+            expires = _timestamp(item.get("expiresAt"))
+            message_id = str(item.get("messageId") or "")
+            if not message_id or arrived is None or not since <= arrived <= now_utc or expires is None or expires <= now_utc:
                 continue
-            if best is None or str(item.get("enqueuedAt") or "") > str(best.get("enqueuedAt") or ""):
-                best = item
-        if best is None:
-            return None
-        try:
-            code = extract_sms_code(best.get("content") or "")
-        except OtpError:
-            return None
-        message_id = str(best.get("messageId") or "")
-        if message_id:
             try:
-                requests.post(f"{base}/api/v1/otp/messages/{message_id}/consume", timeout=10)
-            except Exception:
-                pass
-        _log(self.log, "从队列直接取到验证码", message_id)
-        return code
+                code = extract_sms_code(item.get("content") or "")
+            except OtpError:
+                continue
+            candidates.append((arrived, message_id, code))
+        for _, message_id, code in sorted(candidates, reverse=True):
+            response = requests.post(f"{base}/api/v1/otp/messages/{message_id}/consume", timeout=10)
+            if response.status_code == 200:
+                _log(self.log, "从队列直接取到验证码", message_id)
+                return code
+        return None
 
     @staticmethod
     def _queue_of_channel(base: str, channel_id: str) -> str:
