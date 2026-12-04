@@ -15,8 +15,9 @@ class CosObjectKeyBuilder:
     artifact_prefix: str = "artifacts/"
     execution_prefix: str = "executions/"
 
-    def artifact_key(self, *, process_id: str, version: str, sha256: str, filename: str = "package.zip") -> str:
-        return f"{_prefix(self.artifact_prefix)}{process_id}/{version}/{sha256}/{filename}"
+    def artifact_key(self, *, process_id: str, version: str, sha256: str, filename: str = "package.zip", upload_id: str | None = None) -> str:
+        directory = f"{_prefix(self.artifact_prefix)}{process_id}/{version}/{sha256}/"
+        return f"{directory}{upload_id}/{filename}" if upload_id else f"{directory}{filename}"
 
     def execution_key(self, *, execution_id: str, artifact_type: str, filename: str) -> str:
         return f"{_prefix(self.execution_prefix)}{execution_id}/{artifact_type}/{filename}"
