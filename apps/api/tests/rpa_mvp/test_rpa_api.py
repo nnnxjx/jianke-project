@@ -152,6 +152,42 @@ def test_upload_package_validates_and_publishes_version():
     assert bad.status_code == 422
 
 
+def test_repeated_version_upload_keeps_artifact_available_for_agent(monkeypatch, tmp_path):
+    monkeypatch.setenv("RPA_OBJECT_STORAGE_ROOT", str(tmp_path))
+    client = make_client()
+    process_id = create_process_with_package(client, "upload", "0.9.0")
+    path = f"/api/v1/processes/{process_id}/versions/upload"
+    params = {"username": "alice", "version": "1.0.0"}
+    content = make_package()
+    files = {"package": ("package.zip", content, "application/zip")}
+    published = client.post(path, params=params, files=files)
+    assert published.status_code == 201
+    version = published.json()
+    replay = client.post(path, params=params, files=files)
+
+    artifact_url = f"/api/v1/process-versions/{version['id']}/artifact"
+    assert client.get(artifact_url).content == content
+    assert replay.status_code == 422
+    assert replay.json()["code"] == "VERSION_ALREADY_EXISTS"
+    assert len(client.get(f"/api/v1/processes/{process_id}/versions").json()["items"]) == 2
+    assert len(list(tmp_path.rglob("package.zip"))) == 2
+
+    code = client.post("/api/v1/agents/bind-codes", params={"username": "alice"}).json()["code"]
+    agent_id = client.post("/api/v1/agents/bind/complete", json={
+        "code": code, "name": "agent", "fingerprint": "version-retry",
+    }).json()["agentId"]
+    plan = client.post("/api/v1/task-plans", params={"username": "alice"}, json={
+        "processId": process_id, "agentId": agent_id, "name": "test repeat upload", "triggerType": "IMMEDIATE",
+    })
+    assert plan.status_code == 201
+    assert plan.json()["processVersionId"] == version["id"]
+    claim = client.post("/api/v1/executions/claim", json={"agentId": agent_id})
+    assert claim.status_code == 200
+    artifact = claim.json()["artifact"]
+    assert artifact["sha256"] == version["artifactSha256"]
+    assert client.get(artifact["downloadUrl"]).content == content
+
+
 def test_package_inspect_and_create_use_manifest_identity():
     client = make_client()
     package = make_package("manifest-code", "3.2.1")
