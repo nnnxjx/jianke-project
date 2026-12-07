@@ -99,6 +99,9 @@ def ensure_shop_session(
         return STATE_VALID_SAME, confirmed
 
     if state == "BROKEN":
+        from rpa_sdk import profiles
+        if profiles.managed():
+            raise ShopConfigError("SHOP_PROFILE_MAINTENANCE_REQUIRED", "共享登录目录异常，请排空后维护，禁止自动清理")
         _log(log, "缓存异常", "清除登录缓存后重试")
         try:
             browser.delete_all_cookies()

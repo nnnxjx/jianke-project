@@ -14,7 +14,7 @@ with ZipFile(root / "package.zip", "w", ZIP_DEFLATED) as archive:
         path = root / name
         if path.exists():
             archive.write(path, name)
-    for folder in ("src", "schemas", "tests", "drivers"):
+    for folder in ("src", "schemas", "tests", "drivers", "resources"):
         for p in sorted((root / folder).rglob("*")):
             if p.is_file() and "__pycache__" not in p.parts and p.suffix in {
                 ".py", ".json", ".html", ".exe", ".whl",

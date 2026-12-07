@@ -1,4 +1,5 @@
-from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Integer, BigInteger, Index, MetaData, String, Table, Text, JSON, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Integer, BigInteger, Index, MetaData, String, Table, Text, JSON, UniqueConstraint, CHAR
+from sqlalchemy.dialects.mysql import DATETIME
 
 metadata = MetaData()
 
@@ -171,3 +172,63 @@ audit_event = Table("audit_event", metadata,
     Column("trace_id", String(64), nullable=True, comment="链路 ID"),
     Column("created_at", DateTime, nullable=False, comment="审计时间 UTC"),
 )
+
+
+# Shop resources are keyed by upstream originType; no local shop master is kept.
+def _shop_columns():
+    utc = DateTime().with_variant(DATETIME(fsp=6), "mysql", "mariadb")
+    return [
+        Column('id', String(26), primary_key=True, comment='资源主键，应用生成ULID'),
+        Column('origin_type', String(128), nullable=False, comment='上游店铺唯一标识，保留原始字符串'),
+        Column('origin_type_hash', CHAR(64), nullable=False, comment='店铺唯一标识SHA256哈希'),
+        Column('created_by', String(128), nullable=False, comment='创建用户名快照'),
+        Column('updated_by', String(128), nullable=False, comment='最近修改用户名快照'),
+        Column('created_at', utc, nullable=False, comment='创建时间UTC'),
+        Column('updated_at', utc, nullable=False, comment='最近修改时间UTC'),
+    ]
+
+
+_shop_options = {'mysql_charset': 'utf8mb4', 'mysql_collate': 'utf8mb4_unicode_ci', 'mysql_engine': 'InnoDB'}
+shop_agent_binding = Table('shop_agent_binding', metadata, *_shop_columns(),
+    Column('agent_id', String(26), nullable=False, comment='固定执行Agent主键，无物理外键'),
+    Column('status', String(16), nullable=False, server_default='ACTIVE', comment='绑定状态ACTIVE或MIGRATING'),
+    Column('revision', BigInteger, nullable=False, server_default='1', comment='绑定代次，迁移成功后递增'),
+    Column('migration_id', String(26), nullable=True, comment='最近迁移操作ULID'),
+    Column('migration_target_agent_id', String(26), nullable=True, comment='迁移目标Agent，完成前不替换当前机器'),
+    Column('migration_started_at', DateTime().with_variant(DATETIME(fsp=6), 'mysql', 'mariadb'), nullable=True, comment='当前迁移开始时间UTC'),
+    Index('uk_shop_binding_origin_hash', 'origin_type_hash', unique=True),
+    Index('ix_shop_binding_agent_status', 'agent_id', 'status'),
+    comment='跨流程共享的店铺固定Agent绑定', **_shop_options)
+
+shop_browser_profile = Table('shop_browser_profile', metadata, *_shop_columns(),
+    Column('browser_type', String(32), nullable=False, comment='共享浏览器类型chrome或sincerely'),
+    Column('generation', BigInteger, nullable=False, server_default='1', comment='Profile重建代次'),
+    Column('environment_revision', BigInteger, nullable=False, server_default='1', comment='本机运行用户环境代次'),
+    Column('status', String(16), nullable=False, server_default='READY', comment='Profile资源状态READY或MAINTENANCE，不承诺登录有效'),
+    Index('uk_shop_profile_origin_hash', 'origin_type_hash', unique=True),
+    comment='店铺共享浏览器Profile资源，不保存Cookie', **_shop_options)
+
+shop_login_config = Table('shop_login_config', metadata, *_shop_columns(),
+    Column('login_method', String(32), nullable=False, comment='默认登录方式'),
+    Column('login_account', String(256), nullable=False, server_default='', comment='默认登录账号'),
+    Column('credential_ref', String(256), nullable=True, comment='受控凭据引用，不存明文密码'),
+    Column('password_ciphertext', Text, nullable=True, comment='由Nacos密钥加密的登录密码，不回显不写执行快照'),
+    Column('login_phone', String(32), nullable=False, server_default='', comment='默认登录手机号'),
+    Column('otp_channel_id', String(64), nullable=True, comment='短信OTP通道标识，与业务渠道编码不同'),
+    Column('revision', BigInteger, nullable=False, server_default='1', comment='登录配置修订号'),
+    Index('uk_shop_login_origin_hash', 'origin_type_hash', unique=True),
+    comment='店铺RPA默认登录配置及凭据引用', **_shop_options)
+
+process.append_column(Column('routing_policy', String(32), nullable=False, server_default='LEGACY', comment='流程路由策略，LEGACY兼容旧入口'))
+process.append_column(Column('routing_config_json', JSON, nullable=True, comment='流程路由配置，不含凭据'))
+process.append_column(Column('routing_revision', BigInteger, nullable=False, server_default='1', comment='流程路由配置修订号'))
+for _table in (task_plan, task_execution):
+    _table.append_column(Column('origin_type', String(128), nullable=True, comment='本次绑定的上游店铺标识'))
+    _table.append_column(Column('profile_id', String(26), nullable=True, comment='店铺共享Profile资源主键'))
+    _table.append_column(Column('routing_policy', String(32), nullable=False, server_default='LEGACY', comment='创建时固定的路由策略'))
+    _table.append_column(Column('shop_binding_id', String(26), nullable=True, comment='店铺Agent绑定主键'))
+    _table.append_column(Column('binding_revision', BigInteger, nullable=True, comment='绑定代次快照'))
+    _table.append_column(Column('routing_snapshot_json', JSON, nullable=True, comment='店铺路由快照，不含凭据'))
+    Index('ix_' + _table.name + '_shop_binding', _table.c.shop_binding_id)
+task_execution.append_column(Column('profile_generation', BigInteger, nullable=True, comment='本次执行Profile代次'))
+task_execution.append_column(Column('browser_snapshot_json', JSON, nullable=True, comment='本次执行浏览器快照，历史为空时兼容读取计划'))

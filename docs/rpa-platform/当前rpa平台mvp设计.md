@@ -1,5 +1,10 @@
 # RPA 平台当前 MVP 完整设计
 
+
+
+## SDK OTP 占用等待统一封装（2026-12-02）
+
+`rpa-sdk` 新增 `OtpClient.acquire()`：先成功申请 Session，再进入上下文执行发送验证码；仅对 PHONE_BUSY/CHANNEL_BUSY 按间隔重试，提供总等待预算、取消回调及异常清理。原 open_session 保持立即返回占用错误；服务端依旧负责手机号/channel 互斥、Session到期和消费释放，不增加服务端排队。详细接口及HTTP超时边界见 07-rpa-sdk-and-script-contract.md 第6节。本次无Web页面、数据库字段或HTTP契约变更；原有Session接口沿用。
 ## 1. 当前范围
 
 平台提供流程与版本管理、任务计划配置、执行记录和日志、Agent 机器绑定与管控。每台 Windows 执行机安装 Tauri 2 + Rust 桌面 Agent。桌面进程在已登录用户交互会话运行；Rust 核心负责中心 API、心跳/领取、租约、运行环境、Python 流程子进程、日志/结果和更新，React/TypeScript 界面负责用户交互。Python 仅是业务流程运行时，不承载 Agent 管理服务。
@@ -695,3 +700,12 @@ Kubernetes 只注入 Nacos server address、namespace、group、data ID 和认�
 9. 创建 `SCHEDULED` 与 `CRON` 计划，验证北京时间转换、`FIRE_ONCE` 和 `SKIP`。
 10. 运行 API、Agent、Web 测试和 Web 构建；真实 COS/MySQL 集成测试单独用 live 标记执行。
 
+
+
+## 店铺固定路由与共享Profile实施（2026-12-03）
+
+新增能力按[实施契约](26-shop-profile-implementation.md)及[开发测试任务](../plans/2026-12-03-shop-profile-development-test-tasks.md)逐项交付。originType来自上游店铺目录；Web配置策略，同店跨流程/同机独立RPA共用受管理Profile。GET /api/v1/shops及SHOP_DIRECTORY_NOT_CONFIGURED、SHOP_DIRECTORY_UNAVAILABLE见实施契约。绑定/Profile/账号配置、迁移和浏览器接入仍按测试状态实施，旧流程/计划不自动改写。
+
+
+### 桌面设备配置恢复（2026-12-03）
+桌面设置提供修改配置/重新绑定入口，支持更换中心地址和 Agent 名称并输入新绑定码，成功后显示中心新签发的 ID。Web 撤销设备后桌面显示已撤销并引导重新绑定。绑定限空闲期，失败保留原身份；单循环心跳切换凭据并忽略旧响应，新指纹避开旧设备唯一约束。

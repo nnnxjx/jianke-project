@@ -32,3 +32,14 @@ def test_validate_package_rejects_zip_slip_and_identity_mismatch():
         validate_package(out.getvalue(), expected_code="demo", expected_version="1.0.0")
     with pytest.raises(ValueError, match="MANIFEST_IDENTITY_MISMATCH"):
         validate_package(package_bytes(version="2.0.0"), expected_code="demo", expected_version="1.0.0")
+def test_managed_profile_capability_rejects_non_boolean_flag():
+    import io
+    from zipfile import ZipFile
+    import pytest
+    from app.rpa_platform.package import validate_package
+    stream=io.BytesIO()
+    with ZipFile(stream,'w') as archive:
+        archive.writestr('rpa.yaml','code: invalid-profile\nversion: 1.0.0\nruntime:\n  entrypoint: main.py\n  lockfile: requirements.lock\nbrowser:\n  managedProfileSupported: yes-please\n')
+        archive.writestr('main.py','print("ok")');archive.writestr('requirements.lock','')
+    with pytest.raises(ValueError,match='MANAGED_PROFILE_MANIFEST_INVALID'):
+        validate_package(stream.getvalue())

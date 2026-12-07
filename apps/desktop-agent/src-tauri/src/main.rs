@@ -57,7 +57,7 @@ fn run_application() {
         .setup(|app| {
             app.state::<agent::AgentState>()
                 .initialize(app.handle().clone());
-            let open = MenuItem::with_id(app, "open", "打开 RPA Agent", true, None::<&str>)?;
+            let open = MenuItem::with_id(app, "open", "打开健客机器人", true, None::<&str>)?;
             let receive = MenuItem::with_id(app, "receive", "暂停/恢复领取", true, None::<&str>)?;
             let logs = MenuItem::with_id(app, "logs", "打开日志目录", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "退出 Agent", true, None::<&str>)?;

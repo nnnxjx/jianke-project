@@ -9,11 +9,11 @@ dependencies = [
   "pandas==2.2.3",
   "Pillow==11.1.0",
   "requests==2.32.3",
-  "rpa-sdk==0.2.0",
+  "rpa-sdk==0.3.0",
 ]
 
 [tool.uv.sources]
-rpa-sdk = { path = "resources/wheels/rpa_sdk-0.2.0-py3-none-any.whl" }
+rpa-sdk = { path = "resources/wheels/rpa_sdk-0.3.0-py3-none-any.whl" }
 
 [tool.uv]
 package = false

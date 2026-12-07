@@ -4,6 +4,7 @@ body { margin: 0; min-width: 320px; }
 .app-shell { min-height: 100vh; }
 .brand { height: 64px; display: flex; align-items: center; gap: 10px; padding: 0 22px; color: #fff; font-size: 17px; font-weight: 600; }
 .brand .anticon { color: #69b1ff; font-size: 21px; }
+.brand-icon { display: block; flex: none; width: 30px; height: 30px; object-fit: contain; }
 .topbar { height: auto; min-height: 76px; padding: 16px 28px; background: #fff; border-bottom: 1px solid #f0f0f0; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .topbar .ant-typography { margin: 0; }
 .topbar h4 { margin-bottom: 2px !important; }

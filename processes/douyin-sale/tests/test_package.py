@@ -25,7 +25,7 @@ def test_package_excludes_user_data_and_contains_runtime_assets():
         assert "src/main.py" in names
         assert "src/common/service/price_precheck.py" in names
         assert "resources/stealth.min.js" in names
-        assert "resources/wheels/rpa_sdk-0.2.0-py3-none-any.whl" in names
+        assert "resources/wheels/rpa_sdk-0.3.0-py3-none-any.whl" in names
         assert "schemas/result.json" in names
         assert "run-local.ps1" in names
         assert not any(name.lower().endswith((".xlsx", ".xls")) for name in names)

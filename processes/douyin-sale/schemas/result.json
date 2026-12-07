@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "抖音商品上架结果 v1",
+  "description": "抖音流程逐行上架结果；status 必须与进程退出码一致（SUCCEEDED=0，FAILED=1）。items 逐行对应 Excel 商品，BLOCKED 表示被禁售/控价规则拦截，不属于系统失败。",
+  "type": "object",
+  "required": [
+    "status",
+    "errorCode",
+    "message",
+    "data",
+    "items"
+  ],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "SUCCEEDED",
+        "FAILED"
+      ],
+      "description": "本次执行整体状态"
+    },
+    "errorCode": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "整体失败时的稳定错误码；成功为空值"
+    },
+    "shopName": {
+      "type": "string",
+      "description": "本次执行的目标店铺名称（平台参数 shopName）"
+    },
+    "phoneMasked": {
+      "type": "string",
+      "description": "本次登录使用的子账号手机号（脱敏）"
+    },
+    "cacheStatus": {
+      "type": "string",
+      "description": "浏览器缓存状态：VALID_SAME/EXPIRED_RELOGIN/SWITCHED/BROKEN_RECOVERED/NOT_STARTED"
+    },
+    "message": {
+      "type": "string",
+      "description": "简短结果摘要，详细过程看日志"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "total",
+        "succeeded",
+        "failed",
+        "blocked",
+        "skipped"
+      ],
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "参与统计的商品行数"
+        },
+        "succeeded": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "上架成功行数"
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "上架失败行数"
+        },
+        "blocked": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "被禁售或控价规则拦截的行数"
+        },
+        "skipped": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "因「结果」列已有值而跳过的行数"
+        }
+      },
+      "additionalProperties": false,
+      "description": "汇总计数"
+    },
+    "items": {
+      "type": "array",
+      "description": "逐行处理明细",
+      "items": {
+        "type": "object",
+        "required": [
+          "productId",
+          "row",
+          "status",
+          "errorCode",
+          "message",
+          "durationMs"
+        ],
+        "properties": {
+          "productId": {
+            "type": "string",
+            "description": "商品ID"
+          },
+          "row": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "数据行序号（1 表示 Excel 第 2 行）"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SUCCEEDED",
+              "FAILED",
+              "BLOCKED"
+            ],
+            "description": "单行处理结果"
+          },
+          "errorCode": {
+            "type": "string",
+            "description": "单行失败时的稳定错误码；成功为空字符串"
+          },
+          "message": {
+            "type": "string",
+            "description": "单行结果说明"
+          },
+          "durationMs": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "该行耗时毫秒"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

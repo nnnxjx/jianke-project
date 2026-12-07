@@ -1,0 +1,52 @@
+import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { TaskPlanModal } from '../src/TaskPlanModal';
+import { ShopRoutingSettings, ShopBindings } from '../src/ShopRoutingSettings';
+
+afterEach(cleanup);
+
+it('selects originType for affinity without requiring a manually chosen Agent', async () => {
+  const writes: unknown[] = [];
+  const request = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path.endsWith('/versions')) return { items: [{ id: 'v1', version: '1.0', status: 'PUBLISHED', parameterSchema: { type: 'object' } }] };
+    if (path.includes('/shops')) return { items: [{ originType: '003', shopName: '测试店', platform: 'tmall' }] };
+    if (path.endsWith('/routing')) return { policy: 'SHOP_AFFINITY', config: { platform: 'tmall', browserType: 'chrome' }, revision: 1 };
+    if (init?.method === 'POST') { writes.push(JSON.parse(String(init.body))); return { id: 'plan' }; }
+    return { items: [] };
+  });
+  render(<TaskPlanModal open initialProcessId="p1" processes={[{ id: 'p1', code: 'tmall', name: '天猫', enabled: true, routingPolicy: 'SHOP_AFFINITY' }]} agents={[]} request={request as never} onCancel={() => {}} onCreated={() => {}} />);
+  fireEvent.mouseDown(await screen.findByLabelText('店铺'));
+  fireEvent.click(await screen.findByText('测试店（003）'));
+  fireEvent.click(screen.getByRole('button', { name: '创 建' }));
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0]).toMatchObject({ originType: '003', browser: { type: 'chrome' } });
+  expect(screen.queryByLabelText('执行 Agent')).not.toBeInTheDocument();
+});
+
+it('saves process routing through its revision instead of changing existing plans',async()=>{
+  const writes:unknown[]=[];
+  const request=vi.fn(async(_path:string,init?:RequestInit)=>{
+    if(init?.method==='PATCH'){writes.push(JSON.parse(String(init.body)));return {policy:'LOAD_BALANCED',config:{},revision:3};}
+    return {policy:'LOAD_BALANCED',config:{},revision:2};
+  });
+  const saved=vi.fn();
+  render(<ShopRoutingSettings processId="p1" request={request as never} onSaved={saved}/>);
+  const button=await screen.findByRole('button',{name:'保存策略'});
+  await waitFor(()=>expect(button).not.toBeDisabled());
+  fireEvent.click(button);
+  await waitFor(()=>expect(saved).toHaveBeenCalledOnce());
+  expect(writes).toEqual([{policy:'LOAD_BALANCED',config:{},expectedRevision:2}]);
+});
+
+it('shows password replacement without exposing the configured password',async()=>{
+  const request=vi.fn(async(path:string)=>{
+    if(path.endsWith('/login-config'))return {revision:1,loginMethod:'PASSWORD',loginAccount:'test-account',hasPassword:true};
+    if(path.includes('/shop-agent-bindings'))return {items:[{id:'b1',originType:'003',agentId:'a1',status:'ACTIVE',revision:1,profileId:'profile',browserType:'chrome'}]};
+    return {items:[]};
+  });
+  render(<ShopBindings request={request as never}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'维护登录'}));
+  expect(await screen.findByLabelText('替换密码')).toHaveValue('');
+  await waitFor(()=>expect(screen.getByLabelText('登录账号')).toHaveValue('test-account'));
+  expect(screen.getByText('密码仅可替换，不回显；留空保持原密码。修改前请排空店铺任务。')).toBeInTheDocument();
+});

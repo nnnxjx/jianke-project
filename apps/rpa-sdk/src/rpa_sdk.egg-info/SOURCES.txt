@@ -4,10 +4,13 @@ src/rpa_sdk/__init__.py
 src/rpa_sdk/browser.py
 src/rpa_sdk/log.py
 src/rpa_sdk/otp.py
+src/rpa_sdk/profiles.py
 src/rpa_sdk.egg-info/PKG-INFO
 src/rpa_sdk.egg-info/SOURCES.txt
 src/rpa_sdk.egg-info/dependency_links.txt
 src/rpa_sdk.egg-info/requires.txt
 src/rpa_sdk.egg-info/top_level.txt
 tests/test_local_runtime.py
-tests/test_otp.py
+tests/test_otp.pytests/test_otp_acquire.py
+tests/test_profile_browser_live.py
+tests/test_profiles.py

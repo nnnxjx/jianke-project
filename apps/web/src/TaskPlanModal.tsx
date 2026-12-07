@@ -16,7 +16,7 @@ type Schema = {
 type Version = { id: string; version: string; status: string; parameterSchema: Schema };
 type Props = {
   open: boolean; initialProcessId?: string;
-  processes: { id: string; code: string; name: string; enabled: boolean }[];
+  processes: { id: string; code: string; name: string; enabled: boolean; routingPolicy?: string }[];
   agents: { id: string; name: string; status: string; receive_enabled: boolean }[];
   request: <T>(path: string, init?: RequestInit) => Promise<T>;
   onCancel: () => void; onCreated: () => void;
@@ -41,6 +41,9 @@ export function TaskPlanModal({ open, initialProcessId, processes, agents, reque
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
   const [uploading, setUploading] = useState(0);
+  const [routing, setRouting] = useState<{policy: string; config: { platform?: string; browserType?: string }}>({ policy: 'LEGACY', config: {} });
+  const [shops, setShops] = useState<{originType: string; shopName: string}[]>([]);
+  const affinity = routing.policy === 'SHOP_AFFINITY';
   const drafts = useRef(new Map<string, UploadedInputFile>());
   const generation = useRef(0);
   const context = useRef({ open, processId, versionId: version?.id });
@@ -98,6 +101,7 @@ export function TaskPlanModal({ open, initialProcessId, processes, agents, reque
     generation.current += 1;
     releaseDrafts();
     setVersion(undefined);
+    setRouting({ policy: 'LEGACY', config: {} }); setShops([]); form.setFieldValue('originType', undefined);
     form.setFieldValue('inputs', {});
     form.setFieldValue('rawParameters', '{}');
     if (!open || !processId) { setLoading(false); return; }
@@ -108,6 +112,18 @@ export function TaskPlanModal({ open, initialProcessId, processes, agents, reque
       if (!published) throw new Error('PUBLISHED_VERSION_NOT_FOUND');
       setVersion(published);
       form.setFieldValue('inputs', defaults(published.parameterSchema ?? {}));
+      const selected = processes.find((p) => p.id === processId);
+      if (selected?.routingPolicy && selected.routingPolicy !== 'LEGACY') {
+        return request<{policy: string; config: {platform?: string; browserType?: string}}>(`/api/v1/processes/${processId}/routing`).then(async (config) => {
+          if (!active) return;
+          setRouting(config);
+          if (config.policy === 'SHOP_AFFINITY') {
+            form.setFieldValue('browserType', config.config.browserType);
+            const result = await request<{items: {originType: string; shopName: string}[]}>(`/api/v1/shops?platform=${encodeURIComponent(config.config.platform ?? '')}`);
+            if (active) setShops(result.items);
+          }
+        });
+      }
     }).catch(() => { if (active) showError('流程版本或参数定义加载失败，请重新选择流程'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -154,16 +170,23 @@ export function TaskPlanModal({ open, initialProcessId, processes, agents, reque
       if (triggerType === 'CRON' && values.cronExpression.trim().split(/\s+/).length !== 5) throw new Error('CRON_EXPRESSION_INVALID');
       await request('/api/v1/task-plans', { method: 'POST', body: JSON.stringify({
         processId: values.processId, expectedVersionId: version.id, agentId: values.agentId, name: values.name,
+        ...(affinity ? { originType: values.originType } : {}),
         triggerType, cronExpression: triggerType === 'CRON' ? values.cronExpression : null,
         scheduledAt: triggerType === 'SCHEDULED' ? (values.scheduledAt as Dayjs).format('YYYY-MM-DDTHH:mm:ss') + '+08:00' : null,
         parameters, browser: { type: values.browserType,
-          headless: values.headless, profileMode: 'ephemeral', downloadPolicy: 'task_directory' },
+          headless: values.headless, profileMode: affinity ? 'named' : 'ephemeral', downloadPolicy: 'task_directory' },
       }) });
       drafts.current.clear();
       onCreated();
     } catch (caught) {
       const code = caught instanceof Error ? caught.message : String(caught);
       const labels: Record<string, string> = {
+        SHOP_AGENT_CONFLICT: '店铺已绑定其他机器，请通过迁移操作调整',
+        SHOP_BINDING_MIGRATING: '店铺正在迁移，请稍后创建任务',
+        SHOP_AGENT_UNAVAILABLE: '店铺绑定机器已撤销，请先迁移',
+        SHOP_DIRECTORY_UNAVAILABLE: '店铺目录暂时不可用，请稍后重试',
+        SHOP_DIRECTORY_NOT_CONFIGURED: '店铺目录尚未配置，请联系管理员',
+        SHOP_PROFILE_NOT_SUPPORTED: '流程版本或浏览器不支持店铺共享登录环境',
         TASK_PLAN_VERSION_CHANGED: '流程已发布新版本，参数已重新加载，请核对后再提交',
         PARAMETERS_INVALID: '流程参数校验失败，请核对必填项和参数类型',
         PARAMETER_SCHEMA_INVALID: '流程参数定义无效，请联系流程发布人修正',
@@ -204,9 +227,15 @@ export function TaskPlanModal({ open, initialProcessId, processes, agents, reque
           description="创建后固定绑定版本。Excel 可直接上传，由 Agent 下载；手填路径则须指向 Agent 机器上的文件。" />
       </>}
       <Form.Item name="name" label="任务名称" rules={[{ required: true, message: '请输入任务名称' }]}><Input /></Form.Item>
-      <Form.Item name="agentId" label="执行 Agent" rules={[{ required: true, message: '请选择执行 Agent' }]}>
+      {affinity && <><Alert type="info" title="店铺固定分配：同店复用机器与浏览器登录目录，机器离线时等待恢复" style={{marginBottom:16}} /><Form.Item name="originType" label="店铺" rules={[{required:true,message:'请选择店铺'}]}>
+        <Select showSearch optionFilterProp="label" onChange={(value)=>{
+          const shop=shops.find(s=>s.originType===value);
+          if(shop){form.setFieldValue(['inputs','shopName'],shop.shopName);form.setFieldValue(['inputs','originType'],shop.originType);}
+        }} options={shops.map((s) => ({value:s.originType,label:`${s.shopName}（${s.originType}）`}))} />
+      </Form.Item></>}
+      {!affinity && <Form.Item name="agentId" label="执行 Agent" rules={[{ required: routing.policy === 'LEGACY' || routing.policy === 'FIXED_AGENT', message: '请选择执行 Agent' }]}>
         <Select options={agents.filter((item) => item.status === 'ONLINE' && item.receive_enabled).map((item) => ({ value: item.id, label: item.name }))} />
-      </Form.Item>
+      </Form.Item>}
       <Form.Item name="taskType" label="任务类型"><Radio.Group options={[{ value: 'ONCE', label: '一次性任务' }, { value: 'CRON', label: '周期任务（Cron）' }]} /></Form.Item>
       {taskType !== 'CRON' && <Form.Item name="onceMode" label="执行方式"><Radio.Group options={[{ value: 'IMMEDIATE', label: '立即执行' }, { value: 'SCHEDULED', label: '指定时间执行一次' }]} /></Form.Item>}
       {taskType !== 'CRON' && onceMode === 'SCHEDULED' && <Form.Item name="scheduledAt" label="执行时间（北京时间）" rules={[{ required: true, message: '请选择执行时间' }]}>
@@ -226,7 +255,7 @@ export function TaskPlanModal({ open, initialProcessId, processes, agents, reque
         </Form.Item>)}
         {!fields.length && <Form.Item name="rawParameters" label="参数 JSON"><Input.TextArea rows={3} placeholder="{}" /></Form.Item>}
       </>}
-      <Form.Item name="browserType" label="浏览器"><Select options={[{ value: 'chrome', label: 'Chrome' }, { value: 'sincerely', label: 'Sincerely' }]} /></Form.Item>
+      <Form.Item name="browserType" label="浏览器"><Select disabled={affinity} options={[{ value: 'chrome', label: 'Chrome' }, { value: 'sincerely', label: 'Sincerely' }]} /></Form.Item>
       <Form.Item name="headless" label="无头模式"><Select options={[{ value: false, label: '否' }, { value: true, label: '是' }]} /></Form.Item>
     </Form>
   </Modal>;

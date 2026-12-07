@@ -4,7 +4,7 @@ use crate::{
 };
 use reqwest::Client;
 use serde_json::{json, Value};
-use tauri::{AppHandle, State};
+use tauri::State;
 
 #[tauri::command]
 pub fn get_agent_status(state: State<'_, AgentState>) -> Result<AgentStatus, String> {
@@ -139,7 +139,6 @@ fn validate_center_url(value: &str) -> Result<String, String> {
 
 #[tauri::command]
 pub async fn bind_agent(
-    app: AppHandle,
     state: State<'_, AgentState>,
     base_url: String,
     name: String,
@@ -149,13 +148,29 @@ pub async fn bind_agent(
     if name.trim().is_empty() || code.trim().is_empty() {
         return Err("AGENT_BIND_FIELDS_REQUIRED".into());
     }
-    let fingerprint =
-        agent::fingerprint().map_err(|_| "MACHINE_FINGERPRINT_UNAVAILABLE".to_string())?;
-    let response = Client::new().post(format!("{base_url}/api/v1/agents/bind/complete"))
+    let _binding = state.begin_binding()?;
+    let fingerprint = if state
+        .credentials
+        .lock()
+        .map_err(|_| "AGENT_STATE_UNAVAILABLE")?
+        .is_some()
+    {
+        agent::new_binding_fingerprint()
+    } else {
+        agent::fingerprint().map_err(|_| "MACHINE_FINGERPRINT_UNAVAILABLE".to_string())?
+    };
+    let response = Client::builder().timeout(std::time::Duration::from_secs(30)).build()
+        .map_err(|_| "CENTER_API_UNAVAILABLE")?.post(format!("{base_url}/api/v1/agents/bind/complete"))
         .json(&json!({"code": code.trim(), "name": name.trim(), "fingerprint": fingerprint, "agentVersion": env!("CARGO_PKG_VERSION"), "capabilities": {"interactiveSession": true}, "browsers": {}}))
         .send().await.map_err(|_| "CENTER_API_UNAVAILABLE".to_string())?;
     if !response.status().is_success() {
-        return Err(format!("AGENT_BIND_HTTP_{}", response.status().as_u16()));
+        let status = response.status().as_u16();
+        let body = response.json::<Value>().await.unwrap_or(Value::Null);
+        return Err(body
+            .get("code")
+            .and_then(Value::as_str)
+            .unwrap_or(&format!("AGENT_BIND_HTTP_{status}"))
+            .to_string());
     }
     let body: serde_json::Value = response
         .json()
@@ -176,19 +191,9 @@ pub async fn bind_agent(
         name: name.trim().into(),
         fingerprint,
     };
-    credentials::save(&creds).map_err(|_| "CREDENTIAL_STORE_UNAVAILABLE".to_string())?;
-    *state
-        .credentials
-        .lock()
-        .map_err(|_| "AGENT_STATE_UNAVAILABLE")? = Some(creds.clone());
-    if let Ok(mut s) = state.status.lock() {
-        s.binding_status = "BOUND".into();
-        s.agent_id = Some(creds.agent_id.clone());
-        s.name = Some(creds.name.clone());
-        s.center_url = Some(creds.base_url.clone());
-    }
-    state.start_polling(app, creds);
-    Ok(())
+    state.replace_binding(creds, |value| {
+        credentials::save(value).map_err(|_| "CREDENTIAL_STORE_UNAVAILABLE".to_string())
+    })
 }
 
 #[cfg(test)]

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 const SERVICE: &str = "com.company.rpa-agent";
 const ACCOUNT: &str = "machine-credentials";
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Credentials {
     pub base_url: String,

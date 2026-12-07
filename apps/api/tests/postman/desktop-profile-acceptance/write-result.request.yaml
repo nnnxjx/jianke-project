@@ -1,0 +1,27 @@
+$kind: http-request
+name: write-result
+order: 2000
+method: GET
+url: '{{baseUrl}}/api/v1/executions/{{writeExecutionId}}'
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP200",()=>pm.response.to.have.status(200));
+
+    const e=pm.response.json();
+
+    pm.test("Execution succeeded",()=>pm.expect(e.status).to.eql("SUCCEEDED"));
+
+    pm.test("Correct existing Agent executed it",()=>pm.expect(e.agentId).to.eql(pm.collectionVariables.get("agentId")));
+
+    pm.test("Workflow returned successful verified output",()=>pm.expect(e.outputSnapshot.passed).to.eql(true));
+
+    pm.test("Output execution id matches actual execution",()=>pm.expect(e.outputSnapshot.executionId).to.eql(e.id));
+
+    pm.test("First workflow used a new isolated profile",()=>pm.expect(e.outputSnapshot.markerReused).to.eql(false));
+
+    pm.collectionVariables.set("expectedProfileId",e.outputSnapshot.profileId);
+
+    pm.collectionVariables.set("expectedProfileDir",e.outputSnapshot.profileDir);
+
+    '

@@ -4,9 +4,9 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rpa-sdk"
-version = "0.2.0"
+version = "0.3.0"
 description = "RPA local runtime: console logging, browser lifecycle and OTP"
-requires-python = ">=3.12"
+requires-python = ">=3.11"
 dependencies = ["requests>=2.31,<3", "DrissionPage==4.1.1.4", "psutil>=5.9,<8"]
 
 [tool.setuptools.packages.find]

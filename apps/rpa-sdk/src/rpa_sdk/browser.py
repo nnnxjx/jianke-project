@@ -97,6 +97,9 @@ def _executable(config):
 
 
 def _launch(executable, profile, config):
+    # Windows Chromium can start yet silently fail to persist deeper storage paths.
+    if os.name == 'nt' and len(str(profile)) > 200:
+        raise BrowserError('BROWSER_PROFILE_PATH_TOO_LONG', '浏览器数据目录过长，请登记较短的本机目录')
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -109,8 +112,14 @@ def _launch(executable, profile, config):
     return process, port
 
 
-def _stop(process):
+def _stop(process, *, graceful=False):
     if process.poll() is None:
+        if graceful:
+            try:
+                process.wait(timeout=10)
+                return
+            except subprocess.TimeoutExpired:
+                pass
         process.terminate()
         try:
             process.wait(timeout=10)
@@ -155,6 +164,17 @@ class Session:
 @contextmanager
 def open(config=None):
     config = dict(config or {})
+    from . import profiles
+    spec = profiles.load_platform_spec()
+    managed = bool(spec and spec.get('managedProfile') is True)
+    if managed:
+        if ('profileDir' in config or ('type' in config and config['type'] != spec.get('browserType'))):
+            raise profiles.ProfileError('PROFILE_CONTEXT_OVERRIDE')
+        config.update(spec)
+        config['type'] = spec.get('browserType')
+        config.setdefault('keepOpen', False)
+        if config['type']=='sincerely' and not config.get('executablePath'):
+            config['executablePath']=str(Path(os.getenv('LOCALAPPDATA', str(Path.home()))) / 'Chromium/Application/chrome.exe')
     if config.get("mode", "launch") != "launch":
         raise BrowserError("BROWSER_CONFIG_INVALID", "当前 SDK 使用本地 launch 模式")
     for key in ("headless", "keepOpen"):
@@ -165,7 +185,10 @@ def open(config=None):
         raise BrowserError("BROWSER_CONFIG_INVALID", "启动超时须为 1 至 120 秒")
     profile = Path(config.get("profileDir", ".rpa/browser-profile")).expanduser().resolve()
     executable = _executable(config)
-    with _profile_lock(profile):
+    ownership = profiles.session(spec) if managed else _profile_lock(profile)
+    with ownership as resource:
+        if managed:
+            profile = resource.path
         if _in_use(profile):
             raise BrowserError("BROWSER_PROFILE_BUSY", "请先关闭使用此店铺目录的浏览器窗口，再重新运行")
         process = page = None
@@ -182,9 +205,9 @@ def open(config=None):
                 closed = True
                 try:
                     if page is not None:
-                        page.quit()
+                        page.quit(force=False)
                 finally:
-                    _stop(process)
+                    _stop(process, graceful=page is not None)
 
             yield Session(page, close_owned)
         finally:
@@ -195,9 +218,9 @@ def open(config=None):
                     if not closed:
                         try:
                             if page is not None:
-                                page.quit()
+                                page.quit(force=False)
                         finally:
-                            _stop(process)
+                            _stop(process, graceful=page is not None)
                             closed = True
                     deadline = time.monotonic() + 5
                     while _in_use(profile) and time.monotonic() < deadline:

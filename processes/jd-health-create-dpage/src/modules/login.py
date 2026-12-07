@@ -436,6 +436,9 @@ def ensure_shop_session(
         )
 
     if state == STATE_BROKEN:
+        from rpa_sdk import profiles
+        if profiles.managed():
+            raise LoginError("SHOP_PROFILE_MAINTENANCE_REQUIRED", "共享登录目录异常，请排空后维护")
         _log(log, "缓存损坏", "清理 cookie 后重新登录")
         _clear_cookies(page)
 

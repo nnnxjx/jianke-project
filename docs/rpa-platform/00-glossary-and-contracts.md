@@ -144,3 +144,17 @@ TaskExecution.status 使用 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCE
 当前数据库/API/Agent/Web 执行状态统一为 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。Migration 012 增加待分配状态并允许计划暂不绑定 Agent；Migration 011 归并历史状态。
 
 Agent 操作日志 V1 的 GET 和 POST 统一使用网关 Basic。GET 可读取所有来源，POST 使用固定写入来源 `mcp`。上线前须验收防直连。详见 [Agent 操作日志 V1](25-agent-operation-log-v1.md)。
+
+
+## SDK OTP 占用等待统一封装（2026-12-02）
+
+`rpa-sdk` 新增 `OtpClient.acquire()`：先成功申请 Session，再进入上下文执行发送验证码；仅对 PHONE_BUSY/CHANNEL_BUSY 按间隔重试，提供总等待预算、取消回调及异常清理。原 open_session 保持立即返回占用错误；服务端依旧负责手机号/channel 互斥、Session到期和消费释放，不增加服务端排队。详细接口及HTTP超时边界见 07-rpa-sdk-and-script-contract.md 第6节。本次无Web页面、数据库字段或HTTP契约变更；原有Session接口沿用。
+
+
+## 店铺固定路由与共享Profile实施（2026-12-03）
+
+新增能力按[实施契约](26-shop-profile-implementation.md)及[开发测试任务](../plans/2026-12-03-shop-profile-development-test-tasks.md)逐项交付。originType来自上游店铺目录；Web配置策略，同店跨流程/同机独立RPA共用受管理Profile。GET /api/v1/shops及SHOP_DIRECTORY_NOT_CONFIGURED、SHOP_DIRECTORY_UNAVAILABLE见实施契约。绑定/Profile/账号配置、迁移和浏览器接入仍按测试状态实施，旧流程/计划不自动改写。
+
+
+### 桌面重新绑定（2026-12-03）
+设备 ID 是中心签发的绑定身份。桌面修改中心地址、名称后通过新绑定码创建新的 ID；新身份使用新指纹，旧机器人记录和历史执行保持原身份。REVOKED 表示当前设备凭据失效，桌面保留配置并提供重新绑定。

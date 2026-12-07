@@ -63,49 +63,50 @@ impl AgentState {
             if let Ok(mut stored) = self.credentials.lock() {
                 *stored = Some(credentials.clone());
             }
-            self.start_polling(app, credentials);
         }
+        self.start_polling(app);
     }
 
-    pub fn start_polling(&self, app: AppHandle, creds: Credentials) {
+    fn start_polling(&self, app: AppHandle) {
         let handle = app.clone();
         tauri::async_runtime::spawn(async move {
-            let client = Client::new();
+            let client = Client::builder()
+                .timeout(Duration::from_secs(15))
+                .build()
+                .expect("heartbeat client");
             loop {
                 let state = handle.state::<AgentState>();
-                let root = creds.base_url.trim_end_matches('/');
-                let heartbeat = client.post(format!("{root}/api/v1/agents/{}/heartbeat", creds.agent_id))
+                let creds = state.credentials.lock().ok().and_then(|c| c.clone());
+                if let Some(creds) = creds {
+                    let root = creds.base_url.trim_end_matches('/');
+                    let heartbeat = client.post(format!("{root}/api/v1/agents/{}/heartbeat", creds.agent_id))
                     .json(&json!({"token": creds.token, "capabilities": {"interactiveSession": true}, "browsers": {}})).send().await;
-                match heartbeat {
-                    Ok(response) if response.status().is_success() => {
-                        if let Ok(mut s) = state.status.lock() {
-                            s.agent_status = "ONLINE".into();
-                            s.last_error = None;
+                    let result = match heartbeat {
+                        Ok(response) if response.status().is_success() => Ok(()),
+                        Ok(response) => {
+                            let status = response.status().as_u16();
+                            let body = response.json::<Value>().await.unwrap_or(Value::Null);
+                            Err(
+                                if status == 401
+                                    && body.get("code").and_then(Value::as_str)
+                                        == Some("AGENT_TOKEN_INVALID")
+                                {
+                                    "AGENT_TOKEN_INVALID".into()
+                                } else {
+                                    format!("HTTP_{status}")
+                                },
+                            )
                         }
+                        Err(error) => Err(error.to_string()),
+                    };
+                    state.apply_heartbeat(&creds, result);
+                    if state.begin_claim(&creds) {
+                        let claim_app = handle.clone();
+                        let claim_creds = creds.clone();
+                        std::thread::spawn(move || {
+                            crate::execution::claim_and_run(claim_app, claim_creds);
+                        });
                     }
-                    Ok(response) => {
-                        set_error(&state, format!("HTTP_{}", response.status().as_u16()))
-                    }
-                    Err(error) => set_error(&state, error.to_string()),
-                }
-                let should_claim = state
-                    .status
-                    .lock()
-                    .map(|status| {
-                        status.receive_enabled
-                            && status.execution_status == "IDLE"
-                            && status.agent_status == "ONLINE"
-                    })
-                    .unwrap_or(false);
-                if should_claim {
-                    if let Ok(mut status) = state.status.lock() {
-                        status.execution_status = "CLAIMING".into();
-                    }
-                    let claim_app = handle.clone();
-                    let claim_creds = creds.clone();
-                    std::thread::spawn(move || {
-                        crate::execution::claim_and_run(claim_app, claim_creds);
-                    });
                 }
                 if let Ok(snapshot) = state.status.lock().map(|s| s.clone()) {
                     let _ = handle.emit("agent-status", snapshot);
@@ -114,17 +115,110 @@ impl AgentState {
             }
         });
     }
+
+    pub fn begin_binding(&self) -> std::result::Result<BindingGuard<'_>, String> {
+        let mut status = self.status.lock().map_err(|_| "AGENT_STATE_UNAVAILABLE")?;
+        if status.current_execution.is_some() || status.execution_status != "IDLE" {
+            return Err("AGENT_BIND_BUSY".into());
+        }
+        status.execution_status = "REBINDING".into();
+        Ok(BindingGuard { state: self })
+    }
+
+    pub fn replace_binding(
+        &self,
+        creds: Credentials,
+        persist: impl FnOnce(&Credentials) -> std::result::Result<(), String>,
+    ) -> std::result::Result<(), String> {
+        let mut stored = self
+            .credentials
+            .lock()
+            .map_err(|_| "AGENT_STATE_UNAVAILABLE")?;
+        let mut status = self.status.lock().map_err(|_| "AGENT_STATE_UNAVAILABLE")?;
+        if status.execution_status != "REBINDING" {
+            return Err("AGENT_BIND_BUSY".into());
+        }
+        persist(&creds)?;
+        status.binding_status = "BOUND".into();
+        status.agent_status = "OFFLINE".into();
+        status.agent_id = Some(creds.agent_id.clone());
+        status.name = Some(creds.name.clone());
+        status.center_url = Some(creds.base_url.clone());
+        status.last_error = None;
+        *stored = Some(creds);
+        Ok(())
+    }
+
+    fn apply_heartbeat(&self, creds: &Credentials, result: std::result::Result<(), String>) {
+        let Ok(stored) = self.credentials.lock() else {
+            return;
+        };
+        let Ok(mut status) = self.status.lock() else {
+            return;
+        };
+        if stored.as_ref() != Some(creds) || status.execution_status == "REBINDING" {
+            return;
+        }
+        match result {
+            Ok(()) => {
+                status.binding_status = "BOUND".into();
+                status.agent_status = "ONLINE".into();
+                status.last_error = None;
+            }
+            Err(error) => {
+                if error == "AGENT_TOKEN_INVALID" {
+                    status.binding_status = "REVOKED".into();
+                    status.last_error =
+                        Some("当前机器人已撤销或凭据已失效，请在设置中重新绑定设备".into());
+                } else {
+                    status.last_error = Some(error);
+                }
+                status.agent_status = "OFFLINE".into();
+            }
+        }
+    }
+
+    fn begin_claim(&self, creds: &Credentials) -> bool {
+        let Ok(stored) = self.credentials.lock() else {
+            return false;
+        };
+        let Ok(mut status) = self.status.lock() else {
+            return false;
+        };
+        if stored.as_ref() != Some(creds)
+            || status.binding_status != "BOUND"
+            || !status.receive_enabled
+            || status.execution_status != "IDLE"
+            || status.current_execution.is_some()
+            || status.agent_status != "ONLINE"
+        {
+            return false;
+        }
+        status.execution_status = "CLAIMING".into();
+        true
+    }
 }
 
-fn set_error(state: &AgentState, message: String) {
-    if let Ok(mut s) = state.status.lock() {
-        s.agent_status = "OFFLINE".into();
-        s.last_error = Some(message);
+pub struct BindingGuard<'a> {
+    state: &'a AgentState,
+}
+
+impl Drop for BindingGuard<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut status) = self.state.status.lock() {
+            if status.execution_status == "REBINDING" {
+                status.execution_status = "IDLE".into();
+            }
+        }
     }
 }
 
 pub fn fingerprint() -> Result<String> {
     fingerprint_at(&data_dir()?.join("config").join("machine.fingerprint"))
+}
+
+pub fn new_binding_fingerprint() -> String {
+    format!("{:x}", Sha256::digest(uuid::Uuid::new_v4().as_bytes()))
 }
 
 fn fingerprint_at(path: &std::path::Path) -> Result<String> {
@@ -158,7 +252,132 @@ pub fn data_dir() -> Result<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::{fingerprint_at, AgentStatus};
+    use super::{fingerprint_at, new_binding_fingerprint, AgentState, AgentStatus};
+    use crate::credentials::Credentials;
+
+    fn credentials(id: &str) -> Credentials {
+        Credentials {
+            base_url: format!("https://{id}.example.com"),
+            agent_id: id.into(),
+            token: format!("token-{id}"),
+            name: id.into(),
+            fingerprint: new_binding_fingerprint(),
+        }
+    }
+
+    fn bound_state(creds: &Credentials) -> AgentState {
+        let state = AgentState::default();
+        let guard = state.begin_binding().unwrap();
+        state.replace_binding(creds.clone(), |_| Ok(())).unwrap();
+        drop(guard);
+        state.apply_heartbeat(creds, Ok(()));
+        state
+    }
+
+    #[test]
+    fn revoked_device_can_rebind_and_ignore_old_heartbeats() {
+        let old = credentials("old");
+        let state = bound_state(&old);
+        state.apply_heartbeat(&old, Err("AGENT_TOKEN_INVALID".into()));
+        assert_eq!(state.status.lock().unwrap().binding_status, "REVOKED");
+        assert!(!state.begin_claim(&old));
+        let guard = state.begin_binding().unwrap();
+        let new = credentials("new");
+        let mut saved = None;
+        state
+            .replace_binding(new.clone(), |value| {
+                saved = Some(value.clone());
+                Ok(())
+            })
+            .unwrap();
+        drop(guard);
+        assert_eq!(saved, Some(new.clone()));
+        state.apply_heartbeat(&new, Ok(()));
+        state.apply_heartbeat(&old, Err("AGENT_TOKEN_INVALID".into()));
+        let status = state.status.lock().unwrap().clone();
+        assert_eq!(status.agent_id.as_deref(), Some("new"));
+        assert_eq!(
+            status.center_url.as_deref(),
+            Some("https://new.example.com")
+        );
+        assert_eq!(status.binding_status, "BOUND");
+        assert_eq!(status.agent_status, "ONLINE");
+        assert!(status.last_error.is_none());
+        assert!(!state.begin_claim(&old));
+        assert!(state.begin_claim(&new));
+    }
+
+    #[test]
+    fn rebind_blocks_claim_and_restores_idle_on_failure() {
+        let old = credentials("old");
+        let state = bound_state(&old);
+        {
+            let _guard = state.begin_binding().unwrap();
+            assert!(!state.begin_claim(&old));
+            assert!(state.begin_binding().is_err());
+            state.apply_heartbeat(&old, Err("AGENT_TOKEN_INVALID".into()));
+            assert_eq!(state.status.lock().unwrap().binding_status, "BOUND");
+        }
+        assert_eq!(*state.credentials.lock().unwrap(), Some(old.clone()));
+        assert!(state.begin_claim(&old));
+        assert!(matches!(state.begin_binding(), Err(code) if code == "AGENT_BIND_BUSY"));
+    }
+
+    #[test]
+    fn failed_credential_save_preserves_previous_identity() {
+        let old = credentials("old");
+        let state = bound_state(&old);
+        let guard = state.begin_binding().unwrap();
+        assert_eq!(
+            state
+                .replace_binding(credentials("new"), |_| Err(
+                    "CREDENTIAL_STORE_UNAVAILABLE".into()
+                ))
+                .unwrap_err(),
+            "CREDENTIAL_STORE_UNAVAILABLE"
+        );
+        drop(guard);
+        assert_eq!(*state.credentials.lock().unwrap(), Some(old));
+        assert_eq!(
+            state.status.lock().unwrap().agent_id.as_deref(),
+            Some("old")
+        );
+        assert_eq!(state.status.lock().unwrap().execution_status, "IDLE");
+    }
+
+    #[test]
+    fn running_or_preparing_device_rejects_rebinding() {
+        let state = AgentState::default();
+        for value in ["CLAIMING", "RUNNING", "PREPARING"] {
+            state.status.lock().unwrap().execution_status = value.into();
+            assert!(state.begin_binding().is_err());
+        }
+        state.status.lock().unwrap().execution_status = "IDLE".into();
+        state.status.lock().unwrap().current_execution = Some(serde_json::json!({"id":"running"}));
+        assert!(state.begin_binding().is_err());
+    }
+
+    #[test]
+    fn stale_success_does_not_make_new_binding_online() {
+        let old = credentials("old");
+        let state = bound_state(&old);
+        let guard = state.begin_binding().unwrap();
+        state
+            .replace_binding(credentials("new"), |_| Ok(()))
+            .unwrap();
+        drop(guard);
+        state.apply_heartbeat(&old, Ok(()));
+        assert_eq!(state.status.lock().unwrap().agent_status, "OFFLINE");
+    }
+
+    #[test]
+    fn rebind_uses_a_new_fingerprint_without_rewriting_old_credentials() {
+        let old = credentials("old");
+        let new = new_binding_fingerprint();
+        assert_eq!(new.len(), 64);
+        assert_ne!(new, old.fingerprint);
+        assert_ne!(new, new_binding_fingerprint());
+    }
 
     #[test]
     fn status_uses_camel_case_desktop_contract() {
