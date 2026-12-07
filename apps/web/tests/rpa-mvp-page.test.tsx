@@ -46,6 +46,7 @@ describe("RPA MVP console", () => {
       const path = url.pathname;
       let payload: unknown = { items: [] };
       if (path === "/api/v1/processes" && !init?.method) payload = { items: [{ id: "p1", code: "demo", name: "中文流程", enabled: true }] };
+      if (path.endsWith("/routing")) payload = { policy: "SHOP_AFFINITY", config: { platform: "tmall", browserType: "chrome" }, revision: 1 };
       if (path.endsWith("/inspect")) payload = { code: "demo", name: "中文流程", version: "1.0.0", owner: "陶森", manifest: { name: "中文流程", owner: "陶森" } };
       if (path.endsWith("/with-version") || path.includes("/versions/upload")) {
         expect(url.searchParams.get("username")).toBe("陶森");
@@ -69,6 +70,8 @@ describe("RPA MVP console", () => {
     await waitFor(() => expect(writes.some((path) => path.startsWith("/api/v1/processes/with-version?") && path.includes("username=%E9%99%B6%E6%A3%AE"))).toBe(true));
     fireEvent.click(screen.getByText("详情"));
     const versionInput = await screen.findByPlaceholderText("1.0.0");
+    expect(await screen.findByText("任务分配策略")).toBeInTheDocument();
+    expect(await screen.findByText("店铺固定分配")).toBeInTheDocument();
     fireEvent.change(versionInput, { target: { value: "2.0.0" } });
     const upload = versionInput.closest("form")!.querySelector('input[type="file"]')!;
     fireEvent.change(upload, { target: { files: [file] } });
