@@ -47,6 +47,7 @@ GET  /api/v1/processes/{id}
 PATCH /api/v1/processes/{id}
 DELETE /api/v1/processes/{id}
 POST /api/v1/processes/{id}/versions
+POST /api/v1/processes/{id}/versions/upload
 GET  /api/v1/processes/{id}/versions
 PATCH /api/v1/process-versions/{id}/status
 DELETE /api/v1/process-versions/{id}
@@ -62,6 +63,8 @@ GET  /api/v1/process-versions/{id}/plan-impact-preview
 `POST /api/v1/processes/with-version` 使用 multipart 字段 `package`，该字段必填。`rpa.yaml` 是首建流程的事实来源：`code/version` 必须存在，`name/description/owner` 存在时由服务端采用；兼容字段只用于旧客户端传递相同值或在 manifest 缺少可选字段时提供缺省值，若与包内已有值不同则返回 `MANIFEST_METADATA_MISMATCH`。服务端同时校验入口、lock 文件及 `schemas/result.json`，成功后版本直接为 `PUBLISHED`。`PATCH /process-versions/{id}/status` 只接受 `PUBLISHED` 或 `RETIRED`；删除最后一个版本会删除流程并返回 `processDeleted=true`。流程列表响应返回 `latestVersion`、`versionList`、`versionCount`、`latestVersionStatus`、`createdAt`、`updatedAt`，其中 `versionList` 为版本号按 `/` 拼接的展示字段。
 
 `POST /api/v1/processes/package/inspect` 接收一个 ZIP，仅做包校验和元数据预览，不写数据库、不写 COS。创建页面必须先调用或等价地在前端读取该结果，再提交完整包；服务端最终仍以包内 manifest 为准。
+
+`POST /api/v1/processes/{id}/versions/upload?version={version}` 使用 multipart `package`。首次发布返回 `201`。同一流程再次上传相同版本号返回 `422 VERSION_ALREADY_EXISTS`，已发布版本的 ZIP 和任务绑定保留。包内流程编码或版本不匹配时仍拒绝发布。
 
 旧的 `POST /api/v1/processes` 仅返回 `PACKAGE_REQUIRED`，不再创建空流程；所有新流程必须使用 `with-version` 一次提交 ZIP 和首版本。
 
@@ -256,6 +259,7 @@ POST /api/v1/otp/device/messages
 | 422 | `PACKAGE_ZIP_INVALID` | ZIP 无法读取或包含不安全路径 | 重新构建流程包 |
 | 422 | `MANIFEST_IDENTITY_REQUIRED` | `rpa.yaml` 缺少 code/version | 补齐 manifest 后重新打包 |
 | 422 | `MANIFEST_IDENTITY_MISMATCH` | 外部 code/version 与包内值不一致 | 以包内值为准 |
+| 422 | `VERSION_ALREADY_EXISTS` | 该流程版本已存在 | 查看已有版本或使用新版本号 |
 | 422 | `MANIFEST_METADATA_MISMATCH` | 外部可选元数据与包内值不一致 | 删除覆盖字段或修正 manifest |
 | 422 | `PACKAGE_RUNTIME_FILE_MISSING` | 入口或 lock 文件缺失 | 按 manifest 补齐文件 |
 | 422 | `RESULT_SCHEMA_REQUIRED` | 缺少 schemas/result.json | 添加结果 Schema |

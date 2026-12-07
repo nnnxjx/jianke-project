@@ -16,8 +16,12 @@ execution:
 browsers:
   allowed: [chrome, sincerely]
 parameters:
+  $schema: https://json-schema.org/draft/2020-12/schema
   type: object
   required: [excelPath]
+  dependentRequired:
+    loginAccount: [loginPassword]
+    loginPassword: [loginAccount]
   properties:
     excelPath:
       type: string
@@ -65,12 +69,27 @@ parameters:
     shopName:
       type: string
       x-task-visible: true
+      title: 店铺名
       description: 京东店铺名；与登录手机号一起命中浏览器缓存目录（同号同店复用登录态），并校验登录后的店铺，留空则退化为单账号模式
+    loginAccount:
+      type: string
+      title: 登录账号
+      x-task-visible: true
+      pattern: '\S'
+      description: 京东商家账号，和登录密码成对填写，也可配置在 Agent 环境变量中
+    loginPassword:
+      type: string
+      title: 登录密码
+      format: password
+      x-task-visible: true
+      minLength: 1
+      description: 京东商家登录密码，和登录账号成对填写
     phone:
       type: string
       x-task-visible: true
+      title: 短信验证手机号
       minLength: 6
-      description: 京东店铺登录手机号（11 位，可带 +86）。与店铺名共同决定缓存目录；缓存失效时用该号码走短信登录（验证码取自平台 OTP）
+      description: 京东账号绑定的收信手机号（11 位，可带 +86），用于缓存定位以及密码提交后按需进行短信验证
     browser:
       type: object
       properties:

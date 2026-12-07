@@ -607,7 +607,11 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
             if process_row is None:
                 return _error("PROCESS_NOT_FOUND", 404)
             validated = validate_package(content, expected_code=process_row["code"], expected_version=version)
-            key = key_builder.artifact_key(process_id=process_id, version=version, sha256=validated.sha256)
+
+            # Two uploads of identical bytes must not share a cleanup target.
+            key = key_builder.artifact_key(
+                process_id=process_id, version=version, sha256=validated.sha256, upload_id=new_id(),
+            )
             storage.put(key, content)
             try:
                 record = repository.publish_version(
@@ -621,11 +625,9 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
                     result_schema=validated.result_schema,
                     created_by=actor,
                 )
-            except Exception:
-                try:
-                    storage.delete(key)
-                finally:
-                    raise
+            except ValueError:
+                _delete_storage_quietly(storage, key)
+                raise
             return _version_response(repository.get_version(record.id))
         except ValueError as exc:
             return _error(str(exc), 422)

@@ -40,6 +40,7 @@ describe("RPA MVP console", () => {
 
   it("uses the same Chinese username transport for package creation and version upload", async () => {
     const writes: string[] = [];
+    let finishUpload: (value: Response) => void = () => {};
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input), "http://localhost");
       const path = url.pathname;
@@ -51,6 +52,9 @@ describe("RPA MVP console", () => {
         expect(new Headers(init?.headers).has("X-Username-UTF8")).toBe(false);
         expect(init?.body).toBeInstanceOf(FormData);
         writes.push(String(input));
+        if (path.endsWith("/versions/upload")) {
+          return new Promise<Response>((resolve) => { finishUpload = resolve; });
+        }
         payload = { process: { id: "p1" } };
       }
       return Promise.resolve(new Response(JSON.stringify(payload), { status: 200 }));
@@ -68,8 +72,14 @@ describe("RPA MVP console", () => {
     fireEvent.change(versionInput, { target: { value: "2.0.0" } });
     const upload = versionInput.closest("form")!.querySelector('input[type="file"]')!;
     fireEvent.change(upload, { target: { files: [file] } });
-    fireEvent.click(screen.getByRole("button", { name: "上传并发布" }));
+    const submit = screen.getByRole("button", { name: "上传并发布" });
+    fireEvent.click(submit);
     await waitFor(() => expect(writes.some((path) => path.startsWith("/api/v1/processes/p1/versions/upload?") && path.includes("version=2.0.0") && path.includes("username=%E9%99%B6%E6%A3%AE"))).toBe(true));
+    expect(submit).toBeDisabled();
+    await act(async () => { fireEvent.submit(versionInput.closest("form")!); });
+    expect(writes.filter((path) => path.includes("/versions/upload"))).toHaveLength(1);
+    await act(async () => { finishUpload(new Response(JSON.stringify({ id: "v2" }), { status: 201 })); });
+    await waitFor(() => expect(submit).toBeEnabled());
   });
   it("shows process, plan, execution and agent tabs", async () => {
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {

@@ -6,7 +6,10 @@
 from __future__ import annotations
 
 import sys
+import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -14,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from modules import accounts, login, otp  # noqa: E402
+
+CREDS = login.LoginCredentials("mock-account", "mock-password")
 
 
 # --------------------------------------------------------------------- 目录命名
@@ -95,7 +100,7 @@ def test_profile_lock_blocks_second_holder(tmp_path):
 
 # --------------------------------------------------------------------- 状态机
 class FakePage:
-    def __init__(self, url="", shop="", login_visible=False, ele_map=None):
+    def __init__(self, url=login.HOME_URL, shop="", login_visible=False, ele_map=None):
         self.url = url
         self.shop = shop
         self.login_visible = login_visible
@@ -143,10 +148,10 @@ def _profile(shop="健客京东店", phone="13800138000"):
 
 def test_session_hits_cache_without_login(monkeypatch):
     called = []
-    monkeypatch.setattr(login, "login_by_sms", lambda *a, **k: called.append("login") or "健客京东店")
+    monkeypatch.setattr(login, "login_with_password", lambda *a, **k: called.append("login") or "健客京东店")
     page = FakePage()
     status, name = login.ensure_shop_session(
-        page, _profile(), read_shop=lambda: "健客京东店", detect_timeout=0.3
+        page, _profile(), credentials=CREDS, read_shop=lambda: "健客京东店", detect_timeout=0.3
     )
     assert status == login.STATE_VALID_SAME
     assert name == "健客京东店"
@@ -154,7 +159,7 @@ def test_session_hits_cache_without_login(monkeypatch):
 
 
 def test_session_rejects_other_shop(monkeypatch):
-    monkeypatch.setattr(login, "login_by_sms", lambda *a, **k: "别的店")
+    monkeypatch.setattr(login, "login_with_password", lambda *a, **k: pytest.fail("不应登录其他店铺"))
     page = FakePage()
     with pytest.raises(login.LoginError) as info:
         login.ensure_shop_session(page, _profile(), read_shop=lambda: "别的店", detect_timeout=0.3)
@@ -162,30 +167,207 @@ def test_session_rejects_other_shop(monkeypatch):
 
 
 def test_session_logs_in_when_expired(monkeypatch):
-    monkeypatch.setattr(login, "login_by_sms", lambda *a, **k: "健客京东店")
+    monkeypatch.setattr(login, "login_with_password", lambda *a, **k: "健客京东店")
     page = FakePage(url="https://passport.shop.jd.com/login/index.action/jdm")
     status, name = login.ensure_shop_session(
-        page, _profile(), read_shop=lambda: "健客京东店", detect_timeout=0.3
+        page, _profile(), credentials=CREDS, read_shop=lambda: "健客京东店", detect_timeout=0.3
     )
     assert status == login.STATE_EXPIRED
     assert name == "健客京东店"
 
 
 def test_session_login_mismatch_fails(monkeypatch):
-    monkeypatch.setattr(login, "login_by_sms", lambda *a, **k: "另一个店")
+    monkeypatch.setattr(login, "login_with_password", lambda *a, **k: "另一个店")
     page = FakePage(url="https://passport.shop.jd.com/login/index.action/jdm")
     with pytest.raises(login.LoginError) as info:
-        login.ensure_shop_session(page, _profile(), read_shop=lambda: "另一个店", detect_timeout=0.3)
+        login.ensure_shop_session(page, _profile(), credentials=CREDS, read_shop=lambda: "另一个店", detect_timeout=0.3)
     assert info.value.code == "SHOP_MISMATCH"
 
 
 def test_session_single_account_accepts_actual_shop(monkeypatch):
-    monkeypatch.setattr(login, "login_by_sms", lambda *a, **k: "任意店铺")
+    monkeypatch.setattr(login, "login_with_password", lambda *a, **k: "任意店铺")
     page = FakePage(url="https://passport.shop.jd.com/login/index.action/jdm")
     status, name = login.ensure_shop_session(
-        page, _profile(shop=""), read_shop=lambda: "任意店铺", detect_timeout=0.3
+        page, _profile(shop=""), credentials=CREDS, read_shop=lambda: "任意店铺", detect_timeout=0.3
     )
     assert name == "任意店铺"
+
+
+class PasswordPage(FakePage):
+    def __init__(self, result):
+        super().__init__(url=login.LOGIN_URL)
+        self.state = "tabs"
+        self.result = result
+        self.actions = []
+
+    def _field(self, label, *, value=None):
+        return Mock(input=lambda text, clear: self.actions.append((label, text)), attr=lambda _name: value)
+
+    def _button(self, label, next_state=None):
+        def click():
+            self.actions.append(label)
+            if next_state:
+                self.state = next_state
+            if self.state == "signed_in":
+                self.url = login.HOME_URL
+        return Mock(click=click, attr=lambda _name: None)
+
+    def ele(self, locator, timeout=1):
+        # 短信入口始终存在，单凭该按钮不能触发取码。
+        if locator == "text=短信登录":
+            return self._button("sms tab", "challenge")
+        if self.state == "tabs" and locator == "text=密码登录":
+            return self._button("password tab", "password")
+        if self.state in {"password", "unknown"}:
+            if locator == login.ACCOUNT_LOCATORS[0]:
+                return self._field("account")
+            if locator == login.PASSWORD_LOCATORS[0]:
+                return self._field("password")
+            if locator == login.PASSWORD_SUBMIT[0]:
+                return self._button("password submit", self.result)
+        if self.state == "rejected" and locator == login.REJECTED_LOCATORS[0]:
+            return self._field("rejected")
+        if self.state == "captcha" and locator == login.CAPTCHA_LOCATORS[0]:
+            return self._field("captcha")
+        if self.state in {"challenge", "already_sent"}:
+            if locator == login.SMS_CHALLENGE_MARKERS[0]:
+                return self._field("challenge marker")
+            if locator == login.PHONE_LOCATORS[0]:
+                return self._field("phone", value="138****8000")
+            if locator == login.SMS_CODE_LOCATORS[0]:
+                return self._field("code")
+            if locator == login.SEND_LOCATORS[0] and self.state == "challenge":
+                return self._button("send code")
+            if locator == login.SMS_SUBMIT[0]:
+                return self._button("sms submit", "signed_in")
+        if self.state == "signed_in" and locator == login.SHOP_NAME_LOC:
+            return Mock(text="健客京东店")
+        return None
+
+
+def test_password_login_success_does_not_request_sms():
+    page = PasswordPage("signed_in")
+    provider = Mock()
+    assert login.login_with_password(page, CREDS, "", deadline=time.monotonic() + 2, provider=provider) == "健客京东店"
+    assert page.actions == ["password tab", ("account", CREDS.account), ("password", CREDS.password), "password submit"]
+    provider.fetch.assert_not_called()
+
+
+@pytest.mark.parametrize("result", ["challenge", "already_sent"])
+def test_password_challenge_completes_sms_in_same_page(result):
+    page = PasswordPage(result)
+    provider = Mock()
+
+    def fetch(phone, *, send, since):
+        assert phone == _profile().phone
+        assert since <= datetime.now(timezone.utc)
+        assert page.actions[-1] == "password submit"
+        send()
+        return "123456"
+
+    provider.fetch.side_effect = fetch
+    assert login.login_with_password(
+        page, CREDS, _profile().phone, deadline=time.monotonic() + 2, provider=provider
+    ) == "健客京东店"
+    assert page.actions[-2:] == [("code", "123456"), "sms submit"]
+    assert ("send code" in page.actions) == (result == "challenge")
+    assert "sms tab" not in page.actions
+    assert page.visited == []
+
+
+@pytest.mark.parametrize(
+    ("result", "code"), [("rejected", "LOGIN_PASSWORD_REJECTED"), ("unknown", "LOGIN_TIMEOUT")]
+)
+def test_password_rejection_or_generic_sms_tab_does_not_request_code(monkeypatch, result, code):
+    page = PasswordPage(result)
+    provider = Mock()
+    elapsed = 0
+
+    def sleep(seconds):
+        nonlocal elapsed
+        elapsed += seconds
+
+    monkeypatch.setattr(login, "time", Mock(monotonic=lambda: elapsed, sleep=sleep))
+    with pytest.raises(login.LoginError) as raised:
+        login.login_with_password(page, CREDS, _profile().phone, deadline=0.25, provider=provider)
+    assert raised.value.code == code
+    provider.fetch.assert_not_called()
+    assert "sms tab" not in page.actions
+
+
+def test_password_security_check_waits_for_operator_before_reading_sms(monkeypatch):
+    page = PasswordPage("captcha")
+    provider = Mock(fetch=Mock(return_value="123456"))
+    original_wait = login._wait_captcha_gone
+
+    def wait(page, seconds, log):
+        if page.state == "captcha":
+            provider.fetch.assert_not_called()
+            page.actions.append("manual captcha")
+            page.state = "already_sent"
+        else:
+            original_wait(page, seconds, log)
+
+    monkeypatch.setattr(login, "_wait_captcha_gone", wait)
+    assert login.login_with_password(
+        page, CREDS, _profile().phone, deadline=time.monotonic() + 2, provider=provider
+    ) == "健客京东店"
+    assert page.actions[-4:] == ["password submit", "manual captcha", ("code", "123456"), "sms submit"]
+
+
+def test_credentials_use_agent_fallback_and_require_a_pair(monkeypatch):
+    monkeypatch.setenv("JD_LOGIN_ACCOUNT", CREDS.account)
+    monkeypatch.setenv("JD_LOGIN_PASSWORD", CREDS.password)
+    assert login.LoginCredentials.from_input({}) == CREDS
+    assert login.LoginCredentials.from_input({"loginAccount": " account ", "loginPassword": " pass "}).password == " pass "
+    with pytest.raises(login.LoginError, match="成对"):
+        login.LoginCredentials.from_input({"loginAccount": CREDS.account})
+    assert CREDS.password not in repr(CREDS)
+
+
+def test_credentials_alone_get_distinct_profile_directories(tmp_path):
+    first = accounts.resolve_shop("", _config(), login_account=CREDS.account, root=str(tmp_path))
+    other = accounts.resolve_shop("", _config(), login_account="other-account", root=str(tmp_path))
+    assert first.profile_dir != other.profile_dir
+    assert CREDS.account not in first.profile_dir
+
+
+def test_otp_waits_for_session_before_sending_or_consuming(monkeypatch):
+    monkeypatch.delenv("JD_SMS_CODE", raising=False)
+    monkeypatch.delenv("JD_SMS_CODE_URL", raising=False)
+    monkeypatch.delenv("JD_OTP_CHANNEL_ID", raising=False)
+    monkeypatch.setattr(otp, "resolve_otp_channel", lambda *args: ("channel", "queue"))
+    monkeypatch.setattr(otp, "time", Mock(monotonic=time.monotonic, sleep=Mock()))
+    attempts = []
+    issued = datetime.now(timezone.utc) - timedelta(seconds=1)
+
+    def post(url, **kwargs):
+        attempts.append(url.rsplit("/", 1)[-1])
+        if url.endswith("/sessions"):
+            if attempts.count("sessions") == 1:
+                return Mock(status_code=409)
+            return Mock(status_code=201, json=lambda: {"sessionId": "session"})
+        assert url.endswith("/fresh/consume")
+        return Mock(status_code=200)
+
+    def get(url, **kwargs):
+        attempts.append(url.rsplit("/", 1)[-1])
+        if url.endswith("/code"):
+            return Mock(status_code=408)
+        assert url.endswith("/queue/messages")
+        rows = [
+            {"messageId": message_id, "channelId": "channel", "status": "AVAILABLE", "content": message,
+             "enqueuedAt": (issued + timedelta(seconds=offset)).isoformat(),
+             "expiresAt": (issued + timedelta(minutes=1)).isoformat()}
+            for message_id, message, offset in (("old", "111111", -1), ("fresh", "123456", 0))
+        ]
+        return Mock(status_code=200, json=lambda: {"items": rows})
+
+    monkeypatch.setattr(otp.requests, "post", post)
+    monkeypatch.setattr(otp.requests, "get", get)
+    monkeypatch.setattr(otp.requests, "delete", Mock())
+    assert otp.SmsCodeProvider().fetch(_profile().phone, send=lambda: attempts.append("send"), since=issued) == "123456"
+    assert attempts == ["sessions", "sessions", "send", "code", "messages", "consume"]
 
 
 # --------------------------------------------------------------------- 取码解析

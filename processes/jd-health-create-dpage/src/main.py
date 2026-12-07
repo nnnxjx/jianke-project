@@ -37,7 +37,7 @@ from modules.accounts import (
     resolve_shop,
 )
 from modules.catalog import (get_specs, max_spec_num, read_rows, write_results, FlowError)
-from modules.login import LoginError, ensure_shop_session
+from modules.login import LoginCredentials, LoginError, ensure_shop_session
 from modules.runtime import Runtime
 from modules.normalize import (NormalizeError, build_normalize_text,
                                normalize_with_warmup, with_normalized_product)
@@ -313,14 +313,18 @@ def main(argv=None):
         browser_config.setdefault("keepOpen", False)
         browser_config.setdefault("startupTimeoutSeconds", 60)
         # 店铺会话：平台参数 shopName + 手机号 → 按「手机号 + 店铺」隔离的缓存目录。
-        # 两者都没传时退化成单账号模式，继续用浏览器默认数据目录（保留历史登录态）。
+        # 没有店铺和收信号码时，已配置账号使用账号专用目录，否则沿用历史默认目录。
         shop_name_input = clean(inputs.get("shopName") or os.getenv("JD_SHOP_NAME") or "")
-        login_phone_input = clean(inputs.get("loginPhone") or inputs.get("phone") or os.getenv("JD_LOGIN_PHONE") or "")
+        login_phone_input = clean(inputs.get("phone") or os.getenv("JD_LOGIN_PHONE") or "")
+        credentials = LoginCredentials()
+        if args.login_only or inputs.get("mode") != "validate":
+            credentials = LoginCredentials.from_input(inputs)
         shop_profile = resolve_shop(
             shop_name_input,
             load_shop_config(),
             phone=login_phone_input,
             phone_fallback=os.getenv("JD_LOGIN_PHONE", ""),
+            login_account=credentials.account,
         )
         managed_spec = profiles.managed()
         if managed_spec:
@@ -331,7 +335,7 @@ def main(argv=None):
         explicit_profile = bool(browser_config.get("profileDir"))
         if explicit_profile:
             pass  # 高级用法：显式目录优先，不参与按店铺隔离
-        elif shop_profile.shop_name or shop_profile.phone:
+        elif shop_profile.shop_name or shop_profile.phone or credentials.account:
             browser_config["profileDir"] = prepare_profile_dir(shop_profile)
         else:
             browser_config["profileDir"] = _profile_for_shop(
@@ -424,10 +428,10 @@ def main(argv=None):
                     "login",
                 )
                 try:
-                    # 缓存命中直接用；失效/不存在则走短信登录（验证码来自平台 OTP）
                     cache_status, shop_name = ensure_shop_session(
                         page.page,
                         shop_profile,
+                        credentials=credentials,
                         log=lambda stage, detail="": runtime.log(stage, detail, "login"),
                         wait_seconds=float(inputs.get("waitLoginSeconds", 600)),
                         read_shop=page.shop_name,

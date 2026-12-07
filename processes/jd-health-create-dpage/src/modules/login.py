@@ -1,26 +1,17 @@
 # -*- coding: utf-8 -*-
-"""京东商家后台登录与店铺会话（对齐 kuaishou_sale/login.py + session.py）。
-
-流程：
-
-    ensure_shop_session()
-      ├─ 打开 shop.jd.com/jdm/home/
-      ├─ VALID_SAME   → 缓存命中，直接返回
-      ├─ VALID_OTHER  → 登录态是别的店 → SHOP_MISMATCH 退出（不猜）
-      ├─ EXPIRED      → 短信登录（验证码走平台 OTP）
-      └─ BROKEN       → 清 cookie 后短信登录，仍失败 SHOP_CACHE_BROKEN
-
-登录只用「短信登录」：京东密码登录必过滑块，硬解会把账号搞脏；短信验证码
-可以由安卓短信接收器自动上报，和快手链路一致。
-"""
+"""京东商家后台店铺会话、密码登录与按需短信验证。"""
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 import os
+import re
 import time
 from typing import Any, Callable
+from urllib.parse import urlsplit
 
 from .accounts import ShopProfile
-from .otp import OtpError, SmsCodeProvider
+from .otp import OtpError, SmsCodeProvider, normalize_phone
 from .selectors import HOME_URL, SHOP_NAME_LOC
 
 LOGIN_URL = "https://passport.shop.jd.com/login/index.action/jdm"
@@ -34,12 +25,40 @@ STATE_BROKEN = "BROKEN_RECOVERED"
 
 # 登录页判定：域名或表单元素
 LOGIN_HOSTS = ("passport.shop.jd.com", "passport.jd.com", "login.jd.com")
+SHOP_HOST = "shop.jd.com"
 LOGIN_FORM_LOCATORS = (
     'css:input[placeholder*="手机号"]',
     "css:#loginname",
     "css:input[name=loginname]",
 )
-# 二次验证/滑块容器（出现即视为需要人工或打码）
+ACCOUNT_LOCATORS = (
+    "css:#loginname", "css:input[name=loginname]", "css:input[autocomplete=username]",
+    'css:input[placeholder*="账号"]', 'css:input[placeholder*="账户"]',
+    'css:input[placeholder*="用户名"]', 'css:input[placeholder*="手机号"]',
+)
+PASSWORD_LOCATORS = ("css:input[type=password]",)
+PHONE_LOCATORS = ('css:input[placeholder*="手机号"]', 'css:input[name="mobile"]')
+SMS_CODE_LOCATORS = (
+    'css:input[name="smsCode"]', 'css:input[placeholder="请输入验证码"]',
+    'css:input[placeholder*="短信验证码"]',
+)
+SEND_LOCATORS = ("text=获取验证码", "text=发送验证码")
+SMS_CHALLENGE_MARKERS = (
+    "text=短信验证", "text=手机短信验证", "text:请完成短信验证", "text:请进行短信验证",
+    "text:请先完成短信验证", "text:请使用短信登录", "text:请使用短信验证码登录",
+    "text:请切换至短信登录", "text:请通过短信验证",
+)
+REJECTED_LOCATORS = tuple(f"text:{message}" for message in (
+    "账号或密码错误", "账户或密码错误", "账号密码错误", "账号或密码不正确",
+    "用户名或密码错误", "密码错误", "密码不正确", "请输入正确的密码", "登录失败次数过多",
+))
+PASSWORD_SUBMIT = ("xpath://button[normalize-space(.)='登录' or normalize-space(.)='立即登录' or normalize-space(.)='登 录']",)
+SMS_SUBMIT = (
+    "xpath://button[normalize-space(.)='确认' or normalize-space(.)='继续登录' "
+    "or normalize-space(.)='验证并登录' or normalize-space(.)='立即登录' "
+    "or normalize-space(.)='登录' or normalize-space(.)='登 录']",
+)
+# 京东要求的安全校验由操作员在浏览器完成。
 CAPTCHA_LOCATORS = (
     "css:#JDJRV-wrap",
     "css:#passwordLoginSlideValidate",
@@ -58,6 +77,26 @@ class LoginError(RuntimeError):
         super().__init__(message)
         self.code = code
         self.message = message
+
+
+@dataclass(frozen=True)
+class LoginCredentials:
+    account: str = field(default="", repr=False)
+    password: str = field(default="", repr=False)
+
+    @classmethod
+    def from_input(cls, inputs: dict) -> LoginCredentials:
+        account = inputs.get("loginAccount", "")
+        password = inputs.get("loginPassword", "")
+        if account == "" and password == "":
+            account = os.getenv("JD_LOGIN_ACCOUNT", "")
+            password = os.getenv("JD_LOGIN_PASSWORD", "")
+        if not isinstance(account, str) or not isinstance(password, str):
+            raise LoginError("LOGIN_CREDENTIALS_INVALID", "账号和密码须为文本")
+        account = account.strip()
+        if bool(account) != bool(password):
+            raise LoginError("LOGIN_CREDENTIALS_INVALID", "账号和密码须成对填写")
+        return cls(account, password)
 
 
 def _log(log: LogFn | None, stage: str, detail: str = "") -> None:
@@ -82,18 +121,39 @@ def _ele(page: Any, locator: str, timeout: float = 1):
         element = page.ele(locator, timeout=timeout)
     except Exception:
         return None
-    return element if element else None
+    if not element or not getattr(getattr(element, "states", None), "is_displayed", True):
+        return None
+    return element
+
+
+def _first(page: Any, locators: tuple[str, ...], timeout: float = 0):
+    return next((element for loc in locators if (element := _ele(page, loc, timeout))), None)
+
+
+def _host(page: Any) -> str:
+    try:
+        address = urlsplit(_url(page))
+        if address.scheme == "https" and not address.username and not address.password and address.port in (None, 443):
+            return address.hostname or ""
+    except ValueError:
+        pass
+    return ""
+
+
+def _require_host(page: Any, hosts: tuple[str, ...]) -> None:
+    if _host(page) not in hosts:
+        raise LoginError("LOGIN_UNTRUSTED_PAGE", "京东登录跳转到了未识别的地址，已停止输入")
 
 
 def login_surface_present(page: Any) -> bool:
     """当前页面是不是京东登录页（域名或登录表单）。"""
-    if any(host in _url(page) for host in LOGIN_HOSTS):
-        return True
-    return any(_ele(page, locator, 0.3) for locator in LOGIN_FORM_LOCATORS)
+    return _host(page) in LOGIN_HOSTS or (
+        _host(page) == SHOP_HOST and bool(_first(page, LOGIN_FORM_LOCATORS))
+    )
 
 
 def captcha_present(page: Any) -> bool:
-    return any(_ele(page, locator, 0.3) for locator in CAPTCHA_LOCATORS)
+    return bool(_first(page, CAPTCHA_LOCATORS))
 
 
 def read_shop_name(page: Any, timeout: float = 1) -> str:
@@ -128,7 +188,7 @@ def detect_shop_state(
         if login_surface_present(page):
             return STATE_EXPIRED
         name = read_shop()
-        if name:
+        if name and _host(page) == SHOP_HOST:
             if not target or name == target:
                 return STATE_VALID_SAME
             return STATE_VALID_OTHER
@@ -173,8 +233,8 @@ def _click(page: Any, locators: tuple[str, ...], *, what: str, timeout: float = 
             if element is None:
                 continue
             try:
-                element.click()
-                return True
+                if element.click() is not False:
+                    return True
             except Exception:
                 continue
         time.sleep(0.5)
@@ -208,83 +268,137 @@ def _input(page: Any, locators: tuple[str, ...], value: str, *, what: str, timeo
     )
 
 
+def _open_login(page: Any, *, force: bool = False) -> None:
+    if force or _host(page) not in LOGIN_HOSTS:
+        try:
+            page.get(LOGIN_URL)
+        except Exception:
+            raise LoginError("LOGIN_PAGE_UNREACHABLE", "打开京东登录页失败") from None
+    _require_host(page, LOGIN_HOSTS)
+
+
+def _signed_in_shop(page: Any) -> str:
+    if _host(page) == SHOP_HOST and not login_surface_present(page):
+        return read_shop_name(page, 0)
+    return ""
+
+
+def _wait_for_shop(page: Any, deadline: float, log: LogFn | None) -> str:
+    while time.monotonic() < deadline:
+        if name := _signed_in_shop(page):
+            return name
+        _require_host(page, (*LOGIN_HOSTS, SHOP_HOST))
+        _wait_captcha_gone(page, min(CAPTCHA_WAIT_SECONDS, max(0, deadline - time.monotonic())), log)
+        time.sleep(0.5)
+    raise LoginError("LOGIN_TIMEOUT", "等待京东登录完成超时")
+
+
+def _find_sms_form(page: Any) -> bool:
+    return bool(_first(page, SMS_CODE_LOCATORS))
+
+
+def _sms_required(page: Any) -> bool:
+    if _first(page, SMS_CHALLENGE_MARKERS):
+        return True
+    return (
+        not _first(page, PASSWORD_LOCATORS)
+        and _find_sms_form(page)
+        and bool(_first(page, PHONE_LOCATORS) or _first(page, SEND_LOCATORS))
+    )
+
+
 def login_by_sms(
     page: Any,
     phone: str,
     *,
+    submitted_at: datetime,
+    deadline: float,
     provider: SmsCodeProvider | None = None,
     log: LogFn | None = None,
-    wait_seconds: float = 600,
-    captcha_wait: float | None = None,
 ) -> str:
-    """京东商家后台短信登录，返回登录后的店铺名。"""
+    """完成密码提交后出现的短信验证，保留当前页面状态。"""
     if not phone:
-        raise LoginError("LOGIN_PHONE_REQUIRED", "缺少登录手机号，无法短信登录")
-    captcha_wait = CAPTCHA_WAIT_SECONDS if captcha_wait is None else float(captcha_wait)
-    _log(log, "打开京东登录页", LOGIN_URL)
-    try:
-        page.get(LOGIN_URL)
-    except Exception as exc:
-        raise LoginError("LOGIN_PAGE_UNREACHABLE", f"打开京东登录页失败：{exc}") from exc
+        raise LoginError("LOGIN_PHONE_REQUIRED", "京东要求短信验证，任务未配置收信手机号")
+    trusted = (*LOGIN_HOSTS, SHOP_HOST)
+    _require_host(page, trusted)
+    if not _find_sms_form(page):
+        _click(page, ("text=短信登录",), what="短信登录", timeout=5, required=False)
+    if not _first(page, SMS_CODE_LOCATORS, 2):
+        raise LoginError("LOGIN_SMS_FORM_UNAVAILABLE", "京东要求短信验证，但未找到验证码输入框")
+    _require_host(page, trusted)
+    if field := _first(page, PHONE_LOCATORS):
+        displayed = str(field.attr("value") or "").strip()
+        masked = re.search(r"(1[3-9]\d)[*＊•·Xx]{2,}(\d{4})$", displayed.replace(" ", ""))
+        expected = normalize_phone(phone)
+        if masked:
+            if expected[-11:-8] != masked.group(1) or not expected.endswith(masked.group(2)):
+                raise LoginError("LOGIN_PHONE_MISMATCH", "京东验证页显示的手机号与任务手机号不一致")
+        elif displayed and normalize_phone(displayed) != expected:
+            raise LoginError("LOGIN_PHONE_MISMATCH", "京东验证页显示的手机号与任务手机号不一致")
+        elif not displayed:
+            local_number = expected[3:] if len(expected) == 14 and expected.startswith("+86") else phone
+            _input(page, PHONE_LOCATORS, local_number, what="手机号")
 
-    # 切到「短信登录」；已经是短信表单时这一步会落空，忽略即可
-    if _ele(page, 'css:input[placeholder*="手机号"]', 1) is None:
-        _click(page, ("text:短信登录", 'css:[class*="tab"]:not([class*="active"])'), what="短信登录", required=False)
-        _click(page, ("text:短信登录",), what="短信登录", timeout=5, required=False)
+    def check_page():
+        _require_host(page, trusted)
+        _wait_captcha_gone(page, min(CAPTCHA_WAIT_SECONDS, max(0, deadline - time.monotonic())), log)
 
-    _input(page, ('css:input[placeholder*="手机号"]', 'css:input[name="mobile"]'), phone, what="手机号")
-    _log(log, "填写登录手机号", _mask(phone))
-    from rpa_sdk import profiles, OtpClient, RequestsTransport
-    if profiles.managed():
-        channel=os.getenv("JD_OTP_CHANNEL_ID", "").strip()
-        if not channel:
-            raise LoginError("LOGIN_OTP_CHANNEL_MISSING", "店铺登录配置缺少短信通道")
-        from .otp import otp_base_url
-        def send_once():
-            _click(page, ("text:获取验证码", "text:发送验证码"), what="获取验证码")
-            _wait_captcha_gone(page, captcha_wait, log)
-        try:
-            code=OtpClient(RequestsTransport(otp_base_url(), timeout_seconds=15)).send_and_wait_code(
-                channel=channel,send_code=send_once,timeout_seconds=120)
-        except Exception as error:
-            raise LoginError("LOGIN_SMS_CODE_TIMEOUT" if "TIMEOUT" in str(error) else "LOGIN_OTP_UNAVAILABLE", "平台短信会话取码失败") from None
-    else:
-        _click(page, ("text:获取验证码", "text:发送验证码"), what="获取验证码")
-        _log(log, "点击获取验证码")
+    def send():
+        check_page()
+        if button := _first(page, SEND_LOCATORS):
+            if getattr(getattr(button, "states", None), "is_enabled", True) and button.attr("aria-disabled") != "true":
+                _click(page, SEND_LOCATORS, what="获取验证码")
+                _log(log, "点击获取验证码")
+        check_page()
 
-        _wait_captcha_gone(page, captcha_wait, log)
-
-        provider = provider or SmsCodeProvider(log=log)
-        try:
-            code = provider.fetch(phone)
-        except OtpError as exc:
-            raise LoginError(exc.code, exc.message) from exc
-    _log(log, "填写短信验证码")
-    _input(page, ('css:input[placeholder*="验证码"]', 'css:input[name="smsCode"]'), code, what="验证码")
-    _click(page, ("text:立即登录", "text:登 录", "css:button[type=submit]"), what="立即登录")
-    _log(log, "提交登录")
-
-    # 等登录完成：离开 passport 域且读到店铺名
-    deadline = time.monotonic() + wait_seconds
-    while time.monotonic() < deadline:
-        if captcha_present(page):
-            _wait_captcha_gone(page, captcha_wait, log)
-        name = read_shop_name(page, 1)
-        if name:
-            _log(log, "登录成功", name)
-            return name
-        time.sleep(1)
-    raise LoginError(
-        "LOGIN_TIMEOUT",
-        f"等待京东登录完成超时（{int(wait_seconds)}s），当前地址：{_url(page)[:120]}",
+    provider = provider or SmsCodeProvider(
+        log=log, abort_check=check_page,
+        timeout=min(float(os.getenv("JD_SMS_CODE_TIMEOUT", "120")), max(0, deadline - time.monotonic())),
     )
+    try:
+        code = provider.fetch(phone, send=send, since=submitted_at)
+    except OtpError as exc:
+        raise LoginError(exc.code, exc.message) from exc
+    check_page()
+    _log(log, "填写短信验证码")
+    _input(page, SMS_CODE_LOCATORS, code, what="验证码")
+    _require_host(page, trusted)
+    _click(page, SMS_SUBMIT, what="提交短信验证码")
+    return _wait_for_shop(page, deadline, log)
 
 
-def _mask(phone: str) -> str:
-    digits = "".join(ch for ch in str(phone or "") if ch.isdigit())
-    if len(digits) < 7:
-        return digits
-    return f"{digits[:3]}****{digits[-4:]}"
+def login_with_password(
+    page: Any, credentials: LoginCredentials, phone: str, *,
+    deadline: float, provider: SmsCodeProvider | None = None, log: LogFn | None = None,
+) -> str:
+    """提交一次密码，按京东返回的状态决定是否需要短信续验。"""
+    _require_host(page, LOGIN_HOSTS)
+    if not _first(page, PASSWORD_LOCATORS):
+        _click(page, ("text=密码登录", "text=账号密码登录", "text=账号登录"), what="密码登录")
+    if not _first(page, PASSWORD_LOCATORS, 5):
+        raise LoginError("LOGIN_ELEMENT_NOT_FOUND", "京东密码登录表单未出现")
+    _require_host(page, LOGIN_HOSTS)
+    _input(page, ACCOUNT_LOCATORS, credentials.account, what="账号")
+    _require_host(page, LOGIN_HOSTS)
+    _input(page, PASSWORD_LOCATORS, credentials.password, what="密码")
+    _require_host(page, LOGIN_HOSTS)
+    submitted_at = datetime.now(timezone.utc)
+    _click(page, PASSWORD_SUBMIT, what="提交账号密码")
+    _log(log, "已提交京东账号密码")
+    while time.monotonic() < deadline:
+        if name := _signed_in_shop(page):
+            return name
+        _require_host(page, (*LOGIN_HOSTS, SHOP_HOST))
+        if _first(page, REJECTED_LOCATORS):
+            raise LoginError("LOGIN_PASSWORD_REJECTED", "京东拒绝了账号密码登录")
+        if captcha_present(page):
+            _wait_captcha_gone(page, min(CAPTCHA_WAIT_SECONDS, max(0, deadline - time.monotonic())), log)
+            continue
+        if _sms_required(page):
+            _log(log, "京东要求短信验证")
+            return login_by_sms(page, phone, submitted_at=submitted_at, deadline=deadline, provider=provider, log=log)
+        time.sleep(0.5)
+    raise LoginError("LOGIN_TIMEOUT", "提交密码后等待京东登录超时")
 
 
 # --------------------------------------------------------------------- 会话编排
@@ -292,6 +406,7 @@ def ensure_shop_session(
     page: Any,
     profile: ShopProfile,
     *,
+    credentials: LoginCredentials = LoginCredentials(),
     log: LogFn | None = None,
     wait_seconds: float = 600,
     detect_timeout: float = 25,
@@ -301,7 +416,7 @@ def ensure_shop_session(
     """保证当前浏览器停在目标店铺，返回 (缓存状态, 店铺名)。
 
     - 缓存命中：不登录；
-    - 需要登录：短信登录（验证码走平台 OTP），登录后复核店名；
+    - 需要登录：先使用账号密码，按京东提示续验，登录后复核店名；
     - 店名与目标不符：SHOP_MISMATCH 直接失败，绝不带着错店继续建品。
     """
     target = (profile.shop_name or "").strip()
@@ -327,10 +442,13 @@ def ensure_shop_session(
         _log(log, "缓存损坏", "清理 cookie 后重新登录")
         _clear_cookies(page)
 
-    _log(log, "缓存失效，开始短信登录", f"店铺={target or '(未指定)'} 手机号={profile.phone_masked}")
-    name = login_by_sms(
-        page, profile.phone, provider=provider, log=log, wait_seconds=wait_seconds
-    )
+    deadline = time.monotonic() + wait_seconds
+    _open_login(page, force=state == STATE_BROKEN)
+    if credentials.account:
+        name = login_with_password(page, credentials, profile.phone, deadline=deadline, provider=provider, log=log)
+    else:
+        _log(log, "请在浏览器完成京东登录")
+        name = _wait_for_shop(page, deadline, log)
 
     if not target:
         _log(log, "店铺校验跳过", f"未指定目标店铺，沿用当前店铺：{name}")

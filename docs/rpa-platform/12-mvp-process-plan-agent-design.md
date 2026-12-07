@@ -137,7 +137,7 @@ storage:
 artifact_prefix  = artifacts/
 execution_prefix = executions/
 
-流程包：artifacts/{process_id}/{version}/{sha256}/package.zip
+流程包：artifacts/{process_id}/{version}/{sha256}/{upload_id}/package.zip；首版本及已有历史版本可能没有 upload_id，下载使用版本保存的完整 key。
 运行附件：executions/{execution_id}/{type}/{file_name}
 ```
 

@@ -7,7 +7,7 @@
     %LOCALAPPDATA%\\RpaJd\\profiles\\jd_<手机号>_<店铺名 md5 前 8 位>
 
 目录名全 ASCII，中文店铺名只保留在 ``profiles.json`` 索引和日志里。
-同名店铺 + 同手机号复用同一份缓存；缓存失效才触发短信登录。
+同名店铺 + 同手机号复用同一份缓存；缓存失效才重新登录。
 """
 from __future__ import annotations
 
@@ -111,7 +111,7 @@ def load_shop_config(path: str | None = None) -> dict:
 
 
 def _entry_to_profile(
-    shop_name: str, entry: dict, *, root: str | None, phone_override: str = ""
+    shop_name: str, entry: dict, *, root: str | None, phone_override: str = "", login_account: str = ""
 ) -> ShopProfile:
     # 平台参数传入的手机号优先；shops.json 只在没传时兜底
     phone = str(phone_override or entry.get("phone") or "").strip()
@@ -120,6 +120,10 @@ def _entry_to_profile(
         raise ShopConfigError(
             "SHOP_CONFIG_INVALID", f"店铺 {shop_name or 'default'} 的手机号格式不正确"
         )
+    override = str(entry.get("profile") or "").strip()
+    if not override and not shop_name and not phone and login_account:
+        account_key = hashlib.sha256(login_account.encode("utf-8")).hexdigest()[:24]
+        override = f"jd_account_{account_key}"
     return ShopProfile(
         shop_name=shop_name,
         phone=phone,
@@ -127,7 +131,7 @@ def _entry_to_profile(
             shop_name,
             phone,
             root=root,
-            override=str(entry.get("profile") or ""),
+            override=override,
         ),
     )
 
@@ -138,6 +142,7 @@ def resolve_shop(
     *,
     phone: str = "",
     phone_fallback: str = "",
+    login_account: str = "",
     root: str | None = None,
 ) -> ShopProfile:
     """平台参数（店铺名 + 手机号）→ 本次会话（手机号 + 缓存目录）。
@@ -155,7 +160,7 @@ def resolve_shop(
                 raise ShopConfigError(
                     "SHOP_REQUIRED", "未传 shopName，且配置里没有 default 店铺，无法确定要登哪个店"
                 )
-            return _entry_to_profile("", default_entry, root=root, phone_override=phone)
+            return _entry_to_profile("", default_entry, root=root, phone_override=phone, login_account=login_account)
         entry = shops.get(name)
         if entry is None:
             raise ShopConfigError(
@@ -167,7 +172,7 @@ def resolve_shop(
         return _entry_to_profile(name, entry, root=root, phone_override=phone)
 
     entry = {"phone": phone_fallback}
-    return _entry_to_profile(name, entry, root=root, phone_override=phone)
+    return _entry_to_profile(name, entry, root=root, phone_override=phone, login_account=login_account)
 
 
 def prepare_profile_dir(profile: ShopProfile) -> str:

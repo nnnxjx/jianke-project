@@ -82,7 +82,7 @@ flowchart LR
 - 机器凭证由 Rust 经 Windows DPAPI/Credential Manager 按当前用户保存。登录启动和崩溃恢复由桌面生命周期/Windows 任务计划能力实现并明确验收。
 - 每个流程版本建立隔离 Python venv；流程包下载后核对 SHA-256 并安全解压。Agent 管子进程生命周期，流程自行使用其自动化库控制 Chrome/Sincerely。
 
-桌面安装包与流程 ZIP 共用 COS `artifact_prefix` 根目录。流程包继续使用 `<artifact_prefix>/<processId>/<version>/<sha256>/package.zip`；Windows 桌面包使用 `<artifact_prefix>/desktop-agent/<version>/<sha256>/<installer>`，最新版发布清单为 `<artifact_prefix>/desktop-agent/latest.json`。Web 通过 API 下载入口获取最新版 EXE/MSI，COS 私有对象 key 不返回浏览器。发布工具为 `apps/desktop-agent/scripts/publish-cos.py`。
+桌面安装包与流程 ZIP 共用 COS `artifact_prefix` 根目录。首版本与历史流程包使用 `<artifact_prefix>/<processId>/<version>/<sha256>/package.zip`，已有流程的新版本上传另含 `upload_id` 子目录，下载按版本保存的完整 key；Windows 桌面包使用 `<artifact_prefix>/desktop-agent/<version>/<sha256>/<installer>`，最新版发布清单为 `<artifact_prefix>/desktop-agent/latest.json`。Web 通过 API 下载入口获取最新版 EXE/MSI，COS 私有对象 key 不返回浏览器。发布工具为 `apps/desktop-agent/scripts/publish-cos.py`。
 
 ### 网络连接方向
 
