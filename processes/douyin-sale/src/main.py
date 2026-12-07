@@ -28,6 +28,7 @@ from douyin_sale.main import DyShelvesSelenium
 from common.utils import base
 from common.utils.driver import Driver, undriver_detection
 from common.utils.profile import shop_profile_dir
+from rpa_sdk import profiles
 from common.utils.result import ResultWriter
 from rpa_sdk import OtpClient, RequestsTransport
 from selenium.webdriver.support.ui import WebDriverWait
@@ -52,11 +53,12 @@ class DouyinSale(DyShelvesSelenium):
         self.otp_client = otp_client
         self.otp_queue_id = otp_queue_id
         self.otp_timeout_seconds = otp_timeout_seconds
-        self.profile_dir = shop_profile_dir(self.shop_name)
+        managed_spec = profiles.managed()
+        self.profile_dir = str(profiles.describe(managed_spec).path) if managed_spec else shop_profile_dir(self.shop_name)
         self.excel_file = str(excel_file)
         self.result_excel = str(result_excel or excel_file)
         self.wait_login_seconds = wait_login_seconds
-        self.browser = undriver_detection(self.profile_dir)
+        self.browser = profiles.start_selenium(undriver_detection) if managed_spec else undriver_detection(self.profile_dir)
         self.driver = Driver(self.browser)
         self.wait = WebDriverWait(self.browser, 10)
         self.error_message = ""
@@ -83,7 +85,7 @@ def main(argv=None) -> int:
     input_ready = False
     try:
         input_json = Path(input_file).resolve()
-        inputs = json.loads(input_json.read_text(encoding="utf-8-sig"))
+        inputs = profiles.apply_login_config(json.loads(input_json.read_text(encoding="utf-8-sig")))
         excel_path = inputs.get("excelPath")
         if not excel_path:
             raise ValueError("缺少 excelPath 参数")
@@ -104,7 +106,7 @@ def main(argv=None) -> int:
         result_writer = ResultWriter(result_output)
         result_writer.set_context(
             shopName=shop_name or None,
-            profileDir=shop_profile_dir(shop_name) or "User Data",
+            profileDir=str(profiles.describe(profiles.managed()).path) if profiles.managed() else (os.getenv('DOUYIN_PROFILE_DIR') or "User Data"),
         )
         input_ready = True
         login_mobile = str(inputs.get("loginPhone") or "").strip()
@@ -113,7 +115,7 @@ def main(argv=None) -> int:
 
         otp_client = None
         if login_mobile:
-            otp_client = OtpClient(RequestsTransport(RPA_SERVER_URL))
+            otp_client = OtpClient(RequestsTransport(os.getenv("RPA_CENTER_URL") or RPA_SERVER_URL))
 
         os.chdir(work_dir)
         bot = DouyinSale(

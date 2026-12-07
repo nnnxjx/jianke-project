@@ -52,7 +52,8 @@ class TaskPlanCreateRequest(BaseModel):
     expectedVersionId: str | None = None
     processId: str
     processVersionId: str | None = None
-    agentId: str
+    agentId: str | None = None
+    originType: str | None = Field(default=None, max_length=128)
     name: str = Field(min_length=1, max_length=128)
     triggerType: str
     cronExpression: str | None = None
@@ -63,6 +64,7 @@ class TaskPlanCreateRequest(BaseModel):
 
 class SvcTaskCreateRequest(BaseModel):
     agentId: str | None = None
+    originType: str | None = Field(default=None, max_length=128)
     username: str | None = Field(default=None, max_length=128)
     requestId: str | None = Field(default=None, max_length=128)
     expectedVersionId: str | None = None
@@ -168,6 +170,8 @@ def _plan_response(row) -> dict:
         "browser": row["browser_json"],
         "enabled": bool(row["enabled"]),
         "createdBy": row["created_by"],
+        "originType": row.get("origin_type"), "profileId": row.get("profile_id"),
+        "routingPolicy": row.get("routing_policy", "LEGACY"),
     }
 
 
@@ -200,6 +204,7 @@ def _process_response(row) -> dict:
         "versionCount": row.get("version_count", 0),
         "versionList": row.get("version_list", ""),
         "latestVersion": row.get("latest_version"),
+        "routingPolicy": row.get("routing_policy", "LEGACY"),
         "latestVersionStatus": row.get("latest_version_status"),
         "latestPublishedAt": row["latest_published_at"].isoformat() if row.get("latest_published_at") else None,
         "createdAt": row["created_at"].isoformat() if row.get("created_at") else None,
@@ -454,6 +459,7 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
             plan_id, version_id, execution, _ = repository.create_immediate_task(
                 process_id=process_id,
                 agent_id=request.agentId,
+                origin_type=request.originType,
                 request_id=(request.requestId or "").strip() or new_id(),
                 created_by=username,
                 name=(request.name or "").strip() or generated_name,
@@ -470,7 +476,7 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
             return JSONResponse(status_code=422, content={"code": str(exc), "details": exc.details})
         except ValueError as exc:
             code = str(exc)
-            return _error(code, 404 if code in {"AGENT_NOT_FOUND", "PROCESS_NOT_FOUND"} else 409 if code in {"TASK_PLAN_VERSION_CHANGED", "NO_AVAILABLE_AGENT"} else 422)
+            return _error(code, 404 if code in {"AGENT_NOT_FOUND", "PROCESS_NOT_FOUND", "SHOP_NOT_FOUND"} else 409 if code in {"TASK_PLAN_VERSION_CHANGED", "NO_AVAILABLE_AGENT", "SHOP_AGENT_CONFLICT", "SHOP_BINDING_MIGRATING", "SHOP_AGENT_UNAVAILABLE", "SHOP_BINDING_REVISION_CHANGED", "REQUEST_ID_CONFLICT"} else 422)
 
     @app.get("/api/v1/processes/{process_id}")
     def get_process(process_id: str):
@@ -761,11 +767,22 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
     @app.post("/api/v1/task-plans", status_code=status.HTTP_201_CREATED)
     def create_task_plan(request: TaskPlanCreateRequest, x_username: str = Depends(_username), x_request_id: str | None = Header(default=None)):
         try:
+            from sqlalchemy import select
+            from .schema import process as process_table
+            with repository.engine.connect() as conn:
+                policy = conn.execute(select(process_table.c.routing_policy).where(process_table.c.id == request.processId)).scalar()
+            if request.triggerType == 'IMMEDIATE' and policy and policy != 'LEGACY':
+                plan_id, _, execution, _ = repository.create_immediate_task(
+                    process_id=request.processId, agent_id=request.agentId, origin_type=request.originType,
+                    request_id=x_request_id or new_id(), created_by=x_username, name=request.name,
+                    expected_version_id=request.expectedVersionId, parameters=request.parameters, browser=request.browser)
+                return {**_plan_response(repository.get_task_plan(plan_id)), 'executionId': execution['id']}
             plan_id, _ = repository.create_task_plan(
                 process_id=request.processId,
                 process_version_id=request.processVersionId,
                 expected_version_id=request.expectedVersionId,
                 agent_id=request.agentId,
+                origin_type=request.originType,
                 name=request.name,
                 trigger_type=request.triggerType,
                 cron_expression=request.cronExpression,
@@ -783,7 +800,7 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
         except ParameterValidationError as exc:
             return JSONResponse(status_code=422, content={"code": str(exc), "details": exc.details})
         except ValueError as exc:
-            return _error(str(exc), 409 if str(exc) == "TASK_PLAN_VERSION_CHANGED" else 422)
+            return _error(str(exc), 409 if str(exc) in {"TASK_PLAN_VERSION_CHANGED", "NO_AVAILABLE_AGENT", "SHOP_AGENT_CONFLICT", "SHOP_BINDING_MIGRATING", "SHOP_AGENT_UNAVAILABLE", "SHOP_BINDING_REVISION_CHANGED", "REQUEST_ID_CONFLICT"} else 404 if str(exc) == 'SHOP_NOT_FOUND' else 422)
 
     @app.get("/api/v1/task-plans/{plan_id}")
     def get_task_plan(plan_id: str):
@@ -877,7 +894,7 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
             "manifest": manifest,
             "resultEnabled": results_enabled,
             "resultSchema": version["result_schema_json"] if version and results_enabled else None,
-            "browser": plan["browser_json"] if plan else {},
+            "browser": row.get("browser_snapshot_json") or (plan["browser_json"] if plan else {}),
             "parameters": row["input_snapshot_json"],
             "inputFiles": [{"fileId": item["id"], "parameterName": item["parameter_name"], "fileName": item["file_name"], "sha256": item["sha256"], "sizeBytes": item["size_bytes"]} for item in repository.execution_input_files(row["id"])],
         }

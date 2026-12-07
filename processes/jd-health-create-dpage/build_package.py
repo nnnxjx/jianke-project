@@ -10,7 +10,7 @@ parser.add_argument("--rebuild-sdk", action="store_true")
 args = parser.parse_args()
 wheel_dir = root / "resources/wheels"
 wheel_dir.mkdir(parents=True, exist_ok=True)
-wheel = wheel_dir / "rpa_sdk-0.2.0-py3-none-any.whl"
+wheel = wheel_dir / "rpa_sdk-0.3.0-py3-none-any.whl"
 if args.rebuild_sdk or not wheel.exists():
     subprocess.run(["uv", "build", "--wheel", "--out-dir", str(wheel_dir), str(root.parents[1] / "apps/rpa-sdk")], check=True)
 if args.rebuild_sdk:

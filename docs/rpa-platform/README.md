@@ -6,6 +6,8 @@ OTP 模块进入开发阶段时，先阅读 [OTP 开发项目结构](../rpa-plat
 
 ## 文档目录
 
+店铺固定路由与共享Profile正在逐任务实施：[实施契约](26-shop-profile-implementation.md)、[运行与迁移说明](27-shop-profile-operations.md)、[开发测试进度](../plans/2026-12-03-shop-profile-development-test-tasks.md)。真实商家登录和灰度以任务验收记录为准。
+
 当前 MVP 的完整设计入口：[当前 MVP 完整设计](25-current-mvp-design.md)。本文包含范围、架构、流程接入、任务计划、Agent、本地执行、日志、数据库、API、配置和验收设计；各专题文档提供更细的实现契约。
 
 默认流程只记录退出状态和日志，需要业务结果时在 manifest 设置 outputs.enabled:true。编写结果契约时，阅读 [流程输出规范 v1](../../apps/process-cli/docs/result-schema.md)，并从 `apps/process-cli/templates/result-contract/` 复制 Schema 及成功/失败样例。

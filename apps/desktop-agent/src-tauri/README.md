@@ -55,3 +55,13 @@ cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
 The release bundle targets NSIS and MSI. Production signing and updater endpoint/public-key configuration remain release prerequisites.
+
+
+## 修改设备配置与重新绑定
+
+在设置 → 设备信息点击“修改配置 / 重新绑定”，修改中心地址或 Agent 名称并输入 Web 机器人管理生成的新绑定码。Web 撤销旧机器人后，桌面显示已撤销并直接提供重新绑定表单；成功后 ID 自动更新。领取或执行任务期间禁止重新绑定，失败保留原配置。旧机器人历史记录和计划仍绑定原 ID，需在 Web 核对新设备的任务安排。
+
+
+## 同步应用图标
+
+计算机自动化图标的规范 PNG/ICO/SVG 保存在 `../assets/branding/`。从仓库根目录执行 `powershell -NoProfile -File apps/desktop-agent/scripts/generate-icon.ps1`，同步桌面、Windows 图标和 Web 公共素材；执行 `powershell -NoProfile -File apps/desktop-agent/scripts/verify-icon.ps1` 检查素材一致性、全部 ICO 尺寸的透明边角和页面引用。外部自定义素材可通过 `-SourceDirectory` 指定。修改素材后重新运行 Tauri 构建，以更新 EXE、窗口、托盘及安装包。

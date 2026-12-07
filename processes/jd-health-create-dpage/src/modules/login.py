@@ -234,16 +234,31 @@ def login_by_sms(
 
     _input(page, ('css:input[placeholder*="手机号"]', 'css:input[name="mobile"]'), phone, what="手机号")
     _log(log, "填写登录手机号", _mask(phone))
-    _click(page, ("text:获取验证码", "text:发送验证码"), what="获取验证码")
-    _log(log, "点击获取验证码")
+    from rpa_sdk import profiles, OtpClient, RequestsTransport
+    if profiles.managed():
+        channel=os.getenv("JD_OTP_CHANNEL_ID", "").strip()
+        if not channel:
+            raise LoginError("LOGIN_OTP_CHANNEL_MISSING", "店铺登录配置缺少短信通道")
+        from .otp import otp_base_url
+        def send_once():
+            _click(page, ("text:获取验证码", "text:发送验证码"), what="获取验证码")
+            _wait_captcha_gone(page, captcha_wait, log)
+        try:
+            code=OtpClient(RequestsTransport(otp_base_url(), timeout_seconds=15)).send_and_wait_code(
+                channel=channel,send_code=send_once,timeout_seconds=120)
+        except Exception as error:
+            raise LoginError("LOGIN_SMS_CODE_TIMEOUT" if "TIMEOUT" in str(error) else "LOGIN_OTP_UNAVAILABLE", "平台短信会话取码失败") from None
+    else:
+        _click(page, ("text:获取验证码", "text:发送验证码"), what="获取验证码")
+        _log(log, "点击获取验证码")
 
-    _wait_captcha_gone(page, captcha_wait, log)
+        _wait_captcha_gone(page, captcha_wait, log)
 
-    provider = provider or SmsCodeProvider(log=log)
-    try:
-        code = provider.fetch(phone)
-    except OtpError as exc:
-        raise LoginError(exc.code, exc.message) from exc
+        provider = provider or SmsCodeProvider(log=log)
+        try:
+            code = provider.fetch(phone)
+        except OtpError as exc:
+            raise LoginError(exc.code, exc.message) from exc
     _log(log, "填写短信验证码")
     _input(page, ('css:input[placeholder*="验证码"]', 'css:input[name="smsCode"]'), code, what="验证码")
     _click(page, ("text:立即登录", "text:登 录", "css:button[type=submit]"), what="立即登录")
@@ -306,6 +321,9 @@ def ensure_shop_session(
         )
 
     if state == STATE_BROKEN:
+        from rpa_sdk import profiles
+        if profiles.managed():
+            raise LoginError("SHOP_PROFILE_MAINTENANCE_REQUIRED", "共享登录目录异常，请排空后维护")
         _log(log, "缓存损坏", "清理 cookie 后重新登录")
         _clear_cookies(page)
 

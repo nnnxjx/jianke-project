@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <title>计算机自动化</title>
+  <desc>蓝色圆角应用图标，白色计算机显示器、流程节点和带播放符号的青绿色自动化齿轮。</desc>
+  <defs>
+    <linearGradient id="tile" x1="60" y1="30" x2="458" y2="488" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3984FF"/>
+      <stop offset="0.52" stop-color="#2563EB"/>
+      <stop offset="1" stop-color="#173BA9"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="110" y1="132" x2="389" y2="318" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#164AB9"/>
+      <stop offset="1" stop-color="#102B75"/>
+    </linearGradient>
+    <linearGradient id="gear" x1="299" y1="263" x2="422" y2="418" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8FFFF0"/>
+      <stop offset="1" stop-color="#24D3BB"/>
+    </linearGradient>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#tile)"/>
+  <rect x="25" y="25" width="462" height="462" rx="107" stroke="white" stroke-opacity="0.16" stroke-width="2"/>
+  <path d="M211 331H276L285 385H202L211 331Z" fill="#D9E8FF"/>
+  <rect x="168" y="379" width="151" height="19" rx="9.5" fill="#F4F8FF"/>
+  <rect x="89" y="111" width="319" height="232" rx="29" fill="#F4F8FF"/>
+  <rect x="105" y="127" width="287" height="190" rx="15" fill="url(#screen)"/>
+  <path d="M143 155H353" stroke="#B6D1FF" stroke-opacity="0.15" stroke-width="3" stroke-linecap="round"/>
+  <path d="M177 204H234C242 204 248 210 248 218V244C248 252 254 258 262 258H309" stroke="#8FDFFF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="140" y="182" width="44" height="44" rx="12" fill="#E6F3FF"/>
+  <rect x="215" y="182" width="44" height="44" rx="12" fill="#70DDF8"/>
+  <rect x="289" y="236" width="44" height="44" rx="12" fill="#5FE9D3"/>
+  <path d="M229 203L236 210L247 197" stroke="#174CAB" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="248" cy="330" r="4" fill="#7FA6E6"/>
+  <g transform="translate(356 344)">
+    <path d="M-17-87H17L22-68L34-63L51-73L75-49L65-32L70-20L89-15V19L70 24L65 36L75 53L51 77L34 67L22 72L17 91H-17L-22 72L-34 67L-51 77L-75 53L-65 36L-70 24L-89 19V-15L-70-20L-65-32L-75-49L-51-73L-34-63L-22-68Z" fill="#1844B4" stroke="#1844B4" stroke-width="15" stroke-linejoin="round"/>
+    <path d="M-17-87H17L22-68L34-63L51-73L75-49L65-32L70-20L89-15V19L70 24L65 36L75 53L51 77L34 67L22 72L17 91H-17L-22 72L-34 67L-51 77L-75 53L-65 36L-70 24L-89 19V-15L-70-20L-65-32L-75-49L-51-73L-34-63L-22-68Z" fill="url(#gear)" stroke="url(#gear)" stroke-width="3" stroke-linejoin="round"/>
+    <circle cy="2" r="43" fill="#1457B4"/>
+    <path d="M-10-19C-12-20-15-19-15-16V20C-15 23-12 24-10 23L21 5C24 3 24 1 21-1L-10-19Z" fill="white"/>
+  </g>
+</svg>

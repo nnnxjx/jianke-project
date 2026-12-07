@@ -76,6 +76,18 @@ def _read_zip_package(path: Path) -> tuple[dict, str, int]:
             if not isinstance(result_schema, dict):
                 raise ValueError(f"{result_path} 必须是 JSON 对象")
         validate_parameter_schema(manifest.get('parameters', {'type': 'object'}))
+        browser = manifest.get('browser', {})
+        if not isinstance(browser, dict):
+            raise ValueError('MANAGED_PROFILE_MANIFEST_INVALID')
+        if 'managedProfileSupported' in browser:
+            enabled = browser['managedProfileSupported']
+            kinds = browser.get('supportedTypes')
+            context = manifest.get('shopContext')
+            if (type(enabled) is not bool or (enabled and (
+                    not isinstance(kinds,list) or not kinds or any(k not in ('chrome','sincerely') for k in kinds)
+                    or not isinstance(context,dict) or not isinstance(context.get('platformCode'),str)
+                    or not context['platformCode'].strip() or len(context['platformCode'])>32))):
+                raise ValueError('MANAGED_PROFILE_MANIFEST_INVALID')
     return manifest, hashlib.sha256(raw).hexdigest(), len(raw)
 
 

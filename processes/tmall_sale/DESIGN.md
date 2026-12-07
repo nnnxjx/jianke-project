@@ -35,3 +35,8 @@
 - 浏览器自动化使用 Selenium / undetected-chromedriver（拼多多用 DrissionPage）。
 - 未接入 `rpa-sdk`（平台日志 SDK），结果同时写本地 Excel 和 `result.json`（结构对齐 JD 系列，原子写，平台采集）。
 - `src/modules/runtime.py` 随流程源码交付，仅依赖 Python 标准库。结果路径按 `--output`、`RPA_OUTPUT_FILE`、工作目录下的 `result.json` 顺序选择。执行 ID 优先使用 `RPA_EXECUTION_ID`，本地运行生成 `local-` ID。明确的流程错误或 `FAILED` / `SUBMIT_UNKNOWN` 商品会使任务失败，业务规则拦截 `BLOCKED` 仍作为商品结果记录。禁售前置检查异常直接结束任务并记录 `PRECHECK_UNAVAILABLE`。
+
+
+## 店铺共享Profile接入（2026-12-03）
+
+受管理模式以Agent下发的originType/profileId为身份，使用rpa_sdk.profiles公共目录与锁；不以流程名/账号/手机号重新生成目录。Selenium通过start_selenium持锁至quit，DrissionPage由browser.open持锁。平台临时登录配置只在本次运行内合并，不写日志/结果；旧本地模式保留。共享缓存损坏进入维护，不自动清Cookie。真实店铺登录及旧目录登记需独立验收。

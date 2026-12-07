@@ -82,6 +82,9 @@ def create_app(repository: OtpRepository, *, rpa_repository: RpaPlatformReposito
     app.state.otp_repository = repository
     app.state.rpa_repository = rpa_repository or RpaPlatformRepository(repository.engine)
     runtime_config = getattr(repository, "runtime_settings", None)
+    from .config import Settings
+    from .rpa_platform.shop_directory import ShopDirectoryClient, register_shop_directory_routes
+    register_shop_directory_routes(app, ShopDirectoryClient(runtime_config or Settings.from_env()))
     if runtime_config is not None:
         key_builder = CosObjectKeyBuilder(runtime_config.storage_artifact_prefix, runtime_config.storage_execution_prefix)
     else:
@@ -104,6 +107,13 @@ def create_app(repository: OtpRepository, *, rpa_repository: RpaPlatformReposito
     else:
         storage = ObjectStorage(os.getenv("RPA_OBJECT_STORAGE_ROOT", ".rpa-objects"))
     register_rpa_routes(app, app.state.rpa_repository, storage=storage, key_builder=key_builder)
+    from .rpa_platform.shop_routing import register_routes as register_shop_routes
+    app.state.rpa_repository.shop_directory = lambda: app.state.shop_directory
+    register_shop_routes(app, app.state.rpa_repository)
+    from .rpa_platform.shop_login import register_routes as register_shop_login_routes
+    register_shop_login_routes(app, app.state.rpa_repository)
+    from .rpa_platform.shop_migrations_api import register_routes as register_shop_migrations
+    register_shop_migrations(app, app.state.rpa_repository)
     register_agent_operation_routes(app, AgentOperationRepository(repository.engine))
     scheduler_enabled = runtime_config.scheduler_enabled if runtime_config is not None else os.getenv("RPA_SCHEDULER_ENABLED", "0") == "1"
     scheduler_poll_seconds = runtime_config.scheduler_poll_seconds if runtime_config is not None else int(os.getenv("RPA_SCHEDULER_POLL_SECONDS", "10"))

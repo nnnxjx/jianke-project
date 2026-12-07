@@ -367,6 +367,19 @@ def _send_and_fetch_code(settings, send, check_challenge, *, sent_after=None):
         channel_id, queue_id = (settings.channel_id, None) if settings.channel_id else _find_otp_channel(
             session, api, settings.phone,
         )
+        from rpa_sdk import profiles, OtpClient, RequestsTransport
+        if profiles.managed():
+            def check_cancelled():
+                check_challenge()
+                return False
+            try:
+                return OtpClient(RequestsTransport(base, timeout_seconds=15, session=session)).send_and_wait_code(
+                    channel=channel_id, send_code=send if sent_after is None else lambda: None,
+                    timeout_seconds=OTP_TIMEOUT_SECONDS, cancelled=check_cancelled)
+            except ManualLogin:
+                raise
+            except Exception as error:
+                raise LoginError("LOGIN_OTP_TIMEOUT" if "TIMEOUT" in str(error) else "LOGIN_OTP_UNAVAILABLE", "平台短信会话取码失败，请核对登录状态") from None
         status, payload = _otp_request(session, "POST", url, json={
             "channelId": channel_id,
             "executionId": os.getenv("RPA_EXECUTION_ID") or "tmall-sale",

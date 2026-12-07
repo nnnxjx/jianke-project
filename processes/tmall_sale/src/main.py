@@ -14,6 +14,7 @@ from selenium.common.exceptions import ElementClickInterceptedException, Invalid
 from common.utils import base
 from common.utils.driver import Driver
 from common.utils.driver import undriver_detection
+from rpa_sdk import profiles
 from common.service.service import getProduct
 from common.service.banned_channel import BannedChannelPreflight, product_code_from_row, read_shop_name
 import pandas as pd
@@ -140,7 +141,11 @@ class TmallShelve():
   def __init__(self, excel_path=None, work_dir=None, login_settings=None):
         self.platform = 1
         self.login_settings = login_settings or LoginSettings()
-        self.browser = undriver_detection(
+        self.browser = profiles.start_selenium(lambda path: undriver_detection(
+          path,
+          allow_third_party_cookies=True, restore_session=True,
+          cookie_site_exceptions=MEDIA_COOKIE_SITE_EXCEPTIONS,
+        )) if profiles.managed() else undriver_detection(
           self.login_settings.profile_name,
           allow_third_party_cookies=True,
           restore_session=True,
@@ -1466,6 +1471,7 @@ def main(argv=None):
   runtime = Runtime(work, output=args.output)
   tmall = None
   try:
+      cfg = profiles.apply_login_config(cfg)
       if not args.login_only and (not excel_path or not Path(excel_path).is_file()):
           target = excel_path or 'data/tmall.xlsx'
           raise FileNotFoundError(f'找不到商品 Excel：{target}。请用 --excelPath 指定表格的完整路径。')

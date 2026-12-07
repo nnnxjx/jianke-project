@@ -291,6 +291,39 @@ fn parse_claim(creds: &Credentials, claim: Value) -> Result<Run, (String, Lease,
     })
 }
 
+fn managed_browser_spec(browser: &Value, center: &str) -> Result<Value, String> {
+    if browser.get("managedProfile").and_then(Value::as_bool) != Some(true) {
+        return Ok(browser.clone());
+    }
+    let id = browser.get("profileId").and_then(Value::as_str).unwrap_or("");
+    let origin = browser.get("originType").and_then(Value::as_str).unwrap_or("");
+    let kind = browser.get("browserType").and_then(Value::as_str).unwrap_or("");
+    let valid_id = id.len() == 26 && id.bytes().all(|c| b"0123456789ABCDEFGHJKMNPQRSTVWXYZ".contains(&c));
+    if !valid_id || origin.trim().is_empty() || origin.chars().count() > 128
+        || !["chrome", "sincerely"].contains(&kind)
+        || browser.get("generation").and_then(Value::as_u64).unwrap_or(0) == 0
+        || browser.get("environmentRevision").and_then(Value::as_u64).unwrap_or(0) == 0
+    {
+        return Err("PROFILE_CONTEXT_INVALID".into());
+    }
+    let mut spec = browser.clone();
+    let object = spec.as_object_mut().ok_or("PROFILE_CONTEXT_INVALID")?;
+    object.remove("profileDir");
+    object.remove("profileName");
+    object.insert("serviceScope".into(), json!(center.trim_end_matches('/')));
+    object.insert("keepOpen".into(), json!(false));
+    object.insert("type".into(), json!(kind));
+    Ok(spec)
+}
+
+struct EphemeralLoginFile(PathBuf);
+
+impl Drop for EphemeralLoginFile {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
 fn run_claimed(
     _app: &AppHandle,
     creds: &Credentials,
@@ -558,18 +591,46 @@ fn run_claimed(
     );
     environment.insert("RPA_EXECUTION_ID".into(), run.execution_id.clone());
     environment.insert("RPA_EXECUTION_SOURCE".into(), "platform".into());
+    environment.insert("RPA_CENTER_URL".into(), creds.base_url.trim_end_matches('/').into());
     environment.insert("PYTHONUNBUFFERED".into(), "1".into());
     environment.insert("PYTHONUTF8".into(), "1".into());
     environment.insert("PYTHONIOENCODING".into(), "utf-8".into());
     if run.browser.is_object() && !run.browser.as_object().unwrap().is_empty() {
-        if let Ok(spec) = serde_json::to_vec(&run.browser) {
+        let trusted_browser = match managed_browser_spec(&run.browser, &creds.base_url) {
+            Ok(spec) => spec,
+            Err(code) => return finish_failure(creds, &run, &code, &code),
+        };
+        if let Ok(spec) = serde_json::to_vec(&trusted_browser) {
             let browser_path = work.join("browser.json");
-            if fs::write(&browser_path, spec).is_ok() {
-                environment.insert(
-                    "RPA_BROWSER_SPEC_FILE".into(),
-                    browser_path.to_string_lossy().into_owned(),
-                );
+            if fs::write(&browser_path, spec).is_err() {
+                return finish_failure(creds, &run, "BROWSER_SPEC_WRITE_FAILED", "cannot write browser context");
             }
+            environment.insert(
+                "RPA_BROWSER_SPEC_FILE".into(),
+                browser_path.to_string_lossy().into_owned(),
+            );
+        }
+    }
+    let login_path = work.join("shop-login.json");
+    let _login_cleanup = EphemeralLoginFile(login_path.clone());
+    if run.browser.get("managedProfile").and_then(Value::as_bool) == Some(true) {
+        let response = client.post(format!("{}/api/v1/executions/{}/shop-login-context", creds.base_url.trim_end_matches('/'), run.execution_id))
+            .json(&json!({"agentId":creds.agent_id,"leaseToken":run.lease.token,"leaseGeneration":run.lease.generation})).send();
+        let context = match response {
+            Ok(response) if response.status().is_success() => response.json::<Value>().ok(),
+            _ => None,
+        };
+        let Some(context) = context else {
+            return finish_failure(creds, &run, "SHOP_LOGIN_CONTEXT_UNAVAILABLE", "cannot obtain shop login context");
+        };
+        if context.get("configured").and_then(Value::as_bool) == Some(true) {
+            if context.get("originType") != run.browser.get("originType") {
+                return finish_failure(creds, &run, "SHOP_LOGIN_CONTEXT_INVALID", "shop login identity mismatch");
+            }
+            if fs::write(&login_path, serde_json::to_vec(&context).unwrap_or_default()).is_err() {
+                return finish_failure(creds, &run, "SHOP_LOGIN_CONTEXT_WRITE_FAILED", "cannot write shop login context");
+            }
+            environment.insert("RPA_SHOP_LOGIN_FILE".into(), login_path.to_string_lossy().into_owned());
         }
     }
     let mut command = Command::new(&python);
@@ -584,6 +645,7 @@ fn run_claimed(
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(_) => {
+            let _ = fs::remove_file(&login_path);
             return finish_failure(
                 creds,
                 &run,
@@ -697,6 +759,7 @@ fn run_claimed(
             json!({"exitCode": code}),
         );
     }
+    let _ = fs::remove_file(&login_path);
     let (status, error_code, output) = if lease_lost.load(Ordering::SeqCst) {
         ("FAILED", Some("LEASE_RENEW_FAILED"), None)
     } else if cancel.load(Ordering::SeqCst) {
@@ -1516,6 +1579,20 @@ mod tests {
     use serde_json::json;
     use std::{io::Write, path::Path};
     use zip::{write::SimpleFileOptions, ZipWriter};
+
+    #[test]
+    fn managed_profile_spec_uses_bound_center_and_rejects_unsafe_identity() {
+        let source = json!({"managedProfile":true,"profileId":"01KAAAAAAA0000000000000000",
+            "originType":"003","browserType":"chrome","generation":1,"environmentRevision":1,
+            "serviceScope":"http://other.invalid","profileDir":"C:/unexpected"});
+        let safe = super::managed_browser_spec(&source, "https://center.test/").unwrap();
+        assert_eq!(safe["serviceScope"], "https://center.test");
+        assert!(safe.get("profileDir").is_none());
+        assert_eq!(safe["keepOpen"], false);
+        let mut bad = source.clone();
+        bad["profileId"] = json!("../../escape");
+        assert!(super::managed_browser_spec(&bad, "https://center.test").is_err());
+    }
 
     #[test]
     fn result_schema_checks_nested_required_and_types() {

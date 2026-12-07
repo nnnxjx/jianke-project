@@ -1,0 +1,21 @@
+$kind: http-request
+name: agent
+order: 1000
+method: GET
+url: '{{baseUrl}}/api/v1/agents'
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP200",()=>pm.response.to.have.status(200));
+
+    const items=pm.response.json().items;
+
+    const a=items.find(a=>a.id===pm.collectionVariables.get("agentId"));
+
+    pm.test("Selected Agent exists",()=>pm.expect(a).to.be.an("object"));
+
+    pm.test("Selected Agent has the confirmed name",()=>pm.expect(a.name).to.eql(pm.collectionVariables.get("agentName")));
+
+    pm.test("Selected Agent is online",()=>pm.expect(a.status).to.eql("ONLINE"));
+
+    '

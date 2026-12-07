@@ -27,6 +27,7 @@ sys.path.insert(0, str(SRC))
 from kuaishou_sale.main_selenium import KuaishouSaleSelenium
 from common.utils import base
 from common.utils.driver import Driver, undriver_detection
+from rpa_sdk import profiles
 from common.utils.result import ResultWriter
 from kuaishou_sale.shops import (
     ShopConfigError,
@@ -46,7 +47,7 @@ class KuaishouSale(KuaishouSaleSelenium):
         self.wait_login_seconds = wait_login_seconds
         self.shop_profile = shop_profile or self._default_shop_profile()
         self.cache_status = ""
-        self.browser = undriver_detection(self.shop_profile.profile_dir)
+        self.browser = profiles.start_selenium(undriver_detection) if profiles.managed() else undriver_detection(self.shop_profile.profile_dir)
         self.driver = Driver(self.browser)
         self.error_message = ""
         self.error_code = ""
@@ -101,6 +102,7 @@ def main(argv=None) -> int:
     result_writer = None
     try:
         inputs, cfg_path = load_inputs(args)
+        inputs = profiles.apply_login_config(inputs)
         frozen = getattr(sys, "frozen", False)
         # 双击运行（无参数文件）时以 exe 所在目录为基准：运营只要把 data 和 exe
         # 放在同一目录即可，不依赖盘符或当前工作目录。
@@ -181,7 +183,7 @@ def main(argv=None) -> int:
             return 0 if result["status"] == "SUCCEEDED" else 1
         os.chdir(work_dir)
         shop_name = str(inputs.get("shopName") or os.getenv("KS_SHOP_NAME") or "").strip()
-        login_phone = str(inputs.get("phone") or os.getenv("KS_SHOP_PHONE") or "").strip()
+        login_phone = str(inputs.get("loginPhone") or inputs.get("phone") or os.getenv("KS_SHOP_PHONE") or "").strip()
         config_path = os.getenv("KS_SHOPS_FILE") or str(ROOT / "shops.json")
         shop_config = load_shop_config(config_path)
         shop_profile = resolve_shop(
@@ -191,14 +193,20 @@ def main(argv=None) -> int:
             phone_fallback=os.getenv("KS_LOGIN_PHONE", ""),
             role_fallback=os.getenv("KS_LOGIN_ROLE", "staff"),
         )
-        prepare_profile_dir(shop_profile)
+        managed_spec = profiles.managed()
+        if managed_spec:
+            from dataclasses import replace
+            shop_profile = replace(shop_profile, profile_dir=str(profiles.describe(managed_spec).path))
+        else:
+            prepare_profile_dir(shop_profile)
         cleanup_backups()
         print(
             f"[快手] 店铺会话: shop={shop_profile.shop_name or '(默认)'} "
             f"phone={shop_profile.phone_masked or '(未配置)'} "
             f"cache={os.path.basename(shop_profile.profile_dir)}"
         )
-        with profile_lock(shop_profile.profile_dir):
+        import contextlib
+        with (contextlib.nullcontext() if managed_spec else profile_lock(shop_profile.profile_dir)):
             bot = KuaishouSale(source, wait_login_seconds, result_excel=output,
                                result_writer=result_writer, shop_profile=shop_profile)
             bot.start()

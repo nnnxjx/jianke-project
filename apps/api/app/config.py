@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import os
 from urllib.parse import quote_plus
 
@@ -27,6 +27,14 @@ class Settings:
     scheduler_enabled: bool = False
     scheduler_poll_seconds: int = 10
     scheduler_lease_seconds: int = 30
+    shop_directory_enabled: bool = False
+    shop_directory_url: str = ""
+    shop_directory_username: str = field(default="", repr=False)
+    shop_directory_password: str = field(default="", repr=False)
+    shop_directory_timeout_seconds: float = 10
+    shop_directory_cache_ttl_seconds: float = 60
+    shop_credential_encryption_key: str = field(default='', repr=False)
+    shop_credential_values: dict = field(default_factory=dict, repr=False)
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -53,6 +61,13 @@ class Settings:
             scheduler_enabled=os.getenv("RPA_SCHEDULER_ENABLED", "0").lower() in {"1", "true", "yes"},
             scheduler_poll_seconds=int(os.getenv("RPA_SCHEDULER_POLL_SECONDS", str(cls.scheduler_poll_seconds))),
             scheduler_lease_seconds=int(os.getenv("RPA_SCHEDULER_LEASE_SECONDS", str(cls.scheduler_lease_seconds))),
+            shop_directory_enabled=os.getenv("RPA_SHOP_DIRECTORY_ENABLED", "0").lower() in {"1", "true", "yes"},
+            shop_directory_url=os.getenv("RPA_SHOP_DIRECTORY_URL", ""),
+            shop_directory_username=os.getenv("RPA_SHOP_DIRECTORY_USERNAME", ""),
+            shop_directory_password=os.getenv("RPA_SHOP_DIRECTORY_PASSWORD", ""),
+            shop_directory_timeout_seconds=float(os.getenv("RPA_SHOP_DIRECTORY_TIMEOUT_SECONDS", "10")),
+            shop_directory_cache_ttl_seconds=float(os.getenv("RPA_SHOP_DIRECTORY_CACHE_TTL_SECONDS", "60")),
+            shop_credential_encryption_key=os.getenv('RPA_SHOP_CREDENTIAL_ENCRYPTION_KEY', ''),
         )
 
     @classmethod
@@ -60,6 +75,12 @@ class Settings:
         database = data.get("database", data)
         if not isinstance(database, dict):
             raise ValueError("Nacos database configuration must be a mapping")
+        shops = data.get("shop_directory", {})
+        if not isinstance(shops, dict):
+            raise ValueError("Nacos shop_directory configuration must be a mapping")
+        enabled = shops.get("enabled", False)
+        if not isinstance(enabled, bool):
+            raise ValueError("shop_directory.enabled must be a boolean")
         return cls(
             mysql_host=str(database.get("host", cls.mysql_host)),
             mysql_port=int(database.get("port", cls.mysql_port)),
@@ -83,6 +104,14 @@ class Settings:
             scheduler_enabled=bool(data.get("scheduler", {}).get("enabled", cls.scheduler_enabled)) if isinstance(data.get("scheduler", {}), dict) else cls.scheduler_enabled,
             scheduler_poll_seconds=int(data.get("scheduler", {}).get("poll_seconds", cls.scheduler_poll_seconds)) if isinstance(data.get("scheduler", {}), dict) else cls.scheduler_poll_seconds,
             scheduler_lease_seconds=int(data.get("scheduler", {}).get("lease_seconds", cls.scheduler_lease_seconds)) if isinstance(data.get("scheduler", {}), dict) else cls.scheduler_lease_seconds,
+            shop_directory_enabled=enabled,
+            shop_directory_url=str(shops.get("url", "")),
+            shop_directory_username=str(shops.get("username", "")),
+            shop_directory_password=str(shops.get("password", "")),
+            shop_directory_timeout_seconds=float(shops.get("timeout_seconds", 10)),
+            shop_directory_cache_ttl_seconds=float(shops.get("cache_ttl_seconds", 60)),
+            shop_credential_encryption_key=str(data.get('shop_credentials', {}).get('encryption_key', '')),
+            shop_credential_values=dict(data.get('shop_credentials', {}).get('values', {})),
         )
 
     @property

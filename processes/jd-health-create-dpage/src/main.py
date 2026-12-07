@@ -255,6 +255,8 @@ def main(argv=None):
     log.configure(process_code="jd-health-create-dpage")
     try:
         inputs, cfg_path = load_inputs(args)
+        from rpa_sdk import profiles
+        inputs = profiles.apply_login_config(inputs)
         inputs = execution_inputs(inputs, os.getenv("RPA_EXECUTION_SOURCE"))
         log.configure(process_code="jd-health-create-dpage", **inputs.get("logging", {}))
 
@@ -313,13 +315,19 @@ def main(argv=None):
         # 店铺会话：平台参数 shopName + 手机号 → 按「手机号 + 店铺」隔离的缓存目录。
         # 两者都没传时退化成单账号模式，继续用浏览器默认数据目录（保留历史登录态）。
         shop_name_input = clean(inputs.get("shopName") or os.getenv("JD_SHOP_NAME") or "")
-        login_phone_input = clean(inputs.get("phone") or os.getenv("JD_LOGIN_PHONE") or "")
+        login_phone_input = clean(inputs.get("loginPhone") or inputs.get("phone") or os.getenv("JD_LOGIN_PHONE") or "")
         shop_profile = resolve_shop(
             shop_name_input,
             load_shop_config(),
             phone=login_phone_input,
             phone_fallback=os.getenv("JD_LOGIN_PHONE", ""),
         )
+        managed_spec = profiles.managed()
+        if managed_spec:
+            from dataclasses import replace
+            resolved = profiles.describe(managed_spec)
+            browser_config["profileDir"] = str(resolved.path)
+            shop_profile = replace(shop_profile, profile_dir=str(resolved.path))
         explicit_profile = bool(browser_config.get("profileDir"))
         if explicit_profile:
             pass  # 高级用法：显式目录优先，不参与按店铺隔离
@@ -405,7 +413,8 @@ def main(argv=None):
             # 同一缓存目录不能被两个浏览器同时占用；显式 profileDir 不参与隔离，不加锁
             lock_ctx = contextlib.nullcontext() if explicit_profile else profile_lock(
                 browser_config["profileDir"])
-            with lock_ctx, browser.open(browser_config) as session:
+            sdk_config = {k:v for k,v in browser_config.items() if k != "profileDir"} if managed_spec else browser_config
+            with lock_ctx, browser.open(sdk_config) as session:
                 page = HealthPage(session.page, logger, timeout=timeout, max_spec_num=spec_count)
                 runtime.log(
                     "login.profile",
