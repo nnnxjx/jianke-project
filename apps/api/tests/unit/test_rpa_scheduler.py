@@ -1,11 +1,13 @@
 from datetime import datetime, timedelta
 
-from sqlalchemy import create_engine, select
+import pytest
+from sqlalchemy import create_engine, event, insert, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.pool import StaticPool
 
 from app.rpa_platform.repository import RpaPlatformRepository
-from app.rpa_platform.scheduler import Scheduler
-from app.rpa_platform.schema import metadata, task_execution, task_plan
+from app.rpa_platform.scheduler import Scheduler, new_scheduler_owner_id
+from app.rpa_platform.schema import metadata, scheduler_lock, task_execution, task_plan
 
 
 def setup_repo():
@@ -36,6 +38,99 @@ def test_scheduler_leader_lease_has_single_owner(repo=None):
     assert repo.try_acquire_scheduler_leader("pod-a") is True
     assert repo.try_acquire_scheduler_leader("pod-b") is False
     assert repo.try_acquire_scheduler_leader("pod-a") is True
+
+
+def test_scheduler_owner_is_unique_on_same_host_and_process(monkeypatch):
+    monkeypatch.setenv('HOSTNAME', 'same-host')
+    first = new_scheduler_owner_id()
+    second = new_scheduler_owner_id()
+    assert first != second
+    assert first.startswith('same-host:')
+    monkeypatch.setenv('HOSTNAME', 'x' * 300)
+    assert len(new_scheduler_owner_id()) <= 128
+
+
+def test_expired_scheduler_lease_can_be_taken_over(monkeypatch):
+    now = datetime(2026, 12, 7)
+    monkeypatch.setattr('app.rpa_platform.repository.utc_now', lambda: now)
+    repo = setup_repo()
+    assert repo.try_acquire_scheduler_leader('first')
+    now += timedelta(seconds=31)
+    assert repo.try_acquire_scheduler_leader('second')
+    assert not repo.try_acquire_scheduler_leader('first')
+
+
+def test_scheduler_losing_update_race_returns_false(monkeypatch):
+    now = datetime(2026, 12, 7)
+    monkeypatch.setattr('app.rpa_platform.repository.utc_now', lambda: now)
+    repo = setup_repo()
+    assert repo.try_acquire_scheduler_leader('old', lease_seconds=1)
+    now += timedelta(seconds=2)
+    raced = False
+
+    # Deterministically install the winner after the stale read, before UPDATE.
+    def install_winner(conn, cursor, statement, parameters, context, executemany):
+        nonlocal raced
+        if not raced and statement.startswith('UPDATE scheduler_lock'):
+            raced = True
+            conn.execute(update(scheduler_lock).values(owner_id='winner', lease_until=now + timedelta(seconds=30)))
+
+    event.listen(repo.engine, 'before_cursor_execute', install_winner)
+    assert repo.try_acquire_scheduler_leader('loser') is False
+    assert raced
+    with repo.engine.connect() as conn:
+        assert conn.execute(select(scheduler_lock.c.owner_id)).scalar_one() == 'winner'
+
+
+def test_scheduler_sqlite_duplicate_insert_is_not_hidden(monkeypatch):
+    now = datetime(2026, 12, 7)
+    monkeypatch.setattr('app.rpa_platform.repository.utc_now', lambda: now)
+    repo = setup_repo()
+    raced = False
+
+    # SQLite duplicate keys are deliberately not treated as MySQL 1062.
+    def install_winner(conn, cursor, statement, parameters, context, executemany):
+        nonlocal raced
+        if not raced and statement.startswith('SELECT') and 'FROM scheduler_lock' in statement:
+            raced = True
+            conn.execute(insert(scheduler_lock).values(lock_name='cron', owner_id='winner',
+                lease_until=now + timedelta(seconds=30), updated_at=now))
+
+    event.listen(repo.engine, 'after_cursor_execute', install_winner)
+    with pytest.raises(IntegrityError):
+        repo.try_acquire_scheduler_leader('loser')
+    assert raced
+    with repo.engine.connect() as conn:
+        assert conn.execute(select(scheduler_lock.c.owner_id)).first() is None
+
+
+@pytest.mark.parametrize('error_args', [(1062, 'duplicate key'), (1048, 'null column'), ()])
+def test_scheduler_mysql_insert_error_rolls_back_before_returning(error_args):
+    from pymysql.err import IntegrityError as MysqlIntegrityError
+
+    repo = setup_repo()
+    rolled_back = []
+    failure = IntegrityError('INSERT scheduler_lock', {}, MysqlIntegrityError(*error_args))
+
+    def fail_insert(conn, cursor, statement, parameters, context, executemany):
+        if statement.startswith('INSERT INTO scheduler_lock'):
+            raise failure
+
+    event.listen(repo.engine, 'before_cursor_execute', fail_insert)
+    event.listen(repo.engine, 'rollback', lambda conn: rolled_back.append(True))
+    if error_args and error_args[0] == 1062:
+        assert repo.try_acquire_scheduler_leader('loser') is False
+    else:
+        with pytest.raises(IntegrityError) as raised:
+            repo.try_acquire_scheduler_leader('loser')
+        assert raised.value is failure
+    assert rolled_back == [True]
+
+
+def test_scheduler_does_not_hide_non_duplicate_insert_error():
+    repo = setup_repo()
+    with pytest.raises(IntegrityError):
+        repo.try_acquire_scheduler_leader(None)
 
 
 def test_new_cron_plan_uses_next_shanghai_occurrence(monkeypatch):

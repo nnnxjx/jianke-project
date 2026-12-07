@@ -648,15 +648,23 @@ class RpaPlatformRepository:
 
     def try_acquire_scheduler_leader(self, owner_id: str, lease_seconds: int = 30) -> bool:
         now = utc_now(); until = now + timedelta(seconds=lease_seconds)
-        with self.engine.begin() as conn:
-            row = conn.execute(select(scheduler_lock).where(scheduler_lock.c.lock_name == "cron")).mappings().first()
-            if row is None:
-                conn.execute(insert(scheduler_lock).values(lock_name="cron", owner_id=owner_id, lease_until=until, updated_at=now))
-                return True
-            if row["owner_id"] == owner_id or row["lease_until"] <= now:
-                conn.execute(update(scheduler_lock).where(scheduler_lock.c.lock_name == "cron", ((scheduler_lock.c.owner_id == owner_id) | (scheduler_lock.c.lease_until <= now))).values(owner_id=owner_id, lease_until=until, updated_at=now))
-                return True
-            return False
+        try:
+            with self.engine.begin() as conn:
+                row = conn.execute(select(scheduler_lock).where(scheduler_lock.c.lock_name == "cron")).mappings().first()
+                if row is None:
+                    conn.execute(insert(scheduler_lock).values(lock_name="cron", owner_id=owner_id, lease_until=until, updated_at=now))
+                    return True
+                if row["owner_id"] == owner_id or row["lease_until"] <= now:
+                    result = conn.execute(update(scheduler_lock).where(scheduler_lock.c.lock_name == "cron", ((scheduler_lock.c.owner_id == owner_id) | (scheduler_lock.c.lease_until <= now))).values(owner_id=owner_id, lease_until=until, updated_at=now))
+                    return result.rowcount == 1
+                return False
+        except IntegrityError as exc:
+            # The outer transaction has rolled back before treating a competing
+            # first insert as a normal lost election.
+            args = getattr(exc.orig, "args", ())
+            if args and args[0] == 1062:
+                return False
+            raise
 
     def create_execution(self, *, plan_id: str | None, request_id: str, process_version_id: str, artifact_sha256: str, input_snapshot: dict, scheduled_fire_time: datetime | None = None, actor_id: str | None = None):
         request_hash = sha256(request_id); now = utc_now()

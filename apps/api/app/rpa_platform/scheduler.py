@@ -1,10 +1,18 @@
 from __future__ import annotations
 
 from datetime import datetime
+import os
+from uuid import uuid4
 
 from .repository import RpaPlatformRepository, utc_now
 from .scheduling import next_cron_fire_utc
 from .shop_directory import ShopDirectoryError
+
+
+def new_scheduler_owner_id() -> str:
+    """Create once per scheduler loop, including workers on the same host."""
+    host = os.getenv("HOSTNAME", "api-local")[:64]
+    return f"{host}:{os.getpid()}:{uuid4().hex}"
 
 
 class Scheduler:

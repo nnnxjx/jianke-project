@@ -17,7 +17,7 @@ from .db import repository_from_env
 from .otp.repository import OtpRepository, QueueNameConflictError
 from .rpa_platform.api import register_rpa_routes
 from .rpa_platform.repository import RpaPlatformRepository
-from .rpa_platform.scheduler import Scheduler
+from .rpa_platform.scheduler import Scheduler, new_scheduler_owner_id
 from .rpa_platform.storage import CosObjectKeyBuilder, CosObjectStorage, ObjectStorage
 
 
@@ -121,7 +121,7 @@ def create_app(repository: OtpRepository, *, rpa_repository: RpaPlatformReposito
         scheduler = Scheduler(app.state.rpa_repository)
 
         async def scheduler_loop() -> None:
-            owner_id = os.getenv("HOSTNAME", "api-local")
+            owner_id = new_scheduler_owner_id()
             while True:
                 try:
                     if app.state.rpa_repository.try_acquire_scheduler_leader(owner_id):

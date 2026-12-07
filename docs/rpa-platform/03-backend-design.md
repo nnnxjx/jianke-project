@@ -294,3 +294,10 @@ Agent 操作日志 V1 读写均由网关验证 Basic。FastAPI 查询覆盖全�
 ## 店铺固定路由与共享Profile实施（2026-12-03）
 
 新增能力按[实施契约](26-shop-profile-implementation.md)及[开发测试任务](../plans/2026-12-03-shop-profile-development-test-tasks.md)逐项交付。originType来自上游店铺目录；Web配置策略，同店跨流程/同机独立RPA共用受管理Profile。GET /api/v1/shops及SHOP_DIRECTORY_NOT_CONFIGURED、SHOP_DIRECTORY_UNAVAILABLE见实施契约。绑定/Profile/账号配置、迁移和浏览器接入仍按测试状态实施，旧流程/计划不自动改写。
+
+
+## Scheduler 抢锁修正（2026-12-07）
+
+每个调度循环在启动时生成稳定的进程实例身份（主机名、PID、随机 UUID，长度不超过现有 owner_id 的 128 字符）。条件更新 scheduler_lock 后仅 rowcount=1 视为获得资格；首次建锁仅将 MySQL 重复键错误 1062 作为本轮未获得资格处理；异常先退出外层事务完成回滚，再返回 False。无需 savepoint 或冲突后的查询，SQLite 重复键及其他错误继续抛出。
+
+本次仅修正实例身份与抢锁判断，继续沿用 30 秒租期和轮询间隔；互斥前提是一轮 tick 在租约有效期内完成。长轮次续期、失锁后的写入保护属于后续扩展，本次不实现。

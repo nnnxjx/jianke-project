@@ -1592,3 +1592,8 @@ Agent claim 成功即进入 `RUNNING`；已领取租约过期转 `FAILED/AGENT_L
 
 TaskExecution.status 包含 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。无 Agent 的 SVC 新执行先进入待分配；Scheduler 选定空闲在线 Agent 后转 `QUEUED`。claim 成功即转 `RUNNING` 并写 `started_at`；本机输入、制品及 venv 准备阶段也属于运行阶段。Agent 进程启动后的状态上报是幂等确认。claim 后准备失败或已领取租约/心跳过期转为 `FAILED`，不回队列、不自动重放。取消通过 `cancel_requested_at` 表达，Agent 停止执行后确认为 `CANCELLED`。版本不可用通过错误响应表示，不是执行状态。
 当前数据库/API/Agent/Web 执行状态为 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。Migration 012 增加待分配状态并允许任务计划 agent_id 为空；Migration 011 归并历史状态。
+
+
+## MVP 调度选主修正（2026-12-07）
+
+调度 owner_id 按主机、PID 和随机实例标识隔离；抢锁更新仅影响一行时成功，首次建锁遇 MySQL 1062 时在外层事务回滚后返回未抢到，其他错误抛出。保持现有租期与触发语义；本次不包含 tick 超时续期或 fencing，单轮须在租期内结束。
