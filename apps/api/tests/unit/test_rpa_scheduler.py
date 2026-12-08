@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from threading import Event
 
 import pytest
 from sqlalchemy import create_engine, event, insert, select, update
@@ -14,6 +15,163 @@ def setup_repo():
     engine = create_engine("sqlite+pysqlite:///:memory:", poolclass=StaticPool, connect_args={"check_same_thread": False})
     metadata.create_all(engine)
     return RpaPlatformRepository(engine)
+
+
+@pytest.fixture
+def scheduler_repo(tmp_path):
+    # 并发续租必须使用独立连接，不能共享 StaticPool 的单个内存连接。
+    engine = create_engine(f"sqlite+pysqlite:///{tmp_path / 'scheduler.sqlite3'}")
+    metadata.create_all(engine)
+    try:
+        yield RpaPlatformRepository(engine)
+    finally:
+        engine.dispose()
+
+
+def create_due_plan(repo, name, due):
+    process = repo.create_process(code=name, name=name, created_by='alice')
+    version = repo.publish_version(process_id=process.id, version='1.0.0', artifact_key='x.zip',
+        artifact_sha256='a' * 64, artifact_size=1, manifest={}, parameter_schema={}, created_by='alice')
+    plan_id, _ = repo.create_task_plan(process_id=process.id, process_version_id=version.id,
+        agent_id='A' * 26, name=name, trigger_type='CRON', cron_expression='*/5 * * * *', created_by='alice')
+    repo.advance_plan(plan_id, due)
+    return plan_id
+
+
+def test_long_round_keeps_leadership_beyond_original_lease(scheduler_repo, monkeypatch):
+    from app.rpa_platform import repository as repo_module, scheduler as scheduler_module
+    repo = scheduler_repo
+    now = [datetime(2026, 12, 8)]
+    monkeypatch.setattr(repo_module, 'utc_now', lambda: now[0])
+    monkeypatch.setattr(scheduler_module, 'utc_now', lambda: now[0])
+    monkeypatch.setattr(scheduler_module, 'SCHEDULER_RENEW_SECONDS', 0.01, raising=False)
+    plan_id = create_due_plan(repo, 'long-round', now[0])
+    renewed = Event()
+    blocked = False
+
+    def hold_due_query(conn, cursor, statement, parameters, context, executemany):
+        nonlocal blocked
+        if not blocked and 'FROM task_plan' in statement and 'task_plan.next_fire_at <=' in statement:
+            blocked = True
+            now[0] += timedelta(seconds=20)
+            assert renewed.wait(2), 'tick 阻塞期间仍应成功续租'
+            now[0] += timedelta(seconds=11)  # 已超过原先 30 秒的租期。
+            assert not repo.try_acquire_scheduler_leader('competitor')
+
+    def observe_renewal(conn, cursor, statement, parameters, context, executemany):
+        if statement.startswith('UPDATE scheduler_lock') and 'owner_id=' not in statement:
+            renewed.set()
+
+    event.listen(repo.engine, 'before_cursor_execute', hold_due_query)
+    event.listen(repo.engine, 'after_cursor_execute', observe_renewal)
+    assert Scheduler(repo).run_once('leader') == 1
+    assert repo.get_task_plan(plan_id)['next_fire_at'] == datetime(2026, 12, 8, 0, 5)
+
+
+@pytest.mark.parametrize('failure', ['lost-owner', 'database-error'])
+def test_renewal_failure_finishes_started_transaction_but_stops_next_plan(scheduler_repo, monkeypatch, failure):
+    import logging
+    from app.rpa_platform import repository as repo_module, scheduler as scheduler_module
+    repo = scheduler_repo
+    now = datetime(2026, 12, 8)
+    monkeypatch.setattr(repo_module, 'utc_now', lambda: now)
+    monkeypatch.setattr(scheduler_module, 'utc_now', lambda: now)
+    monkeypatch.setattr(scheduler_module, 'SCHEDULER_RENEW_SECONDS', 0.01, raising=False)
+    first = create_due_plan(repo, 'first', now - timedelta(seconds=1))
+    second = create_due_plan(repo, 'second', now)
+    inserting, stopped = Event(), Event()
+
+    class StopNotice(logging.Handler):
+        def emit(self, record):
+            stopped.set()  # 只用于同步；最终断言是数据库中的计划和执行结果。
+
+    notice = StopNotice(level=logging.WARNING)
+    logger = logging.getLogger('app.rpa_platform.scheduler')
+    logger.addHandler(notice)
+
+    def inject_failure(conn, cursor, statement, parameters, context, executemany):
+        if statement.startswith('INSERT INTO task_execution') and not inserting.is_set():
+            inserting.set()
+            assert stopped.wait(2), '续租失败应通知本轮停止'
+        if inserting.is_set() and statement.startswith('UPDATE scheduler_lock SET lease_until='):
+            if failure == 'database-error':
+                raise RuntimeError('simulated database outage')
+            conn.execute(update(scheduler_lock).values(owner_id='new-leader'))
+
+    event.listen(repo.engine, 'before_cursor_execute', inject_failure)
+    try:
+        assert Scheduler(repo).run_once('leader') == 1
+    finally:
+        logger.removeHandler(notice)
+        event.remove(repo.engine, 'before_cursor_execute', inject_failure)
+
+    with repo.engine.connect() as conn:
+        executions = conn.execute(select(task_execution)).mappings().all()
+    assert [row['plan_id'] for row in executions] == [first]
+    # 已进入的创建事务完成，但该计划的后续推进和下一计划均停止。
+    assert repo.get_task_plan(first)['next_fire_at'] == now - timedelta(seconds=1)
+    assert repo.get_task_plan(second)['next_fire_at'] == now
+
+    if failure == 'lost-owner':
+        # 本轮停止不等于释放新领导的租约，下一轮仍须重新竞争。
+        assert Scheduler(repo).run_once('leader') == 0
+        with repo.engine.begin() as conn:
+            conn.execute(update(scheduler_lock).values(lease_until=now - timedelta(seconds=1)))
+    # 新轮次具有独立停止状态，失败不会让调度器永久停摆。
+    assert Scheduler(repo).run_once('leader') == 1
+    with repo.engine.connect() as conn:
+        assert set(conn.execute(select(task_execution.c.plan_id)).scalars()) == {first, second}
+
+
+def test_round_waits_for_inflight_renewal_before_returning(scheduler_repo, monkeypatch):
+    from threading import Thread
+    from app.rpa_platform import scheduler as scheduler_module
+    repo = scheduler_repo
+    plan_id = create_due_plan(repo, 'round-end', datetime(2026, 1, 1))
+    monkeypatch.setattr(scheduler_module, 'SCHEDULER_RENEW_SECONDS', 0.01, raising=False)
+    renewing, release_renewal, tick_exiting, returned = Event(), Event(), Event(), Event()
+    errors = []
+
+    def block_renewal_and_fail_tick(conn, cursor, statement, parameters, context, executemany):
+        if 'FROM task_plan' in statement and 'task_plan.next_fire_at <=' in statement:
+            assert renewing.wait(2)
+            tick_exiting.set()
+            raise RuntimeError('simulated tick failure')
+        if statement.startswith('UPDATE scheduler_lock SET lease_until='):
+            renewing.set()
+            assert release_renewal.wait(2)
+
+    event.listen(repo.engine, 'before_cursor_execute', block_renewal_and_fail_tick)
+    def run():
+        try:
+            Scheduler(repo).run_once('leader')
+        except Exception as error:
+            errors.append(str(error))
+        finally:
+            returned.set()
+    runner = Thread(target=run)
+    runner.start()
+    try:
+        assert tick_exiting.wait(2)
+        assert not returned.wait(0.05), '续租未收尾时不应结束本轮并允许下一轮开始'
+    finally:
+        release_renewal.set()
+        runner.join(3)
+        event.remove(repo.engine, 'before_cursor_execute', block_renewal_and_fail_tick)
+    assert returned.is_set()
+    assert errors == ['simulated tick failure']
+    assert repo.get_task_plan(plan_id)['next_fire_at'] == datetime(2026, 1, 1)
+
+
+def test_losing_leadership_does_not_schedule_due_plan(scheduler_repo):
+    repo = scheduler_repo
+    due = datetime(2026, 1, 1)
+    plan_id = create_due_plan(repo, 'loser', due)
+    assert repo.try_acquire_scheduler_leader('winner')
+    assert Scheduler(repo).run_once('loser') == 0
+    assert repo.get_task_plan(plan_id)['next_fire_at'] == due
+    with repo.engine.connect() as conn:
+        assert conn.execute(select(task_execution)).first() is None
 
 
 def test_scheduler_creates_one_due_execution_and_advances_cron():
@@ -38,6 +196,24 @@ def test_scheduler_leader_lease_has_single_owner(repo=None):
     assert repo.try_acquire_scheduler_leader("pod-a") is True
     assert repo.try_acquire_scheduler_leader("pod-b") is False
     assert repo.try_acquire_scheduler_leader("pod-a") is True
+
+
+def test_scheduler_renewal_requires_current_unexpired_owner(monkeypatch):
+    from app.rpa_platform import repository as repo_module
+    repo = setup_repo()
+    now = [datetime(2026, 12, 8)]
+    monkeypatch.setattr(repo_module, 'utc_now', lambda: now[0])
+    assert not repo.renew_scheduler_leader('a')
+    assert repo.try_acquire_scheduler_leader('a')
+    assert not repo.renew_scheduler_leader('b')
+    now[0] += timedelta(seconds=20)
+    assert repo.renew_scheduler_leader('a')
+    now[0] += timedelta(seconds=10)
+    assert not repo.try_acquire_scheduler_leader('b')
+    now[0] += timedelta(seconds=20)
+    assert not repo.renew_scheduler_leader('a')  # 截止时刻也不允许复活租约。
+    assert repo.try_acquire_scheduler_leader('b')
+    assert not repo.renew_scheduler_leader('a')
 
 
 def test_scheduler_owner_is_unique_on_same_host_and_process(monkeypatch):

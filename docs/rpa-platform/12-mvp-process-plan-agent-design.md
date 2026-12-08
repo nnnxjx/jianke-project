@@ -1468,20 +1468,22 @@ COMMIT;
 
 ### 21.6 Scheduler leader 伪代码
 
+2026-12-08 任务 01 已实现独立续租和失锁协作停止，本地有效期保护仍由任务 02 交付。方案及已接受边界见 [后端设计](03-backend-design.md#scheduler-独立续租设计2026-12-08已确认待实现)。当前调度方式如下。
+
 ```text
 每个 API Pod 启动 scheduler_loop
   -> 尝试抢占 scheduler_lock(lock_name='cron')
-  -> 未持有租约：sleep 2 秒后重试
-  -> 持有租约：每 2 秒续租
-  -> 每 10 秒扫描 enabled + CRON + next_fire_at <= now 的计划
-  -> 对每个计划开启事务
-       - 检查计划是否仍启用、流程/版本是否可用
-       - 检查该计划是否已有活动 execution（固定 SKIP）
-       - 计算 Asia/Shanghai 当前 fire time
-       - 生成最多一个补偿 execution（固定 FIRE_ONCE）
-       - 更新 next_fire_at / last_fire_at
-       - 依赖 UNIQUE(plan_id, scheduled_fire_time) 做最终幂等
-  -> API Pod 停止或失联：租约到期，其他 Pod 接管
+  -> 未持有租约：等待配置的 scheduler_poll_seconds 后重试
+  -> 持有租约：独立线程每 10 秒续租 30 秒领导租约
+  -> 同步执行 tick：回收执行租约、分配待分配执行、扫描到期 CRON/SCHEDULED 计划
+  -> 阶段切换、每个计划及创建执行/推进时间前检查本轮停止标记
+       - 续租失败或异常：设置停止标记，本轮不重试续租
+       - 已开始事务允许完成，检查点之后停止后续操作
+       - CRON 保持已有活动执行检查及 FIRE_ONCE；创建执行与推进时间仍为两个事务
+       - SCHEDULED 保持创建执行与消费计划的同事务语义
+       - 保留 UNIQUE(plan_id, scheduled_fire_time) 作为最终幂等约束
+  -> finally 通知续租退出，并等待在途续租完成；本轮返回后才可重新竞争
+  -> 等待配置的 scheduler_poll_seconds 后开始下一轮
 ```
 
 ### 21.7 数据保留和删除

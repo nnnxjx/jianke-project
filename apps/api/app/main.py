@@ -124,8 +124,8 @@ def create_app(repository: OtpRepository, *, rpa_repository: RpaPlatformReposito
             owner_id = new_scheduler_owner_id()
             while True:
                 try:
-                    if app.state.rpa_repository.try_acquire_scheduler_leader(owner_id):
-                        scheduler.tick()
+                    # 同一循环同步完成本轮及续租线程收尾后，才会进入下一轮。
+                    scheduler.run_once(owner_id)
                 except Exception:
                     # API health must not be taken down by a single scheduler tick.
                     pass

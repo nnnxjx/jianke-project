@@ -666,6 +666,19 @@ class RpaPlatformRepository:
                 return False
             raise
 
+    def renew_scheduler_leader(self, owner_id: str, lease_seconds: int = 30) -> bool:
+        """仅延长当前仍有效的领导租约；过期后必须重新竞选。"""
+        now = utc_now()
+        # 每次独立开启事务/连接，不复用 tick 正在处理计划的连接。
+        with self.engine.begin() as conn:
+            result = conn.execute(update(scheduler_lock).where(
+                scheduler_lock.c.lock_name == "cron",
+                scheduler_lock.c.owner_id == owner_id,
+                scheduler_lock.c.lease_until > now,
+            ).values(lease_until=now + timedelta(seconds=lease_seconds), updated_at=now))
+            # owner 和有效期在同一条 UPDATE 中校验，避免先查后写的竞争窗口。
+            return result.rowcount == 1
+
     def create_execution(self, *, plan_id: str | None, request_id: str, process_version_id: str, artifact_sha256: str, input_snapshot: dict, scheduled_fire_time: datetime | None = None, actor_id: str | None = None):
         request_hash = sha256(request_id); now = utc_now()
         with self.engine.begin() as conn:
