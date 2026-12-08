@@ -1,4 +1,5 @@
 import importlib.util
+from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -19,9 +20,13 @@ def test_runtime_contract_and_archive():
     try:
         with ZipFile(package) as archive:
             names = set(archive.namelist())
+            sdk_wheel = archive.read("resources/wheels/rpa_sdk-0.3.0-py3-none-any.whl")
         for required in ("src/main.py", "src/common/utils/moli.py", "rpa.yaml", "requirements.lock",
-                         "uv.lock", "install-moli.ps1", "run-local.ps1", "smoke_browser.py", "build_package.py"):
+                         "uv.lock", "install-moli.ps1", "run-local.ps1", "smoke_browser.py", "build_package.py",
+                         "resources/wheels/rpa_sdk-0.3.0-py3-none-any.whl"):
             assert required in names
+        with ZipFile(BytesIO(sdk_wheel)) as wheel:
+            assert "rpa_sdk/shop.py" in wheel.namelist()
         assert not any(".runtime" in name or ".env" in name or "__pycache__" in name for name in names)
         assert not any(name.endswith((".exe", ".xlsx", ".xls")) for name in names)
     finally:

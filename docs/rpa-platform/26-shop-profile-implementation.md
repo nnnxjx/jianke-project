@@ -33,11 +33,13 @@ shop_directory:
 
 ## DEV-03 数据契约
 
-Migration 015增加三张表：shop_agent_binding（origin_type、SHA256唯一hash、Agent、ACTIVE/MIGRATING及revision、迁移ID/目标/开始时间、操作者/时间）；shop_browser_profile（origin_type/hash唯一、browser_type、generation、environment_revision、status、操作者/时间）；shop_login_config（origin_type/hash唯一、login_method、login_account、credential_ref、login_phone、otp_channel_id、revision、操作者/时间）。只登记凭据引用，不存明文密码。
+Migration 015增加三张表：shop_agent_binding（origin_type、SHA256唯一hash、Agent、ACTIVE/MIGRATING及revision、迁移ID/目标/开始时间、操作者/时间）；shop_browser_profile（origin_type/hash唯一、browser_type、generation、environment_revision、status、操作者/时间）；shop_login_config（origin_type/hash唯一、login_method、login_account、login_phone、otp_channel_id、revision、操作者/时间及password_ciphertext）。密码在页面录入后使用Nacos shop_credentials.encryption_key进行Fernet加密并保存数据库；不提供Nacos values/credentialRef旁路。
 
 process增加routing_policy默认LEGACY（旧Web指定机器/SVC待分配语义兼容）、routing_config_json及routing_revision默认1。新Web配置可选LOAD_BALANCED/FIXED_AGENT/SHOP_AFFINITY。task_plan增加origin_type/profile_id、routing_policy默认LEGACY、shop_binding_id、binding_revision、routing_snapshot_json；task_execution同样增加这些字段并增加profile_generation和browser_snapshot_json。历史字段nullable，不补造历史快照。
 
 origin_type VARCHAR(128)不直接建索引；hash CHAR(64)唯一。26位ID由应用生成真实ULID（后续新增资源使用该函数，不批量改写旧ID）；DATETIME(6) UTC、中文COMMENT、utf8mb4_unicode_ci、无物理外键。迁移对单列检查保证断点/重复执行幂等；独立015回退必须暂停/排空新功能且确认引用为空，再删除本次新增列/表。正式回退脚本只对015对象操作，不能drop已有业务表。
+
+2026-12-07 手工发布包：`apps/api/migrations/releases/20261207_shop_profile/` 提供与015一致的增量SQL、只读核对SQL和执行说明。增量脚本以information_schema检查列/索引后执行DDL，允许重跑或从中断处补齐；同时兼容早期015已经建表但尚无password_ciphertext的情况。已存在对象只按名称跳过，不自动纠正其类型或索引定义，部署后须核对结构。此包只包含店铺/Profile模块，不替代历史012～014迁移或初始化SQL，不写入原业务库。
 
 ```mermaid
 erDiagram
@@ -70,7 +72,13 @@ SHOP_AFFINITY创建请求必填originType，可选agentId。先校验版本/参�
 
 ## DEV-07 登录配置与凭据
 
-GET/PUT /api/v1/shops/{originType}/login-config，PUT query username、expectedRevision CAS；字段loginMethod、loginAccount、loginPhone、otpChannelId、credentialRef（`nacos:<key>`，引用Nacos shop_credentials.values中的密码）、可选password。password替换使用Nacos `shop_credentials.encryption_key`（Fernet）加密存入password_ciphertext TEXT，不回显密文/明文，GET只返回hasPassword；无密钥拒绝保存明文而非隐式落盘。密钥与values均repr排除，单测通过env显式隔离，生产不把真实值提交仓库。设置password时清除credentialRef，设置credentialRef时清除密文，避免双来源。
+2026-12-07 Web入口调整：新增独立“店铺管理”菜单 `/shops`，从机器人页面移出店铺登录配置、绑定与共享Profile管理。店铺选择器读取上游目录，与是否已创建绑定无关；展示加载态、按名称/标识搜索、成功空目录提示及中文错误/重试入口。SHOP_DIRECTORY_NOT_CONFIGURED提示补齐Nacos shop_directory，SHOP_DIRECTORY_UNAVAILABLE提示目录暂不可用；不得静默吞错或以绑定列表代替完整店铺目录。刷新重新请求目录及绑定，迟到响应不覆盖更新或卸载后的页面。无数据库及API契约改动。
+
+GET/PUT /api/v1/shops/{originType}/login-config，PUT query username、expectedRevision CAS；字段loginMethod、loginAccount、loginPhone、otpChannelId及可选password。密码只能由店铺管理页录入，经Nacos `shop_credentials.encryption_key`（Fernet）加密后存入数据库 `password_ciphertext`；普通GET只返回hasPassword，不回显密文或明文。Nacos不配置values，接口不接受credentialRef。未配置密钥时拒绝密码写入。
+
+2026-12-08 收敛凭据来源：统一由页面写入数据库密文，删除Nacos values/credentialRef读取路径及`shop_login_config.credential_ref`列。Migration 015保持历史不可变；Migration 016仅在credential_ref无非空数据时删除旧列，否则停止并要求先迁移凭据。dev在迁移前核验credential_ref非空记录为0、登录配置记录为0；Migration 016已应用，旧列已删除。Nacos values已移除并回读确认，Fernet encryption_key保留。
+
+Migration 016手工包位于`apps/api/migrations/releases/20261208_shop_login_password_only/`。API启动前由部署迁移工具先检查旧引用记录；发现非空时停止，不丢弃外部密码引用。管理员须先在页面为对应店铺录入数据库密码密文，再重试迁移。
 
 POST /api/v1/executions/{id}/shop-login-context以agentId/leaseToken/leaseGeneration核验当前RUNNING有效租约，且实际快照绑定该originType；仅此运行通道可获取账号密码及OTP配置。管理GET、任务参数、审计和普通日志不含密码。Agent写入本次临时login JSON并传RPA_SHOP_LOGIN_FILE，流程读取后不自行记录；使用后删除，崩溃清理由受控执行目录维护承担，不上传COS。未配置登录上下文时沿用已有流程输入；配置存在时与共享Profile身份一致，不允许Web参数替换成另一店铺。
 
@@ -93,3 +101,15 @@ POST /api/v1/shop-agent-bindings/{id}/migrations 开始迁移（targetAgentId、
 DEV-07补充：shop_login_config增加password_ciphertext（TEXT，中文COMMENT），仅用于Nacos Fernet key加密的登录密码；普通GET不回显。配置模板已提供，不自动替环境生成或覆盖长期密钥。店铺绑定GET增加agentName/agentStatus/receiveEnabled供等待原因展示。SCHEDULED/CRON因目录或迁移暂不可运行时保持待触发，不阻塞其他店铺计划；originType与现有parameters.shopName冲突在建绑定前拒绝。
 
 Profile维护导出：GET /api/v1/shop-agent-bindings/{id}/profile-context?migrationTarget=false返回无密码/路径的managedProfile规格及目标agentId。migrationTarget=true只在MIGRATING时可用，返回预计下一代generation/environmentRevision供目标机维护登录。独立SDK维护脚本将配置的中心URL补为serviceScope，并要求当前机agentId等于响应目标，再登记已有目录；这不是新增任务租约或不受控本机命令接口。
+
+
+## 店铺登录配置交互优化（2026-12-07）
+
+登录配置入口改为全部店铺表格的行操作，支持搜索/平台筛选及未绑定店铺；按方式动态表单、已设密码显式修改、短信通道可搜索选择、读取失败禁保存与重试、保存成功刷新。摘要由GET /api/v1/shop-login-configs批量提供（originType/loginMethod/revision/hasPassword），机器迁移和Profile协议不变。
+
+2026-12-08店铺目录筛选补充：新增全部/已配置/未配置筛选，默认已配置店铺优先且稳定保留同组上游顺序；摘要加载或错误时禁用状态筛选，未知状态不可被当作未配置。只改变Web呈现，无API/数据库修改。
+
+
+## 登录方式精简与展示手机号（2026-12-07）
+
+Web去除短信验证码登录及通道选择。PASSWORD增加选填展示手机号，保存/回显/清空复用loginPhone；运行PASSWORD上下文屏蔽手机号和OTP通道。历史SMS需用户明确改选后保存，不静默迁移。机器绑定与第三方绑定无变更。

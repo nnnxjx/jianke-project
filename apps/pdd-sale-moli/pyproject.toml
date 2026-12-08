@@ -1,6 +1,6 @@
 [project]
 name = "pdd-sale-moli"
-version = "0.1.0"
+version = "0.2.0"
 description = "使用 Moli 内核的独立拼多多药品上架流程"
 requires-python = ">=3.11,<3.12"
 dependencies = [
@@ -8,8 +8,15 @@ dependencies = [
   "openpyxl==3.1.5",
   "pandas==2.2.3",
   "requests==2.32.3",
+  "rpa-sdk==0.3.0",
   "selenium==4.25.0",
 ]
 
+[tool.uv.sources]
+rpa-sdk = { path = "resources/wheels/rpa_sdk-0.3.0-py3-none-any.whl" }
+
 [tool.uv]
 package = false
+
+[dependency-groups]
+dev = ["pytest==8.3.5", "PyYAML==6.0.2"]

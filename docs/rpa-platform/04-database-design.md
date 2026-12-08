@@ -493,4 +493,16 @@ Agent 操作日志 V1 的接口、模型和服务身份边界见 [Agent 操作�
 
 ### 店铺资源Migration 015字段与ER
 
-三张运行表shop_agent_binding、shop_browser_profile、shop_login_config，以及process/plan/execution扩展字段，以[实施契约](26-shop-profile-implementation.md) DEV-03 数据契约及apps/api/migrations/015_shop_profile.sql为字段依据。无物理外键、origin_type_hash唯一、中文COMMENT、UTC DATETIME(6)。升级app.rpa_platform.shop_migration.upgrade可重复；downgrade要求暂停写入、无配置和亲和任务快照。历史routing_policy=LEGACY，不改旧机器或登录目录。
+三张运行表shop_agent_binding、shop_browser_profile、shop_login_config，以及process/plan/execution扩展字段，以[实施契约](26-shop-profile-implementation.md) DEV-03数据契约及apps/api/migrations/015_shop_profile.sql、016_shop_login_password_only.sql为字段依据。shop_login_config.password_ciphertext存Fernet加密密文，不保存credential_ref；Nacos密钥仅用于应用加解密。无物理外键、origin_type_hash唯一、中文COMMENT、UTC DATETIME(6)。升级app.rpa_platform.shop_migration.upgrade可重复；016删除旧凭据引用列前检查无非空引用。downgrade要求暂停写入、无配置和亲和任务快照。历史routing_policy=LEGACY，不改旧机器或登录目录。
+
+
+## 店铺登录配置交互优化（2026-12-07）
+
+本次仅从现有shop_login_config读取摘要，无新增表、字段、索引或迁移；既有SQLAlchemy schema、ER结构及字段说明不变。
+
+
+## 登录方式精简与展示手机号（2026-12-07）
+
+复用shop_login_config.login_phone保存选填展示信息，无字段/表/索引/迁移变化，旧数据不批量改写。
+
+2026-12-08凭据模型修订：015历史迁移保持不变；016删除旧credential_ref列。唯一密码列为password_ciphertext，API需先确认旧credential_ref无非空数据；如有数据先页面录入后再迁移。

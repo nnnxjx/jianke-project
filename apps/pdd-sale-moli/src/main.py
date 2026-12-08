@@ -24,6 +24,7 @@ sys.path.insert(0, str(SRC))
 
 from pdd_sale.base_flow import BasePDDSaleFlow
 from common.utils.moli import create_moli_browser
+from rpa_sdk.shop import current_account
 
 
 class PddSale(BasePDDSaleFlow):
@@ -40,6 +41,22 @@ class PddSale(BasePDDSaleFlow):
 
     def _create_browser(self):
         return create_moli_browser()
+
+    def read_current_shop_account(self):
+        """Read the lease-bound account once; local runs may have no platform context."""
+        return current_account(required=False)
+
+    def validate_current_shop(self, actual_shop_name):
+        account = getattr(self, "current_shop_account", None)
+        if account is None:
+            return
+        from common.service.banned_channel import normalize_shop_name
+        if account.platform.casefold() not in {"pdd", "pinduoduo", "拼多多"}:
+            raise RuntimeError("当前店铺平台与拼多多流程不一致，停止处理")
+        if not account.shop_name:
+            raise RuntimeError("当前店铺身份缺少店铺名称，停止处理")
+        if normalize_shop_name(actual_shop_name) != normalize_shop_name(account.shop_name):
+            raise RuntimeError("当前店铺与登录配置不一致，停止处理")
 
     def wait_for_login(self):
         from selenium.webdriver.common.by import By
@@ -73,6 +90,8 @@ class PddSale(BasePDDSaleFlow):
         if not os.getenv("PDD_PRICE_PRECHECK_USERNAME") or not os.getenv("PDD_PRICE_PRECHECK_PASSWORD"):
             raise RuntimeError("须通过运行环境配置控价服务账号")
 
+        self.current_shop_account = self.read_current_shop_account()
+
         dfs = pd.read_excel(self._input_excel, dtype=str, header=0)
         if "结果" not in dfs.columns:
             dfs["结果"] = ""
@@ -83,6 +102,7 @@ class PddSale(BasePDDSaleFlow):
         if not self.wait_for_login():
             raise RuntimeError("拼多多商家后台未登录或页面加载失败")
         self.banned_preflight = make_preflight(self.browser, "pdd", timeout=30, client=get_shared_client())
+        self.validate_current_shop(self.banned_preflight.shop_name)
         failed = False
         for index, row in dfs.iterrows():
             if pd.notna(row["结果"]) and str(row["结果"]) not in ("", "nan"):

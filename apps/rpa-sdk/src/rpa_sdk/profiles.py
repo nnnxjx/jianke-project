@@ -217,26 +217,20 @@ def apply_login_config(inputs):
         if result.get('shopName') and result['shopName'] != spec['shopName']:
             raise ProfileError('SHOP_IDENTITY_CONFLICT')
         result['shopName'] = spec['shopName']
-    source = os.getenv('RPA_SHOP_LOGIN_FILE')
-    if source:
-        path = Path(source)
-        try:
-            login = json.loads(path.read_text(encoding='utf-8-sig'))
-            if not isinstance(login, dict) or login.get('originType') != origin:
-                raise ValueError()
-            # Never include these values in result writers or logger context.
-            mapping = {'loginAccount': 'loginAccount', 'password': 'loginPassword',
-                       'loginPhone': 'loginPhone', 'otpChannelId': 'otpChannelId'}
-            for source_key, target_key in mapping.items():
-                if login.get(source_key):
-                    result[target_key] = login[source_key]
-            # Existing login adapters read their OTP channel from a per-process
-            # namespace. A workflow child owns its environment; passwords stay out.
-            namespace = {'tmall':'TMALL', 'jd':'JD', 'ks':'KS', 'douyin':'DOUYIN'}.get(spec.get('platform'))
-            if namespace and login.get('otpChannelId'):
-                os.environ[namespace + '_OTP_CHANNEL_ID'] = str(login['otpChannelId'])
-        except (OSError, ValueError, UnicodeError):
-            raise ProfileError('SHOP_LOGIN_CONTEXT_INVALID') from None
-        finally:
-            path.unlink(missing_ok=True)
+    from .shop import ShopAccountError, current_account
+    try:
+        account = current_account(required=False)
+    except ShopAccountError as error:
+        raise ProfileError(error.code) from None
+    if account is not None:
+        mapping = {'login_account':'loginAccount', 'password':'loginPassword',
+                   'login_phone':'loginPhone', 'otp_channel_id':'otpChannelId'}
+        for source_key, target_key in mapping.items():
+            value = getattr(account, source_key)
+            if value:
+                result[target_key] = value
+        # Existing platform adapters read OTP channels from a process namespace.
+        namespace = {'tmall':'TMALL', 'jd':'JD', 'ks':'KS', 'douyin':'DOUYIN'}.get(spec.get('platform'))
+        if namespace and account.otp_channel_id:
+            os.environ[namespace + '_OTP_CHANNEL_ID'] = account.otp_channel_id
     return result
