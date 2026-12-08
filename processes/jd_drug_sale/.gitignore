@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+.pytest_cache/
+/package.zip
+/work/
+/input.json
+/result.json
+/shops.json
+/build/
+/dist/
