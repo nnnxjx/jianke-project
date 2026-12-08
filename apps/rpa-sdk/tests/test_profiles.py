@@ -109,7 +109,7 @@ def test_selenium_adapter_holds_profile_until_driver_quits(tmp_path, monkeypatch
 def test_login_context_applies_current_shop_and_removes_ephemeral_file(tmp_path,monkeypatch):
     from rpa_sdk import profiles
     spec=tmp_path/'spec.json';spec.write_text(json.dumps({**SPEC,'shopName':'Expected shop','platform':'jd'}))
-    login=tmp_path/'login.json';login.write_text(json.dumps({'originType':'003','loginAccount':'account',
+    login=tmp_path/'login.json';login.write_text(json.dumps({'configured':True,'originType':'003','loginMethod':'PASSWORD','loginAccount':'account',
         'password':'temporary-secret','loginPhone':'13800138000','otpChannelId':'channel-test'}))
     monkeypatch.setenv('RPA_BROWSER_SPEC_FILE',str(spec));monkeypatch.setenv('RPA_SHOP_LOGIN_FILE',str(login))
     monkeypatch.setenv('JD_OTP_CHANNEL_ID','')
@@ -118,3 +118,17 @@ def test_login_context_applies_current_shop_and_removes_ephemeral_file(tmp_path,
     assert values['originType']=='003'
     assert not login.exists()
     assert os.environ['JD_OTP_CHANNEL_ID']=='channel-test'
+
+
+def test_shop_sdk_reads_current_lease_account_once_and_hides_secrets(tmp_path,monkeypatch):
+    from rpa_sdk.shop import current_account
+    spec=tmp_path/'spec.json';spec.write_text(json.dumps({**SPEC,'shopName':'当前拼多多店','platform':'pdd'}))
+    login=tmp_path/'login.json';login.write_text(json.dumps({'configured':True,'originType':'003',
+        'loginMethod':'PASSWORD','loginAccount':'pdd-account','password':'never-print-this','loginPhone':''}))
+    monkeypatch.setenv('RPA_BROWSER_SPEC_FILE',str(spec));monkeypatch.setenv('RPA_SHOP_LOGIN_FILE',str(login))
+    account=current_account()
+    assert (account.origin_type,account.shop_name,account.platform)==('003','当前拼多多店','pdd')
+    assert account.login_method=='PASSWORD' and account.login_account=='pdd-account'
+    assert account.password=='never-print-this'
+    assert 'never-print-this' not in repr(account) and 'pdd-account' not in repr(account)
+    assert not login.exists()

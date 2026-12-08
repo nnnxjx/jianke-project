@@ -9,5 +9,3 @@ shop_directory:
 shop_credentials:
   # Fernet密钥由运维生成并保管；换钥前须完成现有密文重加密。
   encryption_key: <Fernet密钥>
-  # 或通过credentialRef=nacos:<条目键>引用，不在普通接口回显值。
-  values: {}

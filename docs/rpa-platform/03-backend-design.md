@@ -294,3 +294,15 @@ Agent 操作日志 V1 读写均由网关验证 Basic。FastAPI 查询覆盖全�
 ## 店铺固定路由与共享Profile实施（2026-12-03）
 
 新增能力按[实施契约](26-shop-profile-implementation.md)及[开发测试任务](../plans/2026-12-03-shop-profile-development-test-tasks.md)逐项交付。originType来自上游店铺目录；Web配置策略，同店跨流程/同机独立RPA共用受管理Profile。GET /api/v1/shops及SHOP_DIRECTORY_NOT_CONFIGURED、SHOP_DIRECTORY_UNAVAILABLE见实施契约。绑定/Profile/账号配置、迁移和浏览器接入仍按测试状态实施，旧流程/计划不自动改写。
+
+
+## 店铺登录配置交互优化（2026-12-07）
+
+新增GET /api/v1/shop-login-configs，以单次查询返回已持久化配置的originType/loginMethod/revision/hasPassword摘要；不读取上游、不返回密码、账号、手机号、通道ID或密文。Web关联权威目录，无摘要表示未配置；摘要读取失败显示“状态未知”，不冒充未配置。密码统一由Web录入后Fernet加密保存数据库，运行时仅由有效执行租约解密交给对应Agent；Nacos只保存加密密钥，不配置密码values。保存沿用既有用户名、业务状态、revision CAS与审计。
+
+2026-12-08凭据路径收敛：PUT密码以外的credentialRef字段由额外字段校验拒绝；旧数据库引用列由016有条件移除，非空时迁移停止。
+
+
+## 登录方式精简与展示手机号（2026-12-07）
+
+继续沿用现有loginPhone字段保存展示手机号，管理GET回显。PASSWORD执行上下文loginPhone返回空字符串、otpChannelId返回null，账号密码继续传递。SMS历史兼容保留；无新API、错误码、迁移或第三方绑定调用。

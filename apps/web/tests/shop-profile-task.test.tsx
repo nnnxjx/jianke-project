@@ -40,13 +40,16 @@ it('saves process routing through its revision instead of changing existing plan
 
 it('shows password replacement without exposing the configured password',async()=>{
   const request=vi.fn(async(path:string)=>{
+    if(path==='/api/v1/shops')return {items:[{originType:'003',shopName:'测试店',platform:'tmall'}]};
     if(path.endsWith('/login-config'))return {revision:1,loginMethod:'PASSWORD',loginAccount:'test-account',hasPassword:true};
     if(path.includes('/shop-agent-bindings'))return {items:[{id:'b1',originType:'003',agentId:'a1',status:'ACTIVE',revision:1,profileId:'profile',browserType:'chrome'}]};
     return {items:[]};
   });
   render(<ShopBindings request={request as never}/>);
-  fireEvent.click(await screen.findByRole('button',{name:'维护登录'}));
-  expect(await screen.findByLabelText('替换密码')).toHaveValue('');
+  fireEvent.click(await screen.findByRole('button',{name:'配置登录'}));
+  expect(await screen.findByText('密码已设置')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'修改密码'}));
+  expect(await screen.findByLabelText('新密码')).toHaveValue('');
   await waitFor(()=>expect(screen.getByLabelText('登录账号')).toHaveValue('test-account'));
-  expect(screen.getByText('密码仅可替换，不回显；留空保持原密码。修改前请排空店铺任务。')).toBeInTheDocument();
+  expect(screen.getByText('保存的是登录资料，不代表已完成网站登录。')).toBeInTheDocument();
 });

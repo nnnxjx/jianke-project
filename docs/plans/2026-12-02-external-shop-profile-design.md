@@ -42,6 +42,8 @@
 
 密码通过受控凭据存储维护，shop_login_config仅保存credential_ref；如采用数据库密文存储，密钥须由Nacos/Secret引用并有轮换方案。Web只允许新填/替换，不回显原密码；参数、执行快照、日志、审计不得包含密码。独立RPA使用现有网关授权获取本店可用登录上下文，不能仅凭originType猜测访问凭据；具体凭据发放接口需在实施前冻结。
 
+> 决策更新（2026-12-08）：实施方案收敛为页面统一录入，数据库保存Fernet密文，Nacos只保存加解密密钥；不再采用credential_ref/Nacos values。原始方案段落保留为设计演进记录，当前契约以 `docs/rpa-platform/26-shop-profile-implementation.md` DEV-07及Migration 016为准。
+
 process增加routing_policy/routing_config_json和配置修订号；任务计划/执行保存originType、profileId、策略、绑定代次、Profile代次、浏览器配置及展示快照，不保存凭据本体。关系校验由Application Service在事务内完成。
 
 不使用channelCode代替originType作为身份。OTP channelId与店铺channelCode是不同概念，字段与UI必须区分。

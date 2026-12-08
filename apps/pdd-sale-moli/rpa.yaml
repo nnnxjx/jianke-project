@@ -1,6 +1,6 @@
 schemaVersion: 1
 code: pdd-sale-moli
-version: 0.1.0
+version: 0.2.0
 name: 拼多多药品上架（Moli）
 description: 使用 Moli 内核独立运行拼多多药品上架，保留旧版业务逻辑
 owner: rpa-team

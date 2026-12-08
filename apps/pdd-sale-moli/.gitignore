@@ -8,3 +8,4 @@ __pycache__/
 /.env.local
 /.runtime/
 /moli-server.log
+/resources/wheels/*.whl

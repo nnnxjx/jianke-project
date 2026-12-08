@@ -39,7 +39,18 @@ finally:
 
 维护时可调用profiles.register_existing(spec, old_directory)，复用已核验的闲置旧目录，不复制Cookie。profiles.describe只解析路径，浏览器启动须用profiles.session或start_selenium持锁。真实浏览器仍占用目录时其他消费者报忙，不创建临时替代目录。
 
-profiles.apply_login_config仅在流程本次内存中合并租约登录配置，读取RPA_SHOP_LOGIN_FILE后删除临时文件；调用方不得记录返回值。OTP可用send_and_wait_code(channel=...,send_code=...)统一封装，只有acquire成功后执行发送一次。
+`rpa_sdk.shop.current_account()`读取当前managedProfile对应店铺和本次有效租约的账号配置；它读取`RPA_SHOP_LOGIN_FILE`后立即删除临时文件，返回的密码字段只保留在当前Python进程内。不要打印、序列化或写入日志/结果。读取失败抛出`ShopAccountError`稳定错误码；`required=False`允许本地无平台上下文时返回None。旧`profiles.apply_login_config()`保持兼容。
+
+```python
+from rpa_sdk.shop import current_account
+
+account = current_account()  # ShopAccount: origin_type/shop_name/platform/login_method
+                              # login_account/password/login_phone/otp_channel_id
+if account.login_method == "PASSWORD":
+    use_credentials_only_in_memory(account.login_account, account.password)
+```
+
+OTP可用send_and_wait_code(channel=...,send_code=...)统一封装，只有acquire成功后执行发送一次。
 
 独立RPA只读导航示例见examples/shared_shop_profile.py。需要在绑定Agent同一Windows用户运行；店铺/账号授权与真实登录确认仍由平台和业务适配器负责。
 

@@ -34,7 +34,6 @@ class Settings:
     shop_directory_timeout_seconds: float = 10
     shop_directory_cache_ttl_seconds: float = 60
     shop_credential_encryption_key: str = field(default='', repr=False)
-    shop_credential_values: dict = field(default_factory=dict, repr=False)
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -111,7 +110,6 @@ class Settings:
             shop_directory_timeout_seconds=float(shops.get("timeout_seconds", 10)),
             shop_directory_cache_ttl_seconds=float(shops.get("cache_ttl_seconds", 60)),
             shop_credential_encryption_key=str(data.get('shop_credentials', {}).get('encryption_key', '')),
-            shop_credential_values=dict(data.get('shop_credentials', {}).get('values', {})),
         )
 
     @property

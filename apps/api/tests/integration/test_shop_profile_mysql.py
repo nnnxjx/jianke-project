@@ -65,13 +65,94 @@ def test_shop_migration_handles_fresh_current_schema(shop_mysql_engine):
     assert 'shop_login_config' in inspect(shop_mysql_engine).get_table_names()
 
 
+@pytest.mark.parametrize('baseline', ['legacy', 'partial_015', 'current'])
+def test_standalone_shop_release_sql_is_repeatable_and_preserves_data(shop_mysql_engine, baseline):
+    """Exercise the exact SQL delivered for manual deployment, not Python upgrade()."""
+    from app.rpa_platform.schema import metadata
+
+    engine = shop_mysql_engine
+    migrations = Path(__file__).resolve().parents[2] / 'migrations'
+    release = migrations / 'releases/20261207_shop_profile'
+
+    def apply_file(conn, path):
+        results = []
+        for statement in re.split(r';\s*(?:\r?\n|$)', path.read_text(encoding='utf-8')):
+            if statement.strip():
+                result = conn.exec_driver_sql(statement.strip())
+                if result.returns_rows:
+                    results.extend(result.mappings().all())
+        return results
+
+    if baseline == 'current':
+        with engine.begin() as conn:
+            apply_file(conn, migrations / '007_rpa_mvp_schema.sql')
+        upgrade(engine)
+        with engine.begin() as conn:
+            conn.exec_driver_sql("ALTER TABLE shop_login_config ADD COLUMN credential_ref VARCHAR(256) COMMENT '旧版凭据引用'")
+    else:
+        with engine.begin() as conn:
+            apply_file(conn, migrations / '007_rpa_mvp_schema.sql')
+        if baseline == 'partial_015':
+            upgrade(engine)
+            with engine.begin() as conn:
+                conn.exec_driver_sql("ALTER TABLE shop_login_config ADD COLUMN credential_ref VARCHAR(256) COMMENT '旧版凭据引用'")
+                conn.exec_driver_sql('ALTER TABLE shop_login_config DROP COLUMN password_ciphertext')
+                conn.exec_driver_sql('ALTER TABLE task_execution DROP COLUMN browser_snapshot_json')
+                conn.exec_driver_sql('ALTER TABLE task_plan DROP INDEX ix_task_plan_shop_binding')
+        elif baseline == 'current':
+            with engine.begin() as conn:
+                conn.exec_driver_sql("ALTER TABLE shop_login_config ADD COLUMN credential_ref VARCHAR(256) COMMENT '旧版凭据引用'")
+    with engine.begin() as conn:
+        conn.exec_driver_sql("""INSERT INTO process (id,code,name,description,owner,enabled,created_at,updated_at)
+            VALUES ('01TEST00000000000000000001','migration-fixture','Existing process','','',1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))""")
+        for _ in range(2):
+            apply_file(conn, release / '01_upgrade.sql')
+        assert conn.exec_driver_sql("SELECT name,routing_policy,routing_revision FROM process WHERE code='migration-fixture'").one() == ('Existing process', 'LEGACY', 1)
+        checks = apply_file(conn, release / '02_verify.sql')
+        assert len(checks) == 64 and all(row['status'] == 'PASS' for row in checks), [row for row in checks if row['status'] != 'PASS']
+    password_migration = migrations / 'releases/20261208_shop_login_password_only'
+    with engine.begin() as conn:
+        apply_file(conn, password_migration / '01_upgrade.sql')
+        checks = apply_file(conn, password_migration / '02_verify.sql')
+        assert checks and all(row['status'] == 'PASS' for row in checks), checks
+    inspector = inspect(engine)
+    for table_name in ('shop_agent_binding', 'shop_browser_profile', 'shop_login_config'):
+        assert not inspector.get_foreign_keys(table_name)
+        assert {c['name'] for c in inspector.get_columns(table_name)} == set(metadata.tables[table_name].columns.keys())
+        assert all(c.get('comment') for c in inspector.get_columns(table_name))
+    assert 'credential_ref' not in {c['name'] for c in inspector.get_columns('shop_login_config')}
+    downgrade(engine)
+    assert 'shop_login_config' not in inspect(engine).get_table_names()
+    with engine.begin() as conn:
+        assert conn.exec_driver_sql("SELECT name FROM process WHERE code='migration-fixture'").scalar_one() == 'Existing process'
+        apply_file(conn, release / '01_upgrade.sql')
+        assert all(row['status'] == 'PASS' for row in apply_file(conn, release / '02_verify.sql'))
+        apply_file(conn, password_migration / '01_upgrade.sql')
+        assert all(row['status'] == 'PASS' for row in apply_file(conn, password_migration / '02_verify.sql'))
+
+
 def test_full_migration_entrypoint_runs_015_and_is_repeatable(shop_mysql_engine):
     from scripts.migrate import migrate_schema
     migrate_schema(shop_mysql_engine)
     migrate_schema(shop_mysql_engine)
     inspector=inspect(shop_mysql_engine)
     assert 'password_ciphertext' in {c['name'] for c in inspector.get_columns('shop_login_config')}
+    assert 'credential_ref' not in {c['name'] for c in inspector.get_columns('shop_login_config')}
     assert 'browser_snapshot_json' in {c['name'] for c in inspector.get_columns('task_execution')}
+
+
+def test_016_migration_refuses_to_drop_nonempty_legacy_reference(shop_mysql_engine):
+    from app.rpa_platform.schema import metadata
+    from app.rpa_platform.shop_migration import remove_legacy_credential_reference
+    metadata.create_all(shop_mysql_engine)
+    with shop_mysql_engine.begin() as conn:
+        conn.exec_driver_sql("ALTER TABLE shop_login_config ADD COLUMN credential_ref VARCHAR(256) COMMENT '旧版凭据引用'")
+        conn.exec_driver_sql("""INSERT INTO shop_login_config
+            (id,origin_type,origin_type_hash,login_method,created_by,updated_by,created_at,updated_at,credential_ref)
+            VALUES ('01TEST00000000000000000001','003',REPEAT('a',64),'PASSWORD','tester','tester',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),'nacos:legacy')""")
+    with pytest.raises(RuntimeError, match='SHOP_CREDENTIAL_REFERENCE_MIGRATION_REQUIRED'):
+        remove_legacy_credential_reference(shop_mysql_engine)
+    assert 'credential_ref' in {c['name'] for c in inspect(shop_mysql_engine).get_columns('shop_login_config')}
 
 
 def test_shop_rollback_refuses_in_use_before_dropping_anything(shop_mysql_engine):

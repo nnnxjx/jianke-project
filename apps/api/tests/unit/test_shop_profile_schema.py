@@ -17,3 +17,5 @@ def test_shop_profile_schema_supports_resources_and_old_task_defaults():
     assert metadata.tables['process'].c.routing_policy.server_default.arg == 'LEGACY'
     assert metadata.tables['task_plan'].c.origin_type.nullable
     assert metadata.tables['task_execution'].c.browser_snapshot_json.nullable
+    assert 'credential_ref' not in metadata.tables['shop_login_config'].c
+    assert 'password_ciphertext' in metadata.tables['shop_login_config'].c

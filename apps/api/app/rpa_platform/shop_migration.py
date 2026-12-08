@@ -31,6 +31,27 @@ def upgrade(engine):
                 if name in {i['name'] for i in inspect(conn).get_indexes(table)}:
                     continue
             conn.exec_driver_sql(statement)
+    remove_legacy_credential_reference(engine)
+
+
+def remove_legacy_credential_reference(engine):
+    """Migration 016: drop the old Nacos credential pointer only when unused."""
+    with engine.begin() as conn:
+        columns = {column['name'] for column in inspect(conn).get_columns('shop_login_config')}
+        if 'credential_ref' not in columns:
+            return
+        count = conn.execute(text(
+            "SELECT COUNT(*) FROM shop_login_config "
+            "WHERE credential_ref IS NOT NULL AND credential_ref <> ''"
+        )).scalar_one()
+        if count:
+            raise RuntimeError('SHOP_CREDENTIAL_REFERENCE_MIGRATION_REQUIRED')
+        source = Path(__file__).resolve().parents[2] / 'migrations/016_shop_login_password_only.sql'
+        statement = '\n'.join(line.strip() for line in source.read_text(encoding='utf-8').splitlines()
+                               if line.strip() and not line.lstrip().startswith('--')).removesuffix(';')
+        if statement != 'ALTER TABLE shop_login_config DROP COLUMN credential_ref':
+            raise RuntimeError('SHOP_CREDENTIAL_MIGRATION_INVALID')
+        conn.exec_driver_sql(statement)
 
 
 def downgrade(engine):

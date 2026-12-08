@@ -1,4 +1,4 @@
-# 拼多多药品上架 · Moli 版（0.1.0）
+# 拼多多药品上架 · Moli 版（0.2.0）
 
 此包复制 `processes/pdd-legacy-sale` 的业务流程，改用
 [Moli](https://github.com/lexmount/moli) WebDriver Classic。原 `src/pdd_sale` 和
@@ -47,6 +47,7 @@ Moli 环境的持久化存储，不复用 Chromium 的目录。同一个 profile
 需要的业务原始表。已有结果行跳过，任一处理失败返回退出码 1，否则返回 0。
 图片直接送入 HTML 文件 input，预览图不调用桌面文件选择框或系统剪贴板。
 浏览器服务诊断位于工作目录的 `moli-server.log`；业务日志写 stdout/stderr。
+平台店铺固定任务可通过 `rpa_sdk.shop.current_account()` 读取本次租约下的店铺账号；SDK校验任务店铺身份后立即删除Agent临时登录文件。PDD流程在业务处理前比对浏览器识别的店铺名称，和店铺登录配置不一致时拒绝继续；密码只留在当前进程内存，不打印或写入Excel。
 
 本包自行启动本机 Moli，不依赖 Agent BrowserManager。普通任务 API 的 `browser`
 传 `{}`，任务参数仅包含 Excel 等业务参数。现有 Web/网关默认 Sincerely 托管配置
@@ -59,6 +60,8 @@ uv run --locked --project apps/pdd-sale-moli python apps/pdd-sale-moli/smoke_bro
 # 仓库测试环境需安装 pytest 和 PyYAML
 .venv\Scripts\python.exe -m pytest apps/pdd-sale-moli/tests -q
 python apps/pdd-sale-moli/build_package.py
+# 当 apps/rpa-sdk 源码更新时，先重建流程内固定 SDK wheel
+python apps/pdd-sale-moli/build_package.py --rebuild-sdk
 python apps/process-cli/rpa-process.py validate apps/pdd-sale-moli/package.zip
 # 也可以直接向 CLI 提交目录，由 CLI 自动临时打包
 python apps/process-cli/rpa-process.py validate apps/pdd-sale-moli
