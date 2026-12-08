@@ -38,15 +38,133 @@ def create_due_plan(repo, name, due):
     return plan_id
 
 
+@pytest.mark.parametrize('delay, expected', [(29, 1), (30, 0), (31, 0)])
+def test_acquisition_response_time_counts_toward_local_lease(scheduler_repo, monkeypatch, delay, expected):
+    from app.rpa_platform import scheduler as scheduler_module
+    repo = scheduler_repo
+    clock = [0.0]
+    monkeypatch.setattr(scheduler_module, 'monotonic', lambda: clock[0], raising=False)
+    due = datetime(2026, 1, 1)
+    plan_id = create_due_plan(repo, 'slow-acquire', due)
+
+    def delay_acquisition(conn, cursor, statement, parameters, context, executemany):
+        if statement.startswith('INSERT INTO scheduler_lock'):
+            clock[0] = delay
+
+    event.listen(repo.engine, 'after_cursor_execute', delay_acquisition)
+    assert Scheduler(repo).run_once('leader') == expected
+    with repo.engine.connect() as conn:
+        assert len(conn.execute(select(task_execution)).all()) == expected
+    if not expected:
+        assert repo.get_task_plan(plan_id)['next_fire_at'] == due
+
+
+@pytest.mark.parametrize('response_at, checkpoint_at, expected', [
+    (20, 39, 1), (20, 40, 0), (30, 30, 0), (35, 35, 0),
+])
+def test_renewal_response_preserves_request_deadline(scheduler_repo, monkeypatch, response_at, checkpoint_at, expected):
+    from threading import current_thread
+    from app.rpa_platform import scheduler as scheduler_module
+    repo = scheduler_repo
+    clock = [0.0]
+    response_ready, confirmed, allow_response = Event(), Event(), Event()
+    def monotonic():
+        if not response_ready.is_set() and current_thread().name == 'scheduler-lease-renewal':
+            clock[0] = 10.0  # 即使线程提前被调度，续租请求起点也保持确定。
+        value = clock[0]
+        if response_ready.is_set() and current_thread().name == 'scheduler-lease-renewal':
+            confirmed.set()
+        return value
+    monkeypatch.setattr(scheduler_module, 'monotonic', monotonic)
+    monkeypatch.setattr(scheduler_module, 'SCHEDULER_RENEW_SECONDS', 0.01)
+    due = datetime(2026, 1, 1)
+    plan_id = create_due_plan(repo, 'slow-renew', due)
+
+    def delay_queries(conn, cursor, statement, parameters, context, executemany):
+        if 'FROM task_plan' in statement and 'task_plan.next_fire_at <=' in statement:
+            clock[0] = 10.0  # 续租请求从第 10 秒开始，新截止应为第 40 秒。
+            allow_response.set()
+            assert confirmed.wait(2)
+            clock[0] = checkpoint_at
+        if statement.startswith('UPDATE scheduler_lock SET lease_until='):
+            assert allow_response.wait(2)
+            clock[0] = response_at
+            response_ready.set()
+
+    event.listen(repo.engine, 'before_cursor_execute', delay_queries)
+    assert Scheduler(repo).run_once('leader') == expected
+    with repo.engine.connect() as conn:
+        assert len(conn.execute(select(task_execution)).all()) == expected
+    if not expected:
+        assert repo.get_task_plan(plan_id)['next_fire_at'] == due
+
+
+def test_blocked_renewal_stops_at_deadline_before_response(scheduler_repo, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    import logging
+    from app.rpa_platform import scheduler as scheduler_module
+    repo = scheduler_repo
+    clock = [0.0]
+    monkeypatch.setattr(scheduler_module, 'monotonic', lambda: clock[0])
+    monkeypatch.setattr(scheduler_module, 'SCHEDULER_RENEW_SECONDS', 0.01)
+    due = datetime(2026, 1, 1)
+    first = create_due_plan(repo, 'blocked-first', due)
+    second = create_due_plan(repo, 'blocked-second', due + timedelta(seconds=1))
+    renewing, release_response, stopped = Event(), Event(), Event()
+
+    class StopNotice(logging.Handler):
+        def emit(self, record):
+            stopped.set()
+    notice = StopNotice(level=logging.WARNING)
+    logger = logging.getLogger('app.rpa_platform.scheduler')
+    logger.addHandler(notice)
+    def block_response(conn, cursor, statement, parameters, context, executemany):
+        if statement.startswith('UPDATE scheduler_lock SET lease_until='):
+            renewing.set()
+            assert release_response.wait(3)
+        if statement.startswith('INSERT INTO task_execution'):
+            assert renewing.wait(2)
+            clock[0] = 30.0  # 创建事务已经开始，返回后的检查点必须停止。
+
+    event.listen(repo.engine, 'before_cursor_execute', block_response)
+    try:
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            result = executor.submit(Scheduler(repo).run_once, 'leader')
+            try:
+                assert stopped.wait(2), '不能等续租请求返回后才发现本地过期'
+                assert not result.done()  # 本轮正在收尾，仍等待在途续租。
+                with repo.engine.connect() as conn:
+                    assert list(conn.execute(select(task_execution.c.plan_id)).scalars()) == [first]
+                assert repo.get_task_plan(first)['next_fire_at'] == due
+                assert repo.get_task_plan(second)['next_fire_at'] == due + timedelta(seconds=1)
+            finally:
+                release_response.set()
+            assert result.result(timeout=3) == 1
+    finally:
+        logger.removeHandler(notice)
+        event.remove(repo.engine, 'before_cursor_execute', block_response)
+    # 迟到的成功响应不能让已停止轮次处理第二个计划。
+    with repo.engine.connect() as conn:
+        assert list(conn.execute(select(task_execution.c.plan_id)).scalars()) == [first]
+
+
 def test_long_round_keeps_leadership_beyond_original_lease(scheduler_repo, monkeypatch):
+    from threading import current_thread
     from app.rpa_platform import repository as repo_module, scheduler as scheduler_module
     repo = scheduler_repo
     now = [datetime(2026, 12, 8)]
+    started = now[0]
+    renewed, database_updated = Event(), Event()
+    def clock():
+        value = (now[0] - started).total_seconds()
+        if database_updated.is_set() and current_thread().name == 'scheduler-lease-renewal':
+            renewed.set()  # 续租响应已到达截止时间确认点，再推进业务时钟。
+        return value
+    monkeypatch.setattr(scheduler_module, 'monotonic', clock)
     monkeypatch.setattr(repo_module, 'utc_now', lambda: now[0])
     monkeypatch.setattr(scheduler_module, 'utc_now', lambda: now[0])
     monkeypatch.setattr(scheduler_module, 'SCHEDULER_RENEW_SECONDS', 0.01, raising=False)
     plan_id = create_due_plan(repo, 'long-round', now[0])
-    renewed = Event()
     blocked = False
 
     def hold_due_query(conn, cursor, statement, parameters, context, executemany):
@@ -60,7 +178,7 @@ def test_long_round_keeps_leadership_beyond_original_lease(scheduler_repo, monke
 
     def observe_renewal(conn, cursor, statement, parameters, context, executemany):
         if statement.startswith('UPDATE scheduler_lock') and 'owner_id=' not in statement:
-            renewed.set()
+            database_updated.set()
 
     event.listen(repo.engine, 'before_cursor_execute', hold_due_query)
     event.listen(repo.engine, 'after_cursor_execute', observe_renewal)

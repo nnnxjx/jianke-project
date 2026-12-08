@@ -4,7 +4,8 @@ from datetime import datetime
 from collections.abc import Callable
 import logging
 import os
-from threading import Event, Thread
+from threading import Event, Lock, Thread
+from time import monotonic
 from uuid import uuid4
 
 from .repository import RpaPlatformRepository, utc_now
@@ -30,14 +31,30 @@ class Scheduler:
 
     def run_once(self, owner_id: str) -> int:
         """获得领导资格后执行一轮；续租与同步 tick 使用不同线程/连接。"""
+        # 从请求开始计时，数据库响应耗时也占用租期，不能在返回后再补足 30 秒。
+        requested_at = monotonic()
         if not self.repository.try_acquire_scheduler_leader(owner_id, SCHEDULER_LEASE_SECONDS):
             return 0
+        deadline = requested_at + SCHEDULER_LEASE_SECONDS
         finished = Event()
         lease_lost = Event()
+        deadline_lock = Lock()
+
+        def can_continue() -> bool:
+            # tick 与续租线程共享截止时间；过期后将失锁状态锁定，不能被迟到响应复活。
+            with deadline_lock:
+                if not lease_lost.is_set() and monotonic() >= deadline:
+                    lease_lost.set()
+                    logger.warning("Scheduler 本地领导租约已到期，停止本轮后续调度")
+                return not lease_lost.is_set()
 
         def renew() -> None:
+            nonlocal deadline
             # Event.wait 可被轮次结束立即唤醒，无须额外等待完整的 10 秒。
             while not finished.wait(SCHEDULER_RENEW_SECONDS):
+                if not can_continue():
+                    return
+                renewal_requested_at = monotonic()
                 try:
                     renewed = self.repository.renew_scheduler_leader(owner_id, SCHEDULER_LEASE_SECONDS)
                 except Exception:
@@ -49,11 +66,19 @@ class Scheduler:
                     lease_lost.set()
                     logger.warning("Scheduler 领导租约续租失败，停止本轮后续调度")
                     return
+                with deadline_lock:
+                    # 成功响应也必须赶在原截止时间前；不能延长一个已过期或已停止的轮次。
+                    if lease_lost.is_set() or monotonic() >= deadline:
+                        lease_lost.set()
+                        return
+                    if finished.is_set():
+                        return
+                    deadline = renewal_requested_at + SCHEDULER_LEASE_SECONDS
 
         renewal = Thread(target=renew, name="scheduler-lease-renewal", daemon=True)
         renewal.start()
         try:
-            return self.tick(should_continue=lambda: not lease_lost.is_set())
+            return self.tick(should_continue=can_continue)
         finally:
             # 等待正在进行的续租退出，旧轮次不会跨到下一轮继续延长租约。
             finished.set()
