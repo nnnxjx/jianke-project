@@ -75,6 +75,7 @@ describe("RPA MVP console", () => {
     const submit = screen.getByRole("button", { name: "上传并发布" });
     fireEvent.click(submit);
     await waitFor(() => expect(writes.some((path) => path.startsWith("/api/v1/processes/p1/versions/upload?") && path.includes("version=2.0.0") && path.includes("username=%E9%99%B6%E6%A3%AE"))).toBe(true));
+    expect(screen.getByText("任务分配策略")).toBeInTheDocument();
     expect(submit).toBeDisabled();
     await act(async () => { fireEvent.submit(versionInput.closest("form")!); });
     expect(writes.filter((path) => path.includes("/versions/upload"))).toHaveLength(1);
