@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
-import { Activity, CircleStop, FileText, FolderOpen, Gauge, History, LoaderCircle, Pause, Play, RefreshCw, Settings2, ShieldCheck, Trash2, ArrowLeft, X } from 'lucide-react';
+import { Activity, CircleStop, FileText, FolderOpen, Gauge, History, LoaderCircle, Pause, Play, RefreshCw, Settings, ShieldCheck, Trash2, ArrowLeft, X } from 'lucide-react';
 import agentIcon from './assets/rpa-agent-icon.png';
 
 type AgentStatus = {
@@ -30,7 +30,15 @@ export default function App() {
   const [centerUrl, setCenterUrl] = useState('');
   const [bindCode, setBindCode] = useState('');
   const [agentName, setAgentName] = useState('');
+  const [editingDevice, setEditingDevice] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!editingDevice) {
+      setCenterUrl(status.centerUrl ?? '');
+      setAgentName(status.name ?? '');
+    }
+  }, [status.centerUrl, status.name, editingDevice]);
 
   const showNotice = useCallback((message: string, isError = false) => {
     window.clearTimeout(noticeTimer.current);
@@ -99,6 +107,21 @@ export default function App() {
 
   const online = status.agentStatus === 'ONLINE';
   const task = status.currentExecution;
+  const revoked = status.bindingStatus === 'REVOKED';
+  const taskActive = !!task || ['RUNNING', 'PREPARING'].includes(status.executionStatus);
+  const deviceBusy = busy || !!task || status.executionStatus !== 'IDLE';
+  const showBindingForm = editingDevice || revoked || status.bindingStatus === 'UNBOUND';
+  const bindDevice = async () => {
+    setBusy(true); setError('');
+    try {
+      await invoke('bind_agent', { baseUrl: centerUrl, name: agentName, code: bindCode });
+      setBindCode(''); setEditingDevice(false);
+      setHistoryItems([]); setSelectedHistory(null);
+      await refresh();
+      showNotice('设备绑定成功，设备 ID 已更新');
+    } catch (e) { showNotice(bindingError(String(e)), true); }
+    finally { setBusy(false); }
+  };
   const cleanCache = async () => {
     setBusy(true); setError(''); setNotice('');
     try { const bytes = await invoke<number>('clean_idle_cache'); showNotice(`缓存清理完成，释放 ${formatBytes(bytes)}`); }
@@ -107,30 +130,31 @@ export default function App() {
   };
   return <main className="shell">
     <aside className="rail">
-      <div className="brand"><img className="brand-mark-image" src={agentIcon} alt="" /><span>RPA Agent</span></div>
+      <div className="brand"><img className="brand-mark-image" src={agentIcon} alt="" /><span>健客机器人</span></div>
       <nav aria-label="主导航">
         <button className={tab === 'overview' ? 'nav active' : 'nav'} onClick={() => setTab('overview')}><Gauge size={18} />运行状态</button>
         <button className={tab === 'tasks' ? 'nav active' : 'nav'} onClick={() => setTab('tasks')}><Activity size={18} />当前任务</button>
         <button className={tab === 'history' ? 'nav active' : 'nav'} onClick={() => { setTab('history'); setSelectedHistory(null); }}><History size={18} />运行历史</button>
       </nav>
-      <div className="rail-foot"><span className="version-dot" />桌面 Agent</div>
+      <div className="rail-foot"><span className="version-dot" />桌面机器人</div>
     </aside>
     <section className="main">
-      <header className="topbar"><div><strong>{tab === 'overview' ? '运行状态' : tab === 'tasks' ? '当前任务' : tab === 'history' ? '运行历史' : '设置'}</strong><span className="subtitle">本机执行端</span></div><div className="top-actions"><span className={online ? 'connection online' : 'connection'}><i />{online ? '中心已连接' : '中心未连接'}</span><button className="icon-button" title={tab === 'settings' ? '返回运行状态' : '设置'} aria-label={tab === 'settings' ? '返回运行状态' : '设置'} onClick={() => setTab(tab === 'settings' ? 'overview' : 'settings')}>{tab === 'settings' ? <ArrowLeft size={19} /> : <Settings2 size={19} />}</button></div></header>
+      <header className="topbar"><div><strong>{tab === 'overview' ? '运行状态' : tab === 'tasks' ? '当前任务' : tab === 'history' ? '运行历史' : '设置'}</strong><span className="subtitle">本机执行端</span></div><div className="top-actions"><span className={online ? 'connection online' : 'connection'}><i />{online ? '中心已连接' : '中心未连接'}</span><button className="icon-button" title={tab === 'settings' ? '返回运行状态' : '设置'} aria-label={tab === 'settings' ? '返回运行状态' : '设置'} onClick={() => setTab(tab === 'settings' ? 'overview' : 'settings')}>{tab === 'settings' ? <ArrowLeft size={19} /> : <Settings size={19} />}</button></div></header>
       <div className="content">
         {(error || notice) && <div className={error ? 'toast error-toast' : 'toast success-toast'} role={error ? 'alert' : 'status'}>{error || notice}</div>}
         {tab === 'overview' && <>
           <div className="section-head"><div><h1>Agent 概况</h1><p>设备与执行状态</p></div><button className="button secondary" disabled={busy} onClick={() => void refresh()}><Activity size={16} />刷新</button></div>
           <div className="summary-row">
-            <div className="summary"><span>设备状态</span><strong className={online ? 'state-good' : ''}>{online ? '在线' : status.bindingStatus === 'UNBOUND' ? '未绑定' : '离线'}</strong></div>
+            <div className="summary"><span>设备状态</span><strong className={online ? 'state-good' : ''}>{revoked ? '已撤销' : online ? '在线' : status.bindingStatus === 'UNBOUND' ? '未绑定' : '离线'}</strong></div>
             <div className="summary"><span>领取任务</span><strong>{status.receiveEnabled ? '已启用' : '已暂停'}</strong></div>
             <div className="summary"><span>当前执行</span><strong>{task ? '运行中' : '空闲'}</strong></div>
             <div className="summary"><span>客户端</span><strong>0.1.3</strong></div>
           </div>
           <section className="panel">
-            <div className="panel-title"><h2>设备信息</h2><span className="muted">{status.agentId ? `ID ${status.agentId}` : '尚未绑定'}</span></div>
+            <div className="panel-title"><h2>设备信息</h2><span className="muted">{status.agentId ? `ID ${status.agentId}` : '尚未绑定'}</span><button className="button secondary" onClick={() => setTab('settings')}>修改配置</button></div>
             <dl className="details"><div><dt>Agent 名称</dt><dd>{status.name || '未设置'}</dd></div><div><dt>服务地址</dt><dd>{status.centerUrl || '未配置'}</dd></div><div><dt>执行状态</dt><dd>{status.executionStatus === 'RUNNING' ? '运行中' : '空闲'}</dd></div><div><dt>交互会话</dt><dd><ShieldCheck size={15} />可用</dd></div></dl>
           </section>
+          {revoked && <section className="notice"><span>当前机器人已撤销，请在设置中重新绑定设备。</span><button className="button secondary" onClick={() => setTab('settings')}>重新绑定</button></section>}
           {task ? <TaskPanel task={task} onCancel={() => void perform('cancel_execution', { executionId: task.id })} busy={busy} /> : <section className="empty-state"><Activity size={22} /><span>当前没有运行中的任务</span></section>}
           {status.lastError && <section className="notice"><strong>最近错误</strong><span>{status.lastError}</span></section>}
         </>}
@@ -156,13 +180,39 @@ export default function App() {
         {tab === 'settings' && <>
           <div className="section-head"><div><h1>设置</h1><p>设备启动与本机维护</p></div></div>
           <section className="panel"><div className="panel-title"><h2>启动</h2></div><label className="autostart-option"><input type="checkbox" checked={status.autoStartEnabled} disabled={busy} onChange={e => void perform('set_autostart_enabled', { enabled: e.target.checked })} /><span><strong>登录时自动启动</strong><small>Windows 登录后启动 Agent；意外退出时由监护进程自动重启</small></span></label></section>
-          {status.bindingStatus === 'UNBOUND' ? <section className="panel form-panel"><div className="panel-title"><h2>绑定执行设备</h2></div><label>中心服务地址<input value={centerUrl} onChange={e => setCenterUrl(e.target.value)} placeholder="https://rpa.example.com" /></label><label>Agent 名称<input value={agentName} onChange={e => setAgentName(e.target.value)} placeholder="例如：仓库执行机 01" /></label><label>一次性绑定码<input value={bindCode} onChange={e => setBindCode(e.target.value)} /></label><button className="button primary" disabled={busy || !centerUrl || !agentName || !bindCode} onClick={() => void perform('bind_agent', { baseUrl: centerUrl, name: agentName, code: bindCode })}>{busy && <LoaderCircle className="spin" size={16} />}绑定设备</button></section> : <section className="panel"><div className="panel-title"><h2>设备信息</h2></div><dl className="details"><div><dt>Agent 名称</dt><dd>{status.name || '未设置'}</dd></div><div><dt>服务地址</dt><dd>{status.centerUrl || '未配置'}</dd></div><div><dt>设备 ID</dt><dd>{status.agentId || '未绑定'}</dd></div></dl></section>}
+          <section className="panel form-panel">
+            <div className="panel-title"><h2>设备信息</h2>{status.agentId && !showBindingForm && <button className="button secondary" disabled={deviceBusy} onClick={() => { setBindCode(''); setEditingDevice(true); }}>修改配置 / 重新绑定</button>}</div>
+            {status.agentId && <dl className="details"><div><dt>设备 ID</dt><dd>{status.agentId}</dd></div>{!showBindingForm && <><div><dt>Agent 名称</dt><dd>{status.name || '未设置'}</dd></div><div><dt>服务地址</dt><dd>{status.centerUrl || '未配置'}</dd></div></>}</dl>}
+            {revoked && <p className="notice">当前机器人已撤销，请在 Web 机器人管理生成新绑定码后重新绑定。</p>}
+            {showBindingForm ? <>
+              <p className="muted">填写服务地址、名称及新绑定码；绑定成功后设备 ID 自动更新。</p>
+              <label>中心服务地址<input disabled={busy || taskActive} value={centerUrl} onChange={e => setCenterUrl(e.target.value)} placeholder="https://rpa.example.com" /></label>
+              <label>Agent 名称<input disabled={busy || taskActive} value={agentName} onChange={e => setAgentName(e.target.value)} placeholder="例如：仓库执行机 01" /></label>
+              <label>一次性绑定码<input disabled={busy || taskActive} value={bindCode} onChange={e => setBindCode(e.target.value)} autoComplete="off" /></label>
+              <div className="button-row"><button className="button primary" disabled={deviceBusy || !centerUrl.trim() || !agentName.trim() || !bindCode.trim()} onClick={() => void bindDevice()}>{busy && <LoaderCircle className="spin" size={16} />}{status.agentId ? '确认重新绑定' : '绑定设备'}</button>{editingDevice && !revoked && <button className="button secondary" disabled={busy} onClick={() => { setEditingDevice(false); setBindCode(''); }}>取消修改</button>}</div>
+            </> : null}
+            {taskActive && <p className="muted">设备正在执行任务，请等待完成后修改配置。</p>}
+          </section>
           <section className="panel"><div className="panel-title"><h2>缓存</h2></div><div className="control-row"><div><strong>清理空闲缓存</strong><p>删除已下载流程包、运行环境和运行时，不影响配置与日志</p></div><button className="button secondary" disabled={busy || !!task} onClick={() => void cleanCache()}>{busy ? <LoaderCircle className="spin" size={16} /> : <Trash2 size={16} />}清理缓存</button></div></section>
           <section className="panel"><div className="panel-title"><h2>诊断</h2></div><button className="button secondary" onClick={() => void perform('open_logs_directory')}><FolderOpen size={16} />打开日志目录</button></section>
         </>}
       </div>
     </section>
   </main>;
+}
+
+function bindingError(code: string): string {
+  const messages: Record<string, string> = {
+    AGENT_BIND_BUSY: '设备正在领取、执行任务或绑定中，请稍后重试',
+    CENTER_URL_INVALID: '中心服务地址格式不正确',
+    AGENT_BIND_FIELDS_REQUIRED: '请填写 Agent 名称和一次性绑定码',
+    BIND_CODE_INVALID: '绑定码无效或已过期，请在 Web 重新生成',
+    CENTER_API_UNAVAILABLE: '中心服务连接失败，请检查地址和网络',
+    CREDENTIAL_STORE_UNAVAILABLE: '设备凭据保存失败，请检查 Windows 凭据管理器',
+    AGENT_BIND_RESPONSE_INVALID: '中心返回的绑定信息不完整，请重试',
+    MACHINE_FINGERPRINT_UNAVAILABLE: '读取设备指纹失败，请检查本机配置目录',
+  };
+  return messages[code] ?? `设备绑定失败，请稍后重试（${code}）`;
 }
 
 function formatBytes(bytes: number): string {

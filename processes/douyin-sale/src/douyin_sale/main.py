@@ -488,10 +488,20 @@ class DyShelvesSelenium:
             if not self._ensure_login_agreement_checked():
                 return False
 
-            if not self._send_login_code(cache_name, auto_otp=True):
-                return False
-
-            code = self._fetch_otp_code_from_queue()
+            from rpa_sdk import profiles
+            if profiles.managed():
+                channel=os.getenv("DOUYIN_OTP_CHANNEL_ID", "").strip()
+                if not channel:
+                    raise RuntimeError("OTP_CONFIG_INVALID")
+                def send_once():
+                    if not self._send_login_code(cache_name, auto_otp=True):
+                        raise RuntimeError("OTP_SEND_FAILED")
+                code=self.otp_client.send_and_wait_code(channel=channel,send_code=send_once,
+                    timeout_seconds=getattr(self,"otp_timeout_seconds",120))
+            else:
+                if not self._send_login_code(cache_name, auto_otp=True):
+                    return False
+                code = self._fetch_otp_code_from_queue()
 
             code_input = self._visible_element(LOGIN_CODE_XPATH)
             if not code_input:

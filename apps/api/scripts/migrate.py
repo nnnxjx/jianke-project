@@ -107,6 +107,8 @@ def migrate_schema(engine) -> None:
                         continue
                 conn.exec_driver_sql(statement)
         verify_agent_log_schema(inspect(conn))
+    from app.rpa_platform.shop_migration import upgrade
+    upgrade(engine)
 
 
 def verify_agent_log_schema(inspector) -> None:

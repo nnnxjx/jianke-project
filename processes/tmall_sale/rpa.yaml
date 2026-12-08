@@ -72,3 +72,9 @@ outputs:
   enabled: true
   resultSchema: schemas/result.json
 
+
+shopContext:
+  platformCode: tmall
+browser:
+  managedProfileSupported: true
+  supportedTypes: [sincerely]

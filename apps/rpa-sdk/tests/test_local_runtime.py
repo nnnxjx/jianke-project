@@ -118,8 +118,9 @@ def test_close_owned_browser_on_business_exception(tmp_path, launched):
         with browser.open({"profileDir": str(tmp_path), "keepOpen": False}) as session:
             assert session.page is page
             raise RuntimeError("failure")
-    page.quit.assert_called_once()
-    process.terminate.assert_called_once()
+    page.quit.assert_called_once_with(force=False)
+    process.wait.assert_called_once_with(timeout=10)
+    process.terminate.assert_not_called()
 
 
 def test_keep_open_and_profile_lock(tmp_path, launched):

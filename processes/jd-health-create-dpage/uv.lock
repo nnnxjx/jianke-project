@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = "==3.12.*"
 
 [[package]]
@@ -200,7 +200,7 @@ requires-dist = [
     { name = "pillow", specifier = "==11.1.0" },
     { name = "pyinstaller", marker = "extra == 'build'", specifier = "==6.19.0" },
     { name = "requests", specifier = "==2.32.3" },
-    { name = "rpa-sdk", path = "resources/wheels/rpa_sdk-0.2.0-py3-none-any.whl" },
+    { name = "rpa-sdk", path = "resources/wheels/rpa_sdk-0.3.0-py3-none-any.whl" },
 ]
 provides-extras = ["build"]
 
@@ -473,15 +473,15 @@ wheels = [
 
 [[package]]
 name = "rpa-sdk"
-version = "0.2.0"
-source = { path = "resources/wheels/rpa_sdk-0.2.0-py3-none-any.whl" }
+version = "0.3.0"
+source = { path = "resources/wheels/rpa_sdk-0.3.0-py3-none-any.whl" }
 dependencies = [
     { name = "drissionpage" },
     { name = "psutil" },
     { name = "requests" },
 ]
 wheels = [
-    { filename = "rpa_sdk-0.2.0-py3-none-any.whl", hash = "sha256:135360e579d20d20265b393c3e2183df710d3897b6aa275bcc4498c7d227e950" },
+    { filename = "rpa_sdk-0.3.0-py3-none-any.whl", hash = "sha256:364df861c16137de45e639bfeb723000ee4e45a58102ca60b8e59d5339388355" },
 ]
 
 [package.metadata]

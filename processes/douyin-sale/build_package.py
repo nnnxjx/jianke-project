@@ -16,7 +16,7 @@ INCLUDE_FILES = (
 INCLUDE_DIRS = ("src", "tests")
 INCLUDE_ASSETS = (
     "resources/stealth.min.js",
-    "resources/wheels/rpa_sdk-0.2.0-py3-none-any.whl",
+    "resources/wheels/rpa_sdk-0.3.0-py3-none-any.whl",
     "schemas/result.json",
 )
 

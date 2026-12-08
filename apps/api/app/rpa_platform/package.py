@@ -86,6 +86,18 @@ def validate_package(raw: bytes, *, expected_code: str | None = None, expected_v
         if not isinstance(parameters, dict):
             raise ValueError("PARAMETER_SCHEMA_INVALID")
         validate_parameter_schema(parameters)
+        browser = manifest.get('browser', {})
+        if not isinstance(browser, dict):
+            raise ValueError('MANAGED_PROFILE_MANIFEST_INVALID')
+        if 'managedProfileSupported' in browser:
+            enabled = browser['managedProfileSupported']
+            kinds = browser.get('supportedTypes')
+            context = manifest.get('shopContext')
+            if (type(enabled) is not bool or (enabled and (
+                    not isinstance(kinds, list) or not kinds or any(k not in ('chrome','sincerely') for k in kinds)
+                    or not isinstance(context,dict) or not isinstance(context.get('platformCode'),str)
+                    or not context['platformCode'].strip() or len(context['platformCode'])>32))):
+                raise ValueError('MANAGED_PROFILE_MANIFEST_INVALID')
         return ValidatedPackage(raw, digest, len(raw), manifest, parameters, result_schema, entrypoint)
     except ValueError:
         raise

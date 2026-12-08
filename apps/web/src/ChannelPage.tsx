@@ -146,7 +146,7 @@ export function ChannelPage() {
     {contextHolder}
     <Layout className="app-shell">
       <Sider breakpoint="lg" collapsedWidth="0" collapsed={siderCollapsed} onBreakpoint={(broken) => { setNarrowLayout(broken); setSiderCollapsed(broken); }} onCollapse={setSiderCollapsed}>
-        <div className="brand">RPA 控制台</div>
+        <div className="brand"><img className="brand-icon" src="/rpa-icon.svg" alt="" />RPA 控制台</div>
         <Menu
           theme="dark"
           mode="inline"

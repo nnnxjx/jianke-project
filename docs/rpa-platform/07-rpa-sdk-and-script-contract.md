@@ -114,11 +114,19 @@ Agent 不介入上述任何步骤。
 - `open_session()` 接受可选 `execution_id`（缺省读 `RPA_EXECUTION_ID`，再缺省 `current`）与可选 `request_id`。传入 `request_id` 时，网络响应丢失后的重试会复用同一活动 Session，不会误报 `CHANNEL_BUSY`；不传时保持原有立即失败语义。
 - `timeoutSeconds` 与服务端 `expires_at` 语义一致；旧 Session 到期后不再发送或消费。等待时服务端返回 `410 / OTP_SESSION_EXPIRED` 时 SDK 抛 `OtpSessionExpired` 并停止轮询（锁已由服务端释放，不重复关闭）；等待超时、发送动作失败、流程取消、其他等待失败时仍主动关闭 Session。服务端到期作为最终恢复手段，不依赖客户端 `finally` 一定执行。
 - 天猫极致建品从现有 `RPA_INPUT_FILE` 读取账号密码。页面要求短信验证时按手机号匹配 OTP 通道，优先通过会话取码，必要时查询同通道的本轮短信。参数与运行配置见 `processes/tmall_sale/DESIGN.md`。
-- 拼多多药品旧流程按商家后台页面状态登录。先确认持久会话，随后按需切换账号登录并提交成对配置的账号密码。仅在密码提交后出现短信验证表单时开始取码，轮询不依赖发送按钮。取码复用快手流程的中心地址回退、按手机号和平台关键字匹配通道、会话轮询及当前短信队列兜底；生产运行需由 Agent 配置中心 OTP 地址。凭据、短信通道与人工处理约定见 [拼多多药品旧流程](../../processes/pdd-legacy-sale/README.md#商家后台登录)。旧包保留 Python 3.11，由流程内适配器访问现有 OTP 服务。
-- 京东健康极致建品优先复用并校验店铺会话。失效时先提交账号密码，仅在密码提交后京东页面明确要求短信验证时进入 OTP 流程。留在当前验证页面完成短信校验，允许人工完成京东要求的安全校验。参数与兼容行为见 [京东健康极致建品](../../processes/jd-health-create-dpage/README.md#多店铺与登录)。
-- 京东药品普通发品（`jd-drug-sale`）使用相同的店铺会话及标品查询流程，读取「建品类目」后在普通发品页搜索叶子类目，只选择完整类目路径唯一一致的候选，随后进入药品发品。输入、运行及结果约定见 [京东药品普通发品](../../processes/jd_drug_sale/DESIGN.md)。
-- 是否提供带退避的 `PHONE_BUSY` 等待重试为待确认项，首版立即失败由业务流程决定重试；避免多个流程无间隔反复争抢。
+- SDK 提供 `acquire(channel=..., acquire_timeout=180, timeout_seconds=120, retry_interval=1, cancelled=None)` 上下文管理器；只对 `PHONE_BUSY/CHANNEL_BUSY` 限时等待重试。每次 acquire 生成独立 requestId，并在本轮重试中复用；原 `open_session()` 保持立即失败兼容行为。`cancelled` 为可选无参布尔回调（如 `Event.is_set`），获取/等待短信期间均检查，抛 `OtpCancelled`；获取预算耗尽抛 `OtpAcquireTimeout`（继承 `OtpTimeout`）。重试不保证 FIFO 公平性。
+- 流程仅在进入 acquire 上下文后触发一次发送验证码；SDK 不重试页面动作。退出上下文时未消费 Session 主动关闭；清理失败不覆盖原业务异常，附加异常说明，服务端到期负责最终释放。成功消费仍由服务端立即释放，不延长到业务登录成功。
+- `session.wait_code(timeout=..., cancelled=...)` 可缩短本地等待预算；服务端 Session 从创建时计时，仍可能先到期。获取和等待使用 monotonic 预算；HTTP 请求不可被回调中断，阻塞时长由 Transport 的请求 timeout 决定，预算在响应后再次检查；网络/其他服务端错误直接传播，不自动申请新 Session 或重新发送验证码。
+
+```python
+with otp.acquire(channel=channel_id, acquire_timeout=180, cancelled=stop.is_set) as session:
+    page.click_send_code()
+    code = session.wait_code(timeout=90)
+    page.fill_code_and_login(code)
+```
+
 - 服务端"消费短信后释放"与"业务登录成功后释放"是不同语义；当前按消费后释放执行，若要求保持到登录结果确认需另行调整 Session 生命周期和 SDK 释放协议。
+- 京东药品普通发品（`jd-drug-sale`）使用相同的店铺会话及标品查询流程，读取「建品类目」后在普通发品页搜索叶子类目，只选择完整类目路径唯一一致的候选，随后进入药品发品。输入、运行及结果约定见 [京东药品普通发品](../../processes/jd_drug_sale/DESIGN.md)。
 
 ## 7. 日志契约
 
@@ -186,3 +194,8 @@ COS 使用原 execution_prefix 下的 inputs/{id}/file.xlsx 或 file.xls；新�
 ## 流程创建任务表单精简（2026-11-04）
 
 Schema 普通任务表单默认只显示 required；可选属性需显式设置 `x-task-visible: true`。平台 Agent 设置 `RPA_EXECUTION_SOURCE=platform`；PDD 的正式发布动作由该可信运行来源决定，而非业务 parameters。
+
+
+## 店铺固定路由与共享Profile实施（2026-12-03）
+
+新增能力按[实施契约](26-shop-profile-implementation.md)及[开发测试任务](../plans/2026-12-03-shop-profile-development-test-tasks.md)逐项交付。originType来自上游店铺目录；Web配置策略，同店跨流程/同机独立RPA共用受管理Profile。GET /api/v1/shops及SHOP_DIRECTORY_NOT_CONFIGURED、SHOP_DIRECTORY_UNAVAILABLE见实施契约。绑定/Profile/账号配置、迁移和浏览器接入仍按测试状态实施，旧流程/计划不自动改写。

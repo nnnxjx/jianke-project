@@ -1,0 +1,13 @@
+# 合并到现有Nacos YAML；真实值只在Nacos/Secret维护，不提交仓库。
+shop_directory:
+  enabled: true
+  url: http://service-gateway.internal.jianke.com/thirdPlatform/config/listShops
+  username: <配置接口用户名>
+  password: <配置接口密码>
+  timeout_seconds: 10
+  cache_ttl_seconds: 60
+shop_credentials:
+  # Fernet密钥由运维生成并保管；换钥前须完成现有密文重加密。
+  encryption_key: <Fernet密钥>
+  # 或通过credentialRef=nacos:<条目键>引用，不在普通接口回显值。
+  values: {}

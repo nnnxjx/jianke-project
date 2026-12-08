@@ -944,14 +944,28 @@ def ensure_logged_in(
     _type_into(browser, phone_input, phone)
 
     _log(log, "点击发送验证码")
-    _click_send_code(browser)
-    # 发送后可能立刻弹二次验证（手机号验证/语音验证码）
-    _raise_if_second_verification(browser)
+    from rpa_sdk import profiles, OtpClient, RequestsTransport
+    if profiles.managed():
+        channel=os.getenv("KS_OTP_CHANNEL_ID", "").strip()
+        if not channel:
+            raise LoginError("LOGIN_OTP_CHANNEL_MISSING", "店铺登录配置缺少短信通道")
+        def check_cancelled():
+            _raise_if_second_verification(browser)
+            return False
+        def send_once():
+            _click_send_code(browser)
+            _raise_if_second_verification(browser)
+        code=OtpClient(RequestsTransport(_otp_base_url(), timeout_seconds=15)).send_and_wait_code(
+            channel=channel,send_code=send_once,timeout_seconds=120,cancelled=check_cancelled)
+    else:
+        _click_send_code(browser)
+        # 发送后可能立刻弹二次验证（手机号验证/语音验证码）
+        _raise_if_second_verification(browser)
 
-    code = (code_provider or SmsCodeProvider(
-        log=log,
-        abort_check=lambda: _raise_if_second_verification(browser),
-    )).fetch(phone)
+        code = (code_provider or SmsCodeProvider(
+            log=log,
+            abort_check=lambda: _raise_if_second_verification(browser),
+        )).fetch(phone)
 
     code_input = _find_input(
         browser,

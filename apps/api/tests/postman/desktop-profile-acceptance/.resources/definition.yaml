@@ -1,0 +1,14 @@
+$kind: collection
+name: Desktop Profile acceptance - existing Agent
+description: Read-only assertions for explicitly selected real Agent and already completed
+  isolated test executions. No merchant login or shop-affinity routing claim.
+variables:
+  baseUrl: http://rpa-platform-api.tst.jianke.com
+  agentId: B18DCB4A654D4B02B79E10AD59
+  agentName: 陶森的电脑
+  writeExecutionId: BB69F58D192F43B78B47F00FF2
+  readExecutionId: 1F9B3B777E584A5BA321018D9F
+  writeProcessId: A895E81316CF4D0486E1C9C7F7
+  readProcessId: 37268DF4F07F4C6CA967911E83
+auth:
+  type: noauth

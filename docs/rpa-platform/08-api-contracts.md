@@ -493,3 +493,17 @@ TaskExecution.status 使用 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCE
 当前 API 执行状态为 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。执行详情提供实际执行 Agent 的 `agentId`、`agentName`，未分配/未领取时为 null。Migration 012 加入待分配状态。
 
 Agent 操作日志 V1 的 GET 和 POST 均由网关验证 Basic。GET 可查询全部来源，POST 固定写入来源并核验流程关联。发布前须验收防直连。详见 [Agent 操作日志 V1](25-agent-operation-log-v1.md)。
+
+
+## SDK OTP 占用等待统一封装（2026-12-02）
+
+`rpa-sdk` 新增 `OtpClient.acquire()`：先成功申请 Session，再进入上下文执行发送验证码；仅对 PHONE_BUSY/CHANNEL_BUSY 按间隔重试，提供总等待预算、取消回调及异常清理。原 open_session 保持立即返回占用错误；服务端依旧负责手机号/channel 互斥、Session到期和消费释放，不增加服务端排队。详细接口及HTTP超时边界见 07-rpa-sdk-and-script-contract.md 第6节。本次无Web页面、数据库字段或HTTP契约变更；原有Session接口沿用。
+
+
+## 店铺固定路由与共享Profile实施（2026-12-03）
+
+新增能力按[实施契约](26-shop-profile-implementation.md)及[开发测试任务](../plans/2026-12-03-shop-profile-development-test-tasks.md)逐项交付。originType来自上游店铺目录；Web配置策略，同店跨流程/同机独立RPA共用受管理Profile。GET /api/v1/shops及SHOP_DIRECTORY_NOT_CONFIGURED、SHOP_DIRECTORY_UNAVAILABLE见实施契约。绑定/Profile/账号配置、迁移和浏览器接入仍按测试状态实施，旧流程/计划不自动改写。
+
+
+### 桌面重新绑定调用约定（2026-12-03）
+沿用 POST /api/v1/agents/bind/complete（code/name/fingerprint）创建新 Agent，桌面重新绑定提交新指纹并使用响应 agentId/token 替换本地身份。旧记录、旧计划及执行不迁移。心跳返回 401 AGENT_TOKEN_INVALID 时桌面标记 REVOKED，提示使用新绑定码。Tauri bind_agent 本地命令新增 AGENT_BIND_BUSY（领取、执行或绑定中），其他失败保留原配置；UI 使用中文错误提示。

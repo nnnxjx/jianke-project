@@ -1,6 +1,6 @@
 schemaVersion: 1
 code: douyin-sale
-version: 0.1.16
+version: 0.1.17
 
 name: 抖音商品上架 Selenium 独立流程
 description: 独立运行抖音 Selenium 商品上架流程
@@ -51,3 +51,9 @@ parameters:
 outputs:
   enabled: true
   resultSchema: schemas/result.json
+
+shopContext:
+  platformCode: douyin
+browser:
+  managedProfileSupported: true
+  supportedTypes: [sincerely]

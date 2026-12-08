@@ -15,7 +15,7 @@ INCLUDE_FILES = (
     "uv.lock",
 )
 INCLUDE_DIRS = ("src", "tests")
-INCLUDE_ASSETS = ("resources/stealth.min.js", "schemas/result.json")
+INCLUDE_ASSETS = ("resources/wheels/rpa_sdk-0.3.0-py3-none-any.whl", "resources/stealth.min.js", "schemas/result.json")
 
 
 def package_files():

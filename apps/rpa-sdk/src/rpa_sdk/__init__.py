@@ -1,6 +1,8 @@
-from . import log, browser
+from . import log, browser, profiles
 
 from .otp import (
+    OtpAcquireTimeout,
+    OtpCancelled,
     OtpChannelBusy,
     OtpClient,
     OtpError,
@@ -14,6 +16,8 @@ from .otp import (
 )
 
 __all__ = [
+    "OtpAcquireTimeout",
+    "OtpCancelled",
     "OtpChannelBusy",
     "OtpClient",
     "OtpError",

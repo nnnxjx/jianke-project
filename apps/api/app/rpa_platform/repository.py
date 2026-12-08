@@ -15,6 +15,7 @@ from .logs import normalize_entry, LEVELS
 from .output_policy import result_enabled
 from .parameters import validate_parameter_schema, validate_parameters
 from .input_files import REFERENCE_PREFIX, excel_fields
+from .shop_routing import retry_transaction
 
 AGENT_HEARTBEAT_INTERVAL_SECONDS = 5
 AGENT_HEARTBEAT_TIMEOUT_SECONDS = 30
@@ -363,7 +364,8 @@ class RpaPlatformRepository:
         with self.engine.connect() as conn:
             return conn.execute(select(process_version).where(process_version.c.process_id == process_id, process_version.c.status == "PUBLISHED").order_by(process_version.c.published_sequence.desc())).mappings().first()
 
-    def create_task_plan(self, *, process_id: str, agent_id: str, name: str, trigger_type: str, created_by: str, process_version_id: str | None = None, expected_version_id: str | None = None, cron_expression: str | None = None, scheduled_at: datetime | None = None, parameters: dict | None = None, browser: dict | None = None):
+    @retry_transaction
+    def create_task_plan(self, *, process_id: str, agent_id: str, name: str, trigger_type: str, created_by: str, process_version_id: str | None = None, expected_version_id: str | None = None, cron_expression: str | None = None, scheduled_at: datetime | None = None, parameters: dict | None = None, browser: dict | None = None, origin_type: str | None = None):
         if trigger_type not in {"IMMEDIATE", "SCHEDULED", "CRON"}:
             raise ValueError("INVALID_TRIGGER_TYPE")
         if (trigger_type == "CRON") != bool(cron_expression):
@@ -389,22 +391,45 @@ class RpaPlatformRepository:
             version = conn.execute(select(process_version).where(process_version.c.id == process_version_id, process_version.c.process_id == process_id, process_version.c.status == "PUBLISHED")).mappings().first()
             if version is None:
                 raise ValueError("VERSION_UNAVAILABLE")
+            from .shop_routing import canonical_parameters
+            parameters = canonical_parameters(self,conn,process_id,version,origin_type,parameters)
             validate_parameters(version["parameter_schema_json"], parameters if parameters is not None else {})
             self._input_files(conn, version, parameters or {}, created_by)
-            conn.execute(insert(task_plan).values(id=plan_id, process_id=process_id, process_version_id=process_version_id, agent_id=agent_id, name=name.strip(), trigger_type=trigger_type, cron_expression=cron_expression, scheduled_at=scheduled_at, parameters_json=parameters or {}, browser_json=browser or {}, enabled=True, next_fire_at=next_fire_at, last_fire_at=None, created_by=created_by.strip(), created_at=now, updated_at=now))
+            from .shop_routing import resolve
+            routing = resolve(self, conn, process_id, version, origin_type, agent_id, browser, created_by)
+            if routing['agent_id'] is None:
+                raise ValueError('AGENT_REQUIRED')
+            conn.execute(insert(task_plan).values(id=plan_id, process_id=process_id, process_version_id=process_version_id, **routing, name=name.strip(), trigger_type=trigger_type, cron_expression=cron_expression, scheduled_at=scheduled_at, parameters_json=parameters or {}, enabled=True, next_fire_at=next_fire_at, last_fire_at=None, created_by=created_by.strip(), created_at=now, updated_at=now))
             self._audit(conn, "TASK_PLAN_CREATED", "TASK_PLAN", plan_id, created_by, None, {"process_version_id": process_version_id, "trigger_type": trigger_type})
         return plan_id, process_version_id
 
+    @retry_transaction
     def create_immediate_task(self, *, process_id: str, agent_id: str | None, request_id: str,
                               created_by: str, name: str, expected_version_id: str | None = None,
-                              parameters: dict | None = None, browser: dict | None = None):
+                              parameters: dict | None = None, browser: dict | None = None, origin_type: str | None = None):
         request_hash = sha256(request_id)
         parameters = parameters or {}
         with self.engine.begin() as conn:
+            # Serialize same-process creates before the request-id lookup. A
+            # locking read sees a concurrent committed winner under REPEATABLE READ.
+            conn.execute(select(process.c.id).where(process.c.id == process_id).with_for_update()).first()
             existing = conn.execute(select(task_execution).where(
                 task_execution.c.request_id_hash == request_hash
-            )).mappings().first()
+            ).with_for_update()).mappings().first()
             if existing is not None:
+                original_plan = conn.execute(select(task_plan).where(task_plan.c.id == existing['plan_id'])).mappings().one()
+                if original_plan['routing_policy'] != 'LEGACY':
+                    replay_parameters = dict(parameters)
+                    shop_snapshot = original_plan['routing_snapshot_json'] or {}
+                    original_version = conn.execute(select(process_version).where(process_version.c.id == existing['process_version_id'])).mappings().one()
+                    for field in ('shopName','originType'):
+                        if field in original_version['parameter_schema_json'].get('properties',{}) and field not in replay_parameters:
+                            replay_parameters[field] = shop_snapshot.get(field)
+                    if (original_plan['process_id'] != process_id or original_plan['origin_type'] != (origin_type.strip() if origin_type else None)
+                            or existing['input_snapshot_json'] != replay_parameters or original_plan['created_by'] != created_by
+                            or (expected_version_id and expected_version_id != existing['process_version_id'])
+                            or (agent_id and agent_id != original_plan['agent_id'])):
+                        raise ValueError('REQUEST_ID_CONFLICT')
                 return existing["plan_id"], existing["process_version_id"], existing, False
 
             process_row = conn.execute(select(process).where(process.c.id == process_id)).mappings().first()
@@ -424,21 +449,29 @@ class RpaPlatformRepository:
                 )).first()
                 if agent is None or agent[0] == "REVOKED":
                     raise ValueError("AGENT_NOT_FOUND")
+            from .shop_routing import canonical_parameters
+            parameters = canonical_parameters(self,conn,process_id,version,origin_type,parameters)
             validate_parameters(version["parameter_schema_json"], parameters)
             self._input_files(conn, version, parameters, created_by)
+            from .shop_routing import resolve
+            routing = resolve(self, conn, process_id, version, origin_type, agent_id, browser, created_by)
+            agent_id = routing['agent_id']
 
             now = utc_now()
             plan_id = new_id()
             execution_id = new_id()
             conn.execute(insert(task_plan).values(
                 id=plan_id, process_id=process_id, process_version_id=version["id"],
-                agent_id=agent_id, name=name.strip(), trigger_type="IMMEDIATE",
+                **routing, name=name.strip(), trigger_type="IMMEDIATE",
                 cron_expression=None, scheduled_at=None, parameters_json=parameters,
-                browser_json=browser or {}, enabled=True, next_fire_at=None, last_fire_at=None,
+                enabled=True, next_fire_at=None, last_fire_at=None,
                 created_by=created_by.strip(), created_at=now, updated_at=now,
             ))
+            from .shop_routing import execution_snapshot
+            saved_plan = conn.execute(select(task_plan).where(task_plan.c.id == plan_id)).mappings().one()
+            snapshot = execution_snapshot(conn, saved_plan)
             conn.execute(insert(task_execution).values(
-                id=execution_id, plan_id=plan_id, request_id=request_id,
+                **snapshot, id=execution_id, plan_id=plan_id, request_id=request_id,
                 request_id_hash=request_hash, scheduled_fire_time=None,
                 process_version_id=version["id"], artifact_sha256=version["artifact_sha256"],
                 status="QUEUED" if agent_id else "PENDING_ASSIGNMENT", attempt=1, lease_generation=0,
@@ -598,7 +631,13 @@ class RpaPlatformRepository:
                 return False
             request_id = f"scheduled:{plan_id}:{plan['scheduled_at'].isoformat()}"
             execution_id = new_id()
-            conn.execute(insert(task_execution).values(id=execution_id, plan_id=plan_id, request_id=request_id, request_id_hash=sha256(request_id), scheduled_fire_time=plan["scheduled_at"], process_version_id=version["id"], artifact_sha256=version["artifact_sha256"], status="QUEUED", attempt=1, lease_generation=0, input_snapshot_json=plan["parameters_json"], created_at=now))
+            from .shop_routing import execution_snapshot
+            plan = conn.execute(select(task_plan).where(task_plan.c.id == plan_id)).mappings().first() if plan_id else None
+            if plan and plan['routing_policy']=='SHOP_AFFINITY':
+                from .shop_routing import validate_directory_identity
+                validate_directory_identity(self,plan['routing_snapshot_json'])
+            snapshot = execution_snapshot(conn, plan) if plan else {}
+            conn.execute(insert(task_execution).values(**snapshot, id=execution_id, plan_id=plan_id, request_id=request_id, request_id_hash=sha256(request_id), scheduled_fire_time=plan["scheduled_at"], process_version_id=version["id"], artifact_sha256=version["artifact_sha256"], status="QUEUED", attempt=1, lease_generation=0, input_snapshot_json=plan["parameters_json"], created_at=now))
             self._platform_log(conn, execution_id, "execution.created", "QUEUED")
             conn.execute(update(task_plan).where(task_plan.c.id == plan_id).values(enabled=False, next_fire_at=None, last_fire_at=now, updated_at=now))
             return True
@@ -626,7 +665,13 @@ class RpaPlatformRepository:
             if existing:
                 return existing, False
             execution_id = new_id()
-            conn.execute(insert(task_execution).values(id=execution_id, plan_id=plan_id, request_id=request_id, request_id_hash=request_hash, scheduled_fire_time=scheduled_fire_time, process_version_id=process_version_id, artifact_sha256=artifact_sha256, status="QUEUED", attempt=1, lease_generation=0, input_snapshot_json=input_snapshot, created_at=now))
+            from .shop_routing import execution_snapshot
+            plan = conn.execute(select(task_plan).where(task_plan.c.id == plan_id)).mappings().first() if plan_id else None
+            if plan and plan['routing_policy']=='SHOP_AFFINITY':
+                from .shop_routing import validate_directory_identity
+                validate_directory_identity(self,plan['routing_snapshot_json'])
+            snapshot = execution_snapshot(conn, plan) if plan else {}
+            conn.execute(insert(task_execution).values(**snapshot, id=execution_id, plan_id=plan_id, request_id=request_id, request_id_hash=request_hash, scheduled_fire_time=scheduled_fire_time, process_version_id=process_version_id, artifact_sha256=artifact_sha256, status="QUEUED", attempt=1, lease_generation=0, input_snapshot_json=input_snapshot, created_at=now))
             self._platform_log(conn, execution_id, 'execution.created', 'QUEUED')
             if actor_id:
                 self._audit(conn, "TASK_PLAN_TRIGGERED", "TASK_EXECUTION", execution_id, actor_id, None, {"plan_id": plan_id})
@@ -739,6 +784,12 @@ class RpaPlatformRepository:
                     continue
                 if candidate["agent_id"] is not None and candidate["agent_id"] != agent_id:
                     continue
+                if candidate['routing_policy'] == 'SHOP_AFFINITY':
+                    from .shop_routing import assert_binding, validate_directory_identity
+                    validate_directory_identity(self,candidate['routing_snapshot_json'])
+                    assert_binding(conn, candidate)
+                    if candidate['agent_id'] != agent_id:
+                        continue
                 if candidate["plan_id"] is None:
                     row = candidate
                     break

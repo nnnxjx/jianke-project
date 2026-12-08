@@ -35,6 +35,8 @@ build
 
 # Local build and verification outputs
 .build-tools/
+**/target/
+/outputs/
 artifacts/
 **/.rpa-objects/
 test_results/

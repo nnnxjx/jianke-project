@@ -284,3 +284,13 @@ Agent claim 时即将执行转为 RUNNING。Scheduler/claim 检查过期租约�
 当前数据库/API/Agent/Web 执行状态为 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCEEDED`、`FAILED`、`CANCELLED`。Migration 012 增加待分配状态并将 `task_plan.agent_id` 改为可空。
 
 Agent 操作日志 V1 读写均由网关验证 Basic。FastAPI 查询覆盖全部来源，写入使用固定来源 `mcp` 并执行事件及关联证据校验。详见 [Agent 操作日志 V1](25-agent-operation-log-v1.md)。
+
+
+## SDK OTP 占用等待统一封装（2026-12-02）
+
+`rpa-sdk` 新增 `OtpClient.acquire()`：先成功申请 Session，再进入上下文执行发送验证码；仅对 PHONE_BUSY/CHANNEL_BUSY 按间隔重试，提供总等待预算、取消回调及异常清理。原 open_session 保持立即返回占用错误；服务端依旧负责手机号/channel 互斥、Session到期和消费释放，不增加服务端排队。详细接口及HTTP超时边界见 07-rpa-sdk-and-script-contract.md 第6节。本次无Web页面、数据库字段或HTTP契约变更；原有Session接口沿用。
+
+
+## 店铺固定路由与共享Profile实施（2026-12-03）
+
+新增能力按[实施契约](26-shop-profile-implementation.md)及[开发测试任务](../plans/2026-12-03-shop-profile-development-test-tasks.md)逐项交付。originType来自上游店铺目录；Web配置策略，同店跨流程/同机独立RPA共用受管理Profile。GET /api/v1/shops及SHOP_DIRECTORY_NOT_CONFIGURED、SHOP_DIRECTORY_UNAVAILABLE见实施契约。绑定/Profile/账号配置、迁移和浏览器接入仍按测试状态实施，旧流程/计划不自动改写。

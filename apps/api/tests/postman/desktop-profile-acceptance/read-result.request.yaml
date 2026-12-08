@@ -1,0 +1,27 @@
+$kind: http-request
+name: read-result
+order: 3000
+method: GET
+url: '{{baseUrl}}/api/v1/executions/{{readExecutionId}}'
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP200",()=>pm.response.to.have.status(200));
+
+    const e=pm.response.json();
+
+    pm.test("Execution succeeded",()=>pm.expect(e.status).to.eql("SUCCEEDED"));
+
+    pm.test("Correct existing Agent executed it",()=>pm.expect(e.agentId).to.eql(pm.collectionVariables.get("agentId")));
+
+    pm.test("Workflow returned successful verified output",()=>pm.expect(e.outputSnapshot.passed).to.eql(true));
+
+    pm.test("Output execution id matches actual execution",()=>pm.expect(e.outputSnapshot.executionId).to.eql(e.id));
+
+    pm.test("Second workflow reused saved browser data",()=>pm.expect(e.outputSnapshot.markerReused).to.eql(true));
+
+    pm.test("Profile identity was shared across packages",()=>pm.expect(e.outputSnapshot.profileId).to.eql(pm.collectionVariables.get("expectedProfileId")));
+
+    pm.test("Actual local directory was the same",()=>pm.expect(e.outputSnapshot.profileDir).to.eql(pm.collectionVariables.get("expectedProfileDir")));
+
+    '
