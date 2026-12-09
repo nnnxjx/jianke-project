@@ -95,6 +95,58 @@ def test_flow_uses_moli_factory(monkeypatch):
     factory.assert_called_once_with()
 
 
+def test_pdd_flow_reads_current_shop_account_and_checks_active_merchant(monkeypatch):
+    main = load_main()
+    from rpa_sdk.shop import ShopAccount
+
+    account = ShopAccount(
+        origin_type='003', shop_name='拼多多测试店', platform='pdd',
+        login_method='PASSWORD', login_account='test-account', password='private-password',
+    )
+    flow = object.__new__(main.PddSale)
+    monkeypatch.setattr(main, 'current_account', lambda *, required: account)
+    flow.current_shop_account = flow.read_current_shop_account()
+    assert flow.current_shop_account is account
+    flow.validate_current_shop('拼多多测试店')
+    with pytest.raises(RuntimeError, match='当前店铺与登录配置不一致'):
+        flow.validate_current_shop('其他店铺')
+    account = account.__class__(
+        origin_type='003', shop_name='拼多多测试店', platform='jd',
+        login_method='PASSWORD', login_account='test-account', password='private-password',
+    )
+    flow.current_shop_account = account
+    with pytest.raises(RuntimeError, match='当前店铺平台与拼多多流程不一致'):
+        flow.validate_current_shop('拼多多测试店')
+
+
+def test_pdd_flow_reads_shop_account_from_agent_lease_file(tmp_path, monkeypatch):
+    main = load_main()
+    spec = tmp_path / 'browser.json'
+    login = tmp_path / 'login.json'
+    spec.write_text(__import__('json').dumps({
+        'managedProfile': True, 'profileId': '01KAAAAAAA0000000000000000', 'originType': '003',
+        'browserType': 'chrome', 'generation': 1, 'environmentRevision': 1,
+        'serviceScope': 'https://rpa.test', 'shopName': '拼多多测试店', 'platform': 'pdd',
+    }), encoding='utf-8')
+    login.write_text(__import__('json').dumps({
+        'configured': True, 'originType': '003', 'loginMethod': 'PASSWORD',
+        'loginAccount': 'merchant-test', 'password': 'must-not-be-logged',
+        'loginPhone': '', 'otpChannelId': None,
+    }), encoding='utf-8')
+    monkeypatch.setenv('RPA_BROWSER_SPEC_FILE', str(spec))
+    monkeypatch.setenv('RPA_SHOP_LOGIN_FILE', str(login))
+    flow = object.__new__(main.PddSale)
+    account = flow.read_current_shop_account()
+    flow.current_shop_account = account
+    assert account.origin_type == '003'
+    assert account.shop_name == '拼多多测试店'
+    assert account.login_account == 'merchant-test'
+    assert account.password == 'must-not-be-logged'
+    assert 'must-not-be-logged' not in repr(account)
+    assert not login.exists()
+    flow.validate_current_shop(' 拼多多测试店 ')
+
+
 @pytest.mark.parametrize("url,links,ready", [
     ("https://mms.pinduoduo.com/login", [Mock()], False),
     ("https://mms.pinduoduo.com/home", [], False),

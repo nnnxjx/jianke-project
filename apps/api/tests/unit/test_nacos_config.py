@@ -80,6 +80,23 @@ scheduler:
     assert settings.scheduler_enabled is False
 
 
+def test_shop_credentials_only_loads_encryption_key_not_password_values() -> None:
+    settings = load_settings_from_content("""
+shop_directory:
+  enabled: true
+  url: https://shops.example/list
+  username: directory-user
+  password: directory-password
+shop_credentials:
+  encryption_key: ZmVybmV0LWtleS1maXh0dXJl
+  values:
+    legacy-shop: legacy-password
+""")
+    assert settings.shop_credential_encryption_key == 'ZmVybmV0LWtleS1maXh0dXJl'
+    assert not hasattr(settings, 'shop_credential_values')
+    assert 'legacy-password' not in repr(settings)
+
+
 def test_runtime_settings_uses_nacos_when_selected(monkeypatch) -> None:
     expected = Settings(mysql_host="mysql-from-nacos")
 

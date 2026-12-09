@@ -1,4 +1,6 @@
 const OTP_ERROR_MESSAGES: Record<string, string> = {
+  SHOP_DIRECTORY_NOT_CONFIGURED: "店铺目录尚未配置，请联系管理员补齐 Nacos shop_directory",
+  SHOP_DIRECTORY_UNAVAILABLE: "店铺目录暂时不可用，请稍后重试",
   PHONE_BUSY: "该手机号已有进行中的验证码流程，请稍后重试",
   CHANNEL_BUSY: "该通道正在处理上一次验证码，请稍后重试",
   DEVICE_CHANNEL_FORBIDDEN: "该通道不属于当前设备，请重新绑定或注册通道",

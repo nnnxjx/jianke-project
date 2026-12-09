@@ -1,0 +1,77 @@
+schemaVersion: 1
+code: jd-drug-sale
+version: 0.1.0
+name: 京东药品普通发品
+description: 从药品标品库读取建品类目，在京东普通发品页核对类目并上架药品
+owner: rpa-team
+runtime:
+  python: 3.12.4
+  entrypoint: src/main.py
+  lockfile: requirements.lock
+execution:
+  mode: SERIAL
+  timeoutSeconds: 14400
+  gracefulShutdownSeconds: 15
+  parallelLimitPerAgent: 1
+browsers:
+  allowed: [chrome, sincerely]
+parameters:
+  $schema: https://json-schema.org/draft/2020-12/schema
+  type: object
+  required: [excelPath]
+  dependentRequired:
+    loginAccount: [loginPassword]
+    loginPassword: [loginAccount]
+  properties:
+    excelPath:
+      type: string
+      format: excel
+      title: 商品 Excel
+      description: 上传 .xlsx 商品文件，或填写 Agent 机器上的 .xlsx 路径
+      minLength: 1
+    shopName:
+      type: string
+      x-task-visible: true
+      title: 店铺名
+      description: 用于定位登录缓存并校验登录后的京东店铺
+    loginAccount:
+      type: string
+      x-task-visible: true
+      title: 登录账号
+      pattern: '\S'
+      description: 和登录密码成对填写，也可由 Agent 环境变量提供
+    loginPassword:
+      type: string
+      format: password
+      x-task-visible: true
+      title: 登录密码
+      minLength: 1
+    phone:
+      type: string
+      x-task-visible: true
+      title: 短信验证手机号
+      minLength: 6
+      description: 使用京东账号绑定的收信手机号
+    workDir: {type: string, minLength: 1}
+    mode: {type: string, enum: [validate, publish], default: publish}
+    limit: {type: integer, minimum: 0}
+    waitLoginSeconds: {type: number, minimum: 1, maximum: 3600, default: 600}
+    timeoutSeconds: {type: number, minimum: 1, maximum: 300, default: 40}
+    normalizeBaseUrl: {type: string, minLength: 1}
+    browser:
+      type: object
+      properties:
+        type: {type: string, enum: [chrome, sincerely], default: chrome}
+        profileDir: {type: string}
+        executablePath: {type: string}
+        headless: {type: boolean, default: false}
+        keepOpen: {type: boolean, default: false}
+        startupTimeoutSeconds: {type: number, minimum: 1, maximum: 120, default: 60}
+    logging:
+      type: object
+      properties:
+        level: {type: string, enum: [DEBUG, INFO, WARNING, ERROR, CRITICAL], default: INFO}
+        format: {type: string, enum: [text, json], default: text}
+outputs:
+  enabled: true
+  resultSchema: schemas/result.json

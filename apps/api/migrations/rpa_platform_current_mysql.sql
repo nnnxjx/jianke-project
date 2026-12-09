@@ -408,14 +408,13 @@ CREATE TABLE IF NOT EXISTS shop_login_config (
 	updated_at DATETIME(6) NOT NULL COMMENT '最近修改时间UTC',
 	login_method VARCHAR(32) NOT NULL COMMENT '默认登录方式',
 	login_account VARCHAR(256) NOT NULL COMMENT '默认登录账号' DEFAULT '',
-	credential_ref VARCHAR(256) COMMENT '受控凭据引用，不存明文密码',
-	password_ciphertext TEXT COMMENT '由Nacos密钥加密的登录密码，不回显不写执行快照',
+	password_ciphertext TEXT COMMENT '由Nacos Fernet密钥加密的页面录入密码，不回显不写执行快照',
 	login_phone VARCHAR(32) NOT NULL COMMENT '默认登录手机号' DEFAULT '',
 	otp_channel_id VARCHAR(64) COMMENT '短信OTP通道标识，与业务渠道编码不同',
 	revision BIGINT NOT NULL COMMENT '登录配置修订号' DEFAULT '1',
 	PRIMARY KEY (id),
 	UNIQUE KEY uk_shop_login_origin_hash (origin_type_hash)
-)CHARSET=utf8mb4 ENGINE=InnoDB COMMENT='店铺RPA默认登录配置及凭据引用' COLLATE utf8mb4_unicode_ci;
+)CHARSET=utf8mb4 ENGINE=InnoDB COMMENT='店铺RPA默认登录配置及数据库加密密码' COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE process ADD COLUMN routing_policy VARCHAR(32) NOT NULL COMMENT '流程路由策略，LEGACY兼容旧入口' DEFAULT 'LEGACY';
 

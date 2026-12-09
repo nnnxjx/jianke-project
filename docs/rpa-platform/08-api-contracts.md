@@ -507,3 +507,15 @@ Agent 操作日志 V1 的 GET 和 POST 均由网关验证 Basic。GET 可查询�
 
 ### 桌面重新绑定调用约定（2026-12-03）
 沿用 POST /api/v1/agents/bind/complete（code/name/fingerprint）创建新 Agent，桌面重新绑定提交新指纹并使用响应 agentId/token 替换本地身份。旧记录、旧计划及执行不迁移。心跳返回 401 AGENT_TOKEN_INVALID 时桌面标记 REVOKED，提示使用新绑定码。Tauri bind_agent 本地命令新增 AGENT_BIND_BUSY（领取、执行或绑定中），其他失败保留原配置；UI 使用中文错误提示。
+
+
+## 店铺登录配置交互优化（2026-12-07）
+
+新增GET /api/v1/shop-login-configs：200 {"items":[{"originType":"003","loginMethod":"PASSWORD","revision":1,"hasPassword":true}]}。只返回已保存记录的摘要，不含账号、手机号、密码、密文或登录有效性。读取无username要求，与现有读取接口一致。GET/PUT /api/v1/shops/{originType}/login-config的PUT使用query username及expectedRevision；密码通过password字段提交，由服务端使用Nacos Fernet密钥加密写入数据库。密码未变更时省略password并保留原密文；credentialRef不属于请求/响应契约，额外字段返回REQUEST_VALIDATION_FAILED。短信选择复用GET /api/v1/otp/queues和GET /api/v1/otp/queues/{queueId}/channels，不增加写接口或修改OTP契约。
+
+2026-12-08数据库迁移016删除shop_login_config.credential_ref；密码仅通过password录入并在数据库Fernet密文保存。Nacos shop_credentials只含encryption_key，无values配置。
+
+
+## 登录方式精简与展示手机号（2026-12-07）
+
+PUT /api/v1/shops/{originType}/login-config的PASSWORD请求可带选填loginPhone，空字符串清空；GET继续回显。POST /api/v1/executions/{executionId}/shop-login-context在PASSWORD下固定loginPhone=""、otpChannelId=null，仅管理界面使用手机号。历史SMS读取/执行兼容保留，Web停止新增SMS配置，不自动修改旧配置。username query、expectedRevision和密码保存契约不变。

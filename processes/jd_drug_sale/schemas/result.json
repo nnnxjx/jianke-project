@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "京东药品普通发品结果",
+  "type": "object",
+  "required": [
+    "status",
+    "items",
+    "errorCode",
+    "logOutput",
+    "executionId"
+  ],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "SUCCEEDED",
+        "FAILED"
+      ]
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "productId",
+          "row",
+          "status"
+        ],
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "row": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SUCCEEDED",
+              "SKIPPED",
+              "VALIDATED",
+              "BLOCKED",
+              "FAILED"
+            ]
+          },
+          "errorCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "normalizedSpec": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "durationMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "categoryPath": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 3
+          }
+        }
+      }
+    },
+    "errorCode": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "logOutput": {
+      "const": "console"
+    },
+    "executionId": {
+      "type": "string"
+    },
+    "shopName": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "本次执行的目标店铺名称"
+    },
+    "phoneMasked": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "登录使用的手机号（脱敏）"
+    },
+    "cacheStatus": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "浏览器缓存状态：VALID_SAME / EXPIRED_RELOGIN / BROKEN_RECOVERED / 登录错误码"
+    }
+  }
+}

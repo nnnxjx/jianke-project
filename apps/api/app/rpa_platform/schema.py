@@ -211,13 +211,12 @@ shop_browser_profile = Table('shop_browser_profile', metadata, *_shop_columns(),
 shop_login_config = Table('shop_login_config', metadata, *_shop_columns(),
     Column('login_method', String(32), nullable=False, comment='默认登录方式'),
     Column('login_account', String(256), nullable=False, server_default='', comment='默认登录账号'),
-    Column('credential_ref', String(256), nullable=True, comment='受控凭据引用，不存明文密码'),
-    Column('password_ciphertext', Text, nullable=True, comment='由Nacos密钥加密的登录密码，不回显不写执行快照'),
+    Column('password_ciphertext', Text, nullable=True, comment='由Nacos Fernet密钥加密的页面录入密码，不回显不写执行快照'),
     Column('login_phone', String(32), nullable=False, server_default='', comment='默认登录手机号'),
     Column('otp_channel_id', String(64), nullable=True, comment='短信OTP通道标识，与业务渠道编码不同'),
     Column('revision', BigInteger, nullable=False, server_default='1', comment='登录配置修订号'),
     Index('uk_shop_login_origin_hash', 'origin_type_hash', unique=True),
-    comment='店铺RPA默认登录配置及凭据引用', **_shop_options)
+    comment='店铺RPA默认登录配置及数据库加密密码', **_shop_options)
 
 process.append_column(Column('routing_policy', String(32), nullable=False, server_default='LEGACY', comment='流程路由策略，LEGACY兼容旧入口'))
 process.append_column(Column('routing_config_json', JSON, nullable=True, comment='流程路由配置，不含凭据'))

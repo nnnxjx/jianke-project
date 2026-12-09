@@ -126,6 +126,7 @@ with otp.acquire(channel=channel_id, acquire_timeout=180, cancelled=stop.is_set)
 ```
 
 - 服务端"消费短信后释放"与"业务登录成功后释放"是不同语义；当前按消费后释放执行，若要求保持到登录结果确认需另行调整 Session 生命周期和 SDK 释放协议。
+- 京东药品普通发品（`jd-drug-sale`）使用相同的店铺会话及标品查询流程，读取「建品类目」后在普通发品页搜索叶子类目，只选择完整类目路径唯一一致的候选，随后进入药品发品。输入、运行及结果约定见 [京东药品普通发品](../../processes/jd_drug_sale/DESIGN.md)。
 
 ## 7. 日志契约
 
