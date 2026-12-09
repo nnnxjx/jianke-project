@@ -1,8 +1,5 @@
 {
   "excelPath": "jd.xlsx",
   "workDir": "work",
-  "mode": "publish",
-  "browser": {
-    "profileDir": "work/browser-profile"
-  }
+  "mode": "publish"
 }

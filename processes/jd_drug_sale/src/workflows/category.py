@@ -84,7 +84,7 @@ def wait_for(page, locator, deadline):
 def select_publish_category(page, path, timeout):
     page.get(CATEGORY_URL)
     deadline = time.monotonic() + timeout
-    normal_tab = wait_for(page, NORMAL_TAB, min(deadline, time.monotonic() + 3))
+    normal_tab = wait_for(page, NORMAL_TAB, min(deadline, time.monotonic() + 5))
     if normal_tab and normal_tab.click(by_js=True) is False:
         raise FlowError("CATEGORY_TAB_FAILED", "无法切换到京东「普通发品」")
     search = wait_for(page, SEARCH, deadline)
