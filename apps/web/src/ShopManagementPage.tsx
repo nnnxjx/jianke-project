@@ -22,7 +22,7 @@ export function ShopManagementPage({ username = 'web-user' }: { username?: strin
   return <>
     <Header className="topbar">
       <div>
-        <Typography.Title level={4}>店铺管理</Typography.Title>
+        <Typography.Title level={4}>店铺账号管理</Typography.Title>
         <Typography.Text type="secondary">按店铺维护登录资料与机器人绑定</Typography.Text>
       </div>
       <Button onClick={() => setRefreshKey(value => value + 1)}>刷新</Button>

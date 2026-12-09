@@ -153,7 +153,7 @@ export function ChannelPage() {
           mode="inline"
           selectedKeys={[activePath]}
           onClick={({ key }) => { navigate(String(key)); if (narrowLayout) setSiderCollapsed(true); }}
-          items={[{ key: "/queues", label: "队列管理" }, { key: "/access-keys", label: "AK/SK 管理" }, { key: "/processes", label: "流程管理" }, { key: "/task-plans", label: "任务计划" }, { key: "/agents", label: "机器人管理" }, { key: "/shops", label: "店铺管理" }, { key: "/downloads", label: "客户端安装包" }]}
+          items={[{ key: "/queues", label: "队列管理" }, { key: "/access-keys", label: "AK/SK 管理" }, { key: "/processes", label: "流程管理" }, { key: "/task-plans", label: "任务计划" }, { key: "/agents", label: "机器人管理" }, { key: "/shops", label: "店铺账号管理" }, { key: "/downloads", label: "客户端安装包" }]}
         />
       </Sider>
       <Layout>

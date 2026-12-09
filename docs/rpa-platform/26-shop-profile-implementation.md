@@ -72,9 +72,9 @@ SHOP_AFFINITY创建请求必填originType，可选agentId。先校验版本/参�
 
 ## DEV-07 登录配置与凭据
 
-2026-12-07 Web入口调整：新增独立“店铺管理”菜单 `/shops`，从机器人页面移出店铺登录配置、绑定与共享Profile管理。店铺选择器读取上游目录，与是否已创建绑定无关；展示加载态、按名称/标识搜索、成功空目录提示及中文错误/重试入口。SHOP_DIRECTORY_NOT_CONFIGURED提示补齐Nacos shop_directory，SHOP_DIRECTORY_UNAVAILABLE提示目录暂不可用；不得静默吞错或以绑定列表代替完整店铺目录。刷新重新请求目录及绑定，迟到响应不覆盖更新或卸载后的页面。无数据库及API契约改动。
+2026-12-07 Web入口调整：新增独立“店铺账号管理”菜单 `/shops`，从机器人页面移出店铺登录配置、绑定与共享Profile管理。店铺选择器读取上游目录，与是否已创建绑定无关；展示加载态、按名称/标识搜索、成功空目录提示及中文错误/重试入口。SHOP_DIRECTORY_NOT_CONFIGURED提示补齐Nacos shop_directory，SHOP_DIRECTORY_UNAVAILABLE提示目录暂不可用；不得静默吞错或以绑定列表代替完整店铺目录。刷新重新请求目录及绑定，迟到响应不覆盖更新或卸载后的页面。无数据库及API契约改动。
 
-GET/PUT /api/v1/shops/{originType}/login-config，PUT query username、expectedRevision CAS；字段loginMethod、loginAccount、loginPhone、otpChannelId及可选password。密码只能由店铺管理页录入，经Nacos `shop_credentials.encryption_key`（Fernet）加密后存入数据库 `password_ciphertext`；普通GET只返回hasPassword，不回显密文或明文。Nacos不配置values，接口不接受credentialRef。未配置密钥时拒绝密码写入。
+GET/PUT /api/v1/shops/{originType}/login-config，PUT query username、expectedRevision CAS；字段loginMethod、loginAccount、loginPhone、otpChannelId及可选password。密码只能由店铺账号管理页录入，经Nacos `shop_credentials.encryption_key`（Fernet）加密后存入数据库 `password_ciphertext`；普通GET只返回hasPassword，不回显密文或明文。Nacos不配置values，接口不接受credentialRef。未配置密钥时拒绝密码写入。
 
 2026-12-08 收敛凭据来源：统一由页面写入数据库密文，删除Nacos values/credentialRef读取路径及`shop_login_config.credential_ref`列。Migration 015保持历史不可变；Migration 016仅在credential_ref无非空数据时删除旧列，否则停止并要求先迁移凭据。dev在迁移前核验credential_ref非空记录为0、登录配置记录为0；Migration 016已应用，旧列已删除。Nacos values已移除并回读确认，Fernet encryption_key保留。
 

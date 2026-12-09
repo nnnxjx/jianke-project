@@ -181,7 +181,7 @@ MVP 版本上传期间显示「上传并发布」按钮的加载状态并锁定�
 
 详情：能力、当前任务、本地等待队列、历史任务、磁盘/缓存、浏览器 profile、更新状态、审计。可进行重命名、标签、禁用领取、清理空闲缓存、触发更新、撤销绑定。Web 不提供任意命令执行终端。
 
-“客户端安装包”页集中说明并下载健客短信接收器 Android OTP APK 与 Windows 桌面机器人 EXE/MSI。Android OTP 使用 `GET /api/v1/android-otp/releases/latest` 查询、`GET /api/v1/android-otp/releases/latest/apk` 下载；发布脚本为 `apps/android-otp/scripts/publish-cos.py`。桌面机器人使用 `GET /api/v1/desktop-agent/releases/latest` 查询及 `GET /api/v1/desktop-agent/releases/latest/{format}` 下载；发布脚本为 `apps/desktop-agent/scripts/publish-cos.py`。两者使用共享 `artifact_prefix` 下各自隔离的目录和 `latest.json` 清单；API 校验对象路径、大小与 SHA-256，不向 Web 暴露 COS key。
+“客户端安装包”页集中说明并下载健客短信接收器 Android OTP APK 与 Windows 桌面机器人 EXE/MSI。下载 APK 与下载 EXE 主按钮统一放在各自卡片标题栏右侧；EXE 仅在 NSIS 包可用时展示，MSI 下载继续放在包详情内。Android OTP 使用 `GET /api/v1/android-otp/releases/latest` 查询、`GET /api/v1/android-otp/releases/latest/apk` 下载；发布脚本为 `apps/android-otp/scripts/publish-cos.py`。桌面机器人使用 `GET /api/v1/desktop-agent/releases/latest` 查询及 `GET /api/v1/desktop-agent/releases/latest/{format}` 下载；发布脚本为 `apps/desktop-agent/scripts/publish-cos.py`。两者使用共享 `artifact_prefix` 下各自隔离的目录和 `latest.json` 清单；API 校验对象路径、大小与 SHA-256，不向 Web 暴露 COS key。
 
 ### 4.10 OTP 队列与 Android 设备
 
@@ -317,14 +317,14 @@ Agent 操作日志 V1 的接口、模型和服务身份边界见 [Agent 操作�
 Web 控制台左上角品牌区及浏览器标签页采用与桌面 Agent 相同的计算机自动化图标。品牌区显示 30px 图标及原有标题，素材保存在 public/rpa-icon.svg，浏览器同时提供多尺寸 rpa-icon.ico。图标圆角外保持透明。
 
 
-## 店铺管理入口补充（2026-12-07）
+## 店铺账号管理入口补充（2026-12-07）
 
-Web新增独立菜单“店铺管理”（`/shops`），集中维护店铺登录配置、固定Agent绑定和共享Profile；机器人页面只管理机器。店铺目录仍由上游接口提供，不新增本地店铺主数据。目录加载失败必须展示中文错误及重试入口，未配置与合法空列表分开展示；Nacos `shop_directory` 未配置时不会产生店铺选项。流程详情仍保留任务分配策略，其他API、数据库及执行身份契约不变。
+Web新增独立菜单“店铺账号管理”（`/shops`），集中维护店铺登录配置、固定Agent绑定和共享Profile；机器人页面只管理机器。店铺目录仍由上游接口提供，不新增本地店铺主数据。目录加载失败必须展示中文错误及重试入口，未配置与合法空列表分开展示；Nacos `shop_directory` 未配置时不会产生店铺选项。流程详情仍保留任务分配策略，其他API、数据库及执行身份契约不变。
 
 
 ## 店铺登录配置交互优化（2026-12-07）
 
-店铺管理取消“选择店铺维护登录配置”自动弹窗。全部店铺列表支持名称/标识搜索、平台筛选，展示店铺名、平台、登录方式、配置状态、机器人，行操作为“配置登录/编辑登录配置”及已有绑定的迁移。配置弹窗显示店铺名称/平台：人工登录仅说明；账号密码只显示账号和密码，已有密码显示已设置并由“修改密码”展开；短信只显示手机号和可搜索通道（队列名/手机号/发送方，不手填ID）。通道来自现有队列及通道只读API，仅在短信方式下加载；失效的旧通道明确提示重新选择。读取配置失败可重试且禁止保存，加载/保存时禁止重复提交，保存成功toast并刷新摘要，错误中文toast。密码未修改时省略password字段并保留数据库密文；API不接受credentialRef。配置状态不能冒充登录验证。
+店铺账号管理取消“选择店铺维护登录配置”自动弹窗。全部店铺列表支持名称/标识搜索、平台筛选，展示店铺名、平台、登录方式、配置状态、机器人，行操作为“配置登录/编辑登录配置”及已有绑定的迁移。配置弹窗显示店铺名称/平台：人工登录仅说明；账号密码只显示账号和密码，已有密码显示已设置并由“修改密码”展开；短信只显示手机号和可搜索通道（队列名/手机号/发送方，不手填ID）。通道来自现有队列及通道只读API，仅在短信方式下加载；失效的旧通道明确提示重新选择。读取配置失败可重试且禁止保存，加载/保存时禁止重复提交，保存成功toast并刷新摘要，错误中文toast。密码未修改时省略password字段并保留数据库密文；API不接受credentialRef。配置状态不能冒充登录验证。
 
 
 ## 登录方式精简与展示手机号（2026-12-07）
