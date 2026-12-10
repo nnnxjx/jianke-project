@@ -10,7 +10,7 @@ from pathlib import Path
 from rpa_sdk import browser, log
 
 from modules.accounts import load_shop_config, prepare_profile_dir, profile_lock, resolve_shop
-from modules.browser_config import _browser_config, _find_browser, _profile_for_shop
+from modules.browser_config import _browser_config, _find_browser, _profile_for_shop, operator_profile_dir
 from modules.catalog import FlowError, get_specs, max_spec_num, read_rows, write_results
 from modules.login import LoginCredentials, ensure_shop_session
 from modules.normalize import build_normalize_text, normalize_with_warmup, with_normalized_product
@@ -35,7 +35,7 @@ def load_inputs(input_file):
     return inputs, path.parent
 
 
-def prepare_session(inputs):
+def prepare_session(inputs, *, operator_directory=None):
     config = _browser_config(inputs)
     config["type"], config["executablePath"] = _find_browser(config.get("executablePath"), config.get("type"))
     config.setdefault("keepOpen", False)
@@ -47,6 +47,8 @@ def prepare_session(inputs):
         login_account=credentials.account,
     )
     explicit_dir = config.get("profileDir")
+    if operator_directory is not None and (not explicit_dir or Path(explicit_dir) == Path("work/browser-profile")):
+        explicit_dir = operator_profile_dir(operator_directory, config["type"])
     if explicit_dir:
         config["profileDir"] = str(Path(os.path.expandvars(explicit_dir)).resolve())
     elif profile.shop_name or profile.phone or credentials.account:
@@ -136,7 +138,7 @@ def run_rows(df, excel_path, runtime, inputs, health=None, listing=None, shop_na
     return items
 
 
-def execute(inputs, excel, runtime):
+def execute(inputs, excel, runtime, *, operator_directory=None):
     df = read_rows(excel)
     if inputs.get("mode") == "validate" and os.getenv("RPA_EXECUTION_SOURCE") != "platform":
         return runtime.complete(run_rows(df, excel, runtime, inputs))
@@ -145,7 +147,7 @@ def execute(inputs, excel, runtime):
     wait_login = float(inputs.get("waitLoginSeconds", 600))
     if not 1 <= timeout <= 300 or not 1 <= wait_login <= 3600:
         raise FlowError("INPUT_INVALID", "页面等待时间须为 1 至 300 秒，登录等待时间须为 1 至 3600 秒")
-    config, credentials, profile, lock = prepare_session(inputs)
+    config, credentials, profile, lock = prepare_session(inputs, operator_directory=operator_directory)
     logger = log.get_logger("jd_drug_sale")
     with lock, browser.open(config) as session:
         health = HealthPage(session.page, logger, timeout=timeout)
@@ -161,7 +163,7 @@ def execute(inputs, excel, runtime):
                                                 "cacheStatus": cache})
 
 
-def main(argv=None):
+def main(argv=None, *, operator_mode=False):
     parser = argparse.ArgumentParser(description="从京东标品库读取类目后执行药品普通发品")
     parser.add_argument("--input", help="参数 JSON，优先于 RPA_INPUT_FILE")
     parser.add_argument("--output", help="结果 JSON，优先于 RPA_OUTPUT_FILE")
@@ -178,7 +180,8 @@ def main(argv=None):
         if not excel_path or excel.suffix.lower() != ".xlsx" or not excel.is_file():
             raise FlowError("EXCEL_INVALID", "excelPath 必须指向可读取的 .xlsx 商品文件")
         with runtime:
-            return 0 if execute(inputs, excel, runtime)["status"] == "SUCCEEDED" else 1
+            result = execute(inputs, excel, runtime, operator_directory=base if operator_mode else None)
+            return 0 if result["status"] == "SUCCEEDED" else 1
     except Exception as exc:
         code = getattr(exc, "code", "PROCESS_FAILED")
         log.get_logger("entrypoint", "SYSTEM").error("execution.failed", str(exc), errorCode=code)

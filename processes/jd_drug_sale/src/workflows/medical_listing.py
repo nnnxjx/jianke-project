@@ -31,6 +31,12 @@ from modules.legacy_selectors import (
 from workflows.std_library import clean
 
 
+PUBLISH_BUTTON = (
+    '//div[contains(concat(" ", normalize-space(@class), " "), " btn-box ")]'
+    '//button[normalize-space(.)="提交并上架"]'
+)
+
+
 def field_key(value):
     return "".join(normalize("NFKC", clean(value)).split())
 
@@ -103,7 +109,6 @@ class MedicalListing:
         self.error_message = ""
         if not self.handle_medical_process(row, query_approval, original_spec):
             raise FlowError("PRODUCT_FORM_FAILED", self.error_message or "医药发品填写失败")
-        self.transport()
         if not self.publish():
             raise FlowError("PUBLISH_UNCONFIRMED", "提交后未观察到京东发品成功页面")
 
@@ -206,8 +211,39 @@ class MedicalListing:
                     f"检测到用法用量默认值过长({len(usage_text)}), 准备覆盖",
                 )
                 self.fill(usage_xpath + "//input", "详情请见说明书，具体情况遵医嘱。")
+        self._replace_overlong_other_attributes(element, attr_fallback_text)
         self.log("fill_basic_info", "商品属性填写完成")
         return True
+
+    def _replace_overlong_other_attributes(self, product_attributes, fallback_text):
+        section = product_attributes.ele('css:[componentcode="ATTR_OTHER"]', timeout=0)
+        if not section:
+            return
+        expand = section.ele('css:[js-expand="false"]', timeout=0)
+        if expand:
+            expand.click()
+            self.wait_for(
+                lambda: section.ele("css:.content.three-level", timeout=0),
+                "未能展开京东商品的其他属性",
+            )
+
+        for field in section.eles("css:.shop-form-item-tips[max]", timeout=0):
+            limit_text = field.attr("max") or ""
+            if not limit_text.isdecimal() or int(limit_text) < len(fallback_text):
+                continue
+            input_element = field.ele(
+                'css:input[type="text"]:not([readonly]):not([disabled]), '
+                'textarea:not([readonly]):not([disabled])',
+                timeout=0,
+            )
+            if not input_element or not input_element.states.is_displayed:
+                continue
+            value = input_element.property("value") or ""
+            if len(value) > int(limit_text):
+                input_element.input(fallback_text, clear=True)
+                input_element.run_js("this.blur()")
+                field_name = (field.attr("requiredtips") or "").removeprefix("请输入")
+                self.log("fill_basic_info", f"其他属性 {field_name} 超过长度{limit_text}，已替换为{fallback_text}")
 
     def fill_sku_detail(self, specs):
         self.log("fill_sku_detail", f"开始填写SKU详情, 共{len(specs)}条规格")
@@ -504,17 +540,31 @@ class MedicalListing:
         self.log("fill_product_tag", f"已填写搜索关键词: {tag}")
         return True
 
-    def transport(self):
-        self.log("transport", "开始处理运费模板")
-        suffix = self.visible('//div[@field="transportId"]//span[contains(@class,"input__suffix")]')
-        if suffix:
-            suffix.click()
-            self.wait_random_time()
+    def _publish_block_reason(self):
+        for locator in ("css:.warn-message .warn-message-item", "css:.btn-box .btn-box-tips"):
+            messages = []
+            for notice in self.page.eles(locator, timeout=0):
+                try:
+                    text = clean(notice.text) if notice.states.is_displayed else ""
+                except ElementLostError:
+                    continue
+                if text and text not in messages:
+                    messages.append(text)
+            if messages:
+                return " / ".join(messages)
+        return ""
 
     def publish(self):
         self.log("publish", "开始执行提交并上架")
         self.wait_random_time()
-        self.click('//div[@class="btn-box"]//button[normalize-space(.)="提交并上架"]')
+        try:
+            button = self.require(PUBLISH_BUTTON)
+            if not button.states.is_enabled or button.attr("aria-disabled") == "true" or button.click() is False:
+                raise FlowError("PUBLISH_CLICK_FAILED", "无法点击京东「提交并上架」按钮")
+        except FlowError as exc:
+            if reason := self._publish_block_reason():
+                raise FlowError("PUBLISH_BLOCKED", reason) from exc
+            raise
         publishtime = 15
         while True:
             if "success" in self.page.url:
@@ -529,6 +579,8 @@ class MedicalListing:
                 self.wait_random_time()
                 publishtime = publishtime - 1
                 if publishtime < 0:
+                    if reason := self._publish_block_reason():
+                        raise FlowError("PUBLISH_BLOCKED", reason)
                     self.log("publish", "提交超时，未跳转到success页面")
                     return False
         self.log("publish", "提交并上架流程完成")

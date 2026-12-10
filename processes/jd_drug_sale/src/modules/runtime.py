@@ -1,11 +1,14 @@
 """MVP 运行时适配；不依赖平台 API 或 Agent 内部代码。"""
+from contextlib import ExitStack
 import hashlib
 import json
 import os
 from pathlib import Path
-from rpa_sdk import log
-from rpa_sdk.log import redact
 
+import psutil
+from rpa_sdk import log
+
+from .accounts import ShopConfigError, profile_lock
 from .catalog import FlowError
 
 
@@ -28,15 +31,45 @@ class Runtime:
         self.lock = self.work / ".run.lock"
 
     def __enter__(self):
+        with ExitStack() as ownership:
+            try:
+                ownership.enter_context(profile_lock(str(self.work / ".run-guard")))
+            except ShopConfigError as exc:
+                raise FlowError("WORKDIR_BUSY", "已有任务正在使用此工作目录") from exc
+            self._claim_run_lock()
+            self._ownership = ownership.pop_all()
+        return self
+
+    def _claim_run_lock(self):
+        try:
+            owner = self.lock.read_text(encoding="ascii", errors="replace").strip()
+        except FileNotFoundError:
+            owner = None
+
+        if owner is not None:
+            if not owner.isascii() or not owner.isdecimal() or len(owner) > 10:
+                raise FlowError("WORKDIR_BUSY", "无法确认工作目录锁的进程，请核对上次运行")
+            pid = int(owner)
+            if pid <= 0 or pid > 0xFFFFFFFF or psutil.pid_exists(pid):
+                raise FlowError("WORKDIR_BUSY", "已有任务正在使用此工作目录")
+            try:
+                if self.lock.read_text(encoding="ascii", errors="replace").strip() != owner:
+                    raise FlowError("WORKDIR_BUSY", "已有任务正在使用此工作目录")
+                self.lock.unlink()
+            except FileNotFoundError:
+                pass
+
         try:
             with self.lock.open("x", encoding="utf-8") as f:
                 f.write(str(os.getpid()))
         except FileExistsError as exc:
-            raise FlowError("WORKDIR_BUSY", "工作目录正在使用或存在待核对的中断锁") from exc
-        return self
+            raise FlowError("WORKDIR_BUSY", "已有任务正在使用此工作目录") from exc
+        if owner is not None:
+            self.log("workdir.lock_recovered", "上次运行已退出，已清理残留的工作目录锁", "startup")
 
     def __exit__(self, *args):
-        self.lock.unlink(missing_ok=True)
+        with self._ownership:
+            self.lock.unlink(missing_ok=True)
 
     def log(self, event, message, step, level="INFO", **fields):
         self.logger.emit(level, event, message, step=step, **fields)

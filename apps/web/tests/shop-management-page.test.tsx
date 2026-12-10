@@ -71,10 +71,10 @@ it('navigates from robots to a standalone shop menu and preserves API username t
   render(<BrowserRouter><ChannelPage /></BrowserRouter>);
   expect(await screen.findByRole('heading', { name: '机器人管理' })).toBeInTheDocument();
   expect(screen.queryByPlaceholderText('选择店铺维护登录配置')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('menuitem', { name: '店铺管理' }));
-  expect(await screen.findByRole('heading', { name: '店铺管理' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('menuitem', { name: '店铺账号管理' }));
+  expect(await screen.findByRole('heading', { name: '店铺账号管理' })).toBeInTheDocument();
   expect(window.location.pathname).toBe('/shops');
-  expect(screen.getByRole('menuitem', { name: '店铺管理' })).toHaveClass('ant-menu-item-selected');
+  expect(screen.getByRole('menuitem', { name: '店铺账号管理' })).toHaveClass('ant-menu-item-selected');
   await screen.findByText('上游目录暂无店铺');
   const before = fetcher.mock.calls.filter(([input]) => new URL(String(input), 'http://localhost').pathname === '/api/v1/shops').length;
   fireEvent.click(screen.getByRole('button', { name: /刷\s*新/ }));
@@ -85,7 +85,7 @@ it('opens the shop page directly without redirecting to queues', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ items: [] }), { status: 200 })));
   window.history.pushState({}, '', '/shops');
   render(<BrowserRouter><ChannelPage /></BrowserRouter>);
-  expect(await screen.findByRole('heading', { name: '店铺管理' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: '店铺账号管理' })).toBeInTheDocument();
   expect(window.location.pathname).toBe('/shops');
   expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: '机器人管理' })).toBeInTheDocument();
 });

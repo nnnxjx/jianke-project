@@ -306,6 +306,14 @@ class HealthPage:
             time.sleep(0.3)
         return False
 
+    def _navigate_to_std_lib(self):
+        # 在导航发出前接管可能阻塞 page.get 的浏览器离开确认。
+        self.page.set.auto_handle_alert(True, accept=True)
+        try:
+            self.page.get(STD_LIB_URL)
+        finally:
+            self.page.set.auto_handle_alert(None)
+
     def _ensure_std_lib_page(self):
         """确保进入药品标品库：已就绪就复用，没就绪才导航，失败才重试一次。"""
         self.close_other_tabs()
@@ -322,14 +330,14 @@ class HealthPage:
             return True
 
         self.log.info("std.open", "直达健康极致发品·药品标品库")
-        self.page.get(STD_LIB_URL)
+        self._navigate_to_std_lib()
 
         if self._wait_std_lib_ready(3):
             return True
 
         # 只有第一次没进去/没渲染好，才重试第二次
         self.log.warning("std.retry", "首次导航未就绪，可能被离开确认拦截，重试一次")
-        self.page.get(STD_LIB_URL)
+        self._navigate_to_std_lib()
 
         if self._wait_std_lib_ready(3):
             return True
@@ -706,12 +714,8 @@ class HealthPage:
         return bool(closed)
 
     def dismiss_leave_modal(self):
-        """尽力点掉可能存在的原生离开确认框（beforeunload 弹出的浏览器对话框）。
-
-        正常情况 clear_beforeunload_guard 已在登录时阻止守卫注册，这里只是兜底：
-        handle_alert 默认 timeout=None 不等待，无弹框时直接返回不报错。
-        """
+        """短暂检查当前标签页是否已有原生离开确认框。"""
         try:
-            self.page.handle_alert(accept=True)
+            self.page.handle_alert(accept=True, timeout=0)
         except Exception:
             pass

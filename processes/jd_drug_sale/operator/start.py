@@ -32,7 +32,7 @@ def run():
     for name in ("RPA_EXECUTION_SOURCE", "RPA_BROWSER_SPEC_FILE", "RPA_OUTPUT_FILE",
                  "JD_LOGIN_ACCOUNT", "JD_LOGIN_PASSWORD"):
         os.environ.pop(name, None)
-    exit_code = run_flow(["--input", str(config), *args])
+    exit_code = run_flow(["--input", str(config), *args], operator_mode=True)
     if not args and sys.stdin.isatty():
         input("按回车键关闭窗口…")
     return exit_code

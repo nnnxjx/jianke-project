@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+import subprocess
 import sys
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -17,7 +18,7 @@ import main
 from modules import precheck
 from modules.catalog import FlowError
 from modules.normalize import NormalizedProduct
-from workflows import category
+from workflows import category, std_library
 from workflows.medical_listing import MedicalListing, alternate_spec, spec_key
 
 
@@ -88,10 +89,11 @@ def test_invalid_category_tree(value):
         category.category_path(value)
 
 
-@pytest.mark.parametrize(("count", "code"), [
-    (0, "CATEGORY_SEARCH_NO_MATCH"), (2, "CATEGORY_SEARCH_AMBIGUOUS"), (1, None),
+@pytest.mark.parametrize(("count", "code", "tab_delay"), [
+    (0, "CATEGORY_SEARCH_NO_MATCH", 0), (2, "CATEGORY_SEARCH_AMBIGUOUS", 0),
+    (1, None, 0), (1, None, 4), (1, None, None),
 ])
-def test_search_uses_leaf_and_clicks_only_unique_match(monkeypatch, count, code):
+def test_search_uses_leaf_and_clicks_only_unique_match(monkeypatch, count, code, tab_delay):
     now = 0.0
 
     def advance(seconds):
@@ -105,16 +107,26 @@ def test_search_uses_leaf_and_clicks_only_unique_match(monkeypatch, count, code)
     page.run_js.return_value = count
     elements = {category.NORMAL_TAB: [normal_tab], category.SEARCH: [search],
                 category.MATCH: [option], category.EDIT_FORM: [form]}
-    page.eles.side_effect = lambda locator, timeout: elements.get(locator, [])
+    def elements_after_tab_load(locator, timeout):
+        if locator == category.NORMAL_TAB and (tab_delay is None or now < tab_delay):
+            return []
+        if locator == category.SEARCH and tab_delay is not None and not normal_tab.click.called:
+            return []
+        return elements.get(locator, [])
+
+    page.eles.side_effect = elements_after_tab_load
+    search_started_at = []
+    search.input.side_effect = lambda *args, **kwargs: search_started_at.append(now)
     if code:
         with pytest.raises(FlowError) as exc:
             category.select_publish_category(page, PATH, 4)
         assert exc.value.code == code
         option.click.assert_not_called()
     else:
-        category.select_publish_category(page, PATH, 4)
+        category.select_publish_category(page, PATH, 10)
         option.click.assert_called_once_with(by_js=True)
     search.input.assert_called_once_with(PATH[-1], clear=True)
+    assert search_started_at == [5 if tab_delay is None else tab_delay]
     page.run_js.assert_called_with(category.MATCH_CATEGORY_JS, json.dumps(PATH, ensure_ascii=False))
 
 
@@ -173,6 +185,117 @@ def test_bad_category_keeps_result_and_continues_next_excel_row(monkeypatch, tmp
     assert listing.run.call_count == 1
 
 
+def test_std_navigation_resets_alert_handling_when_navigation_fails():
+    page = Mock()
+    page.get.side_effect = RuntimeError("navigation failed")
+    health = std_library.HealthPage(page, Mock())
+
+    with pytest.raises(RuntimeError, match="navigation failed"):
+        health._navigate_to_std_lib()
+
+    assert [call[0] for call in page.mock_calls] == [
+        "set.auto_handle_alert", "get", "set.auto_handle_alert",
+    ]
+    page.set.auto_handle_alert.assert_any_call(True, accept=True)
+    page.set.auto_handle_alert.assert_called_with(None)
+
+
+def test_listing_submits_without_opening_freight_template():
+    page = Mock()
+    page.eles.return_value = []
+    listing = MedicalListing(page, Mock(), 1)
+    listing.handle_medical_process = Mock(return_value=True)
+    listing.publish = Mock(return_value=True)
+
+    listing.run(ROW, query_approval=ROW["批准文号"], original_spec=ROW["商品规格"])
+
+    listing.publish.assert_called_once_with()
+    assert not page.mock_calls
+
+
+def test_publish_records_top_warning_for_disabled_button():
+    button = Mock()
+    button.states.is_displayed = True
+    button.states.is_enabled = False
+    warning = Mock(text="当前类目已达到可上架商品数量上限")
+    warning.states.is_displayed = True
+    page = Mock()
+    page.ele.return_value = button
+    page.eles.return_value = [warning]
+    listing = MedicalListing(page, Mock(), 1)
+    listing.wait_random_time = Mock()
+
+    with pytest.raises(FlowError, match=warning.text) as error:
+        listing.publish()
+
+    assert error.value.code == "PUBLISH_BLOCKED"
+    page.eles.assert_called_once_with("css:.warn-message .warn-message-item", timeout=0)
+    button.click.assert_not_called()
+
+
+@pytest.mark.parametrize("collapsed", [True, False])
+def test_other_attributes_replace_only_overlong_prefilled_text(collapsed):
+    product_attributes = Mock()
+    section = product_attributes.ele.return_value
+    expand = Mock() if collapsed else None
+    section.ele.side_effect = [expand, Mock()] if collapsed else [None]
+    fields = []
+    for value, limit in [("药" * 26, 25), ("药" * 25, 25), ("药" * 26, 300), ("", 25)]:
+        field = Mock()
+        field.attr.side_effect = {"max": str(limit), "requiredtips": "请输入示例属性"}.get
+        field.ele.return_value.property.return_value = value
+        fields.append(field)
+    dropdown = Mock()
+    dropdown.attr.return_value = None
+    section.eles.return_value = [*fields, dropdown]
+    listing = MedicalListing(Mock(), Mock(), 1)
+
+    listing._replace_overlong_other_attributes(product_attributes, "详情见说明书")
+
+    if expand:
+        expand.click.assert_called_once_with()
+    fields[0].ele.return_value.input.assert_called_once_with("详情见说明书", clear=True)
+    for field in fields[1:]:
+        field.ele.return_value.input.assert_not_called()
+    dropdown.ele.assert_not_called()
+
+
+def test_workdir_guard_recovers_lock_after_abrupt_process_exit(tmp_path):
+    source = Path(main.__file__).parent
+    work = tmp_path / "work"
+    child = subprocess.run(
+        [sys.executable, "-B", "-c",
+         "import os,sys; sys.path.insert(0,sys.argv[1]); "
+         "from modules.runtime import Runtime; runtime = Runtime(sys.argv[2]); runtime.__enter__(); os._exit(9)",
+         str(source), str(work)],
+        capture_output=True, timeout=20,
+    )
+    assert child.returncode == 9, child.stderr.decode(errors="replace")
+    runtime = main.Runtime(work)
+    assert runtime.lock.is_file()
+
+    with runtime:
+        assert runtime.lock.read_text(encoding="ascii") == str(os.getpid())
+        with pytest.raises(FlowError) as error:
+            with main.Runtime(work):
+                pytest.fail("正在使用的工作目录不能重复取得")
+        assert error.value.code == "WORKDIR_BUSY"
+    assert not runtime.lock.exists()
+
+
+@pytest.mark.parametrize("owner", [str(os.getpid()), ""])
+def test_workdir_keeps_live_or_unverifiable_legacy_lock(tmp_path, owner):
+    runtime = main.Runtime(tmp_path)
+    runtime.lock.write_text(owner, encoding="ascii")
+
+    with pytest.raises(FlowError) as error:
+        with runtime:
+            pytest.fail("仍在使用或无法核实的锁必须保留")
+
+    assert error.value.code == "WORKDIR_BUSY"
+    assert runtime.lock.read_text(encoding="ascii") == owner
+
+
 def test_local_entrypoint_reads_excel_without_browser(monkeypatch, tmp_path):
     path = tmp_path / "input.json"
     path.write_text(json.dumps({"excelPath": "input.xlsx", "mode": "validate"}), encoding="utf-8")
@@ -208,9 +331,10 @@ def test_single_file_startup_creates_default_operator_input(monkeypatch, tmp_pat
     config = tmp_path / "input.json"
     settings = json.loads(config.read_text(encoding="utf-8"))
     assert (settings["excelPath"], settings["mode"]) == ("jd.xlsx", "publish")
+    assert "browser" not in settings
     assert "loginAccount" not in settings and "JD_LOGIN_ACCOUNT" not in os.environ
     assert "RPA_EXECUTION_SOURCE" not in os.environ
-    flow.assert_called_once_with(["--input", str(config)])
+    flow.assert_called_once_with(["--input", str(config)], operator_mode=True)
 
 
 def test_single_file_startup_preserves_explicit_cli_input(monkeypatch, tmp_path):
@@ -224,6 +348,47 @@ def test_single_file_startup_preserves_explicit_cli_input(monkeypatch, tmp_path)
     assert run() == 3
     flow.assert_called_once_with(["--input", "custom.json", "--output", "report.json"])
     assert not (tmp_path / "input.json").exists()
+
+
+@pytest.mark.parametrize(
+    "browser_type, configured_profile, has_legacy_cache, has_previous_cache, expected",
+    [
+        ("sincerely", "work/browser-profile", False, False, "local/Chromium/User Data"),
+        ("chrome", None, False, False, ".rpa/browser-profile"),
+        ("chrome", "work/browser-profile", True, True, ".rpa/browser-profile"),
+        ("chrome", "work/browser-profile", False, True, "work/browser-profile"),
+        ("chrome", "my-profile", True, True, "my-profile"),
+    ],
+)
+def test_operator_uses_legacy_browser_profile(
+    monkeypatch, tmp_path, browser_type, configured_profile, has_legacy_cache, has_previous_cache, expected,
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.delenv("RPA_BROWSER_SPEC_FILE", raising=False)
+    monkeypatch.setattr(main, "_find_browser", lambda *args: (browser_type, "chrome.exe"))
+    monkeypatch.setattr(main, "load_shop_config", lambda: {})
+
+    for available, relative in ((has_legacy_cache, ".rpa/browser-profile"),
+                                (has_previous_cache, "work/browser-profile")):
+        if available:
+            state = tmp_path / relative / "Local State"
+            state.parent.mkdir(parents=True)
+            state.write_text("{}", encoding="utf-8")
+
+    inputs = {"browser": {"profileDir": configured_profile}} if configured_profile else {}
+    config, *_ = main.prepare_session(inputs, operator_directory=tmp_path)
+    assert Path(config["profileDir"]) == tmp_path / expected
+
+
+def test_explicit_task_input_keeps_configured_profile(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("RPA_BROWSER_SPEC_FILE", raising=False)
+    monkeypatch.setattr(main, "_find_browser", lambda *args: ("chrome", "chrome.exe"))
+    monkeypatch.setattr(main, "load_shop_config", lambda: {})
+
+    config, *_ = main.prepare_session({"browser": {"profileDir": "work/browser-profile"}})
+    assert Path(config["profileDir"]) == tmp_path / "work/browser-profile"
 
 
 def test_standard_product_spec_preserves_dose_and_package_size():

@@ -60,6 +60,18 @@ def _profile_for_shop( platform: str = "jd", browser_type: str = "chrome") -> st
     return os.path.join(os.path.expandvars(root), FIXED_PROFILE_DIR)
 
 
+def operator_profile_dir(directory: Path, browser_type: str) -> str:
+    if browser_type == "sincerely":
+        local = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+        return str(local / "Chromium" / FIXED_PROFILE_DIR)
+
+    legacy = directory / ".rpa" / "browser-profile"
+    previous = directory / "work" / "browser-profile"
+    if not (legacy / "Local State").is_file() and (previous / "Local State").is_file():
+        return str(previous)
+    return str(legacy)
+
+
 def _browser_config(inputs):
     config = dict(inputs.get("browser") or {})
     spec_path = os.getenv("RPA_BROWSER_SPEC_FILE")
