@@ -71,3 +71,11 @@ processes/kuaishou-sale/shops.json
 
 # 京东多店铺账号配置（含手机号，禁止提交）
 processes/jd-health-create-dpage/shops.json
+
+# 历史构建产物清理后禁止重新提交
+/baidu-health/yidian.exe
+/jd/jd-rpa-release0105.exe
+*.pdb
+*.rlib
+*.rmeta
+*.pkg
