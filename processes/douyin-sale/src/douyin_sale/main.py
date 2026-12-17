@@ -36,6 +36,7 @@ from common.service.banned_channel import (
     product_code_from_row,
     normalize_shop_name,
 )
+from .account_login import LoginError, ensure_account_login
 
 
 WRITE_BATCH_SIZE = 10
@@ -794,8 +795,21 @@ class DyShelvesSelenium:
             cache_name = getattr(self, "profile_dir", None) or "User Data"
             shop_label = getattr(self, "shop_name", "") or "默认"
 
-            login_state = self._detect_login_or_home(30)
-            if login_state == "login":
+            account = getattr(self, "shop_account", None)
+            login_state = "password" if account and account.login_method == "PASSWORD" else self._detect_login_or_home(30)
+            if login_state == "password":
+                try:
+                    ensure_account_login(
+                        self.browser, account, target_shop=self.shop_name,
+                        timeout=self.wait_login_seconds, home_xpath=HOME_READY_XPATH,
+                        submit_xpath=LOGIN_BUTTON_XPATH, log=self.log_step,
+                    )
+                except LoginError as error:
+                    self.error_code = error.code
+                    self.set_error(str(error))
+                    return
+                logged_in = True
+            elif login_state == "login":
                 self._ensure_login_agreement_checked()
 
                 if getattr(self, "otp_client", None) and getattr(self, "login_mobile", ""):
@@ -823,8 +837,8 @@ class DyShelvesSelenium:
                     self.log_step("后台首页已加载", f"店铺={shop_label} 缓存={cache_name}")
 
             if not logged_in:
-                self.log_step("未进入抖店后台", f"店铺={shop_label} 缓存={cache_name}")
-                print("请先登录抖音后台")
+                self.error_code = "LOGIN_TIMEOUT"
+                self.set_error("等待抖店后台登录超时")
                 return
 
             try:

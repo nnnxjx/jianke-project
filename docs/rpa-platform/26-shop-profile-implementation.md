@@ -113,3 +113,7 @@ Profile维护导出：GET /api/v1/shop-agent-bindings/{id}/profile-context?migra
 ## 登录方式精简与展示手机号（2026-12-07）
 
 Web去除短信验证码登录及通道选择。PASSWORD增加选填展示手机号，保存/回显/清空复用loginPhone；运行PASSWORD上下文屏蔽手机号和OTP通道。历史SMS需用户明确改选后保存，不静默迁移。机器绑定与第三方绑定无变更。
+
+## 店铺任务领取异常隔离
+
+领取时以成功返回的店铺目录为准。店铺消失、平台或名称变化、绑定或 Profile 快照失效、绑定设备不可用时，当前执行转 FAILED 并写入 PLATFORM 事件 execution.shop_validation_failed。仅 SHOP_BINDING_MIGRATING 保留排队，Profile 未就绪及其他校验 ValueError 均失败，目录异常时暂停查询 5 秒。继续扫描同一 Agent 的后续任务，其他入口保持原校验契约。

@@ -105,6 +105,10 @@ class LogBatchRequest(LeaseRenewRequest):
     entries: list[dict]
 
 
+class AgentBindCodeRequest(BaseModel):
+    targetAgentId: str | None = Field(default=None, min_length=26, max_length=26)
+
+
 class AgentBindRequest(BaseModel):
     code: str
     name: str
@@ -973,19 +977,19 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
             return _error(str(exc), 404 if str(exc) == 'EXECUTION_NOT_FOUND' else 422)
 
     @app.post("/api/v1/agents/bind-codes", status_code=status.HTTP_201_CREATED)
-    def create_bind_code(x_username: str = Depends(_username)):
+    def create_bind_code(request: AgentBindCodeRequest | None = None, x_username: str = Depends(_username)):
         try:
-            record_id, code, expires = repository.create_bind_code(x_username)
+            record_id, code, expires = repository.create_bind_code(x_username, target_agent_id=request.targetAgentId if request else None)
             utc_expiry = expires.replace(tzinfo=timezone.utc) if expires.tzinfo is None else expires.astimezone(timezone.utc)
             return {"id": record_id, "code": code, "expiresAt": utc_expiry.isoformat().replace('+00:00', 'Z')}
         except ValueError as exc:
-            return _error(str(exc), 422)
+            return _error(str(exc), 404 if str(exc) == "AGENT_NOT_FOUND" else 409)
 
     @app.post("/api/v1/agents/bind/complete", status_code=status.HTTP_201_CREATED)
     def bind_agent(request: AgentBindRequest):
         try:
             agent_id, token = repository.bind_agent(code=request.code, name=request.name, fingerprint=request.fingerprint, agent_version=request.agentVersion, capabilities=request.capabilities, browsers=request.browsers)
-            return {"agentId": agent_id, "token": token}
+            return {"agentId": agent_id, "token": token, "name": repository.get_agent_name(agent_id)}
         except ValueError as exc:
             return _error(str(exc), 409)
 
@@ -1002,16 +1006,28 @@ def register_rpa_routes(app: FastAPI, repository: RpaPlatformRepository, *, stor
             return _error(str(exc), 401)
 
     @app.post("/api/v1/agents/{agent_id}/pause-receive")
-    def pause_receive(agent_id: str):
-        try: repository.set_agent_receive(agent_id, False); return {"agentId": agent_id, "receiveEnabled": False}
+    def pause_receive(agent_id: str, username: str = Depends(_username)):
+        try: repository.set_agent_receive(agent_id, False, username); return {"agentId": agent_id, "receiveEnabled": False}
         except ValueError as exc: return _error(str(exc), 404)
 
     @app.post("/api/v1/agents/{agent_id}/resume-receive")
-    def resume_receive(agent_id: str):
-        try: repository.set_agent_receive(agent_id, True); return {"agentId": agent_id, "receiveEnabled": True}
+    def resume_receive(agent_id: str, username: str = Depends(_username)):
+        try: repository.set_agent_receive(agent_id, True, username); return {"agentId": agent_id, "receiveEnabled": True}
         except ValueError as exc: return _error(str(exc), 404)
 
-    @app.post("/api/v1/agents/{agent_id}/revoke")
-    def revoke_agent(agent_id: str):
-        try: repository.revoke_agent(agent_id); return {"agentId": agent_id, "status": "REVOKED"}
-        except ValueError as exc: return _error(str(exc), 404)
+    @app.post("/api/v1/agents/{agent_id}/revoke", include_in_schema=False)
+    @app.post("/api/v1/agents/{agent_id}/unbind")
+    def unbind_agent(agent_id: str, username: str = Depends(_username)):
+        try:
+            repository.revoke_agent(agent_id, username)
+            return {"agentId": agent_id, "status": "REVOKED"}
+        except ValueError as exc:
+            return _error(str(exc), 404 if str(exc) == "AGENT_NOT_FOUND" else 409)
+
+    @app.delete("/api/v1/agents/{agent_id}")
+    def delete_agent(agent_id: str, username: str = Depends(_username)):
+        try:
+            repository.delete_agent(agent_id, username)
+            return {"agentId": agent_id, "deleted": True}
+        except ValueError as exc:
+            return _error(str(exc), 404 if str(exc) == "AGENT_NOT_FOUND" else 409)

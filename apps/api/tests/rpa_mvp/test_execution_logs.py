@@ -69,7 +69,7 @@ def test_terminal_replay_requires_original_credentials_and_active_device():
     entry = {'eventId': 'late', 'message': 'buffered before finish'}
     assert client.post(url + '/logs:batch', json={**auth, 'entries': [entry]}).status_code == 200
     assert client.post(url + '/logs:batch', json={**auth, 'leaseGeneration': 999, 'entries': [entry]}).status_code == 409
-    client.post(f"/api/v1/agents/{auth['agentId']}/revoke")
+    assert client.post(f"/api/v1/agents/{auth['agentId']}/unbind", params={"username": "tester"}).status_code == 200
     assert client.post(url + '/logs:batch', json={**auth, 'entries': [entry]}).status_code == 409
 
 

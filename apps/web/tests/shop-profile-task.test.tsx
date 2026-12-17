@@ -5,6 +5,33 @@ import { ShopRoutingSettings, ShopBindings } from '../src/ShopRoutingSettings';
 
 afterEach(cleanup);
 
+it.each(['LEGACY', 'LOAD_BALANCED', 'FIXED_AGENT', 'SHOP_AFFINITY'])(
+  'applies optional login field visibility for %s', async (policy) => {
+    const login = { type: 'string', 'x-task-visible': true, 'x-task-hidden-when': ['SHOP_AFFINITY'] };
+    const parameterSchema = { type: 'object', required: ['product'], properties: {
+      product: { ...login, title: '商品名称' },
+      phone: { ...login, title: '登录手机号' },
+      password: { ...login, title: '登录密码', format: 'password' },
+    }};
+    const request = async (path: string) => {
+      if (path.endsWith('/versions')) return { items: [{ id: 'v1', version: '1', status: 'PUBLISHED', parameterSchema }] };
+      if (path.endsWith('/routing')) return { policy, config: { platform: 'ks', browserType: 'sincerely' } };
+      return { items: [] };
+    };
+    render(<TaskPlanModal open initialProcessId="p1" agents={[]} request={request as never}
+      processes={[{ id: 'p1', code: 'ks', name: '快手', enabled: true, routingPolicy: policy }]}
+      onCancel={vi.fn()} onCreated={vi.fn()} />);
+    if (policy === 'SHOP_AFFINITY') {
+      await screen.findByLabelText('店铺');
+      expect(screen.queryByLabelText('登录手机号')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('登录密码')).not.toBeInTheDocument();
+    } else {
+      expect(await screen.findByLabelText('登录密码')).toHaveAttribute('type', 'password');
+      expect(screen.getByLabelText('登录手机号')).toBeInTheDocument();
+    }
+    expect(screen.getByLabelText('商品名称')).toBeInTheDocument();
+  });
+
 it('selects originType for affinity without requiring a manually chosen Agent', async () => {
   const writes: unknown[] = [];
   const request = vi.fn(async (path: string, init?: RequestInit) => {

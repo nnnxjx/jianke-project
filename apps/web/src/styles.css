@@ -40,6 +40,23 @@ body { margin: 0; min-width: 320px; }
 .rpa-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
 .rpa-heading .ant-typography { margin: 0; }
 .rpa-actions { display: flex; justify-content: flex-end; margin-bottom: 16px; }
+.execution-detail .ant-modal-title,
+.execution-detail .ant-descriptions-item-content,
+.execution-detail .ant-table-cell { overflow-wrap: anywhere; }
+.execution-detail .ant-descriptions-item-label { white-space: nowrap; }
+.execution-detail .ant-tabs-content-holder { min-width: 0; }
+.execution-json {
+  margin: 0;
+  padding: 16px;
+  max-height: 50vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #f5f7fa;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  font: 13px/1.6 Consolas, monospace;
+}
 .channel-form { max-width: 600px; margin-top: 24px; }
 @media (max-width: 768px) {
   .content-area { padding: 16px; }

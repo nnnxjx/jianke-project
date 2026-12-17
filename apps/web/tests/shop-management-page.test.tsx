@@ -12,6 +12,42 @@ afterEach(() => {
 
 const shop = { originType: '003', shopName: '测试店', platform: 'tmall', platformName: '天猫' };
 
+it.each([false, true])('sends migration on HTTP without randomUUID (target rejected: %s)', async targetRejected => {
+  const getRandomValues = vi.fn((bytes: Uint8Array) => bytes.fill(0x7a));
+  vi.stubGlobal('crypto', { getRandomValues });
+  const path = '/api/v1/shop-agent-bindings/binding-1/migrations';
+  const request = vi.fn(async (url: string, _init?: RequestInit) => {
+    if (url === '/api/v1/shops') return { items: [shop] };
+    if (url === '/api/v1/shop-agent-bindings') {
+      return { items: [{ id: 'binding-1', originType: shop.originType, agentId: 'old-agent', revision: 3 }] };
+    }
+    if (url === '/api/v1/agents') return { items: [{ id: 'new-agent', name: '目标机器', status: 'ONLINE' }] };
+    if (url === path) {
+      if (targetRejected) throw new Error('AGENT_NOT_FOUND');
+      return { migrationId: 'migration-1' };
+    }
+    return { items: [] };
+  });
+
+  render(<ShopBindings request={request as never} />);
+  fireEvent.click(await screen.findByRole('button', { name: '迁移机器' }));
+  const dialog = await screen.findByRole('dialog');
+  fireEvent.mouseDown(within(dialog).getByRole('combobox'));
+  fireEvent.click(await screen.findByText('目标机器', { selector: '.ant-select-item-option-content' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: '开始迁移' }));
+
+  await waitFor(() => expect(request).toHaveBeenCalledWith(path, {
+    method: 'POST',
+    body: JSON.stringify({ targetAgentId: 'new-agent', expectedRevision: 3, requestId: '7a'.repeat(16) }),
+  }));
+  expect(getRandomValues).toHaveBeenCalledTimes(1);
+  if (targetRejected) {
+    expect(await within(dialog).findByText('目标机器不可用，请重新选择')).toBeInTheDocument();
+  } else {
+    expect(await within(dialog).findByRole('button', { name: '确认完成迁移' })).toBeInTheDocument();
+  }
+});
+
 it.each([
   ['SHOP_DIRECTORY_NOT_CONFIGURED', '店铺目录尚未配置，请联系管理员补齐 Nacos shop_directory'],
   ['SHOP_DIRECTORY_UNAVAILABLE', '店铺目录暂时不可用，请稍后重试'],

@@ -140,10 +140,10 @@ describe("RPA MVP console", () => {
     vi.stubGlobal('fetch', fetcher);
     render(<RpaMvpPage section="agents" />);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
-    expect(screen.getByText('ONLINE')).toBeInTheDocument();
+    expect(screen.getByText('在线')).toBeInTheDocument();
     stale = true;
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); await Promise.resolve(); });
-    expect(screen.getByText('OFFLINE')).toBeInTheDocument();
+    expect(screen.getByText('离线')).toBeInTheDocument();
     vi.useRealTimers();
   });
 
@@ -169,12 +169,15 @@ describe("RPA MVP console", () => {
     fireEvent.click(screen.getByRole("button", { name: "详情和日志" }));
     await waitFor(() => expect(screen.getByText("第一页日志")).toBeInTheDocument());
     expect(logRequests[0].searchParams.get("limit")).toBe("10");
+    expect(screen.getByRole("tab", { name: "执行日志", selected: true })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "输出结果" }));
     expect(screen.getByText("暂无业务结果，请查看状态和日志")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "执行日志" }));
     expect(document.querySelector(".ant-modal .ant-pagination-prev button")).toBeDisabled();
-    fireEvent.click(document.querySelector(".ant-modal .ant-pagination-item-2")!);
+    fireEvent.click(document.querySelector(".ant-modal .ant-pagination-item-2 a")!);
     await waitFor(() => expect(screen.getByText("第二条")).toBeInTheDocument());
     expect(document.querySelector(".ant-modal .ant-pagination-item-2")).toHaveClass("ant-pagination-item-active");
-    fireEvent.click(document.querySelector(".ant-modal .ant-pagination-item-1")!);
+    fireEvent.click(document.querySelector(".ant-modal .ant-pagination-item-1 a")!);
     await waitFor(() => expect(logRequests.at(-1)?.searchParams.get("afterSeq")).toBe("0"));
     await waitFor(() => expect(screen.getByText("第一页日志")).toBeInTheDocument());
     fireEvent.mouseDown(screen.getAllByRole("combobox").at(-1)!);
@@ -190,7 +193,7 @@ describe("RPA MVP console", () => {
       let payload: unknown = { items: [] };
       if (path === "/api/v1/task-plans") payload = { items: [{ id: "plan-1", name: "Excel 商品任务", triggerType: "IMMEDIATE", enabled: true, processVersionId: "version-id", processVersion: "0.1.0", executionTime: "2026-11-13T01:00:00Z" }] };
       if (path === "/api/v1/executions") payload = { items: [{ id: "exec-1", planId: "plan-1", processVersionId: "v1", status: "QUEUED", createdAt: "2026-11-13T01:00:00Z" }] };
-      if (path === "/api/v1/executions/exec-1") payload = { id: "exec-1", planId: "plan-1", processVersionId: "v1", status: "QUEUED", agentId: "agent-1", agentName: "执行机器01", inputSnapshot: { excelPath: "rpa-file://file-1" } };
+      if (path === "/api/v1/executions/exec-1") payload = { id: "exec-1", planId: "plan-1", processVersionId: "v1", status: "QUEUED", agentId: "agent-1", agentName: "执行机器01", inputSnapshot: { excelPath: "rpa-file://file-1" }, outputSnapshot: { message: "x".repeat(2000) } };
       if (path.endsWith("/logs")) payload = { items: [{ seq: 1, logSource: "PLATFORM", level: "INFO", event: "process.started", message: "流程 Python 子进程已启动", eventTime: "2026-11-13T01:00:01Z" }], nextCursor: 1, hasMore: false };
       return Promise.resolve(new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } }));
     }));
@@ -206,6 +209,10 @@ describe("RPA MVP console", () => {
     fireEvent.click(screen.getByRole("button", { name: "详情和日志" }));
     await waitFor(() => expect(screen.getByText("流程 Python 子进程已启动")).toBeInTheDocument());
     expect(screen.getByText("执行机器01 (agent-1)")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "输入参数" }));
+    expect(screen.getByText(/rpa-file:\/\/file-1/)).toHaveClass("execution-json");
+    fireEvent.click(screen.getByRole("tab", { name: "输出结果" }));
+    expect(screen.getByText(/x{2000}/)).toHaveClass("execution-json");
   });
 
   it("refreshes the plan execution status while the task-plan view is open", async () => {
@@ -237,7 +244,7 @@ describe("RPA MVP console", () => {
     render(<RpaMvpPage section="agents" />);
     fireEvent.click(screen.getByRole("button", { name: "生成绑定码" }));
     await waitFor(() => expect(screen.getByText("过期时间（北京时间）：2026/11/2 15:33:59")).toBeInTheDocument());
-    expect(screen.getByText("请在本机执行服务中使用此一次性绑定码：")).toBeInTheDocument();
+    expect(screen.getByText("请在桌面 Agent 中使用此一次性绑定码。")).toBeInTheDocument();
   });
 
 });

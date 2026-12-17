@@ -28,7 +28,8 @@ POST /api/v1/agents/bind/start
 POST /api/v1/agents/bind/complete
 POST /api/v1/agents/{agent_id}/heartbeat
 POST /api/v1/agents/{agent_id}/pause-receive
-POST /api/v1/agents/{agent_id}/revoke
+POST /api/v1/agents/{agent_id}/unbind
+DELETE /api/v1/agents/{agent_id}
 GET  /api/v1/agents?status=ONLINE
 ```
 
@@ -468,6 +469,8 @@ Excel 端点返回 `{id, reference, fileName, sha256, sizeBytes, contentType}`�
 
 Web 只提交 required 或显式 `x-task-visible: true` 参数。PDD `mode` 不属于平台任务请求；Agent 标记来源为 platform，流程按正式 publish 执行。本地调试的 mode 不改变平台执行的 publish 决策。
 
+可选字段可用 `x-task-hidden-when: [SHOP_AFFINITY]` 在匹配的分配策略下隐藏，优先于 `x-task-visible: true`。全局必填字段始终显示。该扩展只影响 Web 表单，服务端参数校验不变。
+
 
 ## 流程创建任务表单精简（2026-11-04）
 
@@ -504,6 +507,8 @@ Agent 操作日志 V1 的 GET 和 POST 均由网关验证 Basic。GET 可查询�
 
 新增能力按[实施契约](26-shop-profile-implementation.md)及[开发测试任务](../plans/2026-12-03-shop-profile-development-test-tasks.md)逐项交付。originType来自上游店铺目录；Web配置策略，同店跨流程/同机独立RPA共用受管理Profile。GET /api/v1/shops及SHOP_DIRECTORY_NOT_CONFIGURED、SHOP_DIRECTORY_UNAVAILABLE见实施契约。绑定/Profile/账号配置、迁移和浏览器接入仍按测试状态实施，旧流程/计划不自动改写。
 
+`POST /api/v1/shop-agent-bindings/{id}/migrations` 的 `requestId` 是 1 至 128 字符的幂等标识。Web 使用 32 位十六进制字符串，现有 UUID 请求标识仍兼容。目标机器不存在、已撤销、未完成绑定或等于当前机器时，开始迁移返回 `409 / AGENT_NOT_FOUND`。
+
 
 ### 桌面重新绑定调用约定（2026-12-03）
 沿用 POST /api/v1/agents/bind/complete（code/name/fingerprint）创建新 Agent，桌面重新绑定提交新指纹并使用响应 agentId/token 替换本地身份。旧记录、旧计划及执行不迁移。心跳返回 401 AGENT_TOKEN_INVALID 时桌面标记 REVOKED，提示使用新绑定码。Tauri bind_agent 本地命令新增 AGENT_BIND_BUSY（领取、执行或绑定中），其他失败保留原配置；UI 使用中文错误提示。
@@ -519,3 +524,15 @@ Agent 操作日志 V1 的 GET 和 POST 均由网关验证 Basic。GET 可查询�
 ## 登录方式精简与展示手机号（2026-12-07）
 
 PUT /api/v1/shops/{originType}/login-config的PASSWORD请求可带选填loginPhone，空字符串清空；GET继续回显。POST /api/v1/executions/{executionId}/shop-login-context在PASSWORD下固定loginPhone=""、otpChannelId=null，仅管理界面使用手机号。历史SMS读取/执行兼容保留，Web停止新增SMS配置，不自动修改旧配置。username query、expectedRevision和密码保存契约不变。
+
+## 机器人解绑、重绑和删除
+
+- POST /api/v1/agents/bind-codes 接受可选 JSON {"targetAgentId":"..."}，仅可为已解绑且未删除的记录签发专用码。
+- POST /api/v1/agents/bind/complete 兑换专用码时返回原 agentId、新 token 和原 name。失效、过期或已用的码返回 409 BIND_CODE_INVALID，已占用的指纹返回 409 AGENT_FINGERPRINT_CONFLICT。
+- POST /api/v1/agents/{agentId}/unbind 作废凭证并返回 REVOKED。兼容路径 /revoke 使用相同语义。运行中执行返回 409 AGENT_HAS_RUNNING_EXECUTIONS。
+- DELETE /api/v1/agents/{agentId} 返回 {"agentId":"...","deleted":true}。未解绑返回 409 AGENT_NOT_UNBOUND，有效定时计划或未结束的已分配任务返回 409 AGENT_HAS_ACTIVE_WORK。
+- 目标不存在或已删除返回 404 AGENT_NOT_FOUND。管理写接口缺失或空白 query username 返回 USERNAME_REQUIRED。成功解绑与删除重复提交保持同一结果。
+
+## 店铺任务领取异常隔离
+
+POST /api/v1/executions/claim 对失效候选记录执行错误码 SHOP_NOT_FOUND、SHOP_PLATFORM_MISMATCH、SHOP_DIRECTORY_IDENTITY_CHANGED、SHOP_BINDING_REVISION_CHANGED 或 SHOP_AGENT_UNAVAILABLE。Profile 未就绪沿用 SHOP_BINDING_REVISION_CHANGED，未登记的校验 ValueError 统一记录 SHOP_VALIDATION_FAILED。仅 SHOP_BINDING_MIGRATING 保留排队，继续领取下一条。无可领取任务返回 200 和 {"execution":null}。Agent 自身未就绪仍返回 409 AGENT_NOT_READY。

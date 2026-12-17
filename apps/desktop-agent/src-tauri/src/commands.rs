@@ -188,7 +188,7 @@ pub async fn bind_agent(
             .and_then(|v| v.as_str())
             .ok_or("AGENT_BIND_RESPONSE_INVALID")?
             .into(),
-        name: name.trim().into(),
+        name: body.get("name").and_then(Value::as_str).unwrap_or(name.trim()).into(),
         fingerprint,
     };
     state.replace_binding(creds, |value| {

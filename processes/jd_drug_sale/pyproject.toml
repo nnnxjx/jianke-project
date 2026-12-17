@@ -1,6 +1,6 @@
 [project]
 name = "jd-drug-sale"
-version = "0.1.1"
+version = "0.1.2"
 description = "京东药品普通发品 RPA 流程"
 requires-python = ">=3.12,<3.13"
 dependencies = [

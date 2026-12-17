@@ -7,6 +7,47 @@ sys.path.insert(0, str(ROOT / "src"))
 import main as entry
 
 
+def test_managed_password_reaches_bot_without_sms_or_persisted_password(tmp_path, monkeypatch):
+    source = tmp_path / "douyin.xlsx"
+    source.touch()
+    input_path = tmp_path / "input.json"
+    input_path.write_text(json.dumps({"excelPath": str(source), "loginPhone": "13800138000"}))
+    spec = tmp_path / "browser.json"
+    spec.write_text(json.dumps({
+        "managedProfile": True, "profileId": "01KAAAAAAA0000000000000000",
+        "originType": "003", "shopName": "Target", "platform": "douyin",
+        "browserType": "sincerely", "generation": 1, "environmentRevision": 1,
+        "serviceScope": "https://center.test",
+    }))
+    credentials = tmp_path / "shop-login.json"
+    credentials.write_text(json.dumps({
+        "configured": True, "originType": "003", "loginMethod": "PASSWORD",
+        "loginAccount": "fixture@example.invalid", "password": "fixture-password",
+    }))
+    monkeypatch.setenv("RPA_BROWSER_SPEC_FILE", str(spec))
+    monkeypatch.setenv("RPA_SHOP_LOGIN_FILE", str(credentials))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "user"))
+    monkeypatch.chdir(tmp_path)
+    observed = {}
+
+    class FakeBot:
+        def __init__(self, *args, **kwargs):
+            observed.update(kwargs)
+            self.error_message = ""
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(entry, "DouyinSale", FakeBot)
+    result_path = tmp_path / "result.json"
+    assert entry.main(["--input", str(input_path), "--output", str(result_path)]) == 0
+    assert observed["shop_account"].password == "fixture-password"
+    assert observed["shop_name"] == "Target"
+    assert observed["otp_client"] is None
+    assert not credentials.exists()
+    assert "fixture-password" not in result_path.read_text(encoding="utf-8")
+
+
 def test_main_uses_input_json_and_writes_both_excels(tmp_path, monkeypatch):
     source = tmp_path / "douyin.xlsx"
     source.write_bytes(b"source")

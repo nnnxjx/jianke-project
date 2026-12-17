@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS agent_device (
   id VARCHAR(26) NOT NULL COMMENT 'Agent 设备主键，应用生成的 ULID',
   name VARCHAR(128) NOT NULL COMMENT '设备显示名称',
   fingerprint VARCHAR(256) NOT NULL COMMENT '设备指纹，用于识别同一台机器',
-  fingerprint_hash CHAR(64) NOT NULL COMMENT '设备指纹 SHA-256，用于唯一索引和快速查询',
+  fingerprint_hash CHAR(64) NULL COMMENT '设备指纹 SHA-256，用于唯一索引和快速查询',
   agent_version VARCHAR(64) NOT NULL DEFAULT '' COMMENT 'Agent 客户端版本',
   status ENUM('PENDING','ONLINE','OFFLINE','REVOKED') NOT NULL DEFAULT 'PENDING' COMMENT '设备连接状态',
   receive_enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否允许领取新任务',
@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS agent_device (
   browsers_json JSON NOT NULL COMMENT 'Chrome/Sincerely 的版本、路径和支持协议',
   interactive_session TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否存在可操作的 Windows 用户会话',
   last_seen_at DATETIME(6) NULL COMMENT '最近一次心跳时间，UTC',
+  deleted_at DATETIME(6) NULL COMMENT '删除时间 UTC',
   token_hash CHAR(64) NULL COMMENT '设备 Token 的 SHA-256 哈希，服务端不保存明文',
   created_at DATETIME(6) NOT NULL COMMENT '设备创建时间，UTC',
   updated_at DATETIME(6) NOT NULL COMMENT '设备信息更新时间，UTC',
@@ -63,11 +64,13 @@ CREATE TABLE IF NOT EXISTS agent_bind_code (
   created_at DATETIME(6) NOT NULL COMMENT '绑定码创建时间，UTC',
   expires_at DATETIME(6) NOT NULL COMMENT '绑定码过期时间，UTC',
   used_at DATETIME(6) NULL COMMENT '绑定码兑换时间，UTC',
+  target_agent_id VARCHAR(26) NULL COMMENT '重新绑定目标机器人 ID',
   used_agent_id VARCHAR(26) NULL COMMENT '兑换该绑定码的 Agent ID',
   PRIMARY KEY (id),
   UNIQUE KEY uk_agent_bind_code_hash (code_hash),
   KEY ix_agent_bind_code_expiry (expires_at, used_at),
-  KEY ix_agent_bind_code_agent (used_agent_id)
+  KEY ix_agent_bind_code_agent (used_agent_id),
+  KEY ix_agent_bind_code_target_agent (target_agent_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent一次性绑定码表';
 
 CREATE TABLE IF NOT EXISTS task_plan (

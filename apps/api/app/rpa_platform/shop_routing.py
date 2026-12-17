@@ -78,7 +78,7 @@ def update_policy(repository, process_id, policy, config, revision, actor):
 
 
 def _choose_agent(conn, requested):
-    available = conn.execute(select(agent_device).where(agent_device.c.status != 'REVOKED',
+    available = conn.execute(select(agent_device).where(agent_device.c.status == 'ONLINE',
         agent_device.c.token_hash.is_not(None)).order_by(agent_device.c.id).with_for_update()).mappings().all()
     if requested:
         if not any(a['id'] == requested for a in available):
@@ -100,6 +100,10 @@ def resolve(repository, conn, process_id, version, origin, requested_agent, brow
     row = conn.execute(select(process).where(process.c.id == process_id).with_for_update()).mappings().one()
     policy = row['routing_policy']
     if policy == 'LEGACY':
+        if requested_agent:
+            agent = repository._lock_agent(conn, requested_agent)
+            if agent is not None and agent['deleted_at'] is not None:
+                raise ValueError('AGENT_NOT_FOUND')
         return {'agent_id': requested_agent, 'browser_json': browser or {}}
     if policy in ('LOAD_BALANCED', 'FIXED_AGENT'):
         if policy == 'FIXED_AGENT' and not requested_agent:
@@ -139,7 +143,7 @@ def resolve(repository, conn, process_id, version, origin, requested_agent, brow
         raise ValueError('SHOP_BINDING_MIGRATING')
     if requested_agent and requested_agent != binding['agent_id']:
         raise ValueError('SHOP_AGENT_CONFLICT')
-    device = conn.execute(select(agent_device).where(agent_device.c.id == binding['agent_id'])).mappings().first()
+    device = repository._lock_agent(conn, binding['agent_id'])
     if device is None or device['status'] == 'REVOKED' or not device['token_hash']:
         raise ValueError('SHOP_AGENT_UNAVAILABLE')
     # Locking read sees the concurrent winner under MySQL REPEATABLE READ.
@@ -207,8 +211,8 @@ def assert_binding(conn, execution):
     binding = conn.execute(select(shop_agent_binding).where(shop_agent_binding.c.id == execution['shop_binding_id']).with_for_update()).mappings().first()
     profile = conn.execute(select(shop_browser_profile).where(shop_browser_profile.c.id == execution['profile_id']).with_for_update()).mappings().first()
     if (binding is None or profile is None or binding['revision'] != execution['binding_revision']
-            or binding['agent_id'] != execution['agent_id'] or profile['status'] != 'READY'
-            or binding['origin_type'] != execution['origin_type'] or profile['origin_type'] != execution['origin_type']
+            or binding['agent_id'] != execution['agent_id']
+            or binding['origin_type'] != execution['origin_type'] or profile['origin_type'] != execution['origin_type']or profile['status'] != 'READY'
             or (execution.get('profile_generation') is not None and profile['generation'] != execution['profile_generation'])):
         raise ValueError('SHOP_BINDING_REVISION_CHANGED')
     if binding['status'] != 'ACTIVE':

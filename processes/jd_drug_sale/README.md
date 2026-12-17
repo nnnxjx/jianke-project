@@ -22,8 +22,8 @@ python src/main.py --input input.json --output result.json
 在仓库根目录生成并校验带预检默认配置的流程 ZIP，然后用该 ZIP 发布。
 
 ```powershell
-python processes/jd_drug_sale/build_package.py --output target/jd-drug-sale-0.1.1.zip
-python apps/process-cli/rpa-process.py validate target/jd-drug-sale-0.1.1.zip
+python processes/jd_drug_sale/build_package.py --output target/jd-drug-sale-0.1.2.zip
+python apps/process-cli/rpa-process.py validate target/jd-drug-sale-0.1.2.zip
 ```
 
 ## Windows 运营版单文件 EXE
@@ -34,4 +34,4 @@ python apps/process-cli/rpa-process.py validate target/jd-drug-sale-0.1.1.zip
 uv run --project . --with pyinstaller==6.19.0 python -m PyInstaller jd-drug-sale.spec --noconfirm --clean
 ```
 
-产物为 `dist/jd-drug-sale-0.1.1.exe`。运营同事将商品表放到 EXE 同级并命名为 `jd.xlsx`，然后双击 EXE。首次运行会生成可修改的 `input.json`。浏览器启动后优先复用同类型的旧版极致建品登录缓存，未登录或登录态失效时在弹出的窗口手动登录。更多说明见 `operator/README.txt`。
+产物为 `dist/jd-drug-sale-0.1.2.exe`。运营同事将商品表放到 EXE 同级并命名为 `jd.xlsx`，然后双击 EXE。首次运行会生成可修改的 `input.json`。浏览器启动后优先复用同类型的旧版极致建品登录缓存，未登录或登录态失效时在弹出的窗口手动登录。更多说明见 `operator/README.txt`。

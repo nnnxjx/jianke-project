@@ -3,6 +3,8 @@ import re
 import sys
 import time
 from collections import Counter
+
+from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
@@ -26,10 +28,19 @@ from common.utils.driver import Driver, sincerely_detection, set_page_zoom, undr
 from .login import LoginError
 from .session import ensure_shop_session
 from .shop_switch import ShopSwitchError, open_user_entry
-from .shops import ShopConfigError, ShopProfile, profile_root, shop_profile_dir
+from .shops import ShopConfigError, sms_profile
 
 
 MAX_IMAGE_UPLOAD_COUNT = 9
+
+SHOP_INFO_URL = "https://s.kwaixiaodian.com/zone/shop/info/index"
+SHOP_INFO_NAME_JS = r"""
+const names = [...document.querySelectorAll('.innertd.using')]
+    .filter(e => e.getClientRects().length && getComputedStyle(e).visibility === 'visible'
+        && e.parentElement.previousElementSibling?.innerText?.trim() === '店铺名称')
+    .map(e => e.innerText.trim()).filter(Boolean);
+return names.length === 1 ? names[0] : '';
+"""
 
 # 快手「商品短标题」输入框（基础信息模块内，placeholder：支持2-10个字（4-20个字符））
 SHORT_TITLE_KEYWORD_XPATH = (
@@ -41,6 +52,17 @@ SHORT_TITLE_MAX_WIDTH = 20
 # 头像下拉里的店铺名。菜单虽然是 syt-main-dropdown-hidden 隐藏态，
 # 但节点已经渲染，用 textContent 能读到（element.text 对隐藏元素返回空）。
 SHOP_NAME_DOM_JS = r"""
+// 只接受页头可见的当前店名，不从店铺切换列表或弹窗里挑选候选项。
+const current = new Set();
+for (const node of document.querySelectorAll(
+  ':is(header,[role="banner"],#DropDownContainer) :is([class*="shopName"],[class*="shop-name"],[class*="shop_name"])'
+)) {
+  if (!node.getClientRects().length || getComputedStyle(node).visibility !== 'visible') continue;
+  if (node.closest('[role="dialog"],[role="menu"],[role="listbox"],[class*="shopList"],[class*="shop-list"],[class*="shopItem"],[class*="shop-item"]')) continue;
+  const text = (node.textContent || '').trim();
+  if (text && text.length <= 40 && !text.includes('...') && !text.includes('…')) current.add(text);
+}
+if (current.size === 1) return [...current];
 const selectors = [
   '.header-popover-info__username',
   '[class*="header-popover-info__username"]',
@@ -161,14 +183,7 @@ class KuaishouSaleSelenium:
 
     @staticmethod
     def _default_shop_profile():
-        """没有店铺配置时退化成单账号模式，缓存目录用 ks_default。"""
-        phone = os.getenv("KS_LOGIN_PHONE", "").strip()
-        return ShopProfile(
-            shop_name="",
-            phone=phone,
-            role=os.getenv("KS_LOGIN_ROLE", "staff").strip().lower() or "staff",
-            profile_dir=shop_profile_dir("", phone, root=profile_root()),
-        )
+        return sms_profile({}, None)
 
     def save_results(self, df):
         base.writeFiles(self.excel, df)
@@ -231,21 +246,42 @@ class KuaishouSaleSelenium:
     def wait_for_element(self, xpath, timeout=10):
         return self.driver.wait_for_element(xpath, timeout)
 
-    @property
-    def login_phone(self):
-        """登录手机号：由运行环境注入（KS_LOGIN_PHONE），不写进包和参数文件。"""
-        return os.getenv("KS_LOGIN_PHONE", "").strip()
+    def _read_zone_shop(self):
+        """工作台页头只显示员工昵称，在临时页核对使用中的店名。"""
+        browser = self.browser
+        original = browser.current_window_handle
+
+        def current_name(driver):
+            if driver.current_url.split("?", 1)[0].rstrip("/") != SHOP_INFO_URL:
+                return ""
+            # 接口返回前，使用中一栏会先渲染「未填写」。
+            name = normalize_shop_name(driver.execute_script(SHOP_INFO_NAME_JS) or "")
+            return "" if name in {"未填写", "-", "--"} else name
+
+        try:
+            browser.switch_to.new_window("tab")
+            try:
+                browser.get(SHOP_INFO_URL)
+                name = WebDriverWait(browser, 12).until(current_name)
+            finally:
+                try:
+                    browser.close()
+                finally:
+                    browser.switch_to.window(original)
+        except WebDriverException:
+            raise ShopSwitchError(
+                "SHOP_NAME_UNAVAILABLE", "无法读取快手店铺名称，请检查「店铺信息设置」页面和员工权限，已停止上架"
+            ) from None
+        self.log_step("店铺名来源", "店铺信息设置")
+        return name
 
     def resolve_shop_name(self):
-        """读取当前登录店铺名，多个来源依次兜底。
+        """小店工作台核对店铺信息，旧版生意通沿用头像和存储识别。"""
+        if self.browser.current_url.startswith("https://s.kwaixiaodian.com/zone/"):
+            if not self.browser.execute_script("return !!document.querySelector('.kwaishop_seller_main_pc_header')"):
+                return ""
+            return self._read_zone_shop()
 
-        1. 头像下拉里的 ``.header-popover-info__username``（隐藏节点用 textContent 读）
-        2. 浏览器本地存储 / 全局状态里的 shopName 等字段
-        3. 用平台店铺配置校验候选，避免误把菜单文字当成店铺名
-
-        生意通改版后旧的 ``#DropDownContainer .showCondition`` 已失效，
-        之前会死等 600 秒；现在每步都限时，拿不到就快速返回空。
-        """
         dom_candidates = self._js_list(SHOP_NAME_DOM_JS)
         if not dom_candidates:
             # 弹层是 hover 后才渲染的，先悬停右上角头像再读一次
@@ -272,7 +308,7 @@ class KuaishouSaleSelenium:
             title = ""
         self.log_step(
             "店铺名未找到",
-            f"标题={title!r} DOM候选={dom_candidates[:5]} 存储候选={storage_candidates[:5]}",
+            f"标题={title!r} DOM候选数={len(dom_candidates)} 存储候选数={len(storage_candidates)}",
         )
         return ""
 
@@ -493,8 +529,15 @@ class KuaishouSaleSelenium:
                 return
 
             # 进入业务页后再复核一次店铺，防止登录/切店后串店
-            confirmed = self.resolve_shop_name()
-            if confirmed and confirmed != shop_name:
+            try:
+                confirmed = self.resolve_shop_name()
+                if not confirmed:
+                    raise ShopSwitchError("SHOP_NAME_UNAVAILABLE", "商品管理页未能确认当前店铺，已停止上架")
+            except ShopSwitchError as exc:
+                self.set_error(exc.message, exc.code)
+                self.log_step("店铺复核失败", f"{exc.code} {exc.message}")
+                return
+            if confirmed != shop_name:
                 self.set_error(
                     f"商品管理页店铺为「{confirmed}」，与目标店铺「{shop_name}」不一致，已终止",
                     "SHOP_MISMATCH",
@@ -511,6 +554,7 @@ class KuaishouSaleSelenium:
                     continue
                 started = time.monotonic()
                 try:
+                    self.current_item_summary = self._format_item_summary(row)
                     decision = self.banned_preflight.check(
                         product_code_from_row(row, "商品ID")
                     )
@@ -539,7 +583,6 @@ class KuaishouSaleSelenium:
 
                     self.error_message = ""
                     time.sleep(2)
-                    self.current_item_summary = self._format_item_summary(row)
                     brand = row["品牌"] if "品牌" in df.columns else ""
                     packing = row["商品规格"] if "商品规格" in df.columns else ""
                     generic_name = row["通用名"] if "通用名" in df.columns else ""

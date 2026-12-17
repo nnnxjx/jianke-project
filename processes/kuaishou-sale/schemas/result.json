@@ -16,11 +16,7 @@
     },
     "shopName": {
       "type": "string",
-      "description": "本次执行的目标店铺名称（平台参数 shopName）"
-    },
-    "phoneMasked": {
-      "type": "string",
-      "description": "本次登录使用的子账号手机号（脱敏）"
+      "description": "本次执行的目标店铺名称"
     },
     "cacheStatus": {
       "type": "string",

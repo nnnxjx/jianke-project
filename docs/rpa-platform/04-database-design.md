@@ -506,3 +506,11 @@ Agent 操作日志 V1 的接口、模型和服务身份边界见 [Agent 操作�
 复用shop_login_config.login_phone保存选填展示信息，无字段/表/索引/迁移变化，旧数据不批量改写。
 
 2026-12-08凭据模型修订：015历史迁移保持不变；016删除旧credential_ref列。唯一密码列为password_ciphertext，API需先确认旧credential_ref无非空数据；如有数据先页面录入后再迁移。
+
+## 机器人解绑、重绑和删除
+
+迁移 017 将 agent_device.fingerprint_hash 改为可空，并新增 deleted_at DATETIME(6) 记录删除时间 UTC。删除清空哈希以释放唯一键，保留历史记录。agent_bind_code.target_agent_id VARCHAR(26) 可空。逻辑 ER 关系为 agent_device 1 ← 0..N agent_bind_code（target_agent_id），无物理外键。
+
+## 店铺任务领取异常隔离
+
+领取前店铺校验失败复用 task_execution 的 error_code、error_message、finished_at，保留 started_at 为空，不分配租约，无需迁移。

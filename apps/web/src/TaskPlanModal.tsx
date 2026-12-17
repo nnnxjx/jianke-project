@@ -12,6 +12,7 @@ type Schema = {
   required?: string[]; properties?: Record<string, Schema>; minimum?: number; maximum?: number;
   minLength?: number; maxLength?: number; $schema?: string; format?: string;
   "x-task-visible"?: boolean;
+  "x-task-hidden-when"?: string[];
 };
 type Version = { id: string; version: string; status: string; parameterSchema: Schema };
 type Props = {
@@ -130,8 +131,12 @@ export function TaskPlanModal({ open, initialProcessId, processes, agents, reque
   }, [open, processId, reload]);
 
   const schema = version?.parameterSchema ?? {};
-  const fields = Object.entries(schema.properties ?? {}).filter(([key, field]) =>
-    schema.required?.includes(key) || field['x-task-visible'] === true);
+  const fields = Object.entries(schema.properties ?? {}).filter(([key, field]) => {
+    if (schema.required?.includes(key)) return true;
+    const hiddenWhen = field['x-task-hidden-when'];
+    return field['x-task-visible'] === true &&
+      !(Array.isArray(hiddenWhen) && hiddenWhen.includes(routing.policy));
+  });
   const fixedProcess = initialProcessId ? processes.find((item) => item.id === initialProcessId) : undefined;
   const submit = async () => {
     let values;
@@ -247,6 +252,7 @@ export function TaskPlanModal({ open, initialProcessId, processes, agents, reque
         {fields.map(([key, field]) => <Form.Item key={`${version.id}:${key}`} name={['inputs', key]} label={field.title || key} extra={<><Typography.Text type="secondary">类型：{typeName(key, field)}</Typography.Text>{field.description && <div>{field.description}</div>}</>}
           rules={[{ required: schema.required?.includes(key), message: `请填写 ${field.title || key}` }]}>
           {isExcel(key, field) ? <ExcelParameterInput title={field.title || key} uploadByDefault={field.format === 'excel'} upload={(file) => uploadFile(key, file)} release={releaseDraft} busy={uploading > 0} />
+            : field.type === 'string' && field.format === 'password' ? <Input.Password autoComplete="new-password" maxLength={field.maxLength} />
             : field.enum ? <Select allowClear options={field.enum.map((value) => ({ value: value as string, label: String(value) }))} />
             : field.type === 'boolean' ? <Select allowClear options={[{ value: true, label: '是' }, { value: false, label: '否' }]} />
             : field.type === 'number' || field.type === 'integer' ? <InputNumber style={{ width: '100%' }} precision={field.type === 'integer' ? 0 : undefined} min={field.minimum} max={field.maximum} />

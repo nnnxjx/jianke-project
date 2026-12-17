@@ -40,7 +40,7 @@ it('allows an already bound device to edit config and replace the old ID with a 
 it('opens recovery when the center has revoked the current binding', async () => {
   status.bindingStatus = 'REVOKED'; status.agentStatus = 'OFFLINE';
   await openSettings();
-  expect(screen.getAllByText(/已撤销/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/已解绑/).length).toBeGreaterThan(0);
   expect(screen.getByLabelText('一次性绑定码')).toBeTruthy();
 });
 

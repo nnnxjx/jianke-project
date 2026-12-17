@@ -1,13 +1,4 @@
-"""快手多店铺的缓存目录与账号解析。
-
-平台任务参数只传店铺名称，账号（子账号手机号）从本地 ``shops.json`` 读取。
-每个店铺一份独立 Chromium profile，放在系统默认目录下的独立文件夹里：
-
-    %LOCALAPPDATA%\\RpaKuaishou\\profiles\\ks_<店铺安全名>
-
-同名店铺复用同一份缓存；缓存失效时才触发短信登录。缺失配置直接报错，
-不允许猜账号，避免把 A 店商品上到 B 店。
-"""
+"""快手店铺会话和本地缓存管理。"""
 
 from __future__ import annotations
 
@@ -19,7 +10,7 @@ import re
 import shutil
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 DEFAULT_PROFILE_ROOT_NAME = "RpaKuaishou"
 DEFAULT_SHOP_CONFIG_NAME = "shops.json"
@@ -41,13 +32,51 @@ class ShopProfile:
     """一次执行对应的店铺会话。"""
 
     shop_name: str
-    phone: str
+    phone: str = field(repr=False)
     role: str
     profile_dir: str
+    channel_id: str = ""
+    manual_sms: bool = False
 
     @property
     def phone_masked(self) -> str:
         return mask_phone(self.phone)
+
+
+def sms_profile(inputs: dict, spec: dict | None) -> ShopProfile:
+    """共享模式完全由租约决定身份，本地模式按手机号和店铺隔离缓存。"""
+    manual_sms = False
+    if spec is not None:
+        from rpa_sdk import profiles
+        from rpa_sdk.shop import ShopAccountError, current_account
+
+        name = str(spec.get("shopName") or "").strip()
+        if not name or spec.get("platform") != "ks":
+            raise ShopConfigError("SHOP_IDENTITY_INVALID", "缺少快手店铺名称或平台不匹配")
+        try:
+            credentials = current_account(required=False)
+        except ShopAccountError as exc:
+            raise ShopConfigError(exc.code, "无法读取当前店铺的登录配置") from None
+        phone = channel = ""
+        if credentials and credentials.login_method == "SMS":
+            phone = credentials.login_phone
+            channel = credentials.otp_channel_id or ""
+        elif credentials and credentials.login_method == "PASSWORD":
+            manual_sms = True
+            candidate = credentials.login_account.strip()
+            if re.fullmatch(r"(?:\+?86)?1[0-9]{10}", candidate):
+                phone = candidate
+        directory = str(profiles.describe(spec).path)
+    else:
+        name = str(inputs.get("shopName") or os.getenv("KS_SHOP_NAME", "")).strip()
+        phone = inputs.get("loginPhone") or inputs.get("phone") or os.getenv("KS_LOGIN_PHONE", "")
+        channel = inputs.get("otpChannelId") or os.getenv("KS_OTP_CHANNEL_ID", "")
+    phone = re.sub(r"^\+?86", "", str(phone).strip())
+    if spec is None:
+        digest = hashlib.sha256(phone.encode()).hexdigest()[:16]
+        directory = os.path.join(profile_root(), f"ks_sms_{digest}_{shop_dir_key(name)}")
+    return ShopProfile(shop_name=name, phone=phone, role="staff", profile_dir=directory,
+                       channel_id=str(channel).strip(), manual_sms=manual_sms)
 
 
 def mask_phone(phone: str) -> str:

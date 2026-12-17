@@ -9,6 +9,8 @@ from datetime import datetime, timezone
 from urllib.parse import quote, urlsplit
 
 import requests
+from rpa_sdk import profiles
+from rpa_sdk.shop import ShopAccountError, current_account
 from selenium.common.exceptions import (
     ElementClickInterceptedException,
     ElementNotInteractableException,
@@ -77,12 +79,38 @@ class LoginSettings:
     password: str = field(default="", repr=False)
 
     @classmethod
-    def from_input(cls, config):
+    def from_runtime(cls, config):
+        spec = profiles.managed()
+        if spec is None:
+            if os.getenv("RPA_EXECUTION_SOURCE") == "platform":
+                raise LoginError("SHOP_CONTEXT_REQUIRED", "天猫平台任务须启用店铺固定并选择店铺")
+            return cls.from_input(config)
+
+        shop_name = spec.get("shopName")
+        if spec.get("platform") != "tmall" or not isinstance(shop_name, str) or not shop_name.strip():
+            raise LoginError("SHOP_LOGIN_CONTEXT_INVALID", "天猫任务缺少有效的店铺身份")
+        try:
+            account = current_account(required=False)
+        except ShopAccountError as exc:
+            raise LoginError(exc.code, "无法读取当前店铺的登录配置") from None
+
+        login_config = {"shopName": shop_name, "waitLoginSeconds": config.get("waitLoginSeconds", 300)}
+        if account is not None and account.login_method == "PASSWORD":
+            login_config.update(
+                loginAccount=account.login_account,
+                loginPassword=account.password,
+                loginPhone=account.login_phone,
+                otpChannelId=account.otp_channel_id or "",
+            )
+        return cls.from_input(login_config, use_local_env=False)
+
+    @classmethod
+    def from_input(cls, config, *, use_local_env=True):
         password = config.get("loginPassword", "")
         account = config.get("loginAccount", "")
-        phone = config.get("loginPhone") or os.getenv("TMALL_LOGIN_PHONE", "")
+        phone = config.get("loginPhone") or (os.getenv("TMALL_LOGIN_PHONE", "") if use_local_env else "")
         shop = config.get("shopName", "")
-        channel = config.get("otpChannelId") or os.getenv("TMALL_OTP_CHANNEL_ID", "")
+        channel = config.get("otpChannelId") or (os.getenv("TMALL_OTP_CHANNEL_ID", "") if use_local_env else "")
         if not all(isinstance(value, str) for value in (phone, shop, channel, account, password)):
             raise LoginError("LOGIN_CONFIG_INVALID", "登录参数须为字符串")
         account = account.strip()
@@ -367,7 +395,7 @@ def _send_and_fetch_code(settings, send, check_challenge, *, sent_after=None):
         channel_id, queue_id = (settings.channel_id, None) if settings.channel_id else _find_otp_channel(
             session, api, settings.phone,
         )
-        from rpa_sdk import profiles, OtpClient, RequestsTransport
+        from rpa_sdk import OtpClient, RequestsTransport
         if profiles.managed():
             def check_cancelled():
                 check_challenge()

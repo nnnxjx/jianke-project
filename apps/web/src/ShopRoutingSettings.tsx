@@ -152,17 +152,31 @@ export function ShopBindings({request, refreshKey = 0}: {request:Request; refres
   </Card></>;
 }
 
+function migrationRequestId() {
+  // getRandomValues is available on intranet HTTP pages as well as HTTPS.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 function MigrationSettings({binding,request,onClose}:{binding:Record<string,unknown>;request:Request;onClose:()=>void}) {
   const [agents,setAgents]=useState<{id:string;name:string;status:string}[]>([]);const [target,setTarget]=useState<string>();
   const [migrationId,setMigrationId]=useState<string>(String(binding.migrationId??''));const [error,setError]=useState('');const [busy,setBusy]=useState(false);
   const [confirm,setConfirm]=useState(false);
   useEffect(()=>{request<{items:{id:string;name:string;status:string}[]}>('/api/v1/agents').then(r=>setAgents(r.items)).catch(()=>setError('机器列表加载失败'));},[]);
   const perform=async(action:string)=>{setBusy(true);setError('');try{
-    const body=action==='migrations'?{targetAgentId:target,expectedRevision:binding.revision,requestId:crypto.randomUUID()}:
+    const body=action==='migrations'?{targetAgentId:target,expectedRevision:binding.revision,requestId:migrationRequestId()}:
       {migrationId,expectedRevision:binding.revision,oldEnvironmentStopped:confirm,targetLoginVerified:confirm};
     const result=await request<{migrationId:string}>(`/api/v1/shop-agent-bindings/${binding.id}/${action}`,{method:'POST',body:JSON.stringify(body)});
     if(action==='migrations')setMigrationId(result.migrationId);else onClose();
-  }catch(e){const code=e instanceof Error?e.message:'';setError(({SHOP_BINDING_ACTIVE_EXECUTIONS:'仍有待运行/运行任务，请取消或等待完成后再提交',SHOP_BINDING_REVISION_CHANGED:'绑定已改变，请关闭并重新打开',SHOP_MIGRATION_CONFIRMATION_REQUIRED:'请确认旧机停止及目标登录环境'} as Record<string,string>)[code]??'迁移操作失败');}finally{setBusy(false);}};
+  }catch(e){
+    const code=e instanceof Error?e.message:'';
+    setError(({
+      AGENT_NOT_FOUND:'目标机器不可用，请重新选择',
+      SHOP_BINDING_ACTIVE_EXECUTIONS:'仍有待运行/运行任务，请取消或等待完成后再提交',
+      SHOP_BINDING_REVISION_CHANGED:'绑定已改变，请关闭并重新打开',
+      SHOP_MIGRATION_CONFIRMATION_REQUIRED:'请确认旧机停止及目标登录环境',
+    } as Record<string,string>)[code]??'迁移操作失败');
+  }finally{setBusy(false);}};
   return <Modal title={`迁移店铺：${binding.originType}`} open onCancel={onClose} footer={null}>
     {error&&<Alert type="error" title={error}/>}
     <Typography.Paragraph>开始后暂停该店新任务，待现有任务排空，并人工确认旧环境停止。新机器需要重新核对登录；历史执行保留。</Typography.Paragraph>

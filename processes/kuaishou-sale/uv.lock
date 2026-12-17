@@ -611,7 +611,7 @@ dependencies = [
     { name = "requests" },
 ]
 wheels = [
-    { filename = "rpa_sdk-0.3.0-py3-none-any.whl", hash = "sha256:364df861c16137de45e639bfeb723000ee4e45a58102ca60b8e59d5339388355" },
+    { filename = "rpa_sdk-0.3.0-py3-none-any.whl", hash = "sha256:c9e62879217423d8e59b5292affae463c8c788a9422d8341b43f976cea6a552f" },
 ]
 
 [package.metadata]

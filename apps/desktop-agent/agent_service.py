@@ -22,8 +22,10 @@ def bind_machine(client: BindClient, store: CredentialStore, *, base_url: str, c
     agent_id, token = response.get('agentId'), response.get('token')
     if not isinstance(agent_id, str) or not agent_id or not isinstance(token, str) or not token:
         raise RuntimeError('AGENT_BIND_RESPONSE_INVALID')
-    store.save(AgentCredentials(base_url=base_url, agent_id=agent_id, token=token, name=name, fingerprint=fingerprint))
-    return {'agentId': agent_id, 'name': name, 'bound': True}
+    server_name = response.get("name")
+    bound_name = server_name if isinstance(server_name, str) and server_name else name
+    store.save(AgentCredentials(base_url=base_url, agent_id=agent_id, token=token, name=bound_name, fingerprint=fingerprint))
+    return {'agentId': agent_id, 'name': bound_name, 'bound': True}
 
 
 @dataclass(frozen=True)

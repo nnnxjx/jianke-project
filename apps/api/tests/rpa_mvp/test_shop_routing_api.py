@@ -192,8 +192,117 @@ def test_removed_shop_cannot_start_already_queued_execution(shop_client,upstream
     upstream[0]['payload']={'success':True,'data':[]}
     client.app.state.shop_directory._deadline=0
     claim=client.post('/api/v1/executions/claim',json={'agentId':agent})
-    assert claim.status_code==409 and claim.json()['code']=='SHOP_NOT_FOUND'
-    assert client.get('/api/v1/executions/'+task['executionId']).json()['status']=='QUEUED'
+    assert claim.status_code == 200 and claim.json()['execution'] is None
+    execution = client.get('/api/v1/executions/' + task['executionId']).json()
+    assert execution['status'] == 'FAILED' and execution['errorCode'] == 'SHOP_NOT_FOUND'
+
+
+def test_claim_skips_stale_binding_and_logs_failure(shop_client):
+    from app.rpa_platform.schema import shop_agent_binding
+
+    client = shop_client
+    agent = bind(client, 'agent-a')
+    process = publish(client, 'stale-binding')
+    assert enable(client, process).status_code == 200
+    first = client.post(f'/svc/processes/{process}/tasks', json={'originType': '003'}).json()
+    ordinary = publish(client, 'ordinary')
+    second = client.post(f'/svc/processes/{ordinary}/tasks', json={'agentId': agent}).json()
+    with client.app.state.rpa_repository.engine.begin() as conn:
+        conn.execute(shop_agent_binding.update().values(revision=shop_agent_binding.c.revision + 1))
+
+    claim = client.post('/api/v1/executions/claim', json={'agentId': agent})
+    assert claim.status_code == 200
+    assert claim.json()['execution']['id'] == second['executionId']
+    url = '/api/v1/executions/' + first['executionId']
+    execution = client.get(url).json()
+    assert execution['status'] == 'FAILED'
+    assert execution['errorCode'] == 'SHOP_BINDING_REVISION_CHANGED'
+    assert execution['finishedAt'] and execution['startedAt'] is None
+    logs = client.get(url + '/logs?logSource=PLATFORM&event=execution.shop_validation_failed').json()
+    assert len(logs['items']) == 1
+
+
+@pytest.mark.parametrize('error_code', [1205, 1213])
+def test_claim_restarts_transaction_after_lock_error(shop_client, error_code):
+    from sqlalchemy import event
+    from sqlalchemy.exc import OperationalError
+
+    agent = bind(shop_client, 'agent-a')
+    process = publish(shop_client, 'retry-claim')
+    task = shop_client.post(f'/svc/processes/{process}/tasks', json={'agentId': agent}).json()
+    engine = shop_client.app.state.rpa_repository.engine
+    transactions = []
+
+    def fail_first_log(conn, cursor, statement, parameters, context, executemany):
+        # 租约已写入，只有回滚整个事务才能再次领取同一执行。
+        if statement.lower().startswith('insert into execution_log'):
+            transaction = conn.get_transaction()
+            if transaction not in transactions:
+                transactions.append(transaction)
+                if len(transactions) == 1:
+                    raise OperationalError(statement, None, Exception(error_code))
+
+    event.listen(engine, 'before_cursor_execute', fail_first_log)
+    try:
+        response = shop_client.post('/api/v1/executions/claim', json={'agentId': agent})
+    finally:
+        event.remove(engine, 'before_cursor_execute', fail_first_log)
+    assert len(transactions) == 2
+    assert response.json()['execution']['id'] == task['executionId']
+    assert response.json()['lease']['generation'] == 1
+
+
+@pytest.mark.parametrize('condition', ['migration', 'maintenance', 'directory', 'unknown'])
+def test_claim_isolates_shop_errors_and_retries_only_temporary_issues(shop_client, upstream, condition, monkeypatch):
+    from app.rpa_platform.schema import shop_agent_binding, shop_browser_profile
+
+    client = shop_client
+    agent = bind(client, 'agent-a')
+    process = publish(client, 'waiting-shop')
+    assert enable(client, process).status_code == 200
+    first = client.post(f'/svc/processes/{process}/tasks', json={'originType': '003'}).json()
+    ordinary = publish(client, 'ordinary')
+    second = client.post(f'/svc/processes/{ordinary}/tasks', json={'agentId': agent}).json()
+    clock = 100.0
+    monkeypatch.setattr('app.rpa_platform.repository.monotonic', lambda: clock)
+
+    def set_available(available):
+        if condition == 'unknown':
+            def invalid_directory():
+                raise ValueError('unexpected directory validation detail')
+            monkeypatch.setattr(client.app.state.shop_directory, 'list_shops', invalid_directory)
+            return
+        if condition == 'directory':
+            upstream[0]['status'] = 200 if available else 503
+            client.app.state.shop_directory._deadline = 0
+            return
+        with client.app.state.rpa_repository.engine.begin() as conn:
+            if condition == 'migration':
+                conn.execute(shop_agent_binding.update().values(status='ACTIVE' if available else 'MIGRATING'))
+            else:
+                conn.execute(shop_browser_profile.update().values(status='READY' if available else 'MAINTENANCE'))
+
+    def claim():
+        response = client.post('/api/v1/executions/claim', json={'agentId': agent})
+        assert response.status_code == 200
+        return response.json()['execution']
+
+    set_available(False)
+    assert claim()['id'] == second['executionId']
+    if condition in ('maintenance', 'unknown'):
+        failed = client.get('/api/v1/executions/' + first['executionId']).json()
+        assert failed['status'] == 'FAILED'
+        assert failed['errorCode'] == ('SHOP_VALIDATION_FAILED' if condition == 'unknown'
+                                       else 'SHOP_BINDING_REVISION_CHANGED')
+        return
+    assert client.get('/api/v1/executions/' + first['executionId']).json()['status'] == 'QUEUED'
+    set_available(True)
+    if condition == 'directory':
+        calls = len(upstream[0]['calls'])
+        assert claim() is None
+        assert len(upstream[0]['calls']) == calls
+        clock += 5
+    assert claim()['id'] == first['executionId']
 
 
 def test_scheduled_shop_wait_does_not_block_unrelated_due_plan(shop_client):

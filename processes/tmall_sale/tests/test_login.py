@@ -271,12 +271,97 @@ def test_queue_fallback_uses_only_consumed_current_attempt_code(login, monkeypat
     send.assert_not_called()
 
 
-def test_platform_credentials_use_the_existing_task_input(login, monkeypatch):
-    monkeypatch.setenv("RPA_EXECUTION_SOURCE", "platform")
-    settings = login.LoginSettings.from_input({"loginAccount": " seller ", "loginPassword": " secret value "})
+def test_local_credentials_use_the_existing_task_input(login):
+    settings = login.LoginSettings.from_runtime({"loginAccount": " seller ", "loginPassword": " secret value "})
     assert settings.account == "seller"
     assert settings.password == " secret value "
     assert " secret value " not in repr(settings)
+
+
+def managed_shop_files(monkeypatch, tmp_path, context):
+    spec_path = tmp_path / "browser.json"
+    spec_path.write_text(json.dumps({
+        "managedProfile": True, "profileId": "01KAAAAAAA0000000000000000",
+        "originType": "003", "shopName": "目标店", "platform": "tmall",
+        "browserType": "sincerely", "generation": 1, "environmentRevision": 1,
+        "serviceScope": "https://center.example.test",
+    }), encoding="utf-8")
+    monkeypatch.setenv("RPA_EXECUTION_SOURCE", "platform")
+    monkeypatch.setenv("RPA_BROWSER_SPEC_FILE", str(spec_path))
+    login_path = tmp_path / "shop-login.json"
+    login_path.write_text(json.dumps({"configured": True, "originType": "003", **context}), encoding="utf-8")
+    monkeypatch.setenv("RPA_SHOP_LOGIN_FILE", str(login_path))
+    return login_path
+
+
+def test_managed_task_fills_and_submits_the_selected_shops_password(login, monkeypatch, tmp_path, capsys):
+    login_path = managed_shop_files(monkeypatch, tmp_path, {
+        "loginMethod": "PASSWORD", "loginAccount": "shop-seller", "password": "shop-fixture-password",
+    })
+    main = runpy.run_path(str(Path(__file__).resolve().parents[1] / "src/main.py"))["main"]
+    browser = Mock(current_url="https://loginmyseller.taobao.com/")
+    account, password, submit, form = (Mock() for _ in range(4))
+    password.find_element.return_value = form
+    form.find_elements.side_effect = lambda by, value: [{
+        login.ACCOUNT: account, login.LOGIN_SUBMIT: submit,
+    }[value]]
+    browser.find_elements.side_effect = lambda by, value: (
+        [Mock()] if browser.current_url == login.WORKBENCH_URL and value == "icestark-container"
+        else [password] if browser.current_url != login.WORKBENCH_URL and value == login.PASSWORD
+        else []
+    )
+
+    def enter_workbench():
+        browser.current_url = login.WORKBENCH_URL
+
+    submit.click.side_effect = enter_workbench
+    start_browser = Mock(return_value=browser)
+    read_shop = Mock(return_value="目标店")
+    monkeypatch.setattr(login.profiles, "start_selenium", start_browser)
+    monkeypatch.setitem(main.__globals__, "read_shop_name", read_shop)
+    output = tmp_path / "result.json"
+
+    assert main(["--login-only", "--output", str(output)]) == 0
+    account.send_keys.assert_called_once_with("shop-seller")
+    password.send_keys.assert_called_once_with("shop-fixture-password")
+    submit.click.assert_called_once()
+    read_shop.assert_called_once_with(browser, "tmall", timeout=30)
+    start_browser.assert_called_once()
+    assert not login_path.exists()
+    assert "shop-fixture-password" not in capsys.readouterr().out
+    assert "shop-fixture-password" not in output.read_text(encoding="utf-8")
+    assert json.loads(output.read_text(encoding="utf-8"))["status"] == "SUCCEEDED"
+
+
+def test_managed_manual_login_uses_only_the_selected_shop(login, monkeypatch, tmp_path):
+    login_path = managed_shop_files(monkeypatch, tmp_path, {
+        "loginMethod": "MANUAL", "loginAccount": "old-account", "password": "old-password",
+    })
+    monkeypatch.setenv("TMALL_LOGIN_PHONE", "13900139000")
+    monkeypatch.setenv("TMALL_OTP_CHANNEL_ID", "local-channel")
+    settings = login.LoginSettings.from_runtime({
+        "shopName": "其他店", "loginAccount": "task-user", "loginPassword": "task-password",
+    })
+    assert settings == login.LoginSettings(shop_name="目标店")
+    assert not login_path.exists()
+
+
+def test_managed_credentials_for_another_shop_are_rejected(login, monkeypatch, tmp_path):
+    login_path = managed_shop_files(monkeypatch, tmp_path, {
+        "originType": "010", "loginMethod": "PASSWORD", "loginAccount": "seller", "password": "secret",
+    })
+    with pytest.raises(login.LoginError) as error:
+        login.LoginSettings.from_runtime({})
+    assert error.value.code == "SHOP_LOGIN_CONTEXT_INVALID"
+    assert not login_path.exists()
+
+
+def test_platform_requires_a_selected_shop(login, monkeypatch):
+    monkeypatch.setenv("RPA_EXECUTION_SOURCE", "platform")
+    monkeypatch.delenv("RPA_BROWSER_SPEC_FILE", raising=False)
+    with pytest.raises(login.LoginError) as error:
+        login.LoginSettings.from_runtime({})
+    assert error.value.code == "SHOP_CONTEXT_REQUIRED"
 
 
 @pytest.mark.parametrize("values", [{"loginAccount": "seller"}, {"loginPassword": "fixture-secret"}])

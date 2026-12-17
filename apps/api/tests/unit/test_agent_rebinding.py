@@ -27,3 +27,32 @@ def test_revoked_desktop_rebinds_with_new_fingerprint_and_keeps_old_identity():
         assert rows[new_id]['name'] == '新设备'
     finally:
         engine.dispose()
+
+
+def test_same_rebind_code_can_only_be_consumed_once(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    engine = create_engine(f"sqlite+pysqlite:///{tmp_path / 'rebinding.sqlite3'}")
+    metadata.create_all(engine)
+    repo = RpaPlatformRepository(engine)
+    try:
+        _, code, _ = repo.create_bind_code("alice")
+        agent_id, _ = repo.bind_agent(code=code, name="original", fingerprint="first")
+        repo.revoke_agent(agent_id, "alice")
+        _, rebind, _ = repo.create_bind_code("alice", target_agent_id=agent_id)
+        barrier = Barrier(2)
+
+        def redeem(fingerprint):
+            barrier.wait(timeout=5)
+            try:
+                return repo.bind_agent(code=rebind, name="incoming", fingerprint=fingerprint)[0]
+            except ValueError as exc:
+                return str(exc)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(redeem, ("second", "third")))
+        assert sorted(results) == sorted([agent_id, "BIND_CODE_INVALID"])
+        assert len(repo.list_agents()) == 1
+    finally:
+        engine.dispose()

@@ -205,3 +205,70 @@ def test_shop_name_dom_js_targets_header_popover():
     from kuaishou_sale.main_selenium import SHOP_NAME_DOM_JS
 
     assert "header-popover-info__username" in SHOP_NAME_DOM_JS
+
+
+def test_zone_reads_current_shop_in_temporary_tab():
+    from unittest.mock import MagicMock
+    bot = object.__new__(KuaishouSaleSelenium)
+    b = bot.browser = MagicMock()
+    b.current_window_handle = "home"
+    b.current_url = "https://s.kwaixiaodian.com/zone/home"
+    b.execute_script.side_effect = [True, "未填写", "实际店铺"]
+    b.get.side_effect = lambda url: setattr(b, "current_url", url)
+    bot.log_step = MagicMock()
+    assert bot.resolve_shop_name() == "实际店铺"
+    b.get.assert_called_once_with("https://s.kwaixiaodian.com/zone/shop/info/index")
+    b.close.assert_called_once()
+    b.switch_to.window.assert_called_once_with("home")
+
+
+def test_zone_missing_shop_name_does_not_use_employee_nickname():
+    from unittest.mock import MagicMock
+    import pytest
+    from selenium.common.exceptions import TimeoutException
+    from kuaishou_sale import main_selenium as mod
+    bot = object.__new__(KuaishouSaleSelenium)
+    b = bot.browser = MagicMock()
+    b.current_window_handle = "products"
+    b.current_url = "https://s.kwaixiaodian.com/zone/standard/manage-spu-list"
+    b.execute_script.return_value = True
+    b.get.side_effect = TimeoutException()
+    with pytest.raises(mod.ShopSwitchError) as caught:
+        bot.resolve_shop_name()
+    assert caught.value.code == "SHOP_NAME_UNAVAILABLE"
+    b.close.assert_called_once()
+    b.switch_to.window.assert_called_once_with("products")
+
+
+def test_blocked_row_logs_its_own_product_after_ambiguous_match(monkeypatch, capsys):
+    from unittest.mock import MagicMock
+    import pandas as pd
+    from kuaishou_sale import main_selenium as mod
+
+    df = pd.DataFrame({"商品ID": ["282556", "422437"], "价格": [10, 20]})
+    monkeypatch.setattr(mod.base, "readFiles", lambda _: df)
+    monkeypatch.setattr(mod, "ensure_shop_session", lambda *a, **kw: ("VALID_SAME", "测试店"))
+    monkeypatch.setattr(mod, "set_page_zoom", MagicMock())
+    monkeypatch.setattr(mod, "check_one_product", lambda *a, **kw: (True, ""))
+    monkeypatch.setattr(mod.time, "sleep", lambda _: None)
+    client = MagicMock()
+    client.get_shop_configs.return_value = ([{"shopName": "测试店", "originType": 1}], None)
+    client.get_banned_products.return_value = {422437}
+    monkeypatch.setattr(mod, "get_shared_client", lambda: client)
+    bot = object.__new__(KuaishouSaleSelenium)
+    bot.browser = MagicMock()
+    bot._browser_quit = False
+    bot.excel, bot.shop_profile, bot.wait_login_seconds = "test.xlsx", None, 1
+    bot.wait_for_element = MagicMock(return_value=True)
+    bot.resolve_shop_name = lambda: "测试店"
+    bot.save_results = MagicMock()
+    bot._record = MagicMock()
+    bot.shelve = MagicMock(side_effect=lambda *a: bot.set_error("标品无法唯一匹配"))
+    bot.start()
+
+    bot.shelve.assert_called_once()
+    assert df["结果"].tolist() == ["标品无法唯一匹配", "禁售药，禁止上架"]
+    blocked = [line for line in capsys.readouterr().out.splitlines() if "商品禁售前置拦截" in line]
+    assert len(blocked) == 1
+    assert "商品ID=422437" in blocked[0]
+    assert "282556" not in blocked[0]

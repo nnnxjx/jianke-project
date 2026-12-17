@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import main
 from modules import precheck
-from modules.catalog import FlowError
+from modules.catalog import FlowError, write_results
 from modules.normalize import NormalizedProduct
 from workflows import category, std_library
 from workflows.medical_listing import MedicalListing, alternate_spec, spec_key
@@ -27,6 +27,28 @@ ROW = {
     "商品ID": "100001", "品牌": "样例品牌", "通用名": "样例通用名", "批准文号": "国药准字样例",
     "商品规格": "20mg*6粒", "规格": "1", "价格": "12", "库存": "30", "商家sku": "SKU-1",
 }
+
+
+def test_result_write_preserves_original_when_excel_save_fails(monkeypatch, tmp_path):
+    path = tmp_path / "products.xlsx"
+    pd.DataFrame([{**ROW, "结果": "上次结果"}]).to_excel(path, index=False)
+    original = path.read_bytes()
+
+    def interrupted_write(self, target, **kwargs):
+        if hasattr(target, "write"):
+            target.write(b"incomplete xlsx")
+        else:
+            Path(target).write_bytes(b"incomplete xlsx")
+        raise OSError("simulated save interruption")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(pd.DataFrame, "to_excel", interrupted_write)
+        with pytest.raises(OSError, match="simulated save interruption"):
+            write_results(str(path), pd.DataFrame([{**ROW, "结果": "本次结果"}]))
+
+    assert path.read_bytes() == original
+    assert set(tmp_path.iterdir()) == {path}
+    assert pd.read_excel(path).at[0, "结果"] == "上次结果"
 
 
 @pytest.fixture
@@ -183,6 +205,26 @@ def test_bad_category_keeps_result_and_continues_next_excel_row(monkeypatch, tmp
         "失败(CATEGORY_SEARCH_NO_MATCH)：完整类目路径不一致", "上传成功", "已有结果",
     ]
     assert listing.run.call_count == 1
+
+
+def test_price_rejection_preserves_excel_price_and_stops_before_publish(monkeypatch, tmp_path):
+    rule = {"pricingMode": 1, "ladderPrices": [{"unitMinPrice": 22}], "shopScopes": []}
+    monkeypatch.setattr(precheck, "_price_headers", lambda: {"Authorization": "mock"})
+    monkeypatch.setattr(precheck, "fetch_price_rule", lambda _id: (rule, None))
+    monkeypatch.setattr(precheck, "check_shop_scope", lambda *args: True)
+    publish = Mock()
+    monkeypatch.setattr(main, "run_row", publish)
+    preflight = Mock()
+    preflight.check.return_value = SimpleNamespace(allowed=True)
+    path = tmp_path / "products.xlsx"
+
+    item, = main.run_rows(pd.DataFrame([ROW]), path, Mock(), {}, Mock(), Mock(), "样例店", preflight)
+
+    assert item["errorCode"] == "PRICE_BLOCKED"
+    publish.assert_not_called()
+    saved = pd.read_excel(path, dtype=str).iloc[0]
+    assert saved["价格"] == ROW["价格"]
+    assert "控价不通过" in saved["结果"]
 
 
 def test_std_navigation_resets_alert_handling_when_navigation_fails():

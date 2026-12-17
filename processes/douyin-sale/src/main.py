@@ -29,6 +29,7 @@ from common.utils import base
 from common.utils.driver import Driver, undriver_detection
 from common.utils.profile import shop_profile_dir
 from rpa_sdk import profiles
+from rpa_sdk.shop import current_account
 from common.utils.result import ResultWriter
 from rpa_sdk import OtpClient, RequestsTransport
 from selenium.webdriver.support.ui import WebDriverWait
@@ -47,12 +48,14 @@ class DouyinSale(DyShelvesSelenium):
                  login_mobile: str = "",
                  otp_client=None,
                  otp_queue_id: str = "",
-                 otp_timeout_seconds: int = 120):
+                 otp_timeout_seconds: int = 120,
+                 shop_account=None):
         self.shop_name = (shop_name or "").strip()
         self.login_mobile = (login_mobile or "").strip()
         self.otp_client = otp_client
         self.otp_queue_id = otp_queue_id
         self.otp_timeout_seconds = otp_timeout_seconds
+        self.shop_account = shop_account
         managed_spec = profiles.managed()
         self.profile_dir = str(profiles.describe(managed_spec).path) if managed_spec else shop_profile_dir(self.shop_name)
         self.excel_file = str(excel_file)
@@ -85,7 +88,12 @@ def main(argv=None) -> int:
     input_ready = False
     try:
         input_json = Path(input_file).resolve()
-        inputs = profiles.apply_login_config(json.loads(input_json.read_text(encoding="utf-8-sig")))
+        inputs = json.loads(input_json.read_text(encoding="utf-8-sig"))
+        shop_account = current_account(required=False)
+        # The SDK consumes the credential file. Reuse its input identity
+        # validation without trying to read the file a second time.
+        os.environ.pop("RPA_SHOP_LOGIN_FILE", None)
+        inputs = profiles.apply_login_config(inputs)
         excel_path = inputs.get("excelPath")
         if not excel_path:
             raise ValueError("缺少 excelPath 参数")
@@ -112,6 +120,10 @@ def main(argv=None) -> int:
         login_mobile = str(inputs.get("loginPhone") or "").strip()
         if not login_mobile:
             login_mobile = os.getenv("DOUYIN_LOGIN_MOBILE", "").strip()
+        if shop_account is not None:
+            login_mobile = shop_account.login_phone.strip() if shop_account.login_method == "SMS" else ""
+            if shop_account.otp_channel_id and shop_account.login_method == "SMS":
+                os.environ["DOUYIN_OTP_CHANNEL_ID"] = shop_account.otp_channel_id
 
         otp_client = None
         if login_mobile:
@@ -128,6 +140,7 @@ def main(argv=None) -> int:
             otp_client=otp_client,
             otp_queue_id=DOUYIN_OTP_QUEUE_ID,
             otp_timeout_seconds=OTP_TIMEOUT_SECONDS,
+            **({"shop_account": shop_account} if shop_account is not None else {}),
         )
         bot.start()
         result = result_writer.flush(

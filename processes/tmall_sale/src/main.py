@@ -1511,11 +1511,11 @@ def main(argv=None):
   runtime = Runtime(work, output=args.output)
   tmall = None
   try:
-      cfg = profiles.apply_login_config(cfg)
+      login_settings = LoginSettings.from_runtime(cfg)
       if not args.login_only and (not excel_path or not Path(excel_path).is_file()):
           target = excel_path or 'data/tmall.xlsx'
           raise FileNotFoundError(f'找不到商品 Excel：{target}。请用 --excelPath 指定表格的完整路径。')
-      tmall = TmallShelve(excel_path, str(work), login_settings=LoginSettings.from_input(cfg))
+      tmall = TmallShelve(excel_path, str(work), login_settings=login_settings)
       if args.login_only:
           tmall.login()
           result = runtime.complete([])

@@ -190,6 +190,10 @@ COS 使用原 execution_prefix 下的 inputs/{id}/file.xlsx 或 file.xls；新�
 
 任务参数表单以 schema.required 和 `x-task-visible: true` 决定哪些字段可见；其他可选流程参数留作实现默认值或开发期配置，不出现在普通 Web 任务请求。平台 Agent 提供 `RPA_EXECUTION_SOURCE=platform`；流程可据此应用正式执行语义，本地运行保持自己的调试默认值。
 
+可选字段可用 `x-task-hidden-when: [SHOP_AFFINITY]` 在匹配的分配策略下隐藏，优先于 `x-task-visible: true`。全局必填字段始终显示。扩展值为策略编码数组，省略时沿用原有展示规则。
+
+快手上架 0.2.6 使用员工账号密码登录。固定店铺时隐藏 shopName、loginAccount、loginPassword，使用共享 Profile 与租约内店铺密码配置。其他策略允许成对提供账号密码。会话有效可直接复用，失效且缺少凭据时报 LOGIN_CREDENTIALS_REQUIRED，不回退短信登录。
+
 
 ## 流程创建任务表单精简（2026-11-04）
 
@@ -199,3 +203,10 @@ Schema 普通任务表单默认只显示 required；可选属性需显式设置 
 ## 店铺固定路由与共享Profile实施（2026-12-03）
 
 新增能力按[实施契约](26-shop-profile-implementation.md)及[开发测试任务](../plans/2026-12-03-shop-profile-development-test-tasks.md)逐项交付。originType来自上游店铺目录；Web配置策略，同店跨流程/同机独立RPA共用受管理Profile。GET /api/v1/shops及SHOP_DIRECTORY_NOT_CONFIGURED、SHOP_DIRECTORY_UNAVAILABLE见实施契约。绑定/Profile/账号配置、迁移和浏览器接入仍按测试状态实施，旧流程/计划不自动改写。
+
+
+## 快手员工短信登录（2026-12-16）
+
+快手 0.2.9 复用有效会话。失效后使用员工验证码登录，先核对号码和快手通道，再由 OtpClient 取得会话并发送一次。禁止跨通道取码及记录验证码。
+
+快手上架 0.2.11 起，固定店铺的 PASSWORD 配置将 11 位登录账号用作员工手机号。缓存失效后流程填好手机号，由操作者在可见的快手页面发送、输入验证码并登录，默认等待 300 秒。流程不填写密码、不读取验证码、不发起 OTP 会话。SMS 配置仍通过 SDK 自动收码。

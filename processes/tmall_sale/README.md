@@ -23,19 +23,15 @@
 ## 任务参数
 - `excelPath`（必填）：商品 Excel 路径
 - `workDir`（可选）：工作目录，结果 Excel（`<excel名>-result.xlsx`）与结果 JSON（`result.json`）均写入此处
-- `shopName` 是平台必填项，填写千牛工作台显示的店铺名称。流程登录后会核对实际店铺。
-- `loginPhone` 是平台必填项，填写账号绑定的 11 位中国大陆手机号，可带 `+86` 前缀。流程使用去掉前缀后的号码匹配短信通道和填写验证页。
-- `loginAccount` 和 `loginPassword` 可成对填写千牛账号和密码。流程从任务输入 JSON 读取。
-- `otpChannelId` 可手动指定短信通道，Agent 也可用 `TMALL_OTP_CHANNEL_ID` 指定。两处均未指定时，流程按手机号和通道规则中的“千牛”“天猫”或“淘宝”自动匹配。本地运行可通过 `TMALL_LOGIN_PHONE` 提供手机号。
 - `waitLoginSeconds` 控制页面登录等待时间，默认 300 秒，允许 30–3600 秒。
 
 ## 千牛登录
 
-流程先打开千牛工作台并尝试复用登录态。提供店铺或登录账号时按店铺和账号选择浏览器缓存目录；未填写账号的任务可复用原手机号或默认目录。
+在平台流程详情启用「店铺固定」，平台使用 `tmall`，浏览器使用 `sincerely`。创建任务时选择店铺并提交商品 Excel。账号和密码在「店铺账号管理」配置，Agent 领取任务后才获取当前店铺的登录配置。
 
-登录态失效时提交“密码登录”表单。仅在页面要求短信验证时使用 OTP。自动验证使用平台已配置的短信通道和 Agent 的 `TMALL_OTP_BASE_URL`（也可用 `RPA_CENTER_URL` 或 `RPA_PLATFORM_API`）。会话暂未取到验证码时，会检查同一通道队列中的本轮短信。配置不足、无法唯一确定短信通道，或页面需要扫码、确认协议及额外验证时，在可见浏览器完成操作。
+流程优先复用店铺的共享登录态；失效时在千牛提交账号密码，随后核对工作台中的实际店铺。需要额外验证时可在可见浏览器操作。
 
-发布新流程版本后，新建任务可以填写账号密码。现有平台会按普通任务参数保存和返回密码。
+本地运行仍支持 `shopName`、`loginAccount`、`loginPassword`、`loginPhone` 和 `otpChannelId`。本地短信通道也可通过 `TMALL_OTP_CHANNEL_ID` 指定，手机号也可通过 `TMALL_LOGIN_PHONE` 提供。
 
 可用 `./run-local.ps1 -InputPath ./input.example.json -LoginOnly` 单独验证登录。该模式无需 Excel，确认已进入工作台后退出。
 

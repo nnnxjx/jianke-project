@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import hashlib
 import secrets
+from time import monotonic
 from uuid import uuid4
 
 from sqlalchemy import Engine, and_, delete, insert, or_, select, update
@@ -15,7 +16,17 @@ from .logs import normalize_entry, LEVELS
 from .output_policy import result_enabled
 from .parameters import validate_parameter_schema, validate_parameters
 from .input_files import REFERENCE_PREFIX, excel_fields
-from .shop_routing import retry_transaction
+from .shop_directory import ShopDirectoryError
+from .shop_routing import assert_binding, retry_transaction, validate_directory_identity
+
+SHOP_CLAIM_FAILURES = {
+    'SHOP_VALIDATION_FAILED': '店铺任务领取校验失败',
+    'SHOP_NOT_FOUND': '店铺已不在目录中',
+    'SHOP_PLATFORM_MISMATCH': '店铺所属平台已变化',
+    'SHOP_DIRECTORY_IDENTITY_CHANGED': '店铺名称已变化',
+    'SHOP_BINDING_REVISION_CHANGED': '店铺绑定或浏览器 Profile 快照已失效',
+    'SHOP_AGENT_UNAVAILABLE': '店铺绑定的机器人不可用',
+}
 
 AGENT_HEARTBEAT_INTERVAL_SECONDS = 5
 AGENT_HEARTBEAT_TIMEOUT_SECONDS = 30
@@ -60,6 +71,7 @@ class RpaPlatformRepository:
 
     def __init__(self, engine: Engine):
         self.engine = engine
+        self._shop_retry_at = 0.0
 
     def create_process(self, *, code: str, name: str, created_by: str, description: str = "", owner: str = "") -> ProcessRecord:
         if not code.strip() or not name.strip() or not created_by.strip():
@@ -211,7 +223,7 @@ class RpaPlatformRepository:
     def list_agents(self):
         cutoff = utc_now() - timedelta(seconds=AGENT_HEARTBEAT_TIMEOUT_SECONDS)
         with self.engine.connect() as conn:
-            rows = conn.execute(select(agent_device).order_by(agent_device.c.created_at.desc())).mappings().all()
+            rows = conn.execute(select(agent_device).where(agent_device.c.deleted_at.is_(None)).order_by(agent_device.c.created_at.desc())).mappings().all()
             return [dict(row, status=("OFFLINE" if row["status"] == "ONLINE" and
                     (row["last_seen_at"] is None or row["last_seen_at"] <= cutoff) else row["status"])) for row in rows]
 
@@ -266,23 +278,96 @@ class RpaPlatformRepository:
     def heartbeat_agent(self, agent_id: str, token: str, *, capabilities: dict | None = None, browsers: dict | None = None):
         now = utc_now()
         with self.engine.begin() as conn:
-            row = conn.execute(select(agent_device).where(agent_device.c.id == agent_id, agent_device.c.token_hash == sha256(token), agent_device.c.status != "REVOKED")).mappings().first()
-            if row is None: raise ValueError("AGENT_TOKEN_INVALID")
             values = {"last_seen_at": now, "updated_at": now, "status": "ONLINE"}
-            if capabilities is not None: values["capabilities_json"] = capabilities
-            if browsers is not None: values["browsers_json"] = browsers
-            conn.execute(update(agent_device).where(agent_device.c.id == agent_id).values(**values))
+            if capabilities is not None:
+                values["capabilities_json"] = capabilities
+            if browsers is not None:
+                values["browsers_json"] = browsers
+            result = conn.execute(update(agent_device).where(
+                agent_device.c.id == agent_id, agent_device.c.token_hash == sha256(token),
+                agent_device.c.status != "REVOKED",
+            ).values(**values))
+            if result.rowcount != 1:
+                raise ValueError("AGENT_TOKEN_INVALID")
         return now
 
-    def set_agent_receive(self, agent_id: str, enabled: bool):
-        with self.engine.begin() as conn:
-            result = conn.execute(update(agent_device).where(agent_device.c.id == agent_id, agent_device.c.status != "REVOKED").values(receive_enabled=enabled, updated_at=utc_now()))
-            if result.rowcount != 1: raise ValueError("AGENT_NOT_FOUND")
+    @staticmethod
+    def _lock_agent(conn, agent_id):
+        match = agent_device.c.id == agent_id
+        if conn.dialect.name == "sqlite":
+            conn.execute(update(agent_device).where(match).values(updated_at=agent_device.c.updated_at))
+        return conn.execute(select(agent_device).where(match).with_for_update()).mappings().first()
 
-    def revoke_agent(self, agent_id: str):
+    def set_agent_receive(self, agent_id: str, enabled: bool, actor: str | None = None):
         with self.engine.begin() as conn:
-            result = conn.execute(update(agent_device).where(agent_device.c.id == agent_id).values(status="REVOKED", receive_enabled=False, token_hash=None, updated_at=utc_now()))
-            if result.rowcount != 1: raise ValueError("AGENT_NOT_FOUND")
+            agent = self._lock_agent(conn, agent_id)
+            if agent is None or agent["status"] == "REVOKED":
+                raise ValueError("AGENT_NOT_FOUND")
+            if agent["receive_enabled"] == enabled:
+                return
+            conn.execute(update(agent_device).where(agent_device.c.id == agent_id)
+                         .values(receive_enabled=enabled, updated_at=utc_now()))
+            action = "AGENT_RECEIVE_RESUMED" if enabled else "AGENT_RECEIVE_PAUSED"
+            self._audit(conn, action, "AGENT_DEVICE", agent_id, actor,
+                        {"receiveEnabled": bool(agent["receive_enabled"])}, {"receiveEnabled": enabled})
+
+    @retry_transaction
+    def revoke_agent(self, agent_id: str, actor: str | None = None):
+        with self.engine.begin() as conn:
+            agent = self._lock_agent(conn, agent_id)
+            if agent is None or agent["deleted_at"] is not None:
+                raise ValueError("AGENT_NOT_FOUND")
+            if agent["status"] == "REVOKED":
+                return
+            running = conn.execute(select(task_execution.c.id).where(
+                task_execution.c.agent_id == agent_id, task_execution.c.status == "RUNNING",
+            ).limit(1).with_for_update()).first()
+            if running is not None:
+                raise ValueError("AGENT_HAS_RUNNING_EXECUTIONS")
+            conn.execute(update(agent_device).where(agent_device.c.id == agent_id)
+                         .values(status="REVOKED", receive_enabled=False, token_hash=None, updated_at=utc_now()))
+            conn.execute(update(task_execution).where(
+                task_execution.c.agent_id == agent_id,
+                task_execution.c.status.in_(("SUCCEEDED", "FAILED", "CANCELLED")),
+                task_execution.c.lease_token_hash.is_not(None),
+            ).values(lease_token_hash=None))
+            self._audit(conn, "AGENT_UNBOUND", "AGENT_DEVICE", agent_id, actor,
+                        {"status": agent["status"]}, {"status": "REVOKED"})
+
+    @staticmethod
+    def _expire_rebind_codes(conn, agent_id, now):
+        conn.execute(update(agent_bind_code).where(
+            agent_bind_code.c.target_agent_id == agent_id, agent_bind_code.c.used_at.is_(None),
+            agent_bind_code.c.expires_at > now,
+        ).values(expires_at=now))
+
+    @retry_transaction
+    def delete_agent(self, agent_id: str, actor: str):
+        with self.engine.begin() as conn:
+            agent = self._lock_agent(conn, agent_id)
+            if agent is None:
+                raise ValueError("AGENT_NOT_FOUND")
+            if agent["deleted_at"] is not None:
+                return
+            if agent["status"] != "REVOKED":
+                raise ValueError("AGENT_NOT_UNBOUND")
+            active_plan = conn.execute(select(task_plan.c.id).where(
+                task_plan.c.agent_id == agent_id, task_plan.c.enabled.is_(True),
+                task_plan.c.next_fire_at.is_not(None),
+            ).limit(1).with_for_update()).first()
+            active_execution = conn.execute(select(task_execution.c.id)
+                .outerjoin(task_plan, task_plan.c.id == task_execution.c.plan_id).where(
+                    task_execution.c.status.in_(("PENDING_ASSIGNMENT", "QUEUED", "RUNNING")),
+                    or_(task_execution.c.agent_id == agent_id,
+                        and_(task_execution.c.agent_id.is_(None), task_plan.c.agent_id == agent_id)),
+                ).limit(1).with_for_update()).first()
+            if active_plan is not None or active_execution is not None:
+                raise ValueError("AGENT_HAS_ACTIVE_WORK")
+            now = utc_now()
+            conn.execute(update(agent_device).where(agent_device.c.id == agent_id)
+                         .values(deleted_at=now, fingerprint_hash=None, updated_at=now))
+            self._expire_rebind_codes(conn, agent_id, now)
+            self._audit(conn, "AGENT_DELETED", "AGENT_DEVICE", agent_id, actor, None, {"deleted": True})
 
     def publish_version(self, *, process_id: str, version: str, artifact_key: str, artifact_sha256: str, artifact_size: int, manifest: dict, parameter_schema: dict, created_by: str, result_schema: dict | None = None) -> VersionRecord:
         validate_parameter_schema(parameter_schema)
@@ -315,6 +400,7 @@ class RpaPlatformRepository:
             conn.execute(update(process).where(process.c.id == process_id).values(enabled=enabled, updated_at=utc_now()))
             self._audit(conn, "PROCESS_ENABLED" if enabled else "PROCESS_DISABLED", "PROCESS", process_id, actor, {"enabled": bool(row["enabled"])}, {"enabled": enabled})
 
+    @retry_transaction
     def set_plan_enabled(self, plan_id: str, enabled: bool, actor: str):
         with self.engine.begin() as conn:
             row = conn.execute(select(task_plan).where(task_plan.c.id == plan_id)).mappings().first()
@@ -323,6 +409,10 @@ class RpaPlatformRepository:
                 raise ValueError("TASK_PLAN_NOT_SCHEDULABLE")
             if row["trigger_type"] == "SCHEDULED" and row["last_fire_at"] is not None:
                 raise ValueError("TASK_PLAN_ALREADY_TRIGGERED")
+            if enabled and row["agent_id"]:
+                agent = self._lock_agent(conn, row["agent_id"])
+                if agent is not None and agent["deleted_at"] is not None:
+                    raise ValueError("AGENT_NOT_FOUND")
             conn.execute(update(task_plan).where(task_plan.c.id == plan_id).values(enabled=enabled, updated_at=utc_now()))
             self._audit(conn, "TASK_PLAN_RESUMED" if enabled else "TASK_PLAN_PAUSED", "TASK_PLAN", plan_id, actor, {"enabled": bool(row["enabled"])}, {"enabled": enabled})
 
@@ -767,32 +857,120 @@ class RpaPlatformRepository:
             if to_time: query = query.where(execution_log.c.event_time <= to_time)
             return conn.execute(query.order_by(execution_log.c.seq).limit(limit)).mappings().all()
 
-    def create_bind_code(self, username: str, ttl_seconds: int = 600):
+    def create_bind_code(self, username: str, ttl_seconds: int = 600, *, target_agent_id: str | None = None):
         code = secrets.token_urlsafe(9).replace("-", "").replace("_", "")[:12].upper()
-        now = utc_now(); record_id = new_id()
+        now = utc_now()
+        record_id = new_id()
+        expires = now + timedelta(seconds=ttl_seconds)
         with self.engine.begin() as conn:
-            conn.execute(insert(agent_bind_code).values(id=record_id, code_hash=sha256(code), created_by=username, created_at=now, expires_at=now + timedelta(seconds=ttl_seconds)))
-            self._audit(conn, "AGENT_BIND_CODE_CREATED", "AGENT_BIND_CODE", record_id, username, None, {"expires_at": (now + timedelta(seconds=ttl_seconds)).isoformat()})
-        return record_id, code, now + timedelta(seconds=ttl_seconds)
+            if target_agent_id is not None:
+                agent = self._lock_agent(conn, target_agent_id)
+                if agent is None or agent["deleted_at"] is not None:
+                    raise ValueError("AGENT_NOT_FOUND")
+                if agent["status"] != "REVOKED":
+                    raise ValueError("AGENT_NOT_UNBOUND")
+            conn.execute(insert(agent_bind_code).values(
+                id=record_id, code_hash=sha256(code), created_by=username, created_at=now,
+                expires_at=expires, target_agent_id=target_agent_id,
+            ))
+            self._audit(conn, "AGENT_BIND_CODE_CREATED", "AGENT_BIND_CODE", record_id, username, None,
+                        {"expires_at": expires.isoformat(), "targetAgentId": target_agent_id})
+        return record_id, code, expires
 
     def bind_agent(self, *, code: str, name: str, fingerprint: str, agent_version: str = "", capabilities: dict | None = None, browsers: dict | None = None):
-        now = utc_now(); token = "agt_" + secrets.token_urlsafe(32)
-        with self.engine.begin() as conn:
-            bind = conn.execute(select(agent_bind_code).where(agent_bind_code.c.code_hash == sha256(code), agent_bind_code.c.used_at.is_(None), agent_bind_code.c.expires_at > now)).mappings().first()
-            if bind is None: raise ValueError("BIND_CODE_INVALID")
-            agent_id = new_id()
-            conn.execute(insert(agent_device).values(id=agent_id, name=name, fingerprint=fingerprint, fingerprint_hash=sha256(fingerprint), agent_version=agent_version, status="ONLINE", receive_enabled=True, os="windows", arch="x64", capabilities_json=capabilities or {}, browsers_json=browsers or {}, interactive_session=True, last_seen_at=now, token_hash=sha256(token), created_at=now, updated_at=now))
-            conn.execute(update(agent_bind_code).where(agent_bind_code.c.id == bind["id"]).values(used_at=now, used_agent_id=agent_id))
-            self._audit(conn, "AGENT_BOUND", "AGENT_DEVICE", agent_id, None, None, {"name": name})
+        token = "agt_" + secrets.token_urlsafe(32)
+        try:
+            with self.engine.begin() as conn:
+                code_hash = sha256(code)
+                bind = conn.execute(select(agent_bind_code).where(
+                    agent_bind_code.c.code_hash == code_hash,
+                )).mappings().first()
+                if bind is None or bind["used_at"] is not None:
+                    raise ValueError("BIND_CODE_INVALID")
+
+                target = bind["target_agent_id"]
+                agent_id = target or new_id()
+                if target is not None:
+                    agent = self._lock_agent(conn, target)
+                    if agent is None or agent["status"] != "REVOKED" or agent["deleted_at"] is not None:
+                        raise ValueError("BIND_CODE_INVALID")
+                    name = agent["name"]
+
+                now = utc_now()
+                consumed = conn.execute(update(agent_bind_code).where(
+                    agent_bind_code.c.id == bind["id"], agent_bind_code.c.used_at.is_(None),
+                    agent_bind_code.c.expires_at > now,
+                ).values(used_at=now, used_agent_id=agent_id))
+                if consumed.rowcount != 1:
+                    raise ValueError("BIND_CODE_INVALID")
+
+                values = dict(name=name, fingerprint=fingerprint, fingerprint_hash=sha256(fingerprint),
+                              agent_version=agent_version, capabilities_json=capabilities or {},
+                              browsers_json=browsers or {}, interactive_session=True,
+                              token_hash=sha256(token), updated_at=now)
+                if target is not None:
+                    conn.execute(update(agent_device).where(agent_device.c.id == agent_id)
+                                 .values(**values, status="OFFLINE", receive_enabled=False, last_seen_at=None))
+                    self._expire_rebind_codes(conn, agent_id, now)
+                else:
+                    conn.execute(insert(agent_device).values(
+                        **values, id=agent_id, status="ONLINE", receive_enabled=True,
+                        os="windows", arch="x64", last_seen_at=now, created_at=now,
+                    ))
+                self._audit(conn, "AGENT_REBOUND" if target else "AGENT_BOUND", "AGENT_DEVICE",
+                            agent_id, bind["created_by"], None, {"name": name})
+        except IntegrityError:
+            with self.engine.connect() as conn:
+                conflicting_id = conn.execute(select(agent_device.c.id).where(
+                    agent_device.c.fingerprint_hash == sha256(fingerprint),
+                )).scalar_one_or_none()
+            if conflicting_id is not None and conflicting_id != agent_id:
+                raise ValueError("AGENT_FINGERPRINT_CONFLICT") from None
+            raise
         return agent_id, token
 
+    def _shop_claim_ready(self, conn, candidate):
+        """在领取事务内校验单条候选。返回 False 时继续扫描队列。"""
+        # 目录故障影响所有店铺，退避期间仍可领取普通任务。
+        if monotonic() < self._shop_retry_at:
+            return False
+        try:
+            validate_directory_identity(self, candidate['routing_snapshot_json'])
+            assert_binding(conn, candidate)
+        except ShopDirectoryError:
+            self._shop_retry_at = monotonic() + AGENT_HEARTBEAT_INTERVAL_SECONDS
+            return False
+        except ValueError as exc:
+            code = str(exc)
+            # 迁移中的绑定可恢复，保留排队状态。
+            if code == 'SHOP_BINDING_MIGRATING':
+                return False
+            if code not in SHOP_CLAIM_FAILURES:
+                # 未登记的异常文本可能包含内部信息，统一使用公开错误码。
+                code = 'SHOP_VALIDATION_FAILED'
+            message = SHOP_CLAIM_FAILURES[code]
+            # 避免覆盖并发取消或领取，只有成功变更状态才写失败日志。
+            result = conn.execute(update(task_execution).where(
+                task_execution.c.id == candidate['id'],
+                task_execution.c.status == 'QUEUED',
+                task_execution.c.cancel_requested_at.is_(None),
+            ).values(status='FAILED', error_code=code, error_message=message, finished_at=utc_now()))
+            if result.rowcount == 1:
+                self._platform_log(conn, candidate['id'], 'execution.shop_validation_failed',
+                                   message, level='ERROR', fields={'errorCode': code})
+            return False
+        return True
+
+    @retry_transaction
     def claim_execution(self, *, agent_id: str, lease_seconds: int = 60):
         now = utc_now()
         self.recover_expired_leases(now)
         heartbeat_cutoff = now - timedelta(seconds=AGENT_HEARTBEAT_TIMEOUT_SECONDS)
         with self.engine.begin() as conn:
-            agent = conn.execute(select(agent_device).where(agent_device.c.id == agent_id, agent_device.c.status == "ONLINE", agent_device.c.last_seen_at > heartbeat_cutoff, agent_device.c.receive_enabled == True, agent_device.c.token_hash.is_not(None))).first()  # noqa: E712
-            if agent is None:
+            agent = self._lock_agent(conn, agent_id)
+            if (agent is None or agent["status"] != "ONLINE" or not agent["receive_enabled"]
+                    or not agent["token_hash"] or agent["last_seen_at"] is None
+                    or agent["last_seen_at"] <= heartbeat_cutoff):
                 raise ValueError("AGENT_NOT_READY")
             queued = conn.execute(
                 select(task_execution)
@@ -806,10 +984,7 @@ class RpaPlatformRepository:
                 if candidate["agent_id"] is not None and candidate["agent_id"] != agent_id:
                     continue
                 if candidate['routing_policy'] == 'SHOP_AFFINITY':
-                    from .shop_routing import assert_binding, validate_directory_identity
-                    validate_directory_identity(self,candidate['routing_snapshot_json'])
-                    assert_binding(conn, candidate)
-                    if candidate['agent_id'] != agent_id:
+                    if candidate['agent_id'] != agent_id or not self._shop_claim_ready(conn, candidate):
                         continue
                 if candidate["plan_id"] is None:
                     row = candidate

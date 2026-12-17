@@ -48,14 +48,17 @@ def test_bind_code_is_exchanged_with_center_and_returns_agent_credentials():
     assert result == {'agentId': 'agent-1', 'token': 'agent-token'}
 
 
-def test_binding_orchestration_persists_returned_token_in_protected_store(tmp_path):
+@pytest.mark.parametrize("server_name", [None, "original-machine"])
+def test_binding_orchestration_persists_returned_token_in_protected_store(tmp_path, server_name):
     class CenterClient:
         def bind(self, **payload):
             assert payload['code'] == 'BIND-CODE'
-            return {'agentId': 'agent-2', 'token': 'another-secret'}
+            return {'agentId': 'agent-2', 'token': 'another-secret', 'name': server_name}
 
     store = CredentialStore(tmp_path / 'credentials.bin', TestProtector())
     result = bind_machine(CenterClient(), store, base_url='https://platform.test', code='BIND-CODE', name='worker-2', fingerprint='fp-2')
-    assert result == {'agentId': 'agent-2', 'name': 'worker-2', 'bound': True}
+    expected_name = server_name or 'worker-2'
+    assert result == {'agentId': 'agent-2', 'name': expected_name, 'bound': True}
+    assert store.load().name == expected_name
     assert store.load().token == 'another-secret'
     assert b'another-secret' not in store.path.read_bytes()

@@ -1,6 +1,6 @@
 schemaVersion: 1
 code: tmall-sale
-version: 1.0.3
+version: 1.0.5
 name: 天猫极致建品
 description: 使用 Selenium/undetected-chromedriver 在天猫商家后台进行极致建品（商品上架），含禁售+控价前置检查
 owner: rpa-team
@@ -19,10 +19,8 @@ browsers:
 parameters:
   $schema: https://json-schema.org/draft/2020-12/schema
   type: object
-  required: [excelPath, shopName, loginPhone]
-  dependentRequired:
-    loginAccount: [loginPassword]
-    loginPassword: [loginAccount]
+  required: [excelPath]
+  additionalProperties: false
   properties:
     excelPath:
       type: string
@@ -33,35 +31,6 @@ parameters:
     workDir:
       type: string
       description: 工作目录（结果 Excel 写入此处的 <excel名>-result.xlsx，缺省为当前目录）
-    shopName:
-      type: string
-      title: 店铺名称
-      description: 用于隔离浏览器登录态，并与千牛当前店铺核对
-      minLength: 1
-      pattern: '\S'
-      x-task-visible: true
-    loginAccount:
-      type: string
-      title: 登录账号
-      description: 千牛登录的账号名、邮箱或手机号，和登录密码一起填写
-      minLength: 1
-      maxLength: 128
-      pattern: '\S'
-      x-task-visible: true
-    loginPassword:
-      type: string
-      format: password
-      title: 登录密码
-      description: 千牛账号密码，和登录账号一起填写
-      minLength: 1
-      maxLength: 256
-      x-task-visible: true
-    loginPhone:
-      type: string
-      title: 登录手机号
-      description: 账号绑定的 11 位中国大陆手机号，可带 +86，用于匹配短信通道和填写千牛验证页
-      pattern: '^(?:\+86)?1[3-9][0-9]{9}$'
-      x-task-visible: true
     waitLoginSeconds:
       type: integer
       title: 等待登录秒数

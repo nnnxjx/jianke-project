@@ -1,6 +1,6 @@
 schemaVersion: 1
 code: jd-drug-sale
-version: 0.1.1
+version: 0.1.2
 name: 京东药品普通发品
 description: 从药品标品库读取建品类目，在京东普通发品页核对类目并上架药品
 owner: rpa-team

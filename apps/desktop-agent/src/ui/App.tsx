@@ -145,7 +145,7 @@ export default function App() {
         {tab === 'overview' && <>
           <div className="section-head"><div><h1>Agent 概况</h1><p>设备与执行状态</p></div><button className="button secondary" disabled={busy} onClick={() => void refresh()}><Activity size={16} />刷新</button></div>
           <div className="summary-row">
-            <div className="summary"><span>设备状态</span><strong className={online ? 'state-good' : ''}>{revoked ? '已撤销' : online ? '在线' : status.bindingStatus === 'UNBOUND' ? '未绑定' : '离线'}</strong></div>
+            <div className="summary"><span>设备状态</span><strong className={online ? 'state-good' : ''}>{revoked ? '已解绑' : online ? '在线' : status.bindingStatus === 'UNBOUND' ? '未绑定' : '离线'}</strong></div>
             <div className="summary"><span>领取任务</span><strong>{status.receiveEnabled ? '已启用' : '已暂停'}</strong></div>
             <div className="summary"><span>当前执行</span><strong>{task ? '运行中' : '空闲'}</strong></div>
             <div className="summary"><span>客户端</span><strong>0.1.3</strong></div>
@@ -154,7 +154,7 @@ export default function App() {
             <div className="panel-title"><h2>设备信息</h2><span className="muted">{status.agentId ? `ID ${status.agentId}` : '尚未绑定'}</span><button className="button secondary" onClick={() => setTab('settings')}>修改配置</button></div>
             <dl className="details"><div><dt>Agent 名称</dt><dd>{status.name || '未设置'}</dd></div><div><dt>服务地址</dt><dd>{status.centerUrl || '未配置'}</dd></div><div><dt>执行状态</dt><dd>{status.executionStatus === 'RUNNING' ? '运行中' : '空闲'}</dd></div><div><dt>交互会话</dt><dd><ShieldCheck size={15} />可用</dd></div></dl>
           </section>
-          {revoked && <section className="notice"><span>当前机器人已撤销，请在设置中重新绑定设备。</span><button className="button secondary" onClick={() => setTab('settings')}>重新绑定</button></section>}
+          {revoked && <section className="notice"><span>当前机器人已解绑，请在设置中重新绑定设备。</span><button className="button secondary" onClick={() => setTab('settings')}>重新绑定</button></section>}
           {task ? <TaskPanel task={task} onCancel={() => void perform('cancel_execution', { executionId: task.id })} busy={busy} /> : <section className="empty-state"><Activity size={22} /><span>当前没有运行中的任务</span></section>}
           {status.lastError && <section className="notice"><strong>最近错误</strong><span>{status.lastError}</span></section>}
         </>}
@@ -183,9 +183,9 @@ export default function App() {
           <section className="panel form-panel">
             <div className="panel-title"><h2>设备信息</h2>{status.agentId && !showBindingForm && <button className="button secondary" disabled={deviceBusy} onClick={() => { setBindCode(''); setEditingDevice(true); }}>修改配置 / 重新绑定</button>}</div>
             {status.agentId && <dl className="details"><div><dt>设备 ID</dt><dd>{status.agentId}</dd></div>{!showBindingForm && <><div><dt>Agent 名称</dt><dd>{status.name || '未设置'}</dd></div><div><dt>服务地址</dt><dd>{status.centerUrl || '未配置'}</dd></div></>}</dl>}
-            {revoked && <p className="notice">当前机器人已撤销，请在 Web 机器人管理生成新绑定码后重新绑定。</p>}
+            {revoked && <p className="notice">当前机器人已解绑，请在 Web 机器人管理找到原记录并生成重绑码。</p>}
             {showBindingForm ? <>
-              <p className="muted">填写服务地址、名称及新绑定码；绑定成功后设备 ID 自动更新。</p>
+              <p className="muted">填写服务地址、名称和一次性绑定码。专用重绑码会恢复原设备 ID。</p>
               <label>中心服务地址<input disabled={busy || taskActive} value={centerUrl} onChange={e => setCenterUrl(e.target.value)} placeholder="https://rpa.example.com" /></label>
               <label>Agent 名称<input disabled={busy || taskActive} value={agentName} onChange={e => setAgentName(e.target.value)} placeholder="例如：仓库执行机 01" /></label>
               <label>一次性绑定码<input disabled={busy || taskActive} value={bindCode} onChange={e => setBindCode(e.target.value)} autoComplete="off" /></label>
@@ -206,6 +206,7 @@ function bindingError(code: string): string {
     AGENT_BIND_BUSY: '设备正在领取、执行任务或绑定中，请稍后重试',
     CENTER_URL_INVALID: '中心服务地址格式不正确',
     AGENT_BIND_FIELDS_REQUIRED: '请填写 Agent 名称和一次性绑定码',
+    AGENT_FINGERPRINT_CONFLICT: '此设备指纹已绑定，请在 Web 核对原机器人记录',
     BIND_CODE_INVALID: '绑定码无效或已过期，请在 Web 重新生成',
     CENTER_API_UNAVAILABLE: '中心服务连接失败，请检查地址和网络',
     CREDENTIAL_STORE_UNAVAILABLE: '设备凭据保存失败，请检查 Windows 凭据管理器',

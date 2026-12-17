@@ -73,7 +73,7 @@ def _needle(xpath):
 
 
 def _profile(shop_name="健客方舟大药房旗舰店", phone="18600000000", role="staff", tmp="/tmp/ks"):
-    return ShopProfile(shop_name=shop_name, phone=phone, role=role, profile_dir=tmp)
+    return ShopProfile(shop_name=shop_name, phone=phone, role=role, profile_dir=tmp, channel_id="ks-test")
 
 
 @pytest.fixture(autouse=True)
@@ -117,6 +117,7 @@ def test_session_valid_same_skips_login_and_switch(monkeypatch):
     assert (status, name) == ("VALID_SAME", "A店")
     assert called == {"login": 0, "switch": 0}
     assert browser.visited == [session.HOME_URL]
+    assert session.HOME_URL == "https://s.kwaixiaodian.com/zone/home"
 
 
 def test_session_switches_when_logged_into_other_shop(monkeypatch):
@@ -140,6 +141,7 @@ def test_session_logs_in_when_cache_expired(monkeypatch):
     logins = []
 
     def fake_login(browser, **kwargs):
+        browser.current_url = session.HOME_URL
         logins.append(kwargs)
 
     monkeypatch.setattr(session, "ensure_logged_in", fake_login)
@@ -152,11 +154,11 @@ def test_session_logs_in_when_cache_expired(monkeypatch):
     assert status == "EXPIRED_RELOGIN"
     assert name == "A店"
     assert logins and logins[0]["phone"] == "18600000000"
-    assert logins[0]["role"] == "staff"
+    assert logins[0]["channel_id"] == "ks-test" and "password" not in logins[0]
 
 
 def test_session_raises_when_shop_mismatch(monkeypatch):
-    monkeypatch.setattr(session, "ensure_logged_in", lambda *a, **k: None)
+    monkeypatch.setattr(session, "ensure_logged_in", lambda b, **k: setattr(b, "current_url", session.HOME_URL))
     monkeypatch.setattr(session, "shop_selection_present", lambda browser: False)
     browser = FakeBrowser(redirect_login=True)
     with pytest.raises(session.ShopSwitchError) as info:
@@ -183,7 +185,7 @@ def test_session_recovers_from_broken_cache(monkeypatch):
 
 
 def test_session_reports_unrecoverable_cache(monkeypatch):
-    monkeypatch.setattr(session, "ensure_logged_in", lambda *a, **k: None)
+    monkeypatch.setattr(session, "ensure_logged_in", lambda b, **k: setattr(b, "current_url", session.HOME_URL))
     browser = FakeBrowser()
     with pytest.raises(session.ShopConfigError) as info:
         session.ensure_shop_session(
@@ -214,7 +216,7 @@ def test_single_account_mode_skips_switch_and_verify(monkeypatch):
 
 
 def test_single_account_mode_after_login_returns_actual_shop(monkeypatch):
-    monkeypatch.setattr(session, "ensure_logged_in", lambda *a, **k: None)
+    monkeypatch.setattr(session, "ensure_logged_in", lambda b, **k: setattr(b, "current_url", session.HOME_URL))
     monkeypatch.setattr(session, "shop_selection_present", lambda browser: True)
     browser = FakeBrowser(redirect_login=True)
     status, name = session.ensure_shop_session(
@@ -223,3 +225,43 @@ def test_single_account_mode_after_login_returns_actual_shop(monkeypatch):
     )
     assert status == "EXPIRED_RELOGIN"
     assert name == "健客方舟大药房旗舰店"
+
+
+def test_late_selection_and_shop_name_without_reloading(monkeypatch):
+    browser = FakeBrowser(redirect_login=True)
+    monkeypatch.setattr(session, "ensure_logged_in", lambda b, **k: setattr(b, "current_url", session.HOME_URL))
+    monkeypatch.setattr(session.time, "sleep", lambda _: None)
+    dialogs = iter([False, True, False, False])
+    monkeypatch.setattr(session, "shop_selection_present", lambda b: next(dialogs, False))
+    selected = []
+    monkeypatch.setattr(session, "select_shop_from_dialog", lambda b, target, **kw: selected.append(target) or True)
+    names = iter(["", "", "A店"])
+    assert session.ensure_shop_session(browser, profile=_profile("A店"), read_shop_name=lambda: next(names)) == (session.STATE_EXPIRED, "A店")
+    assert selected == ["A店"]
+    assert browser.visited == [session.HOME_URL]
+
+
+@pytest.mark.parametrize("back_to_login,expected", [(True,"LOGIN_REDIRECTED"), (False,"SHOP_NAME_UNAVAILABLE")])
+def test_unconfirmed_shop_stops_before_business(monkeypatch, back_to_login, expected):
+    browser = FakeBrowser(redirect_login=True)
+    clock = [0.0]
+    monkeypatch.setattr(session.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(session.time, "sleep", lambda t: clock.__setitem__(0, clock[0]+t))
+    def after_login(b, **kwargs):
+        if not back_to_login:
+            b.current_url = session.HOME_URL
+    monkeypatch.setattr(session, "ensure_logged_in", after_login)
+    with pytest.raises((session.LoginError, session.ShopSwitchError)) as caught:
+        session.ensure_shop_session(browser, profile=_profile("A店"), read_shop_name=lambda: "", detect_timeout=2)
+    assert caught.value.code == expected
+    assert not browser.deleted_cookies
+
+
+def test_managed_zone_timeout_is_not_profile_corruption(monkeypatch):
+    from rpa_sdk import profiles
+
+    monkeypatch.setattr(profiles, "managed", lambda: True)
+    browser = FakeBrowser(url=session.HOME_URL)
+    with pytest.raises(session.ShopSwitchError) as caught:
+        session.detect_shop_state(browser, "A店", read_shop_name=lambda: "", timeout=0)
+    assert caught.value.code == "SHOP_NAME_UNAVAILABLE"

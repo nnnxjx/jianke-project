@@ -56,6 +56,7 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
   const [editingProcessId, setEditingProcessId] = useState<string | null>(null);
   const [planOpen, setPlanOpen] = useState(false);
   const [planProcessId, setPlanProcessId] = useState<string>();
+  const [bindTarget, setBindTarget] = useState<Agent>();
   const [bindOpen, setBindOpen] = useState(false);
   const [packageFile, setPackageFile] = useState<File | undefined>();
   const [versionPublishing, setVersionPublishing] = useState(false);
@@ -88,7 +89,10 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
       VERSION_ALREADY_EXISTS: "该版本已存在",
       UPLOAD_FAILED: "流程包上传失败",
       ARTIFACT_NOT_FOUND: "流程制品不存在",
-      AGENT_NOT_FOUND: "Agent 不存在",
+      AGENT_NOT_FOUND: "机器人不存在或已删除",
+      AGENT_NOT_UNBOUND: "请先解绑机器人",
+      AGENT_HAS_RUNNING_EXECUTIONS: "机器人有运行中的任务，请等待任务结束后再解绑",
+      AGENT_HAS_ACTIVE_WORK: "机器人仍有关联的有效计划或未结束任务，请先处理后再删除",
       EXECUTION_NOT_FOUND: "执行记录不存在",
       TASK_PLAN_NOT_FOUND: "任务计划不存在",
       INVALID_JSON: "参数 JSON 格式不正确",
@@ -177,8 +181,32 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
   };
   const openTaskCreation = (processId?: string) => { setPlanProcessId(processId); setPlanOpen(true); };
   const setPlan = async (plan: Plan) => { try { await api(`/api/v1/task-plans/${plan.id}/${plan.enabled ? "pause" : "resume"}`, { method: "POST" }); toast.success(plan.enabled ? "计划已暂停" : "计划已恢复"); await loadAll(); } catch (err) { reportError(err, "计划状态更新失败，请稍后重试"); } };
-  const createBindCode = async () => { try { const result = await api<{ code: string; expiresAt: string }>("/api/v1/agents/bind-codes", { method: "POST" }); setBindCode(result.code); setBindExpiresAt(result.expiresAt); setBindOpen(true); } catch (err) { reportError(err, "绑定码生成失败，请稍后重试"); } };
-  const controlAgent = async (agent: Agent, action: string) => { try { await api(`/api/v1/agents/${agent.id}/${action}`, { method: "POST" }); toast.success(action === "revoke" ? "Agent 已撤销" : action === "pause-receive" ? "Agent 已暂停领取" : "Agent 已恢复领取"); await loadAll(); } catch (err) { reportError(err, "Agent 操作失败，请稍后重试"); } };
+  const createBindCode = async (target?: Agent) => {
+    try {
+      const result = await api<{ code: string; expiresAt: string }>("/api/v1/agents/bind-codes", {
+        method: "POST",
+        body: target ? JSON.stringify({ targetAgentId: target.id }) : undefined,
+      });
+      setBindTarget(target);
+      setBindCode(result.code);
+      setBindExpiresAt(result.expiresAt);
+      setBindOpen(true);
+    } catch (err) {
+      reportError(err, "绑定码生成失败，请稍后重试");
+    }
+  };
+  const controlAgent = async (agent: Agent, action: "unbind" | "pause-receive" | "resume-receive" | "delete") => {
+    const path = `/api/v1/agents/${agent.id}`;
+    const success = { unbind: "机器人已解绑", "pause-receive": "已暂停领取", "resume-receive": "已恢复领取", delete: "机器人已删除" };
+    try {
+      if (action === "delete") await api(path, { method: "DELETE" });
+      else await api(`${path}/${action}`, { method: "POST" });
+      toast.success(success[action]);
+      await loadAll();
+    } catch (err) {
+      reportError(err, "机器人操作失败，请稍后重试");
+    }
+  };
   const loadLogs = async (id: string, source?: string, level?: string, cursor = 0, pageSize = logPageSize) => {
     const query = new URLSearchParams({ limit: String(pageSize), afterSeq: String(cursor) });
     if (source) query.set("logSource", source);
@@ -269,49 +297,91 @@ export function RpaMvpPage({ section, username = "web-user" }: { section?: RpaSe
           </Space>;
         } },
       ]} /> },
-      { key: "agents", label: "机器人列表", children: <Table rowKey="id" dataSource={agents} columns={[{ title: "机器", dataIndex: "name" }, { title: "状态", dataIndex: "status", render: (v: string) => <Tag color={v === "ONLINE" ? "green" : v === "REVOKED" ? "red" : "default"}>{v}</Tag> }, { title: "领取", dataIndex: "receive_enabled", render: (v: boolean) => v ? "允许" : "暂停" }, { title: "最近心跳", dataIndex: "last_seen_at", render: format }, { title: "操作", render: (_: unknown, row: Agent) => <Space>{row.receive_enabled ? <Button type="link" onClick={() => void controlAgent(row, "pause-receive")}>暂停领取</Button> : <Button type="link" onClick={() => void controlAgent(row, "resume-receive")}>恢复领取</Button>}<Button type="link" danger onClick={() => void controlAgent(row, "revoke")}>撤销</Button></Space> }]} /> },
+      { key: "agents", label: "机器人列表", children: <Table rowKey="id" dataSource={agents} columns={[
+        { title: "机器", dataIndex: "name", render: (name: string, row: Agent) => <>
+          <div>{name}</div><Typography.Text type="secondary" copyable>{row.id}</Typography.Text>
+        </> },
+        { title: "状态", dataIndex: "status", render: (value: string) => {
+          const labels: Record<string, string> = { ONLINE: "在线", OFFLINE: "离线", REVOKED: "已解绑", PENDING: "待绑定" };
+          return <Tag color={value === "ONLINE" ? "green" : value === "REVOKED" ? "red" : "default"}>{labels[value] ?? value}</Tag>;
+        } },
+        { title: "领取", dataIndex: "receive_enabled", render: (enabled: boolean, row: Agent) =>
+          row.status === "REVOKED" ? "不可领取" : enabled ? "允许" : "暂停" },
+        { title: "最近心跳", dataIndex: "last_seen_at", render: format },
+        { title: "操作", render: (_: unknown, row: Agent) => row.status === "REVOKED" ? <Space>
+          <Button type="link" onClick={() => void createBindCode(row)}>重新绑定</Button>
+          <Popconfirm title="删除这台机器人？" description="历史执行仍可查询，再次绑定将生成新记录。"
+            okText="删除" cancelText="取消" onConfirm={() => controlAgent(row, "delete")}>
+            <Button type="link" danger>删除</Button>
+          </Popconfirm>
+        </Space> : <Space>
+          <Button type="link" onClick={() => void controlAgent(row, row.receive_enabled ? "pause-receive" : "resume-receive")}>
+            {row.receive_enabled ? "暂停领取" : "恢复领取"}
+          </Button>
+          <Popconfirm title="解绑这台机器人？" description="解绑后旧凭证失效，可从原记录重新绑定。"
+            okText="解绑" cancelText="取消" onConfirm={() => controlAgent(row, "unbind")}>
+            <Button type="link" danger>解绑</Button>
+          </Popconfirm>
+        </Space> },
+      ]} /> },
     ]} />
       </div></Content>
     <Modal title={editingProcessId ? "编辑流程" : "新增流程"} open={processOpen} onCancel={() => { setProcessOpen(false); setEditingProcessId(null); }} onOk={() => processForm.submit()} okText={editingProcessId ? "保存" : "创建"} cancelText="取消"><Form form={processForm} layout="vertical" onFinish={createProcess}><Form.Item label="首个流程包" name={["package", "file"]} getValueProps={() => ({})} getValueFromEvent={(event: { target: HTMLInputElement }) => event.target.files?.[0]} rules={[{ required: !editingProcessId, message: "请先上传流程 ZIP 包" }]}><input type="file" accept=".zip,application/zip" disabled={Boolean(editingProcessId) || packageInspecting} onChange={(event) => { const file = event.target.files?.[0]; if (file) void inspectProcessPackage(file); }} /></Form.Item><Form.Item label="流程编码（来自流程包）" name="code" rules={[{ required: true }]}><Input disabled /></Form.Item><Form.Item label="流程名称（来自流程包）" name="name" rules={[{ required: true }]}><Input disabled /></Form.Item><Form.Item label="流程说明" name="description"><Input.TextArea rows={3} disabled={!editingProcessId && packageMetadataFields.description} /></Form.Item><Form.Item label="负责人" name="owner"><Input disabled={!editingProcessId && packageMetadataFields.owner} /></Form.Item>{!editingProcessId && <Form.Item label="首个版本号（来自流程包）" name="version" rules={[{ required: true }]}><Input disabled /></Form.Item>}</Form></Modal>
     <Modal title={selectedProcess ? `流程详情：${selectedProcess.name}` : "流程详情"} open={versionOpen} onCancel={() => setVersionOpen(false)} cancelText="关闭" footer={null} width={1000}>{selectedProcess && <Descriptions bordered size="small" column={2} items={[{ key: "code", label: "流程编码", children: selectedProcess.code }, { key: "owner", label: "负责人", children: selectedProcess.owner || "-" }, { key: "description", label: "流程说明", children: selectedProcess.description || "-" }, { key: "updated", label: "更新时间", children: format(selectedProcess.updatedAt) }]} />}<Button style={{ marginTop: 16 }} type="primary" disabled={!selectedProcess?.enabled} onClick={() => { setVersionOpen(false); openTaskCreation(selectedProcess?.id); }}>创建任务</Button>{selectedProcess && <ShopRoutingSettings processId={selectedProcess.id} request={api} onSaved={() => void loadAll()} />}<Card size="small" title="发布新版本" style={{ marginTop: 16 }}><Form form={versionForm} layout="inline" onFinish={publishVersion}><Form.Item name="version" rules={[{ required: true }]}><Input placeholder="1.0.0" /></Form.Item><Form.Item label="流程 ZIP" required><input type="file" accept=".zip,application/zip" onChange={(event) => setPackageFile(event.target.files?.[0])} /></Form.Item><Button type="primary" htmlType="submit" loading={versionPublishing} disabled={versionPublishing}>上传并发布</Button></Form></Card><Table rowKey="id" size="small" dataSource={versions} columns={[{ title: "版本", dataIndex: "version" }, { title: "状态", dataIndex: "status", render: (v: string) => <Tag color={v === "PUBLISHED" ? "green" : "default"}>{v === "PUBLISHED" ? "启动" : "禁用"}</Tag> }, { title: "大小", dataIndex: "artifactSize" }, { title: "SHA-256", dataIndex: "artifactSha256", ellipsis: true }, { title: "发布时间", dataIndex: "publishedAt", render: format }, { title: "发布人", dataIndex: "createdBy" }, { title: "操作", render: (_: unknown, version: Version) => <Space><Button type="link" onClick={() => void setVersionStatus(version)}>{version.status === "PUBLISHED" ? "停用" : "启用"}</Button><Popconfirm title="确认删除此版本？如果这是最后一个版本，流程也会被删除。" onConfirm={() => void deleteVersion(version)}><Button type="link" danger>删除</Button></Popconfirm></Space> }]} /></Modal>
     <TaskPlanModal open={planOpen} initialProcessId={planProcessId} processes={processes} agents={agents} request={api}
       onCancel={() => setPlanOpen(false)} onCreated={() => { setPlanOpen(false); toast.success("任务已创建"); void loadAll(); }} />
-    <Modal title="Agent 绑定码" open={bindOpen} onCancel={() => setBindOpen(false)} footer={<Button onClick={() => setBindOpen(false)}>关闭</Button>}><Typography.Paragraph>请在本机执行服务中使用此一次性绑定码：</Typography.Paragraph><Typography.Title level={2} copyable>{bindCode}</Typography.Title><Typography.Text type="secondary">过期时间（北京时间）：{format(bindExpiresAt)}</Typography.Text></Modal>
+    <Modal title={bindTarget ? "机器人重绑码" : "机器人绑定码"} okText="确定" cancelText="取消" open={bindOpen} onCancel={() => setBindOpen(false)} footer={<Button onClick={() => setBindOpen(false)}>关闭</Button>}><Typography.Paragraph>{bindTarget ? `此一次性绑定码用于恢复 ${bindTarget.name}（${bindTarget.id}）。` : "请在桌面 Agent 中使用此一次性绑定码。"}</Typography.Paragraph><Typography.Title level={2} copyable>{bindCode}</Typography.Title><Typography.Text type="secondary">过期时间（北京时间）：{format(bindExpiresAt)}</Typography.Text></Modal>
     <Modal title={selectedExecution ? `执行详情：${selectedExecution.id}` : "执行详情"} open={!!selectedExecution} onCancel={() => setSelectedExecution(null)} footer={null} width={980}>
       {selectedExecution && <>
-        <Descriptions bordered size="small" items={[
-          { key: "status", label: "状态", children: executionLabel(selectedExecution.status) },
+        <Descriptions bordered size="small" column={{ xs: 1, sm: 1, md: 3 }} items={[
+          { key: "status", label: "状态", children: <Tag color={executionColor(selectedExecution.status)}>{executionLabel(selectedExecution.status)}</Tag> },
           { key: "agent", label: "执行 Agent", children: selectedExecution.agentId ? `${selectedExecution.agentName || "未知 Agent"} (${selectedExecution.agentId})` : "待分配" },
           { key: "exit", label: "退出码", children: selectedExecution.exitCode ?? "-" },
-          { key: "input", label: "输入", children: <pre>{JSON.stringify(selectedExecution.inputSnapshot ?? {}, null, 2)}</pre> },
-          { key: "output", label: "输出", children: <pre>{selectedExecution.outputSnapshot == null ? "暂无业务结果，请查看状态和日志" : JSON.stringify(selectedExecution.outputSnapshot, null, 2)}</pre> },
-          { key: "error", label: "错误", children: selectedExecution.errorMessage || selectedExecution.errorCode || "-" },
+          { key: "error", label: "错误", span: "filled", children: selectedExecution.errorMessage || selectedExecution.errorCode || "-" },
         ]} />
-        <Space style={{ margin: "12px 0" }}>
-          <Select allowClear placeholder="日志来源" value={logSource} onChange={(value) => changeLogFilter(value, logLevel)} options={[{ value: "PLATFORM", label: "平台日志" }, { value: "PROCESS", label: "流程日志" }]} />
-          <Select allowClear placeholder="日志级别" value={logLevel} onChange={(value) => changeLogFilter(logSource, value)} options={["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"].map((value) => ({ value, label: value }))} />
-        </Space>
-        <Table rowKey="seq" dataSource={logs} pagination={false} columns={[
-          { title: "序号", dataIndex: "seq" },
-          { title: "来源", dataIndex: "logSource", render: (value: string) => <Tag>{value}</Tag> },
-          { title: "级别", dataIndex: "level" },
-          { title: "事件", dataIndex: "event" },
-          { title: "消息", dataIndex: "message", render: (value: string) => <Typography.Text copyable style={{ whiteSpace: "pre-wrap" }}>{value}</Typography.Text> },
-          { title: "时间", dataIndex: "eventTime", render: format },
+        <Tabs defaultActiveKey="logs" items={[
+          { key: "logs", label: "执行日志", children: <>
+            <Space wrap style={{ marginBottom: 12 }}>
+              <Select allowClear placeholder="日志来源" value={logSource} onChange={(value) => changeLogFilter(value, logLevel)} options={[{ value: "PLATFORM", label: "平台日志" }, { value: "PROCESS", label: "流程日志" }]} />
+              <Select allowClear placeholder="日志级别" value={logLevel} onChange={(value) => changeLogFilter(logSource, value)} options={["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"].map((value) => ({ value, label: value }))} />
+            </Space>
+            <Table size="small" tableLayout="fixed" scroll={{ x: 840, y: "40vh" }} rowKey="seq" dataSource={logs} pagination={false} columns={[
+              { title: "序号", dataIndex: "seq", width: 70 },
+              { title: "来源", dataIndex: "logSource", width: 82, render: (value: string) => <Tag>{value}</Tag> },
+              { title: "级别", dataIndex: "level", width: 98 },
+              { title: "事件", dataIndex: "event", width: 170 },
+              { title: "消息", dataIndex: "message", render: (value: string) => <Typography.Text copyable style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{value}</Typography.Text> },
+              { title: "时间", dataIndex: "eventTime", width: 176, render: format },
+            ]} />
+            <Pagination
+              style={{ marginTop: 12, textAlign: "right" }}
+              current={logPage}
+              pageSize={logPageSize}
+              pageSizeOptions={["10", "30", "50", "100"]}
+              showSizeChanger
+              showQuickJumper={false}
+              total={logsHaveMore ? logPage * logPageSize + 1 : (logPage - 1) * logPageSize + logs.length}
+              showTotal={() => logsHaveMore ? `第 ${logPage} 页` : `共 ${(logPage - 1) * logPageSize + logs.length} 条`}
+              locale={{ prev_page: "上一页", next_page: "下一页", items_per_page: "条/页", page: "页" }}
+              onChange={changeLogPage}
+            />
+          </> },
+          { key: "input", label: "输入参数", children: <ExecutionJson value={selectedExecution.inputSnapshot ?? {}} /> },
+          { key: "output", label: "输出结果", children: selectedExecution.outputSnapshot == null
+            ? "暂无业务结果，请查看状态和日志"
+            : <ExecutionJson value={selectedExecution.outputSnapshot} /> },
         ]} />
-        <Pagination
-          style={{ marginTop: 12, textAlign: "right" }}
-          current={logPage}
-          pageSize={logPageSize}
-          pageSizeOptions={["10", "30", "50", "100"]}
-          showSizeChanger
-          showQuickJumper={false}
-          total={logsHaveMore ? logPage * logPageSize + 1 : (logPage - 1) * logPageSize + logs.length}
-          showTotal={() => logsHaveMore ? `第 ${logPage} 页` : `共 ${(logPage - 1) * logPageSize + logs.length} 条`}
-          locale={{ prev_page: "上一页", next_page: "下一页", items_per_page: "条/页", page: "页" }}
-          onChange={changeLogPage}
-        />
       </>}
     </Modal>
+  </>;
+}
+
+function ExecutionJson({ value }: { value: Record<string, unknown> }) {
+  const json = JSON.stringify(value, null, 2);
+  return <>
+    <Typography.Paragraph copyable={{ text: json, tooltips: ["复制", "已复制"] }} style={{ textAlign: "right", marginBottom: 8 }}>
+      复制 JSON
+    </Typography.Paragraph>
+    <pre className="execution-json">{json}</pre>
   </>;
 }

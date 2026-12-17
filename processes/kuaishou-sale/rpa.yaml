@@ -1,6 +1,6 @@
 schemaVersion: 1
 code: kuaishou-sale
-version: 0.2.4
+version: 0.2.14
 name: 快手商品上架 Selenium 独立流程
 description: 独立运行快手 Selenium 商品上架流程
 owner: rpa-team
@@ -16,6 +16,7 @@ execution:
 browsers:
   allowed: [sincerely]
 parameters:
+  $schema: https://json-schema.org/draft/2020-12/schema
   type: object
   required: [excelPath]
   properties:
@@ -31,14 +32,22 @@ parameters:
     shopName:
       type: string
       title: 店铺名称
-      description: 平台传入的店铺名称，与手机号一起决定浏览器缓存；同号同店复用登录态，不填则使用当前默认缓存
+      description: 登录后核对的目标店铺名称
       x-task-visible: true
-    phone:
+      x-task-hidden-when: [SHOP_AFFINITY]
+    loginPhone:
       type: string
-      title: 登录手机号
-      description: 快手子账号手机号（11 位，可带 +86）。与店铺名称共同命中缓存目录，不填则读环境变量 KS_LOGIN_PHONE 或 shops.json
-      minLength: 6
+      title: 员工登录手机号
+      description: 快手员工绑定的 11 位手机号
+      pattern: '^1[0-9]{10}$'
       x-task-visible: true
+      x-task-hidden-when: [SHOP_AFFINITY]
+    otpChannelId:
+      type: string
+      title: 快手短信通道 ID
+      description: 同一号码存在多个快手通道时请指定实际接收设备的通道
+      x-task-visible: true
+      x-task-hidden-when: [SHOP_AFFINITY]
     waitLoginSeconds:
       type: integer
       minimum: 30

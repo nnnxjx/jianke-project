@@ -317,7 +317,7 @@ execution_artifact:
 | 流程版本 | `PROCESS_VERSION_PUBLISHED`、`PROCESS_VERSION_RETIRED`、`PROCESS_VERSION_DELETED` | ZIP 上传并校验成功发布、启停或删除时 |
 | 计划 | `TASK_PLAN_CREATED`、`TASK_PLAN_UPDATED`、`TASK_PLAN_PAUSED`、`TASK_PLAN_RESUMED`、`TASK_PLAN_DISABLED`、`TASK_PLAN_TRIGGERED` | 计划创建/编辑/启停及用户手工触发成功时 |
 | 执行 | `EXECUTION_CANCEL_REQUESTED`、`EXECUTION_CANCELLED`、`EXECUTION_MANUAL_RETRIGGERED` | 用户发起取消、执行确认取消、用户再次触发时 |
-| Agent | `AGENT_BIND_CODE_CREATED`、`AGENT_BOUND`、`AGENT_RECEIVE_PAUSED`、`AGENT_RECEIVE_RESUMED`、`AGENT_REVOKED` | 绑定码生成、兑换绑定、暂停/恢复领取、撤销设备时 |
+| Agent | `AGENT_BIND_CODE_CREATED`、`AGENT_BOUND`、`AGENT_RECEIVE_PAUSED`、`AGENT_RECEIVE_RESUMED`、`AGENT_UNBOUND`、`AGENT_REBOUND`、`AGENT_DELETED` | 绑定码生成、兑换绑定或恢复、暂停/恢复领取、解绑、删除 |
 | Agent 状态 | `AGENT_ONLINE`、`AGENT_OFFLINE` | 心跳导致在线状态真正发生变化时去重写入；普通 heartbeat 不写 |
 | 数据运维 | `EXECUTION_ARTIFACT_DELETED`、`EXECUTION_LOG_ARCHIVED`、`DATA_RETENTION_CLEANED` | 实际删除/归档/保留期清理完成时（未实现的能力不产生事件） |
 
@@ -510,7 +510,7 @@ MVP 只需要四个页面：
 2. **流程详情**：流程信息、版本列表、上传版本、版本启停/删除、manifest 摘要。
 3. **任务计划**：流程版本、Agent、一次性（立即/指定时间）或 Cron、参数、浏览器、调度暂停/恢复。
 4. **任务列表/详情**：状态、时间、日志、结果、取消、再次触发。
-5. **Agent 管理**：Agent 列表、在线状态、能力、当前任务、暂停/恢复领取、撤销设备、生成一次性绑定码。
+5. **Agent 管理**：Agent 列表、在线状态、能力、当前任务、暂停/恢复领取、解绑、删除、生成一次性绑定码或重绑码。
 
 计划编辑时可以不指定 `processVersionId`。服务端会在创建计划事务中查询该流程最新的 `PUBLISHED` 版本并写入计划；返回结果中必须显示实际绑定的版本。计划编辑时只展示该版本 Schema 定义的参数；服务端创建计划时再次校验。敏感参数只显示掩码，不能回显明文。
 
@@ -880,7 +880,8 @@ GET    /api/v1/agents
 GET    /api/v1/agents/{id}
 POST   /api/v1/agents/{id}/pause-receive
 POST   /api/v1/agents/{id}/resume-receive
-POST   /api/v1/agents/{id}/revoke
+POST   /api/v1/agents/{id}/unbind
+DELETE /api/v1/agents/{id}
 POST   /api/v1/agents/bind/complete
 POST   /api/v1/agents/{id}/heartbeat
 POST   /api/v1/executions/claim
@@ -893,7 +894,7 @@ POST   /api/v1/executions/{id}/complete
 
 `GET /executions/{id}/logs` 的 `logSource` 为可选参数；不传时返回合并时序，传 `PLATFORM` 或 `PROCESS` 时只返回对应来源。当前 MVP `POST /executions/{id}/logs:batch` 使用 `{agentId, leaseToken, leaseGeneration, entries}`；条目使用 `eventId/eventTime/logSource/level/event/message/step/fields`。API 返回 `acknowledgedEventIds`，相同 eventId 和内容可安全重试；相同 ID 而内容不同则返回 `LOG_EVENT_CONFLICT`。日志查询支持 afterSeq/limit 游标分页。本期不新增服务端脱敏处理。
 
-`POST /agents/bind-codes` 由 Web 的 Agent 管理页面调用，生成一次性绑定码。响应包含绑定码、过期时间和使用状态；绑定码只展示一次，不能查询明文。Agent 输入绑定码调用 `POST /agents/bind/complete`，成功后换取设备 Token。管理页面还要支持按状态筛选、查看最后心跳/浏览器能力/当前任务、暂停或恢复领取、撤销设备。
+`POST /agents/bind-codes` 由 Web 的 Agent 管理页面调用，生成一次性绑定码。响应包含绑定码、过期时间和使用状态；绑定码只展示一次，不能查询明文。Agent 输入绑定码调用 `POST /agents/bind/complete`，成功后换取设备 Token。管理页面还要支持按状态筛选、查看最后心跳/浏览器能力/当前任务、暂停或恢复领取、解绑、重绑和删除。
 
 ### 14.4 claim 请求和响应
 
@@ -1572,6 +1573,8 @@ erDiagram
 
 任务创建页面默认显示必填参数；可选字段必须使用 Schema 扩展 `x-task-visible: true` 明确允许 Web 展示。PDD 创建任务仅需 excelPath；其他参数使用流程内部默认值。平台来源固定正式上架，mode=validate/prepare 仅供本地开发测试，不能由 Web 任务选择。
 
+可选字段可用 `x-task-hidden-when: [SHOP_AFFINITY]` 在匹配的分配策略下隐藏，优先于 `x-task-visible: true`。全局必填字段始终显示。快手流程在店铺固定分配时隐藏手填店铺名称、账号和密码，保留店铺选择和 Excel 上传。
+
 
 ## 流程创建任务表单精简（2026-11-04）
 
@@ -1599,3 +1602,17 @@ TaskExecution.status 包含 `PENDING_ASSIGNMENT`、`QUEUED`、`RUNNING`、`SUCCE
 ## MVP 调度选主修正（2026-12-07）
 
 调度 owner_id 按主机、PID 和随机实例标识隔离；抢锁更新仅影响一行时成功，首次建锁遇 MySQL 1062 时在外层事务回滚后返回未抢到，其他错误抛出。保持现有租期与触发语义；本次不包含 tick 超时续期或 fencing，单轮须在租期内结束。
+## 机器人解绑、重绑和删除
+
+重绑保留原机器的任务和店铺关联，由管理员检查并恢复领取。仅已解绑机器可删除，有效定时计划或未终结的已分配执行阻止删除。未启用的计划引用已删除机器人时禁止恢复。历史执行可继续查询。
+
+
+## 快手员工短信登录（2026-12-16）
+
+快手 0.2.9 固定店铺时隐藏 shopName、loginPhone、otpChannelId，普通策略改用手机号和可选短信通道 ID。
+
+快手上架 0.2.11 起，固定店铺的 PASSWORD 配置将 11 位登录账号用作员工手机号。缓存失效后流程填好手机号，由操作者在可见的快手页面发送、输入验证码并登录，默认等待 300 秒。流程不填写密码、不读取验证码、不发起 OTP 会话。SMS 配置仍通过 SDK 自动收码。
+
+## 店铺任务领取异常隔离
+
+店铺任务领取前校验失败只影响该执行。绑定迁移或目录服务异常时保留排队，后续轮询重试。

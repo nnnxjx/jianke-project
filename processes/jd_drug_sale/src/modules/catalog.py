@@ -7,6 +7,10 @@
 """
 from __future__ import annotations
 
+from os import replace
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
 import pandas as pd
 
 
@@ -50,5 +54,8 @@ def get_specs(row, max_num: int) -> list[dict]:
 
 
 def write_results(path: str, df: pd.DataFrame) -> None:
-    """处理完一行就整表写回，中断时也不丢已处理的结果。"""
-    df.to_excel(path, index=False)
+    """写完临时工作簿再替换原表，保留上一次完整写回。"""
+    with NamedTemporaryFile(dir=Path(path).parent, suffix=".tmp.xlsx", delete_on_close=False) as temporary:
+        df.to_excel(temporary, index=False)
+        temporary.close()
+        replace(temporary.name, path)

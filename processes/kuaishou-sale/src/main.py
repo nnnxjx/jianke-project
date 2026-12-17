@@ -32,10 +32,9 @@ from common.utils.result import ResultWriter
 from kuaishou_sale.shops import (
     ShopConfigError,
     cleanup_backups,
-    load_shop_config,
+    sms_profile,
     prepare_profile_dir,
     profile_lock,
-    resolve_shop,
 )
 
 
@@ -102,7 +101,6 @@ def main(argv=None) -> int:
     result_writer = None
     try:
         inputs, cfg_path = load_inputs(args)
-        inputs = profiles.apply_login_config(inputs)
         frozen = getattr(sys, "frozen", False)
         # 双击运行（无参数文件）时以 exe 所在目录为基准：运营只要把 data 和 exe
         # 放在同一目录即可，不依赖盘符或当前工作目录。
@@ -182,27 +180,13 @@ def main(argv=None) -> int:
             )
             return 0 if result["status"] == "SUCCEEDED" else 1
         os.chdir(work_dir)
-        shop_name = str(inputs.get("shopName") or os.getenv("KS_SHOP_NAME") or "").strip()
-        login_phone = str(inputs.get("loginPhone") or inputs.get("phone") or os.getenv("KS_SHOP_PHONE") or "").strip()
-        config_path = os.getenv("KS_SHOPS_FILE") or str(ROOT / "shops.json")
-        shop_config = load_shop_config(config_path)
-        shop_profile = resolve_shop(
-            shop_name,
-            shop_config,
-            phone=login_phone,
-            phone_fallback=os.getenv("KS_LOGIN_PHONE", ""),
-            role_fallback=os.getenv("KS_LOGIN_ROLE", "staff"),
-        )
         managed_spec = profiles.managed()
-        if managed_spec:
-            from dataclasses import replace
-            shop_profile = replace(shop_profile, profile_dir=str(profiles.describe(managed_spec).path))
-        else:
+        shop_profile = sms_profile(inputs, managed_spec)
+        if managed_spec is None:
             prepare_profile_dir(shop_profile)
-        cleanup_backups()
+            cleanup_backups()
         print(
             f"[快手] 店铺会话: shop={shop_profile.shop_name or '(默认)'} "
-            f"phone={shop_profile.phone_masked or '(未配置)'} "
             f"cache={os.path.basename(shop_profile.profile_dir)}"
         )
         import contextlib
@@ -214,7 +198,6 @@ def main(argv=None) -> int:
                 error=(bot.error_code or "PROCESS_FAILED") if bot.error_message else None,
                 context={
                     "shopName": shop_profile.shop_name,
-                    "phoneMasked": shop_profile.phone_masked,
                     "cacheStatus": getattr(bot, "cache_status", "") or "NOT_STARTED",
                 },
             )
